@@ -89,10 +89,23 @@ def main():
     print(f'\nNEX.IA v2 en http://localhost:{PUERTO_WEB}  (cierre esta ventana o pulse Ctrl+C para detenerlo)\n')
     threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PUERTO_WEB}')).start()
     try:
-        subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
+        r = subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
+        if r.returncode:
+            print(f'\nEl servidor se detuvo con error (código {r.returncode}). Copie el texto de arriba o envíe una captura de esta ventana.')
     except KeyboardInterrupt:
         pass
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception:
+        import traceback
+        detalle = traceback.format_exc()
+        print('\nNEX.IA no pudo arrancar. Detalle del error (también guardado en arranque_error.txt):\n')
+        print(detalle)
+        with open(os.path.join(RAIZ, 'arranque_error.txt'), 'w', encoding='utf-8') as f:
+            f.write(detalle)
+        sys.exit(1)
