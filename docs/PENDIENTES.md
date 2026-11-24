@@ -63,7 +63,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-39 | Saldos retenidos para el cliente (353): ¿de quién es la propiedad durante la retención, quién controla su venta, hay restricción contractual (exclusividad, destrucción)? Si el cliente los controla, no son existencia de la empresa; si la empresa los controla con restricción, se miden a costo y VNR con la restricción. Dato: un contrato real (Sara / Comercial) | Pablo | Fase 3 | Abierto |
 | P-40 | Precio esperado y costos de venta de segundas y saldos por canal (tienda, venta a granel) para el VNR (352); complementa P-38 | Pablo / Tienda / Logística | Fase 3 | Abierto |
 | P-41 | Tratamiento tributario de la desvalorización de existencias (695): momento de deducción y sustento exigido; control como diferencia temporaria (355) | Pablo | Fase 3 | Abierto |
-| P-42 | Reparto de la diferencia tardía de OP-001 entre 1,500 prendas (primeras, segundas y saldos, como sigue de D-061) o entre 1,450 primeras (como calculó R3). El sistema admite ambas; el caso v0.5 usa 1,500 | Pablo (y revisor en R4) | Fase 3 | Abierto |
 | P-43 | Cuenta de ingreso y de costo de servicios de maquila y su cuenta de servicios en proceso y terminados (235, 215) para Confección (330) | Pablo | Fase 4 | Abierto |
 
 ## Repositorio y entorno
@@ -73,6 +72,13 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-19 | Poner privado el repositorio antiguo `PabloQuiroz-50/nexia-v30` (hoy público) | Pablo | Seguridad | Abierto |
 | P-20 | Revisión y fusión de la propuesta #179 en la v31 (correcciones de diferencia de cambio y cierre de OP) | Técnicos + Pablo | v31 en producción | Abierto |
 | P-21 | Ruta de cierre de OP en `costos/lote_service.py` que no genera asiento: ¿algún cliente la usa? | Pablo | v31 en producción | Abierto |
+
+## Fase 2
+
+| # | Pendiente | Quién | Detiene | Estado |
+|---|---|---|---|---|
+| P-44 | Texto del informe R4 con las observaciones 369–382 (no críticas). La autorización pide incorporarlas «según R4», pero el repositorio solo tiene las cinco críticas | Pablo | Respuesta individual a 369–382; no detiene la fase 2 | Abierto |
+| P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 
 ## Resueltos
 
@@ -88,5 +94,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
 | P-25 | Medición financiera de segundas, retazos y saldos | 23/11/2026 | D-061 (D-049 reformulada, aprobada tras R3) |
 | P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |
-| P-44 | Texto del informe R4 con las observaciones 369–382 (no críticas). La autorización pide incorporarlas «según R4», pero el repositorio solo tiene las cinco críticas | Pablo | Respuesta individual a 369–382; no detiene la fase 2 | 23/11/2026 |
-| P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | 23/11/2026 |
+| P-42 | Reparto de la diferencia tardía de OP-001 | 23/11/2026 | Autorización de la fase 2: sobre las 1,500 prendas, incluidas segundas y saldos, y luego VNR (D-061, D-063) |
