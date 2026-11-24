@@ -98,7 +98,8 @@ def sembrar():
                   'plataforma.licencia.administrar'):
             cur.execute("INSERT INTO rol_permiso VALUES (%s,%s,%s)", (u(e), rol_id(e, 'autorizador'), p))
         # v0.6 (367): operar plantillas y cerrar periodos de costos exige permiso; el taller B administra su licencia
-        for p in ('contabilidad.plantilla.administrar', 'contabilidad.plan.administrar', 'costos.periodo.cerrar', 'costos.configuracion.administrar') + (('plataforma.licencia.administrar',) if e == EB else ()):
+        for p in ('contabilidad.plantilla.administrar', 'contabilidad.plan.administrar', 'costos.periodo.cerrar', 'costos.configuracion.administrar',
+                  'contabilidad.asiento.registrar', 'nucleo.maestro.administrar') + (('plataforma.licencia.administrar',) if e == EB else ()):
             cur.execute("INSERT INTO rol_permiso VALUES (%s,%s,%s)", (u(e), rol_id(e, 'operador'), p))
     for us, e, r in ((U1, EA, 'operador'), (U2, EA, 'autorizador'), (U3, EA, 'consulta'), (UB, EB, 'operador')):
         cur.execute("INSERT INTO usuario_empresa_rol VALUES (%s,%s,%s)", (u(e), u(us), rol_id(e, r)))

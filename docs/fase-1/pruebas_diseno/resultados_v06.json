@@ -1,5 +1,5 @@
 {
- "ejecutado": "2026-11-23 23:18:57",
+ "ejecutado": "2026-11-23 23:29:56",
  "segundos": 17.1,
  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
  "resultados": [
@@ -730,6 +730,13 @@
    "descripcion": "Suspensión concurrente con un registro contable: el registro espera y se rechaza; en el orden inverso la suspensión espera",
    "resultado": "PASA",
    "detalle": "suspensión primero → el registro espera la fila de licencia y se rechaza (NX130), 0 asientos; registro primero → la suspensión espera y llega después, 1 asiento"
+  },
+  {
+   "id": "T106",
+   "obs": "fase 2 (autorización contable)",
+   "descripcion": "Registrar a mano y extornar exigen su permiso, por función o por INSERT directo",
+   "resultado": "PASA",
+   "detalle": "usuario de consulta: registrar rechazado: NX011; INSERT directo rechazado: NX011; extornar rechazado: NX011; con permiso registra"
   }
  ]
 }

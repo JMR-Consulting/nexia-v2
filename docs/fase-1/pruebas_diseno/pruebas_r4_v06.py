@@ -43,7 +43,7 @@ def registrar_r4(g):
             k.execute("INSERT INTO usuario (id, correo, nombre, clave_hash) VALUES (%s,'uc@c.pe','uc',crypt(%s, gen_salt('bf',4)))", (u(UC), CLAVE.format('uc@c.pe')))
             k.execute("INSERT INTO rol (empresa_id, codigo) VALUES (%s,'operador') RETURNING id", (e,)); r = k.fetchone()[0]
             for p in ('documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar',
-                      'plataforma.licencia.administrar', 'contabilidad.asiento.extornar'):
+                      'plataforma.licencia.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar'):
                 k.execute("INSERT INTO rol_permiso VALUES (%s,%s,%s)", (e, r, p))
             k.execute("INSERT INTO usuario_empresa_rol VALUES (%s,%s,%s)", (e, u(UC), r))
             k.execute("INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, vigencia) VALUES (%s,'contabilidad','contable','activo','[2026-01-01,)')", (e,))
@@ -240,3 +240,14 @@ def registrar_r4(g):
         assert e1[0] is None and 'NX130' in (e1[1] or '') and n1 == 0, (e1, n1)
         assert e2 == [None, None] and orden == ['registrado', 'suspendido'] and n2 == 1, (e2, orden, n2)
         return 'suspensión primero → el registro espera la fila de licencia y se rechaza (NX130), 0 asientos; registro primero → la suspensión espera y llega después, 1 asiento'
+
+    @prueba('T106', 'fase 2 (autorización contable)', 'Registrar a mano y extornar exigen su permiso, por función o por INSERT directo')
+    def _(c):
+        cur = c.cursor(); ctx(cur); d = doc(cur, 'AS'); p = str(escalar(cur, "SELECT id FROM tercero LIMIT 1"))
+        cur.execute("SELECT asiento_registrar('t106',%s,NULL,NULL,'2026-11-10','manual','con permiso',%s)", (d, lineas(('633301', 3, 0, None, None, 'COS'), ('421201', 0, 3, 'tercero', p, None)))); a = cur.fetchone()[0]; c.commit()
+        r1 = espera_error(c, "SELECT asiento_registrar('t106b',%s,NULL,NULL,'2026-11-10','manual','sin permiso',%s)",
+                          (d, lineas(('633301', 3, 0, None, None, 'COS'), ('421201', 0, 3, 'tercero', p, None))), 'NX011', setup=lambda k: ctx(k, EA, U3))
+        r2 = espera_error(c, "INSERT INTO asiento (empresa_id, clave_idempotente, huella, documento_id, periodo, fecha, origen, glosa) VALUES (%s,'t106c',decode(repeat('ab',32),'hex'),%s,'2026-11','2026-11-10','manual','directo')",
+                          (u(EA), d), 'NX011', setup=lambda k: ctx(k, EA, U3))
+        r3 = espera_error(c, "SELECT asiento_extornar(%s,'t106-ext','2026-11-12','extorno sin permiso')", (a,), 'NX011', setup=lambda k: ctx(k, EA, U3))
+        return f'usuario de consulta: registrar {r1}; INSERT directo {r2}; extornar {r3}; con permiso registra'

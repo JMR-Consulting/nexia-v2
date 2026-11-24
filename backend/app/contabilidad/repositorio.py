@@ -1,0 +1,108 @@
+"""SQL de Contabilidad. Las escrituras pasan por las funciones del DDL (asiento_registrar, asiento_extornar,
+periodo_crear, periodo_cerrar), que validan permiso, licencia, periodo, cuadre e inmutabilidad."""
+import json
+
+from sqlalchemy.engine import Connection
+
+from app.db import fila, filas, valor
+
+
+def cuentas(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo
+                          FROM cuenta ORDER BY codigo""")
+
+
+def crear_cuenta(conn: Connection, d: dict) -> dict:
+    return fila(conn, """INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo)
+                         VALUES (app_empresa_id(), :codigo, :nombre, :naturaleza, :padre, :pide_anexo, :pide_centro_costo)
+                         RETURNING codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo""", **d)
+
+
+def periodos(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT trim(periodo) AS periodo, estado FROM periodo_contable ORDER BY periodo DESC')
+
+
+def crear_periodo(conn: Connection, periodo: str) -> None:
+    valor(conn, "SELECT periodo_crear('contabilidad', :p)", p=periodo)
+
+
+def cerrar_periodo(conn: Connection, periodo: str) -> None:
+    valor(conn, 'SELECT periodo_cerrar(:p)', p=periodo)
+
+
+def crear_documento_manual(conn: Connection, fecha: str, moneda: str, tc) -> str:
+    d = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tipo_cambio)
+                       SELECT app_empresa_id(), id, CAST(:f AS date), :m, :tc FROM tipo_documento WHERE codigo = 'AS'
+                       RETURNING id::text""", f=fecha, m=moneda, tc=tc)
+    return d
+
+
+def registrar_asiento(conn: Connection, clave: str, documento: str, fecha: str, glosa: str, lineas: list[dict]) -> str:
+    return valor(conn, """SELECT asiento_registrar(:c, CAST(:d AS uuid), NULL, NULL, CAST(:f AS date), 'manual', :g, CAST(:l AS jsonb))::text""",
+                 c=clave, d=documento, f=fecha, g=glosa, l=json.dumps(lineas))
+
+
+def confirmar_documento(conn: Connection, documento: str, serie: str) -> None:
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', :s)", d=documento, s=serie)
+
+
+def extornar(conn: Connection, asiento: str, clave: str, fecha: str, glosa: str) -> str:
+    return valor(conn, 'SELECT asiento_extornar(CAST(:a AS uuid), :c, CAST(:f AS date), :g)::text', a=asiento, c=clave, f=fecha, g=glosa)
+
+
+SELECT_ASIENTO = """SELECT a.id::text AS id, a.fecha::text AS fecha, trim(a.periodo) AS periodo, a.origen, a.estado, a.glosa,
+                           d.serie, d.numero, a.extorna_asiento_id::text AS extorna_asiento_id,
+                           (SELECT coalesce(sum(cargo), 0.00) FROM asiento_linea l WHERE l.empresa_id = a.empresa_id AND l.asiento_id = a.id) AS total
+                    FROM asiento a JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id"""
+
+
+def asientos(conn: Connection, periodo: str | None) -> list[dict]:
+    return filas(conn, SELECT_ASIENTO + " WHERE (CAST(:p AS text) IS NULL OR a.periodo = CAST(:p AS text)) ORDER BY a.fecha, d.serie, d.numero, a.id", p=periodo)
+
+
+def asiento(conn: Connection, asiento_id: str) -> dict | None:
+    a = fila(conn, SELECT_ASIENTO + ' WHERE a.id = CAST(:i AS uuid)', i=asiento_id)
+    if a:
+        a['lineas'] = lineas(conn, asiento_id)
+    return a
+
+
+def lineas(conn: Connection, asiento_id: str) -> list[dict]:
+    return filas(conn, """SELECT l.orden, c.codigo AS cuenta, c.nombre, l.cargo, l.abono, l.moneda, l.importe_me, l.tipo_cambio,
+                                 l.anexo_tipo, l.anexo_id::text AS anexo_id, cc.codigo AS centro_costo
+                          FROM asiento_linea l JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                          LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
+                          WHERE l.asiento_id = CAST(:i AS uuid) ORDER BY l.orden""", i=asiento_id)
+
+
+def diario(conn: Connection, periodo: str) -> list[dict]:
+    return filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, a.glosa, a.estado, l.orden, c.codigo AS cuenta, c.nombre,
+                                 l.cargo, l.abono
+                          FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                          JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                          WHERE a.periodo = :p AND a.estado IN ('contabilizado','extornado') ORDER BY a.fecha, a.id, l.orden""", p=periodo)
+
+
+def mayor(conn: Connection, cuenta: str, periodo: str) -> dict:
+    inicial = valor(conn, """SELECT coalesce(sum(l.cargo - l.abono), 0.00) FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                             JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                             WHERE c.codigo LIKE :c || '%' AND a.periodo < :p AND a.estado IN ('contabilizado','extornado')""", c=cuenta, p=periodo)
+    movs = filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, a.glosa, c.codigo AS cuenta, l.cargo, l.abono
+                          FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                          JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                          WHERE c.codigo LIKE :c || '%' AND a.periodo = :p AND a.estado IN ('contabilizado','extornado')
+                          ORDER BY a.fecha, a.id, l.orden""", c=cuenta, p=periodo)
+    return {'cuenta': cuenta, 'periodo': periodo, 'saldo_inicial': inicial, 'movimientos': movs}
+
+
+def balance(conn: Connection, periodo: str, nivel: int) -> list[dict]:
+    return filas(conn, """WITH m AS (SELECT left(c.codigo, CAST(:n AS int)) AS cuenta,
+                                            coalesce(sum(l.cargo - l.abono) FILTER (WHERE a.periodo < :p), 0.00) AS saldo_inicial,
+                                            coalesce(sum(l.cargo) FILTER (WHERE a.periodo = :p), 0.00) AS cargos,
+                                            coalesce(sum(l.abono) FILTER (WHERE a.periodo = :p), 0.00) AS abonos,
+                                            coalesce(sum(l.cargo - l.abono), 0.00) AS saldo_final
+                                     FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                                     JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                                     WHERE a.periodo <= :p AND a.estado IN ('contabilizado','extornado') GROUP BY 1)
+                          SELECT m.cuenta, k.nombre, m.saldo_inicial, m.cargos, m.abonos, m.saldo_final
+                          FROM m LEFT JOIN cuenta k ON k.empresa_id = app_empresa_id() AND k.codigo = m.cuenta ORDER BY m.cuenta""", p=periodo, n=nivel)

@@ -117,7 +117,7 @@ class Caso:
         for us, co in ((U, 'contador@demo.pe'), (UA, 'gerente@demo.pe')):
             k.execute("INSERT INTO usuario (id, correo, nombre, clave_hash) VALUES (%s,%s,%s,crypt(%s, gen_salt('bf',4)))", (str(us), co, co, CLAVE.format(co)))
         k.execute("INSERT INTO rol (empresa_id, codigo) VALUES (%s,'operador'),(%s,'gerente')", (e, e))
-        k.execute("INSERT INTO rol_permiso SELECT empresa_id, id, p FROM rol, unnest(ARRAY['documentos.documento.confirmar','contabilidad.periodo.cerrar','costos.periodo.cerrar','contabilidad.plantilla.administrar']) p WHERE codigo='operador'")
+        k.execute("INSERT INTO rol_permiso SELECT empresa_id, id, p FROM rol, unnest(ARRAY['documentos.documento.confirmar','contabilidad.periodo.cerrar','costos.periodo.cerrar','contabilidad.plantilla.administrar','contabilidad.asiento.registrar']) p WHERE codigo='operador'")
         k.execute("INSERT INTO rol_permiso SELECT empresa_id, id, p FROM rol, unnest(ARRAY['costos.operacion.compensar','costos.objeto.reabrir']) p WHERE codigo='gerente'")
         k.execute("INSERT INTO usuario_empresa_rol SELECT %s, %s, id FROM rol WHERE codigo='operador'", (e, str(U)))
         k.execute("INSERT INTO usuario_empresa_rol SELECT %s, %s, id FROM rol WHERE codigo='gerente'", (e, str(UA)))

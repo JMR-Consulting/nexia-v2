@@ -896,6 +896,43 @@ BEGIN
   RETURN v_token;
 END $$;
 
+-- Fase 2 (selector de empresa): abre la sesión en la primera empresa del usuario y luego permite cambiarla
+-- sin volver a pedir la clave. Mismas reglas de credenciales que sesion_abrir (368).
+CREATE FUNCTION sesion_abrir_predeterminada(p_correo text, p_clave text, p_horas int DEFAULT 12) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_ruc text;
+BEGIN
+  SELECT e.ruc INTO v_ruc FROM usuario u JOIN usuario_empresa_rol r ON r.usuario_id = u.id JOIN empresa e ON e.id = r.empresa_id AND e.activa
+  WHERE u.correo = p_correo ORDER BY e.razon_social, e.ruc LIMIT 1;
+  RETURN sesion_abrir(p_correo, p_clave, coalesce(v_ruc, '00000000000'), p_horas);
+END $$;
+
+CREATE FUNCTION sesion_empresas(p_token text) RETURNS TABLE (empresa_id uuid, ruc text, razon_social text, actual boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE s sesion%ROWTYPE;
+BEGIN
+  s := _sesion_valida(p_token);
+  RETURN QUERY SELECT DISTINCT e.id, e.ruc::text, e.razon_social::text, e.id = s.empresa_id
+               FROM usuario_empresa_rol r JOIN empresa e ON e.id = r.empresa_id AND e.activa
+               WHERE r.usuario_id = s.usuario_id ORDER BY 3, 2;
+END $$;
+
+CREATE FUNCTION sesion_cambiar_empresa(p_token text, p_ruc text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE s sesion%ROWTYPE; v_emp uuid; v_token text;
+BEGIN
+  s := _sesion_valida(p_token);
+  SELECT id INTO v_emp FROM empresa WHERE ruc = p_ruc AND activa;
+  IF v_emp IS NULL OR NOT EXISTS (SELECT 1 FROM usuario_empresa_rol WHERE empresa_id = v_emp AND usuario_id = s.usuario_id) THEN
+    RAISE EXCEPTION 'NX001 el usuario no pertenece a la empresa';
+  END IF;
+  UPDATE sesion SET revocada = true WHERE id = s.id;
+  v_token := encode(gen_random_bytes(32), 'hex');
+  INSERT INTO sesion (usuario_id, empresa_id, token_hash, expira_en)
+  VALUES (s.usuario_id, v_emp, digest(v_token, 'sha256'), s.expira_en);
+  RETURN v_token;
+END $$;
+
 CREATE FUNCTION sesion_cerrar(p_token text) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
   UPDATE sesion SET revocada = true WHERE token_hash = digest(p_token, 'sha256') $$;
@@ -1895,6 +1932,14 @@ DECLARE r record;
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.estado <> 'borrador' THEN RAISE EXCEPTION 'NX110 el asiento nace en borrador (211)'; END IF;
+    -- Fase 2: registrar a mano y extornar exigen su permiso, por función o por INSERT directo (el automático lo cubre
+    -- el permiso de la transición del documento que lo origina)
+    IF app_empresa_id() IS NOT NULL AND NEW.origen <> 'automatico'
+       AND NOT usuario_tiene_permiso(NEW.empresa_id, app_usuario_id(),
+                                     CASE WHEN NEW.origen = 'extorno' THEN 'contabilidad.asiento.extornar' ELSE 'contabilidad.asiento.registrar' END) THEN
+      RAISE EXCEPTION 'NX011 registrar un asiento % exige el permiso %', NEW.origen,
+        CASE WHEN NEW.origen = 'extorno' THEN 'contabilidad.asiento.extornar' ELSE 'contabilidad.asiento.registrar' END;
+    END IF;
     IF NEW.origen = 'automatico' THEN                                                     -- 262, 291, 292, 371
       r := contabilidad_regla(NEW.empresa_id, NEW.documento_id);
       IF NOT r.exigible THEN
@@ -1964,6 +2009,7 @@ DECLARE a asiento%ROWTYPE; v_id uuid;
 BEGIN
   IF NOT modulo_habilitado('contabilidad', p_fecha) THEN RAISE EXCEPTION 'NX130 Contabilidad no está habilitada (278)'; END IF;
   SELECT * INTO a FROM asiento WHERE empresa_id = app_empresa_id() AND id = p_asiento FOR UPDATE;   -- dos extornos simultáneos se serializan (318)
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX132 asiento inexistente'; END IF;          -- fase 2: antes un id ajeno caía en un INSERT con nulos
   IF a.estado <> 'contabilizado' THEN RAISE EXCEPTION 'NX116 solo se extorna un asiento contabilizado'; END IF;
   INSERT INTO asiento (empresa_id, clave_idempotente, huella, documento_id, evento_id, periodo, fecha, origen, extorna_asiento_id, glosa)
   VALUES (a.empresa_id, p_clave, digest('extorno|' || a.id, 'sha256'), a.documento_id, a.evento_id, to_char(p_fecha, 'YYYY-MM'), p_fecha, 'extorno', a.id, p_glosa)
@@ -2114,6 +2160,14 @@ CREATE TRIGGER auditar_item AFTER INSERT OR UPDATE OR DELETE ON item FOR EACH RO
 CREATE TRIGGER auditar_cuenta AFTER INSERT OR UPDATE OR DELETE ON cuenta FOR EACH ROW EXECUTE FUNCTION tg_auditar();
 CREATE TRIGGER auditar_objeto_costo AFTER INSERT OR UPDATE OR DELETE ON objeto_costo FOR EACH ROW EXECUTE FUNCTION tg_auditar();
 CREATE TRIGGER auditar_modulo_empresa AFTER INSERT OR UPDATE OR DELETE ON modulo_empresa FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+-- Fase 2: maestros del núcleo con permiso (terceros, ítems, rubros, centros, almacenes, ubicaciones, conversiones)
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON tercero FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON item FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON item_unidad FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON rubro FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON centro_costo FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON almacen FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON ubicacion FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
 CREATE TRIGGER auditar_rol_permiso AFTER INSERT OR UPDATE OR DELETE ON rol_permiso FOR EACH ROW EXECUTE FUNCTION tg_auditar();
 CREATE TRIGGER auditar_usuario_empresa_rol AFTER INSERT OR UPDATE OR DELETE ON usuario_empresa_rol FOR EACH ROW EXECUTE FUNCTION tg_auditar();
 CREATE TRIGGER auditar_plantilla_version AFTER INSERT OR UPDATE OR DELETE ON plantilla_version FOR EACH ROW EXECUTE FUNCTION tg_auditar();
@@ -2384,6 +2438,7 @@ DECLARE f text;
 BEGIN
   -- Funciones de seguridad
   FOREACH f IN ARRAY ARRAY['app_empresa_id()','app_usuario_id()','app_origen()','sesion_abrir(text,text,text,integer)','sesion_cerrar(text)',
+                           'sesion_abrir_predeterminada(text,text,integer)','sesion_empresas(text)','sesion_cambiar_empresa(text,text)',
                            '_sesion_valida(text)','set_contexto(text)'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO nexia_seguridad', f);
   END LOOP;
@@ -2420,6 +2475,7 @@ END $$;
 
 -- API de la aplicación: solo estas funciones
 GRANT EXECUTE ON FUNCTION app_empresa_id(), app_usuario_id(), app_origen(), sesion_abrir(text,text,text,integer), sesion_cerrar(text), set_contexto(text),
+  sesion_abrir_predeterminada(text,text,integer), sesion_empresas(text), sesion_cambiar_empresa(text,text),
   usuario_tiene_permiso(uuid,uuid,text), modulo_habilitado(text,date), modulo_suspender(text,text,boolean),
   documento_transicionar(uuid,text,text,uuid,text), evento_publicar(text,integer,text,uuid,uuid,jsonb,text[],uuid), evento_reclamar(uuid,text),
   evento_marcar_procesado(uuid,text), evento_marcar_error(uuid,text,text), evento_descartar(uuid,text,uuid,text), objeto_costo_reabrir(uuid,uuid,text),
@@ -2452,7 +2508,7 @@ DECLARE f record;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
-             AND p.proname NOT IN ('sesion_abrir','set_contexto') LOOP
+             AND p.proname NOT IN ('sesion_abrir','set_contexto','sesion_abrir_predeterminada','sesion_cambiar_empresa','sesion_empresas') LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO nexia_motor', f.sig);
   END LOOP;
 END $$;
@@ -2565,7 +2621,9 @@ INSERT INTO permiso VALUES
  ('contabilidad.plan.administrar','contabilidad','Administrar el plan de cuentas y las cuentas por rubro',false),
  ('contabilidad.plantilla.administrar','contabilidad','Administrar plantillas de asiento',false),
  ('costos.configuracion.administrar','costos','Configurar componentes y tipos de objeto de costo',false),
- ('costos.periodo.cerrar','costos','Cerrar periodos de costos',true);
+ ('costos.periodo.cerrar','costos','Cerrar periodos de costos',true),
+ ('contabilidad.asiento.registrar','contabilidad','Registrar asientos manuales, importados y de saldo inicial',false),
+ ('nucleo.maestro.administrar','nucleo','Registrar y cambiar terceros, ítems, rubros, centros de costo y almacenes',false);
 INSERT INTO permiso_incompatible VALUES ('inventario.ajuste.aprobar','inventario.ajuste.registrar');
 
 INSERT INTO unidad VALUES ('KGM','Kilogramo','masa'), ('MTR','Metro','longitud'), ('NIU','Unidad','unidad'),
