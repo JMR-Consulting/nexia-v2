@@ -79,6 +79,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
+| P-47 | La instrucción del 24/11 (continuidad, 385 y 386) llegó cortada en §4.4 («Cost…»): reenviar el texto completo | Pablo | Nada; lo recibido está atendido | Abierto |
 
 ## Resueltos
 

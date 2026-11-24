@@ -38,10 +38,12 @@ def crear_documento_manual(conn: Connection, fecha: str, moneda: str, tc) -> str
 
 
 def declarar_total(conn: Connection, documento: str, total) -> None:
-    """Línea económica del documento AS (370, 383, 384; DDL v0.8): el total que debe contabilizarse al confirmarlo,
-    declarado por Contabilidad, dueña del tipo AS, con el propio documento como operación fuente."""
+    """Línea económica del documento AS (370, 383, 384, 385; DDL v0.9): el total que debe contabilizarse al confirmarlo.
+    Contabilidad, dueña del tipo AS, registra primero su operación fuente con su propia función (rol del módulo) y
+    declara la línea con el identificador que generó la base."""
+    fuente = valor(conn, 'SELECT contabilidad_fuente_asiento_manual(CAST(:d AS uuid))', d=documento)
     valor(conn, """SELECT documento_linea_declarar('contabilidad', CAST(:d AS uuid), 'asiento', 'manual', 1, 'declarada', NULL, :t,
-                                                   'contabilidad.asiento_manual', CAST(:d AS uuid))""", d=documento, t=total)
+                                                   'contabilidad.asiento_manual', CAST(:f AS uuid))""", d=documento, t=total, f=str(fuente))
 
 
 def registrar_asiento(conn: Connection, clave: str, documento: str, fecha: str, glosa: str, lineas: list[dict]) -> str:

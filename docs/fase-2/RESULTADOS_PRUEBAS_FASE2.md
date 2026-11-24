@@ -1,18 +1,18 @@
 # Resultados de pruebas · Fase 2
 
-Ejecución real del 2026-11-24 14:33:28 en PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5 (diseño: `pruebas_ddl_v08.py`). El detalle de cada prueba va completo, sin recortar.
+Ejecución real del 2026-11-24 15:04:53 en PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5 (diseño: `pruebas_ddl_v09.py`). El detalle de cada prueba va completo, sin recortar.
 
 ## Resumen
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
-| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.8) e integración por endpoint contra una base creada con Alembic | 131 de 131 pasan |
-| DDL v0.8 `pruebas_ddl_v08.py` | Regresión T01–T118 y cierre definitivo de R4 (T119 obs. 383, T120 obs. 384), como `nexia_app`, con sesiones concurrentes | 119 de 119 pasan (35.8 s) |
-| DDL v0.7 y v0.6 (`pruebas_ddl_v07.py`, `pruebas_ddl_v06.py`) | Las suites ya verificadas, sobre su propio DDL, sin cambios | 117 de 117 y 105 de 105 |
-| Caso integral `caso_integral_v08.py` | 26 pasos hilo → FOB, OS y FE con líneas declaradas por función (valorización y fuente); conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
-| Interfaz | Compilación de producción y recorrido real con Chrome sin interfaz (capturas en `capturas/`) | Compila; pantallas con datos registrados por la API |
+| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.9) e integración por endpoint contra una base creada con Alembic | 145 de 145 pasan |
+| DDL v0.9 `pruebas_ddl_v09.py` | Regresión T01–T120 y observaciones 385 (T121) y 386 (T122), como `nexia_app`, con sesiones concurrentes | 121 de 121 pasan (37.4 s) |
+| DDL v0.8, v0.7 y v0.6 | Las suites ya verificadas, sobre su propio DDL, sin cambios | 119/119, 117/117 y 105/105 |
+| Caso integral `caso_integral_v09.py` | 26 pasos hilo → FOB; 17 operaciones fuente registradas por los módulos dueños; conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
+| Interfaz | Compilación de producción y prueba funcional `frontend/pruebas_funcionales/recorrido.py` con Chrome sin interfaz | Compila; 21 pantallas sin error; alta de rol y rechazo de permiso sensible desde la pantalla |
 
-## R4, su verificación y su cierre (T97–T120, detalle completo)
+## R4, su verificación, su cierre y 385–386 (T97–T122, detalle completo)
 
 | Prueba | Obs. | Descripción | Resultado | Detalle |
 |---|---|---|---|---|
@@ -39,7 +39,9 @@ Ejecución real del 2026-11-24 14:33:28 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 | T117 | 368 | Credenciales nulas por todas las vías de sesión: ninguna crea sesión ni fija contexto | PASA | 17 intentos nulos, vacíos o con token inválido rechazados (sesion_abrir, predeterminada, cambiar empresa, listar empresas, set_contexto); sesiones antes 13, después 13; contexto vacío |
 | T118 | 367 | Privilegios efectivos: matriz completa tabla × operación, sin herencia de roles ni concesiones a PUBLIC; sin autoaprobación ni ampliación indirecta del propio rol | PASA | 19 tablas × 4 operaciones: 0 privilegios de escritura (has_table_privilege), 0 por columna; nexia_app no es miembro de ningún rol, sin superusuario, BYPASSRLS ni CREATEROLE; 0 concesiones a PUBLIC. 24 escrituras ejecutadas (8 tablas × INSERT/UPDATE/DELETE) rechazadas por privilegio. Usar su propia aprobación rechazado: NX035; otorgar a otro rol que él tiene (autorizador) rechazado: NX012; asignarse otro rol (operador) rechazado: NX012. El modelo no tiene roles anidados: un permiso solo llega por rol_permiso del rol asignado |
 | T119 | 383 | Líneas económicas: cantidad e importe obligatorios según la forma de valorizar; cero válido frente a no informado; material del cliente sin capitalizar; diferencias y rollback completo | PASA | kárdex sin cantidad: rechazado al declarar (CHECK de documento_linea); declarada sin importe (no informado): rechazado al declarar (CHECK de documento_linea); motor con importe: rechazado al declarar (CHECK de documento_linea); costo sin importe ni motor (sin_valor): rechazado al declarar (CHECK de documento_linea); costo declarado sin importe: rechazado al declarar (CHECK de documento_linea); asiento calculado por el motor: rechazado al declarar (CHECK de documento_linea); asiento con importe cero: rechazado al declarar (CHECK de documento_linea); línea declarada con importe 0 y kárdex 4 (cero informado ≠ otro valor): rechazado: NX122; 0 filas, borrador; línea declarada con importe 0 y kárdex 0 (muestra sin costo): confirma; material del cliente declarado como valorizado, aun con importe 0: rechazado: NX126; 0 filas, borrador; lote propio declarado sin valor (escaparía de la valorización): rechazado: NX126; 0 filas, borrador; ingreso propio dejado al motor (un ingreso debe declarar su valor): rechazado: NX126; 0 filas, borrador; material del cliente sin valor: confirma con kárdex 0, existencia valorizada en 0 y ningún asiento; salida al motor: declara 4 kg y el kárdex mueve 3: rechazado: NX122; 0 filas, borrador; salida al motor de 4 kg: confirma con el valor calculado por el motor (40.00); acumulación de un servicio dejada al motor (su importe lo fija el documento): rechazado: NX126; 0 filas, borrador |
-| T120 | 384 | Fuente económica autorizada: función, permiso, módulo dueño y habilitado, fuente del módulo, sin escrituras directas, sin duplicados ni suplantación, aislamiento y concurrencia | PASA | usuario con permiso de confirmar, módulo dueño y fuente propia: declara; queda registrado con su usuario y la fuente; usuario sin el permiso de confirmar: rechazado: NX011; módulo que no es dueño (contabilidad declara en un documento de almacenes): rechazado: NX125; módulo dueño con una fuente de otro módulo: rechazado: NX125; documento de otra empresa: rechazado: NX127; efecto que el tipo no declara: rechazado: NX125; INSERT directo: rechazado por privilegio; UPDATE directo: rechazado por privilegio; DELETE directo: rechazado por privilegio; la misma operación fuente en otro documento: rechazado: NX128; la misma línea declarada dos veces: rechazado: NX128; costo acumulado con una fuente distinta de la declarada: rechazado: NX128 al commit, 0 filas; módulo dueño suspendido (Contabilidad): rechazado: NX125; la misma fuente en dos documentos a la vez: la segunda espera al índice único y se rechaza (NX128); una sola línea; declaración por función mientras otra sesión confirma: línea primero → la confirmación espera y se rechaza (NX120); confirmación primero → la declaración espera y se rechaza (NX124) |
+| T120 | 384 | Fuente económica autorizada: función, permiso, módulo dueño y habilitado, fuente del módulo, sin escrituras directas, sin duplicados ni suplantación, aislamiento y concurrencia | PASA | usuario con permiso de confirmar, módulo dueño y fuente propia: declara; queda registrado con su usuario y la fuente; usuario sin el permiso de confirmar: rechazado: NX011; módulo que no es dueño (contabilidad declara en un documento de almacenes): rechazado: NX125; módulo dueño con una fuente de otro módulo: rechazado: NX125; documento de otra empresa: rechazado: NX127; efecto que el tipo no declara: rechazado: NX125; INSERT directo: rechazado por privilegio; UPDATE directo: rechazado por privilegio; DELETE directo: rechazado por privilegio; la misma operación fuente en otro documento: rechazado: NX129 (v0.9: la operación es de otro documento); la misma línea declarada dos veces: rechazado: NX128; costo acumulado con una fuente distinta de la declarada: rechazado: NX128 al commit, 0 filas; módulo dueño suspendido (Contabilidad): rechazado: NX125; la misma operación fuente declarada a la vez en dos líneas: la segunda espera al índice único y se rechaza (NX128); una sola línea; declaración por función mientras otra sesión confirma: línea primero → la confirmación espera y se rechaza (NX120); confirmación primero → la declaración espera y se rechaza (NX124) |
+| T121 | 385 | Fuente económica auténtica: registrada por el módulo dueño con su rol, existente, de la empresa y del documento, única, inmutable, con id de la base, usuario y auditoría; concurrencia | PASA | UUID inventado como fuente: rechazado: NX129; la aplicación inserta una fuente directamente: rechazado por privilegio; el rol de Compras registra una operación de Almacenes: rechazado: NX129; Contabilidad registra una operación sobre un documento de Almacenes: rechazado: NX129; registro inexistente en la tabla del módulo: rechazado: NX129; usuario sin permiso pide al módulo registrar: rechazado: NX011; el módulo intenta imponer el identificador: la base genera otro; la fuente queda con el usuario real, el módulo y el tipo; cada registro deja su fila de auditoría; el mismo registro del módulo dos veces: rechazado: NX128; UPDATE de una fuente: rechazado por privilegio; DELETE de una fuente: rechazado por privilegio; fuente registrada para otro documento: rechazado: NX129; fuente existente con otro tipo declarado: rechazado: NX129; la fuente de EA es invisible desde EB (RLS); EB no puede referenciarla; operación fuente para un documento ya confirmado: rechazado: NX124; el mismo registro del módulo a la vez en dos sesiones: la segunda espera al índice único y se rechaza (NX128); una sola fuente; Contabilidad: fuente de asiento manual para un documento que no es AS: rechazado: NX129; Contabilidad: usuario sin permiso de registrar asientos: rechazado: NX011; Contabilidad: la misma fuente dos veces: rechazado: NX128; Contabilidad: el asiento manual registra su fuente contabilidad.asiento_manual con su rol |
+| T122 | 386 | Fuente de costos: mismo UUID con otro tipo de fuente se rechaza al commit con rollback completo; comparación conjunta y segura frente a NULL | PASA | comparación de fila: otro tipo → distinta; NULL frente a tipo → distinta; mismo tipo e id → igual; la línea declara la fuente compra:<id> y la acumulación registra conformidad:<el mismo id>: rechazado: NX128 al commit; rollback completo (documento, fuente, líneas, kárdex, costo, asiento: 0 filas nuevas); mismo tipo y mismo id: confirma |
 
 ## Regresión de diseño T01–T96
 
@@ -141,7 +143,7 @@ Ejecución real del 2026-11-24 14:33:28 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 | T95 | 301 | PASA |
 | T96 | 305 | PASA |
 
-Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69, T102 y T103 declaran líneas económicas (v0.7, 370 y 374); T44 prueba la frontera del corte bajo la regla única (v0.7, 371); declaración por función, fuente de T102, UPDATE de T107 y Almacenes en la semilla (v0.8, 384). Detalle en `RESPUESTA_VERIFICACION_R4.md` y `RESPUESTA_CIERRE_DEFINITIVO_R4.md`.
+Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69, T102 y T103 declaran líneas económicas (v0.7, 370 y 374); T44 prueba la frontera del corte bajo la regla única (v0.7, 371); declaración por función, fuente de T102, UPDATE de T107 y Almacenes en la semilla (v0.8, 384); fuentes registradas por el módulo, T120 y texto de T61 (v0.9, 385). Detalle en `RESPUESTA_VERIFICACION_R4.md`, `RESPUESTA_CIERRE_DEFINITIVO_R4.md` y `RESPUESTA_OBSERVACIONES_385_386.md`.
 
 ## Backend: pruebas por archivo
 
@@ -169,9 +171,14 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_get_contabilidad_mayor.py` | test_no_incluye_otra_empresa | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_cuenta_con_inyeccion_sql_responde_422 | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_get_seguridad_permisos.py` | test_catalogo_completo_de_permisos_con_su_sensibilidad | PASA |
+| `integration/test_get_seguridad_permisos.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_seguridad_roles.py` | test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios | PASA |
 | `integration/test_get_seguridad_roles.py` | test_no_muestra_roles_de_otra_empresa | PASA |
 | `integration/test_get_seguridad_roles.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_get_seguridad_usuarios.py` | test_lista_los_usuarios_de_la_empresa_con_sus_roles | PASA |
+| `integration/test_get_seguridad_usuarios.py` | test_no_lista_usuarios_de_otra_empresa | PASA |
+| `integration/test_get_seguridad_usuarios.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_tercero.py` | test_ver_tercero_propio | PASA |
 | `integration/test_get_tercero.py` | test_tercero_de_otra_empresa_no_existe_para_la_sesion | PASA |
 | `integration/test_get_tercero.py` | test_id_que_no_es_uuid_responde_422 | PASA |
@@ -201,6 +208,7 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_contabilidad_asiento_extorno.py` | test_extornar_sin_permiso_responde_403 | PASA |
 | `integration/test_post_contabilidad_asiento_extorno.py` | test_extornar_asiento_de_otra_empresa_no_lo_toca | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_registra_contabiliza_y_confirma_su_documento | PASA |
+| `integration/test_post_contabilidad_asientos.py` | test_la_linea_economica_nace_de_la_operacion_fuente_de_contabilidad | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_descuadrado_responde_409_y_no_deja_rastro | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_cuenta_agrupadora_no_recibe_movimiento | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_cuenta_que_pide_anexo_sin_anexo_responde_409 | PASA |
@@ -247,6 +255,14 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_seguridad_roles.py` | test_usuario_sin_permiso_de_seguridad_responde_403_y_no_persiste | PASA |
 | `integration/test_post_seguridad_roles.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_seguridad_roles.py` | test_el_rol_se_crea_en_la_empresa_de_la_sesion | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_asignar_un_rol_sin_permisos_sensibles | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_nadie_se_asigna_roles_a_si_mismo | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_rol_con_permisos_sensibles_sin_aprobacion_responde_403 | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_usuario_inexistente_responde_404 | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_rol_de_otra_empresa_responde_404 | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_rol_id_mal_formado_responde_422 | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_usuario_sin_permiso_de_seguridad_responde_403 | PASA |
+| `integration/test_post_seguridad_usuario_roles.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_persiste_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_duplicado_responde_409 | PASA |
 | `integration/test_post_terceros.py` | test_el_mismo_documento_puede_existir_en_otra_empresa | PASA |

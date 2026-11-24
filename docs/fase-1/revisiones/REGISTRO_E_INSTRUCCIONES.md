@@ -75,6 +75,7 @@ Se entrega `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Copiar tal cual:
 | 23/11/2026 | Revisión 4 (informe no archivado; resumido en la autorización de la fase 2) | 5 críticas (367, 368, 370, 371, 377) y 369–382 | Diseño aprobado; críticas obligatorias antes de consolidar DDL y Alembic | `fase-2/RESPUESTA_REVISION_4.md` (v0.6, T97–T106) |
 | 24/11/2026 | Verificación focalizada del cierre de R4 | 5 críticas parciales; 369–382 transcritas; 0 regresiones nuevas | No autorizar merge hasta inspeccionar DDL y arnés y completar casos | `fase-2/RESPUESTA_VERIFICACION_R4.md` (v0.7, T107–T118) |
 | 24/11/2026 | Verificación técnica definitiva (v0.7) | 10 de 12 cerradas; 383 (crítica) y 384 (alta) bloqueantes | Fusión condicionada a 383 y 384 | `fase-2/RESPUESTA_CIERRE_DEFINITIVO_R4.md` (v0.8, T119–T120) |
+| 24/11/2026 | Dirección del proyecto sobre v0.8 | 383 cerrada; 384 parcial: 385 (autenticidad de la fuente) y 386 (tipo + id) | Continuar fase 2; fusión tras 385 y 386 | `fase-2/RESPUESTA_OBSERVACIONES_385_386.md` (v0.9, T121–T122) |
 
 ## Verificación técnica definitiva (DDL v0.7) · instrucción para el revisor
 

@@ -176,3 +176,25 @@
 - Sigue: la autorización final de la fusión; la fase 2 funcional (roles, licencias, plantillas para 382).
 - Desarrollo (24/11, tarde): administración de roles (2.2): listar, crear y otorgar permisos por las funciones de la base (permiso, sin ampliar el rol propio, aprobación para lo sensible); pantalla «Roles y permisos» (captura 07); 18 pruebas de integración. Base de demostración recreada en v0.8. Backend 131 de 131.
 
+## 2026-11-24 · Observaciones 385 y 386 (DDL v0.9) y seguridad en la API
+
+- Recibido: 383 aprobada; 384 condicionada a 385 y 386; continuidad de la fase 2. El texto llegó cortado en §4.4 (P-47).
+- Hecho:
+  - DDL v0.9: `operacion_fuente`, registrada solo por el rol del módulo dueño, con id de la base, única, inmutable y auditada; la función real de Contabilidad para el asiento manual (385).
+  - Comparación conjunta tipo + id con IS DISTINCT FROM; la v0.8 comparaba solo el id (386).
+  - T121 y T122. Andamiaje de módulos de prueba (`fuentes_v09.py`). Diccionario v0.9.
+  - API y pantallas de catálogo de permisos, usuarios y asignación de roles. Prueba funcional automatizada de la interfaz.
+- Verificado:
+  - Diseño: 121 de 121 en dos corridas.
+  - Suites v0.8 y v0.7 sin cambios. Caso integral v0.9 sin diferencias.
+  - Backend: 145 de 145. Recorrido de 21 pantallas sin error.
+- Falló y se corrigió:
+  - Los roles de módulo se creaban antes de cargar el catálogo; se usa la lista fija y se verifica que estén todos.
+  - La tabla de andamiaje sin RLS hacía fallar T61; ahora tiene RLS forzada.
+  - El servidor de desarrollo no tomó las rutas nuevas hasta reiniciarlo.
+  - La suite del backend cambia la clave de `nexia_app`, que es un rol global del clúster; en local hay que restaurarla para el servidor de desarrollo.
+- Sigue:
+  - La autorización de la fusión.
+  - Obs. 382: motor de plantillas que regenere el caso integral desde la aplicación.
+  - Licencias y maestros con alta.
+

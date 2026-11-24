@@ -335,6 +335,7 @@ export function Consulta({ titulo, ruta, conPeriodo, columnas, nota }) {
 
 export function Roles() {
   const { datos, error, cargar } = useDatos('/seguridad/roles', null, [])
+  const permisos = useDatos('/seguridad/permisos', null, []).datos || []
   const [nuevo, setNuevo] = useState('')
   const [otorgar, setOtorgar] = useState({ rol: '', permiso: '', aprobacion_id: '' })
   const [err, setErr] = useState(null)
@@ -349,7 +350,8 @@ export function Roles() {
       </div>
       <div className="fila">
         <label>Rol<select value={otorgar.rol} onChange={(e) => setOtorgar({ ...otorgar, rol: e.target.value })}><option value="">—</option>{(datos || []).map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
-        <label>Permiso<input value={otorgar.permiso} placeholder="contabilidad.asiento.registrar" onChange={(e) => setOtorgar({ ...otorgar, permiso: e.target.value })} /></label>
+        <label>Permiso<input list="catalogo-permisos" value={otorgar.permiso} placeholder="contabilidad.asiento.registrar" onChange={(e) => setOtorgar({ ...otorgar, permiso: e.target.value })} /></label>
+        <datalist id="catalogo-permisos">{permisos.map((p) => <option key={p.codigo} value={p.codigo}>{p.descripcion}{p.sensible ? ' · sensible' : ''}</option>)}</datalist>
         <label>Aprobación<input value={otorgar.aprobacion_id} placeholder="solo permisos sensibles" onChange={(e) => setOtorgar({ ...otorgar, aprobacion_id: e.target.value })} /></label>
         <button disabled={!otorgar.rol || !otorgar.permiso} onClick={() => accion(async () => {
           await api(`/seguridad/roles/${otorgar.rol}/permisos`, { metodo: 'POST', cuerpo: { permiso: otorgar.permiso, ...(otorgar.aprobacion_id ? { aprobacion_id: otorgar.aprobacion_id } : {}) } })
@@ -359,6 +361,29 @@ export function Roles() {
       <Error error={err || error} />
       <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Rol' }, { campo: 'usuarios', titulo: 'Usuarios', num: true },
         { campo: 'permisos', titulo: 'Permisos', ver: (r) => (r.permisos.length ? r.permisos.join(' · ') : '—') }]} />
+    </>
+  )
+}
+
+export function Usuarios() {
+  const { datos, error, cargar } = useDatos('/seguridad/usuarios', null, [])
+  const roles = useDatos('/seguridad/roles', null, []).datos || []
+  const [asignar, setAsignar] = useState({ usuario: '', rol_id: '', aprobacion_id: '' })
+  const [err, setErr] = useState(null)
+  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <h2>Usuarios</h2>
+      <p className="nota">Nadie se asigna roles a sí mismo. Un rol con permisos sensibles exige la aprobación de otro usuario.</p>
+      <div className="fila">
+        <label>Usuario<select value={asignar.usuario} onChange={(e) => setAsignar({ ...asignar, usuario: e.target.value })}><option value="">—</option>{(datos || []).map((u) => <option key={u.id} value={u.id}>{u.correo}</option>)}</select></label>
+        <label>Rol<select value={asignar.rol_id} onChange={(e) => setAsignar({ ...asignar, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <label>Aprobación<input value={asignar.aprobacion_id} placeholder="solo roles sensibles" onChange={(e) => setAsignar({ ...asignar, aprobacion_id: e.target.value })} /></label>
+        <button disabled={!asignar.usuario || !asignar.rol_id} onClick={() => accion(() => api(`/seguridad/usuarios/${asignar.usuario}/roles`, { metodo: 'POST', cuerpo: { rol_id: asignar.rol_id, ...(asignar.aprobacion_id ? { aprobacion_id: asignar.aprobacion_id } : {}) } }))}>Asignar rol</button>
+      </div>
+      <Error error={err || error} />
+      <Tabla filas={datos} columnas={[{ campo: 'correo', titulo: 'Correo' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'activo', titulo: 'Activo', ver: (u) => (u.activo ? 'sí' : 'no') },
+        { campo: 'roles', titulo: 'Roles', ver: (u) => (u.roles.length ? u.roles.join(' · ') : '—') }]} />
     </>
   )
 }

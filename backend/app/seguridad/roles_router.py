@@ -1,4 +1,4 @@
-"""Seguridad: administración de roles y de sus permisos (etapa 2.2)."""
+"""Seguridad: catálogo de permisos, roles con sus permisos y usuarios con sus roles (etapa 2.2)."""
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,3 +45,31 @@ def otorgar_permiso(datos: PermisoOtorgado, rol_id: str = Path(pattern=UUID_RE),
             raise ErrorNegocio(422, 'DATOS', 'permiso inexistente')
         repo.otorgar_permiso(conn, rol_id, datos.permiso, datos.aprobacion_id)
         return repo.rol(conn, rol_id)
+
+
+class RolAsignado(Estricto):
+    rol_id: str = Field(pattern=UUID_RE)
+    aprobacion_id: str | None = Field(default=None, pattern=UUID_RE)
+
+
+@router.get('/permisos')
+def catalogo_permisos(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.permisos(conn)
+
+
+@router.get('/usuarios')
+def listar_usuarios(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.usuarios(conn)
+
+
+@router.post('/usuarios/{usuario_id}/roles')
+def asignar_rol(datos: RolAsignado, usuario_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        if repo.usuario(conn, usuario_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'usuario inexistente')
+        if repo.rol(conn, datos.rol_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'rol inexistente')
+        repo.asignar_rol(conn, usuario_id, datos.rol_id, datos.aprobacion_id)
+        return repo.usuario(conn, usuario_id)

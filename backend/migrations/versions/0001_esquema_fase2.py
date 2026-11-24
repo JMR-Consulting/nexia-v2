@@ -1,4 +1,4 @@
-"""Esquema de la fase 2: núcleo, plataforma y contabilidad (DDL v0.8: cierre definitivo de R4, observaciones 383 y 384).
+"""Esquema de la fase 2: núcleo, plataforma y contabilidad (DDL v0.9: observaciones 385 y 386).
 
 Mientras la rama no se fusione a main, 0001 sigue al DDL vigente (D-069); después, cada cambio es una migración nueva.
 

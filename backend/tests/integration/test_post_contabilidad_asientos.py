@@ -19,6 +19,17 @@ def test_registra_contabiliza_y_confirma_su_documento(cliente, url_admin_bd):
     assert ejecutar(url_admin_bd, """SELECT d.estado, d.serie, d.numero FROM asiento a JOIN documento d ON d.id = a.documento_id WHERE a.id = %s""", (cuerpo['id'],)) == [('confirmado', 'MAN', 1)]
 
 
+
+def test_la_linea_economica_nace_de_la_operacion_fuente_de_contabilidad(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    r = cliente.post('/api/contabilidad/asientos', headers=cabecera(token(cliente, e['admin'])), json=CUADRADO)
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, """SELECT f.modulo, f.tipo, f.referencia = d.id::text, u.correo, l.fuente_tipo, l.fuente_id = f.id, l.valorizacion, l.importe::text
+                                     FROM asiento a JOIN documento d ON d.id = a.documento_id
+                                     JOIN operacion_fuente f ON f.documento_id = d.id JOIN usuario u ON u.id = f.registrado_por
+                                     JOIN documento_linea l ON l.documento_id = d.id
+                                     WHERE a.id = %s""", (r.json()['id'],)) == [('contabilidad', 'asiento_manual', True, e['admin'], 'contabilidad.asiento_manual', True, 'declarada', '5000.00')]
+
 def test_descuadrado_responde_409_y_no_deja_rastro(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.post('/api/contabilidad/asientos', headers=cabecera(token(cliente, e['admin'])),

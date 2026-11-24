@@ -15,10 +15,13 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 7b | 0 · R4 | Verificación técnica definitiva del revisor sobre v0.7 | H | 24/11: 10 de 12 cerradas; 383 y 384 bloqueantes |
 | 7c | 0 · R4 | 383 integridad de las líneas económicas (crítica) | H | DDL v0.8; T119 |
 | 7d | 0 · R4 | 384 autorización de la fuente económica (bloqueante) | H | DDL v0.8; T120 |
-| 7e | 0 · R4 | Autorización final de fusión a main | N | Evidencia entregada (RESPUESTA_CIERRE_DEFINITIVO_R4.md); espera autorización |
+| 7e | 0 · R4 | 383 aprobada; 384 condicionada a 385 y 386 | H | Instrucción del 24/11 (tarde) |
+| 7f | 0 · R4 | 385 autenticidad de la fuente económica | H | DDL v0.9 (operacion_fuente, roles de módulo); T121 |
+| 7g | 0 · R4 | 386 correspondencia tipo + id de la fuente de costos | H | DDL v0.9; T122 |
+| 7h | 0 · R4 | Autorización final de fusión a main | N | Evidencia entregada (RESPUESTA_OBSERVACIONES_385_386.md); espera autorización |
 | 8 | 2.1 | Estructura del repositorio: backend, frontend, docs | H | árbol en la rama |
 | 9 | 2.1 | Python, FastAPI, SQLAlchemy 2 y PostgreSQL 16 | H | backend/requirements.txt |
-| 10 | 2.1 | Alembic con una sola cabeza, igual al DDL vigente (v0.8) | H | test_migraciones_equivalencia |
+| 10 | 2.1 | Alembic con una sola cabeza, igual al DDL vigente (v0.9) | H | test_migraciones_equivalencia |
 | 11 | 2.1 | Credenciales fuera del repositorio | H | .env.example, preparar_bd.sh, rol NOLOGIN en el DDL |
 | 12 | 2.1 | Pruebas automatizadas: unitarias, de módulo e integración | H | 87 pasan |
 | 13 | 2.1 | CI | H | GitHub Actions run 45327935332 en verde |
@@ -27,12 +30,12 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 16 | 2.2 | Empresas: alta configurada por script | H | scripts/configurar_empresa.py |
 | 17 | 2.2 | Autenticación, sesión con token y selector de empresa | H | 5 archivos de integración auth; captura 01 |
 | 18 | 2.2 | Roles, permisos y segregación en la base | H | T99–T101 |
-| 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles: listar, crear y otorgar permisos (API, 3 archivos de integración, pantalla, captura 07). Falta asignar y quitar roles a usuarios, revocar permisos y emitir aprobaciones desde la UI |
+| 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles (listar, crear, otorgar), catálogo de permisos, usuarios y asignación de roles: 6 endpoints con pruebas, pantallas «Roles y permisos» y «Usuarios» (capturas 07, 08). Falta quitar roles, revocar permisos, alta de usuarios y emitir aprobaciones desde la UI |
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |
 | 23 | 2.2 | Configuración general | N | Pendiente |
-| 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas y valorizadas (370, 374, 383, 384) | H | DDL v0.8, T01–T120 |
+| 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas, valorizadas y con fuente auténtica (370, 374, 383–386) | H | DDL v0.9, T01–T122 |
 | 25 | 2.3 | Eventos, auditoría y evidencias en la base | H | DDL v0.6; consulta de auditoría en la UI |
 | 26 | 2.3 | Kárdex, lotes, existencias y motor de costos en la base | H | DDL v0.6, caso integral v0.6 |
 | 27 | 2.3 | API de escritura de documentos, kárdex y costos | N | Solo hay consultas |
@@ -54,5 +57,6 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 43 | 2.5 | Pantallas contables | H | Capturas 03–05 |
 | 44 | 2.5 | Trazabilidad documental | H | Captura 06 |
 | 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |
-| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 20 de 32 endpoints tienen archivo (24/11: cuentas, periodos, diario, mayor y los 3 de roles) |
+| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 23 de 35 endpoints tienen archivo |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |
+| 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 21 pantallas, alta de rol y rechazo de permiso sensible |

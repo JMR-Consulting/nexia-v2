@@ -28,3 +28,26 @@ def otorgar_permiso(conn: Connection, rol_id: str, permiso: str, aprobacion: str
 
 def permiso_existe(conn: Connection, permiso: str) -> bool:
     return bool(valor(conn, 'SELECT EXISTS (SELECT 1 FROM permiso WHERE codigo = :p)', p=permiso))
+
+
+def permisos(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT codigo, modulo, descripcion, sensible FROM permiso ORDER BY codigo')
+
+
+_USUARIO = """SELECT u.id::text AS id, u.correo, u.nombre, u.activo,
+                     array(SELECT r.codigo FROM usuario_empresa_rol x JOIN rol r ON r.empresa_id = x.empresa_id AND r.id = x.rol_id
+                           WHERE x.empresa_id = app_empresa_id() AND x.usuario_id = u.id ORDER BY r.codigo) AS roles
+              FROM usuario u"""
+
+
+def usuarios(conn: Connection) -> list[dict]:
+    return filas(conn, _USUARIO + """ WHERE EXISTS (SELECT 1 FROM usuario_empresa_rol x WHERE x.empresa_id = app_empresa_id() AND x.usuario_id = u.id)
+                                      ORDER BY u.correo""")
+
+
+def usuario(conn: Connection, usuario_id: str) -> dict | None:
+    return fila(conn, _USUARIO + ' WHERE u.id = CAST(:u AS uuid)', u=usuario_id)
+
+
+def asignar_rol(conn: Connection, usuario_id: str, rol_id: str, aprobacion: str | None) -> None:
+    valor(conn, 'SELECT usuario_rol_asignar(CAST(:u AS uuid), CAST(:r AS uuid), CAST(:a AS uuid))', u=usuario_id, r=rol_id, a=aprobacion)

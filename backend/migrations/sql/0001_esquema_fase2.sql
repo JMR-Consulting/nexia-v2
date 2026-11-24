@@ -1,5 +1,9 @@
 -- =====================================================================================
--- NEX.IA v2 · DDL · Fase 2 (núcleo, plataforma y contabilidad) · v0.8
+-- NEX.IA v2 · DDL · Fase 2 (núcleo, plataforma y contabilidad) · v0.9
+-- v0.9 (observaciones 385 y 386): la fuente de una línea económica es una operación registrada por el propio módulo
+-- dueño (operacion_fuente): identificador generado por la base, registro solo por las funciones del módulo, que se
+-- ejecutan con su rol (nexia_mod_<módulo>), única por registro del módulo e inmutable. La acumulación de costo debe
+-- coincidir con la fuente de su línea en tipo e identificador a la vez, con comparación segura frente a NULL.
 -- v0.8 (cierre definitivo de R4, observaciones 383 y 384): cada línea económica declara cómo se valoriza
 -- (declarada, por el motor o sin valor en kárdex), con cantidad obligatoria en kárdex e importe obligatorio cuando es
 -- declarada; los materiales ajenos y los lotes del libro de costos no se capitalizan en kárdex. Las líneas solo se
@@ -16,7 +20,7 @@
 -- concurrencia en asientos, objetos y periodos, reclamo de eventos, efectos obligatorios atómicos,
 -- conciliación por fuente, objeto y periodo (revisión R3).
 -- PostgreSQL 16. Ejecutable de punta a punta sobre una base vacía:
---   psql -v ON_ERROR_STOP=1 -f DDL_FASE2_v0.8.sql
+--   psql -v ON_ERROR_STOP=1 -f DDL_FASE2_v0.9.sql
 -- No es código productivo: es el esquema de diseño que se convierte en migraciones Alembic
 -- al iniciar la fase 2. Cada bloque indica las observaciones de la revisión R2 que atiende.
 -- =====================================================================================
@@ -360,6 +364,24 @@ CREATE TABLE documento_transicion (
   CHECK (autorizado_por IS NULL OR autorizado_por <> usuario_id)          -- 192
 );
 
+-- 385 (v0.9): operación fuente. La registra el módulo dueño del documento, con su rol propio, desde sus funciones
+-- autorizadas: la aplicación no puede insertarla. El identificador lo genera la base (no se acepta uno del cliente);
+-- (módulo, tipo, referencia) identifica el registro operativo del módulo y es único, de modo que la misma operación no
+-- se registra dos veces. La plataforma no lee tablas de los módulos (D-013): el módulo verifica su propio registro
+-- antes de llamar, y la plataforma verifica empresa, módulo, documento, usuario e inmutabilidad.
+CREATE TABLE operacion_fuente (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  tipo text NOT NULL CHECK (tipo ~ '^[a-z0-9_]{2,40}$'),
+  referencia text NOT NULL CHECK (length(referencia) BETWEEN 1 AND 200),
+  documento_id uuid NOT NULL,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (empresa_id, modulo, tipo, referencia), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)
+);
+
 -- 370, 374 (v0.7): líneas económicas del documento. El módulo dueño del documento declara, mientras está en borrador
 -- o en la misma transacción que lo confirma, qué efecto produce cada línea y por cuánto. Los efectos de kárdex y de
 -- costo se atan a su línea por la clave económica concepto:documento:línea; el asiento, por su total. Al confirmar se
@@ -385,6 +407,7 @@ CREATE TABLE documento_linea (
   PRIMARY KEY (empresa_id, documento_id, efecto, concepto, linea),
   UNIQUE (empresa_id, efecto, fuente_tipo, fuente_id),
   FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, fuente_id) REFERENCES operacion_fuente(empresa_id, id),     -- 385: la fuente existe
   CHECK (efecto <> 'kardex' OR cantidad IS NOT NULL),                                     -- 383
   CHECK ((valorizacion = 'declarada') = (importe IS NOT NULL)),                           -- 383: declarada ⇔ importe informado
   CHECK (efecto <> 'costo' OR valorizacion IN ('declarada','motor')),
@@ -1441,7 +1464,7 @@ CREATE FUNCTION documento_linea_declarar(p_modulo text, p_documento uuid, p_efec
                                          p_valorizacion text, p_cantidad numeric, p_importe numeric,
                                          p_fuente_tipo text, p_fuente_id uuid) RETURNS void
 LANGUAGE plpgsql AS $$
-DECLARE d documento%ROWTYPE; t tipo_documento%ROWTYPE; v_perm text;
+DECLARE d documento%ROWTYPE; t tipo_documento%ROWTYPE; v_perm text; f operacion_fuente%ROWTYPE;
 BEGIN
   SELECT * INTO d FROM documento WHERE empresa_id = app_empresa_id() AND id = p_documento;
   IF NOT FOUND THEN RAISE EXCEPTION 'NX127 documento inexistente'; END IF;
@@ -1457,6 +1480,14 @@ BEGIN
   END IF;
   IF p_fuente_tipo IS NULL OR left(p_fuente_tipo, length(t.modulo) + 1) <> t.modulo || '.' THEN
     RAISE EXCEPTION 'NX125 la operación fuente % no pertenece al módulo % (384)', coalesce(p_fuente_tipo, '-'), t.modulo;
+  END IF;
+  -- 385 (v0.9): la fuente existe, es de esta empresa (RLS), de este documento, del módulo dueño y del tipo declarado
+  SELECT * INTO f FROM operacion_fuente WHERE empresa_id = d.empresa_id AND id = p_fuente_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NX129 la operación fuente % no está registrada por el módulo en esta empresa (385)', coalesce(p_fuente_id::text, '-');
+  END IF;
+  IF f.documento_id <> d.id OR f.modulo <> t.modulo OR f.modulo || '.' || f.tipo IS DISTINCT FROM p_fuente_tipo THEN
+    RAISE EXCEPTION 'NX129 la operación fuente % es %.% del documento %, no % del documento % (385)', f.id, f.modulo, f.tipo, f.documento_id, coalesce(p_fuente_tipo, '-'), d.id;
   END IF;
   SELECT x.permiso INTO v_perm FROM tipo_documento_transicion x
   WHERE x.empresa_id = d.empresa_id AND x.tipo_documento_id = t.id AND x.maquina_version = t.maquina_publicada
@@ -2355,7 +2386,7 @@ CREATE TRIGGER auditar_transicion AFTER INSERT ON documento_transicion FOR EACH 
 -- -------------------------------------------------------------------------------------
 CREATE FUNCTION tg_documento_efectos() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE t tipo_documento%ROWTYPE; d documento%ROWTYPE; e text; v_falta text[] := '{}'; v_exige boolean; x record; v_func char(3); v_cant numeric; v_imp numeric;
-        v_tipo text; v_valorizable boolean; v_fuente uuid;
+        v_tipo text; v_valorizable boolean; v_fuente uuid; v_fuente_tipo text;
 BEGIN
   IF NEW.estado_nuevo <> 'confirmado' THEN RETURN NULL; END IF;
   SELECT * INTO d FROM documento WHERE empresa_id = NEW.empresa_id AND id = NEW.documento_id;
@@ -2388,18 +2419,19 @@ BEGIN
   END IF;
   -- 370 (v0.7) · integridad respecto del documento fuente: cada línea económica declarada tiene su efecto con la
   -- cantidad y el importe declarados, y ningún efecto de kárdex o costo queda fuera de las líneas (374)
-  FOR x IN SELECT l.efecto, l.linea, l.cantidad, l.importe, l.valorizacion, l.fuente_id, l.concepto || ':' || l.documento_id || ':' || l.linea AS clave
+  FOR x IN SELECT l.efecto, l.linea, l.cantidad, l.importe, l.valorizacion, l.fuente_id, l.concepto || ':' || l.documento_id || ':' || l.linea AS clave,
+                  (SELECT f.tipo FROM operacion_fuente f WHERE f.empresa_id = l.empresa_id AND f.id = l.fuente_id) AS fuente_tipo
            FROM documento_linea l WHERE l.empresa_id = d.empresa_id AND l.documento_id = d.id AND l.efecto IN ('kardex','costo')
              AND l.efecto = ANY (t.efectos) ORDER BY 1, 2 LOOP
     IF x.efecto = 'kardex' THEN
-      SELECT m.cantidad, m.costo_total, m.tipo, (lt.propietario_tercero_id IS NULL AND lt.valoracion = 'kardex'), NULL::uuid
-      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente
+      SELECT m.cantidad, m.costo_total, m.tipo, (lt.propietario_tercero_id IS NULL AND lt.valoracion = 'kardex'), NULL::uuid, NULL::text
+      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente, v_fuente_tipo
       FROM movimiento_inventario m JOIN lote lt ON lt.empresa_id = m.empresa_id AND lt.id = m.lote_id
       WHERE m.empresa_id = d.empresa_id AND m.documento_id = d.id AND m.clave_idempotente = x.clave;
     ELSE
       SELECT NULL::numeric, coalesce((SELECT sum(m.importe) FROM movimiento_costo m WHERE m.empresa_id = oc.empresa_id AND m.operacion_id = oc.id AND m.importe > 0), 0),
-             oc.tipo, true, oc.fuente_id
-      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente FROM operacion_costo oc
+             oc.tipo, true, oc.fuente_id, oc.fuente_tipo
+      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente, v_fuente_tipo FROM operacion_costo oc
       WHERE oc.empresa_id = d.empresa_id AND oc.documento_id = d.id AND oc.clave_idempotente = x.clave;
     END IF;
     IF NOT FOUND THEN
@@ -2413,9 +2445,11 @@ BEGIN
       RAISE EXCEPTION 'NX126 la línea % (%) se declaró % y el efecto es % sobre % (383)', x.linea, x.efecto, x.valorizacion, v_tipo,
         CASE WHEN v_valorizable THEN 'lote propio valorizado' ELSE 'lote sin valor en kárdex (ajeno o del libro de costos)' END;
     END IF;
-    -- 384 (v0.8): una acumulación de costo nace de la operación fuente declarada en la línea
-    IF x.efecto = 'costo' AND v_fuente IS NOT NULL AND v_fuente <> x.fuente_id THEN
-      RAISE EXCEPTION 'NX128 la línea % declara la fuente % y la operación de costo registra la fuente % (384)', x.linea, x.fuente_id, v_fuente;
+    -- 384, 386 (v0.9): una acumulación de costo nace de la operación fuente de su línea: tipo e identificador a la vez,
+    -- con IS DISTINCT FROM (un NULL en cualquiera de los dos lados también es diferencia)
+    IF x.efecto = 'costo' AND v_tipo = 'acumulacion' AND (v_fuente_tipo, v_fuente) IS DISTINCT FROM (x.fuente_tipo, x.fuente_id) THEN
+      RAISE EXCEPTION 'NX128 la línea % declara la fuente %:% y la acumulación registra %:% (384, 386)', x.linea,
+        coalesce(x.fuente_tipo, '-'), x.fuente_id, coalesce(v_fuente_tipo, '-'), coalesce(v_fuente::text, '-');
     END IF;
     IF x.cantidad IS NOT NULL AND v_cant IS DISTINCT FROM x.cantidad OR x.importe IS NOT NULL AND v_imp IS DISTINCT FROM x.importe
        OR x.valorizacion = 'motor' AND v_imp IS NULL THEN
@@ -2510,6 +2544,56 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER documento_linea_guard BEFORE INSERT OR UPDATE OR DELETE ON documento_linea FOR EACH ROW EXECUTE FUNCTION tg_documento_linea();
+
+-- 385 (v0.9): solo el rol del módulo dueño inserta su operación fuente (su función autorizada se ejecuta con ese rol);
+-- el documento es de ese módulo y está en borrador o en la transacción que lo confirma; identificador, usuario y fecha
+-- los pone la base; nada se modifica ni se borra después.
+CREATE FUNCTION tg_operacion_fuente() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_modulo text; v_estado text; v_xmin xid;
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    RAISE EXCEPTION 'NX129 una operación fuente no se modifica ni se elimina (385)';
+  END IF;
+  IF current_user <> 'nexia_mod_' || NEW.modulo THEN
+    RAISE EXCEPTION 'NX129 solo el módulo % registra sus operaciones fuente, por sus funciones autorizadas (385)', NEW.modulo;
+  END IF;
+  SELECT t.modulo, d.estado, d.xmin INTO v_modulo, v_estado, v_xmin
+  FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+  WHERE d.empresa_id = app_empresa_id() AND d.id = NEW.documento_id FOR SHARE OF d;
+  IF v_modulo IS DISTINCT FROM NEW.modulo THEN
+    RAISE EXCEPTION 'NX129 el documento % no es del módulo % (385)', NEW.documento_id, NEW.modulo;
+  END IF;
+  IF v_estado <> 'borrador' AND v_xmin IS DISTINCT FROM pg_current_xact_id()::xid THEN
+    RAISE EXCEPTION 'NX124 el documento % está % y no admite operaciones fuente nuevas (385)', NEW.documento_id, v_estado;
+  END IF;
+  NEW.id := gen_random_uuid(); NEW.empresa_id := app_empresa_id(); NEW.registrado_por := app_usuario_id(); NEW.registrado_en := clock_timestamp();
+  IF NEW.registrado_por IS NULL THEN RAISE EXCEPTION 'NX129 una operación fuente exige una sesión de usuario (385)'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER operacion_fuente_guard BEFORE INSERT OR UPDATE OR DELETE ON operacion_fuente FOR EACH ROW EXECUTE FUNCTION tg_operacion_fuente();
+CREATE TRIGGER auditar_operacion_fuente AFTER INSERT ON operacion_fuente FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+
+-- 385 (v0.9): función autorizada del módulo Contabilidad. Su operación es el propio asiento manual (documento AS):
+-- verifica el permiso de registrarlo y que el documento sea un AS en borrador, y registra la fuente con su rol.
+CREATE FUNCTION contabilidad_fuente_asiento_manual(p_documento uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v uuid;
+BEGIN
+  IF NOT usuario_tiene_permiso(app_empresa_id(), app_usuario_id(), 'contabilidad.asiento.registrar') THEN
+    RAISE EXCEPTION 'NX011 registrar un asiento manual exige el permiso contabilidad.asiento.registrar';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+                 WHERE d.empresa_id = app_empresa_id() AND d.id = p_documento AND t.codigo = 'AS' AND t.modulo = 'contabilidad') THEN
+    RAISE EXCEPTION 'NX129 % no es un asiento manual de Contabilidad (385)', p_documento;
+  END IF;
+  BEGIN
+    INSERT INTO operacion_fuente (empresa_id, modulo, tipo, referencia, documento_id, registrado_por)
+    VALUES (app_empresa_id(), 'contabilidad', 'asiento_manual', p_documento::text, p_documento, app_usuario_id())
+    RETURNING id INTO v;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'NX128 el asiento manual % ya tiene su operación fuente (385)', p_documento;
+  END;
+  RETURN v;
+END $$;
 
 -- -------------------------------------------------------------------------------------
 -- Conciliación exacta por fuente (evento), objeto de costo, cuenta y periodo (I9, R3)
@@ -2662,6 +2746,25 @@ REVOKE INSERT, UPDATE ON movimiento_costo, operacion_costo, movimiento_inventari
 REVOKE INSERT, UPDATE, DELETE ON rol, rol_permiso, usuario_empresa_rol, modulo_empresa, periodo_contable, periodo_operativo FROM nexia_app;
 -- 384 (v0.8): las líneas económicas solo por documento_linea_declarar
 REVOKE INSERT, UPDATE, DELETE ON documento_linea FROM nexia_app;
+-- 385 (v0.9): un rol por módulo, sin login, dueño de las funciones con que el módulo registra sus operaciones fuente.
+-- Hereda lo que puede la aplicación (lectura de la plataforma) y suma solo el INSERT de operacion_fuente.
+REVOKE INSERT, UPDATE, DELETE ON operacion_fuente FROM nexia_app;
+DO $$
+DECLARE m text;
+BEGIN
+  -- la lista es la de los módulos funcionales del catálogo (capa 'modulo'), que se carga más abajo
+  FOREACH m IN ARRAY ARRAY['almacenes','comercial','compras','confeccion','contabilidad','control','exportacion','manufactura','planillas','tesoreria','textil','ventas'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexia_mod_' || m) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE', 'nexia_mod_' || m);
+    END IF;
+    EXECUTE format('GRANT nexia_app TO %I', 'nexia_mod_' || m);
+    EXECUTE format('GRANT INSERT ON operacion_fuente TO %I', 'nexia_mod_' || m);
+  END LOOP;
+END $$;
+ALTER FUNCTION contabilidad_fuente_asiento_manual(uuid) OWNER TO nexia_mod_contabilidad;
+ALTER FUNCTION contabilidad_fuente_asiento_manual(uuid) SECURITY DEFINER SET search_path = public, pg_temp;
+REVOKE ALL ON FUNCTION contabilidad_fuente_asiento_manual(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION contabilidad_fuente_asiento_manual(uuid) TO nexia_app;
 GRANT DELETE ON rol_permiso, usuario_empresa_rol TO nexia_motor;
 
 DO $$
@@ -2778,6 +2881,7 @@ COMMENT ON TABLE correlativo IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE documento IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE documento_transicion IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE documento_linea IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE operacion_fuente IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE secuencia_agregado IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE evento IS 'capa=plataforma;modulo=documentos';
 COMMENT ON TABLE evento_entrega IS 'capa=plataforma;modulo=documentos';
