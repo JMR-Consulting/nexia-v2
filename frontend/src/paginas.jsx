@@ -332,3 +332,33 @@ export function Consulta({ titulo, ruta, conPeriodo, columnas, nota }) {
     </>
   )
 }
+
+export function Roles() {
+  const { datos, error, cargar } = useDatos('/seguridad/roles', null, [])
+  const [nuevo, setNuevo] = useState('')
+  const [otorgar, setOtorgar] = useState({ rol: '', permiso: '', aprobacion_id: '' })
+  const [err, setErr] = useState(null)
+  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <h2>Roles y permisos</h2>
+      <p className="nota">Nadie amplía un rol que tiene asignado. Un permiso sensible exige la aprobación de otro usuario (su identificador va en «Aprobación»).</p>
+      <div className="fila">
+        <label>Nuevo rol<input value={nuevo} placeholder="almacenero" onChange={(e) => setNuevo(e.target.value)} /></label>
+        <button disabled={!nuevo} onClick={() => accion(async () => { await api('/seguridad/roles', { metodo: 'POST', cuerpo: { codigo: nuevo } }); setNuevo('') })}>Crear rol</button>
+      </div>
+      <div className="fila">
+        <label>Rol<select value={otorgar.rol} onChange={(e) => setOtorgar({ ...otorgar, rol: e.target.value })}><option value="">—</option>{(datos || []).map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <label>Permiso<input value={otorgar.permiso} placeholder="contabilidad.asiento.registrar" onChange={(e) => setOtorgar({ ...otorgar, permiso: e.target.value })} /></label>
+        <label>Aprobación<input value={otorgar.aprobacion_id} placeholder="solo permisos sensibles" onChange={(e) => setOtorgar({ ...otorgar, aprobacion_id: e.target.value })} /></label>
+        <button disabled={!otorgar.rol || !otorgar.permiso} onClick={() => accion(async () => {
+          await api(`/seguridad/roles/${otorgar.rol}/permisos`, { metodo: 'POST', cuerpo: { permiso: otorgar.permiso, ...(otorgar.aprobacion_id ? { aprobacion_id: otorgar.aprobacion_id } : {}) } })
+          setOtorgar({ ...otorgar, permiso: '', aprobacion_id: '' })
+        })}>Otorgar</button>
+      </div>
+      <Error error={err || error} />
+      <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Rol' }, { campo: 'usuarios', titulo: 'Usuarios', num: true },
+        { campo: 'permisos', titulo: 'Permisos', ver: (r) => (r.permisos.length ? r.permisos.join(' · ') : '—') }]} />
+    </>
+  )
+}

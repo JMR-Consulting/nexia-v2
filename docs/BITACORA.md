@@ -174,4 +174,5 @@
   - T102 acumulaba con fuente aleatoria.
   - En la API, la declaración del total adelantaba el rechazo al asiento; se movió después del registro.
 - Sigue: la autorización final de la fusión; la fase 2 funcional (roles, licencias, plantillas para 382).
+- Desarrollo (24/11, tarde): administración de roles (2.2): listar, crear y otorgar permisos por las funciones de la base (permiso, sin ampliar el rol propio, aprobación para lo sensible); pantalla «Roles y permisos» (captura 07); 18 pruebas de integración. Base de demostración recreada en v0.8. Backend 131 de 131.
 

@@ -15,6 +15,7 @@ from app.config import configuracion
 from app.contabilidad.router import router as contabilidad
 from app.nucleo.router import router as nucleo
 from app.plataforma.router import router as plataforma
+from app.seguridad.roles_router import router as roles
 from app.seguridad.router import router as seguridad
 
 VERSION = '2.0.0-fase2.1'
@@ -38,7 +39,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, nucleo, plataforma, contabilidad):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

@@ -27,7 +27,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 16 | 2.2 | Empresas: alta configurada por script | H | scripts/configurar_empresa.py |
 | 17 | 2.2 | Autenticación, sesión con token y selector de empresa | H | 5 archivos de integración auth; captura 01 |
 | 18 | 2.2 | Roles, permisos y segregación en la base | H | T99–T101 |
-| 19 | 2.2 | API y pantalla de administración de roles y usuarios | N | Las funciones existen en la base; falta la API y la UI |
+| 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles: listar, crear y otorgar permisos (API, 3 archivos de integración, pantalla, captura 07). Falta asignar y quitar roles a usuarios, revocar permisos y emitir aprobaciones desde la UI |
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |
@@ -54,5 +54,5 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 43 | 2.5 | Pantallas contables | H | Capturas 03–05 |
 | 44 | 2.5 | Trazabilidad documental | H | Captura 06 |
 | 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |
-| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 17 de 29 endpoints tienen archivo (24/11: alta de cuentas y periodos, diario y mayor) |
+| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 20 de 32 endpoints tienen archivo (24/11: cuentas, periodos, diario, mayor y los 3 de roles) |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |

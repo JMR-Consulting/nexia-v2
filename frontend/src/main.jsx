@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { api, fijarToken, soles, tokenActual } from './api.js'
 import { Login, SelectorEmpresa } from './acceso.jsx'
 import { Error } from './comunes.jsx'
-import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Maestro, Mayor, Periodos, PlanCuentas, Tablero, Terceros, Trazabilidad } from './paginas.jsx'
+import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Terceros, Trazabilidad } from './paginas.jsx'
 import './estilos.css'
 
 // Menú: cada entrada declara el módulo que la habilita; lo no contratado no se muestra (D-053)
 const MENU = [
   { grupo: 'General', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
+  { grupo: 'Seguridad', modulo: 'nucleo', items: [['roles', 'Roles y permisos']] },
   { grupo: 'Maestros', modulo: 'nucleo', items: [['terceros', 'Terceros'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['unidades', 'Unidades de medida'], ['centros', 'Centros de costo'], ['almacenes', 'Almacenes']] },
   { grupo: 'Plataforma', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Kárdex'], ['costos', 'Libro de costos'], ['conciliacion', 'Conciliación'], ['auditoria', 'Auditoría']] },
   { grupo: 'Contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['periodos', 'Periodos']] },
@@ -27,6 +28,7 @@ function Pagina({ ruta, ir, sesion }) {
   switch (base) {
     case 'tablero': return <Tablero sesion={sesion} />
     case 'terceros': return <Terceros />
+    case 'roles': return <Roles />
     case 'items': return <Maestro nombre="items" titulo="Productos y servicios" columnas={[c('codigo', 'Código'), c('descripcion', 'Descripción'), c('tipo', 'Tipo'), c('unidad_base', 'Unidad'), c('rubro', 'Rubro')]} />
     case 'rubros': return <Maestro nombre="rubros" titulo="Rubros" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') })]} />
     case 'unidades': return <Maestro nombre="unidades" titulo="Unidades de medida" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('magnitud', 'Magnitud')]} />

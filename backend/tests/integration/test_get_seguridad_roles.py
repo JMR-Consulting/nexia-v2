@@ -1,0 +1,34 @@
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
+
+
+def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    ids = dict(ejecutar(url_admin_bd, 'SELECT codigo, id::text FROM rol WHERE empresa_id = %s', (e['id'],)))
+    r = cliente.get('/api/seguridad/roles', headers=cabecera(token(cliente, e['admin'])))
+    assert r.status_code == 200
+    assert r.json() == [
+        {'id': ids['administrador'], 'codigo': 'administrador', 'usuarios': 1,
+         'permisos': ['configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar',
+                      'costos.configuracion.administrar', 'nucleo.maestro.administrar', 'seguridad.rol.administrar']},
+        {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
+        {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
+         'permisos': ['configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'contabilidad.periodo.cerrar',
+                      'costos.periodo.cerrar', 'documentos.documento.confirmar']},
+        {'id': ids['supervisor'], 'codigo': 'supervisor', 'usuarios': 1,
+         'permisos': ['configuracion.periodo.reabrir', 'costos.objeto.reabrir', 'costos.operacion.compensar', 'documentos.documento.anular',
+                      'documentos.evento.descartar', 'plataforma.licencia.administrar', 'seguridad.rol.administrar']}]
+
+
+def test_no_muestra_roles_de_otra_empresa(cliente, url_admin_bd):
+    a = empresa(url_admin_bd)
+    b = empresa(url_admin_bd)
+    ids_b = {x for (x,) in ejecutar(url_admin_bd, 'SELECT id::text FROM rol WHERE empresa_id = %s', (b['id'],))}
+    r = cliente.get('/api/seguridad/roles', headers=cabecera(token(cliente, a['admin'])))
+    assert r.status_code == 200
+    assert {x['id'] for x in r.json()} & ids_b == set()
+
+
+def test_sin_token_responde_401(cliente):
+    r = cliente.get('/api/seguridad/roles')
+    assert r.status_code == 401
+    assert r.json() == {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'}

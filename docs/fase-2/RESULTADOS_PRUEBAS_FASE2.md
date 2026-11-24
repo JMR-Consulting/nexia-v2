@@ -6,7 +6,7 @@ Ejecución real del 2026-11-24 14:33:28 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
-| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.8) e integración por endpoint contra una base creada con Alembic | 113 de 113 pasan |
+| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.8) e integración por endpoint contra una base creada con Alembic | 131 de 131 pasan |
 | DDL v0.8 `pruebas_ddl_v08.py` | Regresión T01–T118 y cierre definitivo de R4 (T119 obs. 383, T120 obs. 384), como `nexia_app`, con sesiones concurrentes | 119 de 119 pasan (35.8 s) |
 | DDL v0.7 y v0.6 (`pruebas_ddl_v07.py`, `pruebas_ddl_v06.py`) | Las suites ya verificadas, sobre su propio DDL, sin cambios | 117 de 117 y 105 de 105 |
 | Caso integral `caso_integral_v08.py` | 26 pasos hilo → FOB, OS y FE con líneas declaradas por función (valorización y fuente); conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
@@ -169,6 +169,9 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_get_contabilidad_mayor.py` | test_no_incluye_otra_empresa | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_cuenta_con_inyeccion_sql_responde_422 | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_get_seguridad_roles.py` | test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios | PASA |
+| `integration/test_get_seguridad_roles.py` | test_no_muestra_roles_de_otra_empresa | PASA |
+| `integration/test_get_seguridad_roles.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_tercero.py` | test_ver_tercero_propio | PASA |
 | `integration/test_get_tercero.py` | test_tercero_de_otra_empresa_no_existe_para_la_sesion | PASA |
 | `integration/test_get_tercero.py` | test_id_que_no_es_uuid_responde_422 | PASA |
@@ -229,6 +232,21 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_contabilidad_periodos.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_contabilidad_periodos.py` | test_usuario_sin_permiso_responde_403_y_no_persiste | PASA |
 | `integration/test_post_contabilidad_periodos.py` | test_el_periodo_se_crea_solo_en_la_empresa_de_la_sesion | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_otorgar_un_permiso_a_un_rol_ajeno | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_nadie_amplia_un_rol_que_tiene_asignado | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_permiso_sensible_sin_aprobacion_responde_403 | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_permiso_inexistente_responde_422 | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_rol_de_otra_empresa_responde_404 | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_identificador_de_rol_invalido_responde_422 | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_usuario_sin_permiso_de_seguridad_responde_403 | PASA |
+| `integration/test_post_seguridad_rol_permisos.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_post_seguridad_roles.py` | test_crear_rol_sin_permisos | PASA |
+| `integration/test_post_seguridad_roles.py` | test_rol_duplicado_responde_409 | PASA |
+| `integration/test_post_seguridad_roles.py` | test_codigo_con_mayusculas_o_tildes_responde_422 | PASA |
+| `integration/test_post_seguridad_roles.py` | test_propiedad_extra_responde_422 | PASA |
+| `integration/test_post_seguridad_roles.py` | test_usuario_sin_permiso_de_seguridad_responde_403_y_no_persiste | PASA |
+| `integration/test_post_seguridad_roles.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_post_seguridad_roles.py` | test_el_rol_se_crea_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_persiste_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_duplicado_responde_409 | PASA |
 | `integration/test_post_terceros.py` | test_el_mismo_documento_puede_existir_en_otra_empresa | PASA |

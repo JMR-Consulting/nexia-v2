@@ -49,3 +49,4 @@ tr.clic { cursor: pointer; } tr.clic:hover { background: #f0f4fb; }
 .seccion h3 { color: var(--marino); font-size: 16px; margin: 0 0 8px; }
 .empresas button { display: block; width: 100%; text-align: left; margin-bottom: 8px; background: #fff; color: var(--texto); border-color: var(--borde); }
 .empresas button:hover { border-color: var(--oro); }
+.nota { color: var(--tenue); margin: -6px 0 14px; font-size: 14px; }
