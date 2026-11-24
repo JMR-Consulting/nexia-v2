@@ -37,6 +37,12 @@ def crear_documento_manual(conn: Connection, fecha: str, moneda: str, tc) -> str
     return d
 
 
+def declarar_total(conn: Connection, documento: str, total) -> None:
+    """Línea económica del documento AS (370, DDL v0.7): el total que debe contabilizarse al confirmarlo."""
+    valor(conn, """INSERT INTO documento_linea (empresa_id, documento_id, efecto, concepto, linea, importe)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), 'asiento', 'manual', 1, :t) RETURNING linea""", d=documento, t=total)
+
+
 def registrar_asiento(conn: Connection, clave: str, documento: str, fecha: str, glosa: str, lineas: list[dict]) -> str:
     return valor(conn, """SELECT asiento_registrar(:c, CAST(:d AS uuid), NULL, NULL, CAST(:f AS date), 'manual', :g, CAST(:l AS jsonb))::text""",
                  c=clave, d=documento, f=fecha, g=glosa, l=json.dumps(lineas))

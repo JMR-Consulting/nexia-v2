@@ -68,3 +68,18 @@ Se entrega `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Copiar tal cual:
 >
 > Los resultados reales están en `RESULTADOS_PRUEBAS_v0.5.md` (95 pruebas) y `CASO_INTEGRAL_CONTABLE_v0.5.md`; los scripts que los producen van al final del paquete. Puntos que piden tu criterio: el reparto de la diferencia tardía sobre 1,500 prendas en lugar de 1,450 (P-42, consecuencia de D-061) y el registro del CIF no absorbido en 6924 contra 79 (D-064).
 
+## Registro R4
+
+| Fecha | Revisor | Observaciones | Resultado | Respuesta |
+|---|---|---|---|---|
+| 23/11/2026 | Revisión 4 (informe no archivado; resumido en la autorización de la fase 2) | 5 críticas (367, 368, 370, 371, 377) y 369–382 | Diseño aprobado; críticas obligatorias antes de consolidar DDL y Alembic | `fase-2/RESPUESTA_REVISION_4.md` (v0.6, T97–T106) |
+| 24/11/2026 | Verificación focalizada del cierre de R4 | 5 críticas parciales; 369–382 transcritas; 0 regresiones nuevas | No autorizar merge hasta inspeccionar DDL y arnés y completar casos | `fase-2/RESPUESTA_VERIFICACION_R4.md` (v0.7, T107–T118) |
+
+## Verificación técnica definitiva (DDL v0.7) · instrucción para el revisor
+
+> Eres el mismo revisor que verificó el cierre de R4 el 24/11/2026. Adjunto `RESPUESTA_VERIFICACION_R4.md`, `DDL_FASE2_v0.7.sql`, `DDL_FASE2_v0.6_a_v0.7.diff`, `pruebas_r4_verificacion_v07.py`, `pruebas_r4_v07.py`, `pruebas_r3_v07.py`, `pruebas_ddl_v07.py` y `RESULTADOS_PRUEBAS_FASE2.md` (detalle completo de T97–T118). No es una R5: es la verificación técnica definitiva previa a fusionar la rama a main.
+>
+> Responde en español, en una tabla con N.° (367, 368, 370, 371, 377 y 369, 372–376, 381), ¿cerrada? (sí / parcial / no), evidencia revisada (objeto del DDL o prueba T##), comentario. Para 378–380 indica si es aceptable diferirlas a su fase con la regla registrada (D-080 a D-082); 382 queda abierta como criterio de aceptación de la fase 2.
+>
+> Luego, solo regresiones o defectos nuevos de v0.7 que bloqueen la fusión, numerados desde 383, con documento y sección, observación, gravedad y propuesta. Si no hay, "ninguno". Al final, máximo 3 líneas: ¿la rama es apta para fusionarse a main? No repitas el contenido ni hagas elogios.
+

@@ -10,8 +10,8 @@ import psycopg2
 from psycopg2 import sql
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DDL_APROBADO = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.6.sql')
-DDL_MIGRACION = os.path.join(RAIZ, 'migrations', 'sql', '0001_esquema_fase2_v06.sql')
+DDL_APROBADO = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.7.sql')
+DDL_MIGRACION = os.path.join(RAIZ, 'migrations', 'sql', '0001_esquema_fase2.sql')
 CATALOGO = {
     'columnas': """SELECT table_name, column_name, data_type, is_nullable, coalesce(column_default, ''), coalesce(generation_expression, '')
                    FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'alembic_version' ORDER BY 1, 2""",

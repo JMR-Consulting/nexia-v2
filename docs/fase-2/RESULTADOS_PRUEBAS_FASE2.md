@@ -1,30 +1,145 @@
 # Resultados de pruebas · Fase 2
 
-Ejecución real del 23/11/2026 en PostgreSQL 16.15 local. Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5.
+Ejecución real del 2026-11-24 06:45:29 en PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5 (diseño: `pruebas_ddl_v07.py`). El detalle de cada prueba va completo, sin recortar.
 
 ## Resumen
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
-| Backend `backend/tests` (pytest) | Unitarias (DTO, errores, límite de intentos), de módulo (equivalencia Alembic = DDL aprobado) e integración por endpoint contra una base creada con Alembic | 87 de 87 pasan |
-| DDL v0.6 `docs/fase-1/pruebas_diseno/pruebas_ddl_v06.py` | Regresión de diseño T01–T96 y críticas R4 T97–T106, como `nexia_app`, con 15 pruebas de sesiones concurrentes | 105 de 105 pasan |
-| Caso integral `caso_integral_v06.py` | 26 pasos hilo → FOB con conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
-| Interfaz | Compilación de producción (`vite build`) y recorrido real con Chrome sin interfaz: inicio de sesión, tablero, asientos, balance, asiento nuevo, trazabilidad (capturas en `capturas/`) | Compila; las pantallas muestran datos registrados por la API |
+| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.7) e integración por endpoint contra una base creada con Alembic | 87 de 87 pasan |
+| DDL v0.7 `pruebas_ddl_v07.py` | Regresión T01–T106, verificación del cierre de R4 y 369–382 (T107–T118), como `nexia_app`, con sesiones concurrentes | 117 de 117 pasan (32.7 s) |
+| DDL v0.6 `pruebas_ddl_v06.py` | La suite entregada a R4, sobre su propio DDL (sin cambios) | 105 de 105 pasan |
+| Caso integral `caso_integral_v07.py` | 26 pasos hilo → FOB, OS y FE con líneas económicas; conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
+| Interfaz | Compilación de producción y recorrido real con Chrome sin interfaz (capturas en `capturas/`) | Compila; pantallas con datos registrados por la API |
 
-## Críticas de R4 (evidencia)
+## R4 y su verificación (T97–T118, detalle completo)
 
-| Obs. | Prueba | Tipo | Resultado |
-|---|---|---|---|
-| 368 | T97 · Credenciales nulas, vacías o con hash vacío nunca autentican | positiva y negativa | PASA: 9 combinaciones nulas o inválidas rechazadas (NX004); la credencial válida abre sesión |
-| 367 | T98 · La aplicación no escribe roles, permisos, asignaciones, licencias ni periodos de forma directa | positiva y negativa | PASA: 7 escrituras directas rechazadas por privilegio |
-| 367 | T99 · Roles por función: permiso, sin autoasignación ni autoampliación, aprobación para lo sensible | positiva y negativa | PASA: sin permiso rechazado: NX011; ampliar su propio rol rechazado: NX012; asignarse un rol rechazado: NX012; permiso sensible sin aprobación rechazado: NX035; con aprobación de U3 pasa; asignar rol con permiso sensible sin aprobación  |
-| 367 | T100 · Configuración sensible solo con su permiso; periodo cerrado se reabre solo con aprobación | positiva y negativa | PASA: rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX035; con aprobación de U3 el periodo se reabre |
-| 367, 276 | T101 · Dos administradores asignan a la vez roles incompatibles al mismo usuario: una asignación se rechaza | concurrente | PASA: una asignación pasa; la otra NX010 (la verificación se serializa por empresa) |
-| 370 | T102 · Efectos obligatorios íntegros: evento del tipo declarado, efectos ligados al documento, kárdex y libro iguales a contabilidad | positiva y negativa | PASA: evento de otro tipo rechazado: NX120; kárdex sin evento rechazado: NX121; kárdex 100 vs 241101 90 rechazado: NX122; libro 7 vs 231201 8 rechazado: NX122; íntegro: confirma |
-| 371 | T103 · Una sola regla de obligación contable: el histórico confirmado después de activar exige asiento con fecha ≥ corte | positiva y negativa | PASA: sin asiento rechazado: NX120 (la confirmación usa la misma regla que el asiento); asiento del 25/10 rechazado: NX111; asiento del 02/11 confirma; regla: exigible, fecha mínima 2026-11-01 |
-| 377, 371 | T104 · Contabilidad suspendida: ninguna escritura contable, y la confirmación deja de exigir asiento (misma regla) | positiva y negativa | PASA: rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; el documento con efecto asiento confirma sin asiento porque la regla única lo declara no exigible |
-| 377 | T105 · Suspensión concurrente con un registro contable: el registro espera y se rechaza; en el orden inverso la suspensión espera | concurrente | PASA: suspensión primero → el registro espera la fila de licencia y se rechaza (NX130), 0 asientos; registro primero → la suspensión espera y llega después, 1 asiento |
-| fase 2 (autorización contable) | T106 · Registrar a mano y extornar exigen su permiso, por función o por INSERT directo | positiva y negativa | PASA: usuario de consulta: registrar rechazado: NX011; INSERT directo rechazado: NX011; extornar rechazado: NX011; con permiso registra |
+| Prueba | Obs. | Descripción | Resultado | Detalle |
+|---|---|---|---|---|
+| T97 | 368 | Credenciales nulas, vacías o con hash vacío nunca autentican | PASA | 9 combinaciones nulas o inválidas rechazadas (NX004); la credencial válida abre sesión |
+| T98 | 367 | La aplicación no escribe roles, permisos, asignaciones, licencias ni periodos de forma directa | PASA | 7 escrituras directas rechazadas por privilegio |
+| T99 | 367 | Roles por función: permiso, sin autoasignación ni autoampliación, aprobación para lo sensible | PASA | sin permiso rechazado: NX011; ampliar su propio rol rechazado: NX012; asignarse un rol rechazado: NX012; permiso sensible sin aprobación rechazado: NX035; con aprobación de U3 pasa; asignar rol con permiso sensible sin aprobación rechazado: NX035; con aprobación pasa; 3 cambios auditados |
+| T100 | 367 | Configuración sensible solo con su permiso; periodo cerrado se reabre solo con aprobación | PASA | rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX035; con aprobación de U3 el periodo se reabre |
+| T101 | 367, 276 | Dos administradores asignan a la vez roles incompatibles al mismo usuario: una asignación se rechaza | PASA | una asignación pasa; la otra NX010 (la verificación se serializa por empresa) |
+| T102 | 370 | Efectos obligatorios íntegros: evento del tipo declarado, efectos ligados al documento, kárdex y libro iguales a contabilidad | PASA | evento de otro tipo rechazado: NX120; kárdex sin evento rechazado: NX121; kárdex 100 vs 241101 90 rechazado: NX122; libro 7 vs 231201 8 rechazado: NX122; íntegro: confirma |
+| T103 | 371 | Una sola regla de obligación contable: el histórico confirmado después de activar exige asiento con fecha ≥ corte | PASA | sin asiento rechazado: NX120 (la confirmación usa la misma regla que el asiento); asiento del 25/10 rechazado: NX111; asiento del 02/11 confirma; regla: exigible, fecha mínima 2026-11-01 |
+| T104 | 377, 371 | Contabilidad suspendida: ninguna escritura contable, y la confirmación deja de exigir asiento (misma regla) | PASA | rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; el documento con efecto asiento confirma sin asiento porque la regla única lo declara no exigible |
+| T105 | 377 | Suspensión concurrente con un registro contable: el registro espera y se rechaza; en el orden inverso la suspensión espera | PASA | suspensión primero → el registro espera la fila de licencia y se rechaza (NX130), 0 asientos; registro primero → la suspensión espera y llega después, 1 asiento |
+| T106 | fase 2 (autorización contable) | Registrar a mano y extornar exigen su permiso, por función o por INSERT directo | PASA | usuario de consulta: registrar rechazado: NX011; INSERT directo rechazado: NX011; extornar rechazado: NX011; con permiso registra |
+| T107 | 370, 374 | Integridad respecto del documento fuente: línea omitida en todos los subsistemas, importes concordantes entre sí pero distintos del documento, efectos sin línea; rechazo al commit sin efectos persistidos | PASA | dos líneas declaradas, la segunda omitida en kárdex, costo y contabilidad: rechazado: NX120 al commit, 0 filas y documento en borrador; kárdex 90 y 241101 90 concuerdan, el documento declara 100: rechazado: NX122 al commit, 0 filas y documento en borrador; cantidad 9 en kárdex, el documento declara 10: rechazado: NX122 al commit, 0 filas y documento en borrador; libro de costos 5 y 231201 5 concuerdan, el documento declara 7: rechazado: NX122 al commit, 0 filas y documento en borrador; contabiliza 107, el documento declara 120: rechazado: NX122 al commit, 0 filas y documento en borrador; kárdex con concepto no declarado rechazado: NX123 (al registrar); costo con concepto no declarado rechazado: NX123; documento íntegro confirma (3 líneas, kárdex, costo, asiento, transición); línea nueva tras confirmar rechazado: NX124; cambiar línea rechazado: NX124; borrar línea rechazado: permission denied |
+| T108 | 370 | Concurrencia: una línea declarada mientras otra sesión confirma. Línea primero: la confirmación espera y se rechaza; confirmación primero: la línea espera y se rechaza | PASA | línea primero → la confirmación espera el bloqueo del documento y al commit encuentra la línea 2 sin efecto (NX120); documento en borrador con 2 líneas. Confirmación primero → la línea espera y relee el documento ya confirmado (NX124); documento confirmado con 1 línea |
+| T109 | 371 | Regla contable: frontera exacta del corte, histórico confirmado antes y después de activar, asiento antes de la confirmación, activación con confirmados sin asiento | PASA | activar con corte 01/11 habiendo un confirmado del 05/11 sin asiento rechazado: NX028; con vigencia desde 01/11 y corte 06/11 activa. Confirmados antes de activar (15/10 y 05/11): anterior al corte y en saldos iniciales, no exigibles. Fecha = corte (06/11): exigible, sin fecha mínima; sin asiento rechazado: NX120. Corte − 1 (05/11) confirmado después: exigible con fecha mínima 06/11; asiento automático del 05/11 rechazado: NX111; asiento automático del 06/11 registrado ANTES de confirmar pasa y confirma. Asiento automático para el del 15/10 (saldos iniciales) rechazado: NX111. Asiento manual del 06/11 para otro histórico confirma |
+| T110 | 371 | Confirmación concurrente con la activación de Contabilidad: en ambos órdenes la obligación no cambia entre la verificación y el commit | PASA | confirmación primero (sin Contabilidad, no exigible) → la activación espera la llave y se rechaza (NX028): no queda un confirmado exigible sin asiento. Activación primero → la confirmación espera, ve la licencia activa y exige el asiento (NX120); documento en borrador |
+| T111 | 377 | Contabilidad suspendida: matriz INSERT/UPDATE/DELETE de cabeceras, líneas, plan, cuentas por rubro, plantillas y periodos, y funciones de registro, contabilización, extorno, cierre, creación y reapertura; control positivo con Contabilidad activa | PASA | 30 escrituras: con Contabilidad activa 22 pasan y 8 no tienen privilegio; suspendida, 22 se rechazan por NX130 (todas las que pasaban) y 8 por privilegio; ninguna pasa. Contabilizar un borrador por UPDATE directo sin el permiso de registrar, con Contabilidad activa: rechazado: NX011. Detalle: asiento INSERT: activa pasa, suspendida NX130; asiento UPDATE glosa del borrador: activa pasa, suspendida NX130; asiento UPDATE contabilizar el borrador: activa pasa, suspendida NX130; asiento DELETE del borrador: activa pasa, suspendida NX130; asiento_linea INSERT: activa pasa, suspendida NX130; asiento_linea UPDATE: activa pasa, suspendida NX130; asiento_linea DELETE: activa pasa, suspendida NX130; cuenta INSERT: activa pasa, suspendida NX130; cuenta UPDATE: activa pasa, suspendida NX130; cuenta DELETE: activa privilegio, suspendida privilegio; rubro_cuenta INSERT: activa pasa, suspendida NX130; rubro_cuenta UPDATE: activa pasa, suspendida NX130; rubro_cuenta DELETE: activa privilegio, suspendida privilegio; plantilla_asiento INSERT: activa pasa, suspendida NX130; plantilla_asiento UPDATE: activa pasa, suspendida NX130; plantilla_asiento DELETE: activa privilegio, suspendida privilegio; plantilla_version INSERT: activa pasa, suspendida NX130; plantilla_version UPDATE: activa pasa, suspendida NX130; plantilla_version DELETE: activa privilegio, suspendida privilegio; plantilla_linea INSERT: activa pasa, suspendida NX130; plantilla_linea UPDATE: activa pasa, suspendida NX130; plantilla_linea DELETE: activa privilegio, suspendida privilegio; periodo_contable INSERT: activa privilegio, suspendida privilegio; periodo_contable UPDATE: activa privilegio, suspendida privilegio; periodo_contable DELETE: activa privilegio, suspendida privilegio; función asiento_registrar: activa pasa, suspendida NX130; función asiento_extornar: activa pasa, suspendida NX130; función periodo_cerrar: activa pasa, suspendida NX130; función periodo_crear: activa pasa, suspendida NX130; función periodo_reabrir: activa pasa, suspendida NX130 |
+| T112 | 376 | Idempotencia concurrente: la misma clave en dos sesiones devuelve el mismo efecto; con otro contenido, NX042 y no una violación de unicidad | PASA | asiento: la segunda sesión llega mientras la primera no confirma, su lectura no la ve, el INSERT espera y devuelve el mismo asiento; con otra glosa NX042 (no 23505). Costo: igual (mismo id; con otro importe NX042). 1 asiento y 1 operación por clave |
+| T113 | 375 | Dos ingresos concurrentes con fechas distintas: el de fecha anterior espera al bloqueo del ámbito y se rechaza por cronología | PASA | mismo lote (identificación específica): el ingreso del 15/11 espera al del 20/11, ve el movimiento posterior y se rechaza (NX094); promedio: otro lote del mismo ítem también (el ámbito es el ítem) |
+| T114 | 373 | Huella canónica: dos contenidos distintos que concat_ws confundía (nulos en otra posición) ya no se toman por un reintento | PASA | concat_ws: origen y destino intercambiados daban la misma huella; _huella las distingue. Misma clave con origen en lugar de destino rechazado: NX042; el reintento idéntico con 3.000 y 30.00 (otra escala) devuelve el mismo movimiento |
+| T115 | 372 | La aplicación no inserta auditoría directamente; los triggers siguen auditando con el usuario real | PASA | INSERT directo rechazado: permission denied; has_table_privilege(INSERT) = falso; un cambio de tercero deja 1 registro con el usuario real |
+| T116 | 369 | La duración de la sesión está acotada por política (1 a 12 horas) | PASA | 13, 0, −1, nulo y 100000 horas, y 24 por la vía predeterminada: rechazados (NX009); 12 horas abre sesión de 12.00 h |
+| T117 | 368 | Credenciales nulas por todas las vías de sesión: ninguna crea sesión ni fija contexto | PASA | 17 intentos nulos, vacíos o con token inválido rechazados (sesion_abrir, predeterminada, cambiar empresa, listar empresas, set_contexto); sesiones antes 13, después 13; contexto vacío |
+| T118 | 367 | Privilegios efectivos: matriz completa tabla × operación, sin herencia de roles ni concesiones a PUBLIC; sin autoaprobación ni ampliación indirecta del propio rol | PASA | 19 tablas × 4 operaciones: 0 privilegios de escritura (has_table_privilege), 0 por columna; nexia_app no es miembro de ningún rol, sin superusuario, BYPASSRLS ni CREATEROLE; 0 concesiones a PUBLIC. 24 escrituras ejecutadas (8 tablas × INSERT/UPDATE/DELETE) rechazadas por privilegio. Usar su propia aprobación rechazado: NX035; otorgar a otro rol que él tiene (autorizador) rechazado: NX012; asignarse otro rol (operador) rechazado: NX012. El modelo no tiene roles anidados: un permiso solo llega por rol_permiso del rol asignado |
+
+## Regresión de diseño T01–T96
+
+| Prueba | Obs. | Resultado |
+|---|---|---|
+| T01 | 182, 183 | PASA |
+| T02 | 183, 271 | PASA |
+| T03 | 184, 272 | PASA |
+| T04 | 256 (I11), 182 | PASA |
+| T05 | 146, 200 | PASA |
+| T06 | 154, 186 | PASA |
+| T07 | 186 | PASA |
+| T08 | 185, 257 (I12) | PASA |
+| T10 | 142, 248, 252 (I7) | PASA |
+| T11 | 252 (I7) | PASA |
+| T12 | 141, 253 (I8) | PASA |
+| T13 | I1, 158 | PASA |
+| T14 | 259 (I14) | PASA |
+| T15 | 153 | PASA |
+| T16 | 160 | PASA |
+| T17 | 258 (I13) | PASA |
+| T18 | 160, 80 | PASA |
+| T19 | 149, 255 (I10) | PASA |
+| T20 | 149, I8 | PASA |
+| T21 | 151, 152, 153 | PASA |
+| T22 | I3, I4, 249 | PASA |
+| T23 | 163, 164, 250 (I5) | PASA |
+| T24 | 165, 166 | PASA |
+| T25 | 167 | PASA |
+| T26 | 162, 170 | PASA |
+| T27 | 171, 254 (I9) | PASA |
+| T28 | 171, I9 | PASA |
+| T29 | 172 | PASA |
+| T30 | 161, 169 | PASA |
+| T31 | 179, 180, 181 | PASA |
+| T32 | 175, 176, 177 | PASA |
+| T33 | 128, 189, 190, 191 | PASA |
+| T34 | 192, 194 | PASA |
+| T35 | 193 | PASA |
+| T36 | 198, 199, 200, 209, 210, 212 | PASA |
+| T37 | 211, 217 | PASA |
+| T38 | 206 | PASA |
+| T39 | 216, 61 | PASA |
+| T40 | 218, 219, 220 | PASA |
+| T41 | 220 | PASA |
+| T42 | 202, 203, 205, 207, 268 | PASA |
+| T43 | 208 | PASA |
+| T44 | 262, 371 | PASA |
+| T45 | 263, 35 | PASA |
+| T46 | 245, 260, 261 | PASA |
+| T47 | 187, 188 | PASA |
+| T48 | 141, 243 (I8) | PASA |
+| T49 | 169, 243 | PASA |
+| T50 | 152 | PASA |
+| T51 | 128 | PASA |
+| T52 | 213, 214, 215 | PASA |
+| T53 | 269 | PASA |
+| T54 | 160 | PASA |
+| T55 | 174, 103 | PASA |
+| T56 | 196, 197 | PASA |
+| T57 | 271 | PASA |
+| T58 | 272 | PASA |
+| T59 | 285 | PASA |
+| T60 | 273 | PASA |
+| T61 | 274, 275, 363 | PASA |
+| T62 | 277 | PASA |
+| T63 | 278 | PASA |
+| T64 | 279 | PASA |
+| T65 | 282 | PASA |
+| T66 | 283 | PASA |
+| T67 | 289, 317 | PASA |
+| T68 | 299 | PASA |
+| T69 | 293 | PASA |
+| T70 | 294, 296, 297 | PASA |
+| T71 | 316, 210 | PASA |
+| T72 | 318 | PASA |
+| T73 | 303 | PASA |
+| T74 | 304 | PASA |
+| T75 | 306 | PASA |
+| T76 | 288 | PASA |
+| T77 | 276 | PASA |
+| T78 | 308 | PASA |
+| T79 | 309 | PASA |
+| T80 | 311 | PASA |
+| T81 | 312, 313, 162 | PASA |
+| T82 | 315 | PASA |
+| T83 | 319 | PASA |
+| T84 | 300, 314 | PASA |
+| T85 | 307 | PASA |
+| T86 | 291, 292 | PASA |
+| T87 | 344, D-048 | PASA |
+| T88 | 310, I13 | PASA |
+| T89 | 290 | PASA |
+| T90 | 287 | PASA |
+| T91 | 285, I11 | PASA |
+| T92 | 286 | PASA |
+| T93 | 295 | PASA |
+| T94 | 298 | PASA |
+| T95 | 301 | PASA |
+| T96 | 305 | PASA |
+
+Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69, T102 y T103 declaran líneas económicas (v0.7, 370 y 374); T44 prueba la frontera del corte bajo la regla única (v0.7, 371). Detalle en `RESPUESTA_VERIFICACION_R4.md`.
 
 ## Backend: pruebas por archivo
 
@@ -117,7 +232,3 @@ Ejecución real del 23/11/2026 en PostgreSQL 16.15 local. Se reproducen con los 
 | `unit/contabilidad/test_esquemas.py` | test_lineas_invalidas[datos4] | PASA |
 | `unit/contabilidad/test_esquemas.py` | test_lineas_invalidas[datos5] | PASA |
 | `unit/contabilidad/test_esquemas.py` | test_asiento_exige_dos_lineas_y_glosa | PASA |
-
-## Regresión de diseño
-
-Las 95 pruebas de v0.5 se mantienen (T01–T96). Adaptaciones justificadas por v0.6, todas porque la escritura ahora exige permiso (367): T07 y T56 corren con un usuario que tiene el permiso de configuración para que la barrera evaluada siga siendo RLS o el CHECK; T40 prueba el CHECK del periodo como migración y verifica además que la aplicación ya no escribe periodos; T45 y T64 suspenden módulos con el usuario que tiene la licencia. Detalle en `docs/fase-1/pruebas_diseno/resultados_v06.json`.

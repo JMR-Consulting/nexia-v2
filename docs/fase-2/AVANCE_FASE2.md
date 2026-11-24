@@ -1,10 +1,10 @@
-# Avance · Fase 2 · corte 23/11/2026
+# Avance · Fase 2 · corte 24/11/2026
 
 Rama `fase2-desarrollo`, commits 910d449, c52503e y 0df1277. CI en GitHub Actions en verde. El porcentaje es el número de ítems de `CHECKLIST_FASE2.md` con evidencia verificable dividido entre el total de ítems de la etapa. Los ítems no pesan lo mismo, así que el porcentaje es indicativo; lo que vale es la lista de faltantes.
 
 | Etapa | Terminado | En desarrollo o parcial | No iniciado | % con evidencia |
 |---|---|---|---|---|
-| 0 · R4 | Las 5 críticas, con 10 pruebas nuevas, 2 concurrentes; regresión de 95 | — | Respuesta a 369–382 (falta el texto, P-44) | 86 % (6/7) |
+| 0 · R4 | Las 5 críticas con la evidencia que pidió la verificación (T107–T111, T117, T118); 369–382 respondidas una por una, 11 implementadas con prueba (DDL v0.7) | 378–380 registradas para su fase (D-080 a D-082) | Verificación técnica definitiva del revisor sobre v0.7 | 89 % (8/9) |
 | 2.1 Infraestructura | Estructura, stack, Alembic ≡ DDL, credenciales fuera del repositorio, 87 pruebas, CI | Docker escrito y no ejecutado | Respaldo y restauración | 75 % (6/8) |
 | 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros | Licencias (sin pantalla); maestros (solo consulta) | API y UI de roles y usuarios; configuración | 50 % (4/8) |
 | 2.3 Plataforma | Documentos, eventos, auditoría, kárdex y costos en la base, con el caso integral | Conciliación (sin prueba de API); periodos operativos | API de escritura de documentos, kárdex y costos | 50 % (3/6) |
@@ -15,8 +15,9 @@ Rama `fase2-desarrollo`, commits 910d449, c52503e y 0df1277. CI en GitHub Action
 
 | Suite | Resultado |
 |---|---|
-| Diseño, DDL v0.6 | 105 de 105 |
-| Caso integral v0.6 | 26 pasos, sin diferencias, igual al oráculo |
+| Diseño, DDL v0.7 | 117 de 117 (dos corridas) |
+| Diseño, DDL v0.6 (entregado a R4) | 105 de 105 |
+| Caso integral v0.7 | 26 pasos, sin diferencias, igual al oráculo |
 | Backend | 87 de 87, en local y en CI |
 | Endpoints con prueba de integración | 13 de 29 |
 

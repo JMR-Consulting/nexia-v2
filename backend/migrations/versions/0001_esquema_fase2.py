@@ -1,4 +1,6 @@
-"""Esquema de la fase 2: núcleo, plataforma y contabilidad (DDL aprobado v0.6, tras R4).
+"""Esquema de la fase 2: núcleo, plataforma y contabilidad (DDL v0.7: cierre de R4 y observaciones 369–382).
+
+Mientras la rama no se fusione a main, 0001 sigue al DDL vigente (D-069); después, cada cambio es una migración nueva.
 
 La migración ejecuta el DDL aprobado sin traducirlo, para que la base migrada sea idéntica a la del diseño
 (284; prueba de equivalencia en tests/modulos/test_migraciones_equivalencia.py).
@@ -15,7 +17,7 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-SQL = os.path.join(os.path.dirname(__file__), '..', 'sql', '0001_esquema_fase2_v06.sql')
+SQL = os.path.join(os.path.dirname(__file__), '..', 'sql', '0001_esquema_fase2.sql')
 
 
 def upgrade():

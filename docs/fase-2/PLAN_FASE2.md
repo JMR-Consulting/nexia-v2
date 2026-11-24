@@ -4,7 +4,7 @@ Autorización del 23/11/2026: diseño aprobado, sin R5. Se trabaja en la rama `f
 
 | Etapa | Contenido | Criterio de cierre | Estado |
 |---|---|---|---|
-| 0 · R4 | Críticas 367, 368, 370, 371 y 377 antes de consolidar el DDL y Alembic | Pruebas positivas, negativas y concurrentes; regresión de 95 | Hecha: v0.6, 105 de 105. Falta 369–382 (P-44) |
+| 0 · R4 | Críticas 367, 368, 370, 371 y 377 antes de consolidar el DDL y Alembic | Pruebas positivas, negativas y concurrentes; regresión de 95 | Hecha: v0.6 (105 de 105); verificación del cierre y 369–382 en v0.7 (117 de 117). Falta la verificación técnica definitiva del revisor |
 | 2.1 Infraestructura | Repositorio, stack, Alembic, Docker, credenciales, pruebas, CI | CI en verde; migración igual al DDL; ninguna credencial versionada | Casi cerrada: falta ejecutar Docker y el respaldo/restauración |
 | 2.2 Núcleo | Empresas, usuarios y autenticación, roles y permisos, segregación, licencias y ediciones, terceros, catálogo, rubros, unidades, centros, almacenes, configuración | API y pantalla de cada maestro con pruebas por endpoint | En desarrollo |
 | 2.3 Plataforma | Documentos, numeración, estados, eventos, auditoría, evidencias, kárdex, lotes, existencias, motor de costos, periodos, conciliaciones | API de escritura de documentos y kárdex sobre el motor ya probado en la base | Base hecha; API en desarrollo |

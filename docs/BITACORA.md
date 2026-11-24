@@ -136,3 +136,23 @@
   2. Administración de roles y licencias.
   3. Alta de maestros.
   4. Plantillas y documentos para regenerar el caso integral desde la aplicación.
+
+## 2026-11-24 · Verificación del cierre de R4 y observaciones 369–382 (DDL v0.7)
+
+- Recibido: informe de verificación focalizada (críticas «parciales», sin regresiones; 369–382 transcritas). Archivado en `fase-1/revisiones/`. P-44 cerrado.
+- Hecho:
+  - DDL v0.7 con líneas económicas del documento (370, 374), llave de la obligación contable y NX028 (371), contabilización directa con permiso (377), sesión de 1 a 12 h (369), auditoría solo por trigger (372), huella canónica (373), cronología bajo bloqueo del ítem (375) e idempotencia con ON CONFLICT (376).
+  - `ARQUITECTURA_v0.6.md` §4 (381). Diccionario v0.7 generado del catálogo. Decisiones D-073 a D-082; P-46.
+  - Respuesta individual en `fase-2/RESPUESTA_VERIFICACION_R4.md`.
+- Verificado:
+  - Diseño: 117 de 117 en dos corridas (12 pruebas nuevas, 5 de ellas concurrentes).
+  - Suite v0.6 sin cambios: 105 de 105. Caso integral v0.7 sin diferencias. Backend 87 de 87 con Alembic = v0.7.
+- Falló y se corrigió durante el trabajo:
+  - Con el INSERT revocado, la auditoría del motor chocaba con la política RLS en migraciones; la política admite sin contexto el origen no usuario.
+  - La regla trataba un histórico sin confirmar como saldo inicial (T44 dependía de eso; se adaptó con justificación).
+  - Activar con fecha pasada dejaba confirmados exigibles sin asiento (NX028).
+  - Pruebas propias: fuente de costo repetida entre casos y un ítem promedio con movimientos de otras pruebas.
+- Sigue:
+  - Verificación técnica definitiva del revisor (instrucción en `REGISTRO_E_INSTRUCCIONES.md`).
+  - Desarrollo de la fase 2: pruebas de integración pendientes, administración de roles y licencias, y plantillas para la obs. 382.
+

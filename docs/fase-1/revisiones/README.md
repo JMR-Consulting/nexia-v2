@@ -15,7 +15,10 @@ Convención de nombres: `R<ronda>_<fecha>_<contenido>_v<versión del diseño>.md
 | R3 | 23/11/2026 | `R3_2026-11-23_instrucciones_y_autorizacion_v0.5.md` | Instrucción de Pablo posterior a R3 (prioridades, decisiones aprobadas, alcance autorizado) |
 | R3 | 23/11/2026 | `R3_2026-11-23_respuesta.md` | Respuesta (copia de `RESPUESTA_REVISION_3.md`) |
 | R4 | 23/11/2026 | `../PAQUETE_REVISION_FASE1_R4_v0.5.md` | Paquete para la cuarta revisión (diseño v0.5), armado con `armar_paquete_r4.sh` |
-| R4 | — | `R4_<fecha>_observaciones_revisor_sobre_v0.5.md` | Pendiente: informe del revisor |
+| R4 | 23/11/2026 | (sin archivo) | El informe R4 no llegó al repositorio; Pablo lo resumió en la autorización de la fase 2 (críticas 367, 368, 370, 371, 377) |
+| R4 | 23/11/2026 | `../../fase-2/RESPUESTA_REVISION_4.md` | Respuesta a las cinco críticas (DDL v0.6, T97–T106) |
+| R4 | 24/11/2026 | `R4_2026-11-24_verificacion_cierre_y_observaciones_369-382.md` | Verificación focalizada del cierre de las críticas y transcripción íntegra de 369–382 |
+| R4 | 24/11/2026 | `../../fase-2/RESPUESTA_VERIFICACION_R4.md` | Respuesta a la verificación y a 369–382 (DDL v0.7, T107–T118) |
 
 Registro de rondas e instrucción para el revisor: `REGISTRO_E_INSTRUCCIONES.md`. El paquete se arma con `armar_paquete.sh`.
 
