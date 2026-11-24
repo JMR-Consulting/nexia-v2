@@ -24,6 +24,7 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-011 | Alcance de la v2: sistema administrativo (compras, almacenes, ventas, tesorería, contabilidad), RRHH, producción, textil (hilo, tejido, teñido), confección (corte, costura, acabado) y exportación. El circuito va desde que se recibe la PO (orden de compra del cliente) hasta que se exporta la prenda con su packing list. | Definido por Pablo. La v2 nace como ERP textil completo sobre el núcleo genérico; otros sectores se agregan después como configuración. |
 
 | D-011 | Alcance de la v2: sistema administrativo y de producción textil-confección-exportación. Circuito completo desde la PO del cliente hasta la exportación con packing list: comercial, textil (hilo, tejido, teñido), confección (corte, costura, acabado), exportación, más compras, almacenes, contabilidad, tesorería y planillas. | Definido por Pablo. El núcleo sigue siendo genérico (D-005) pero el primer y único paquete sectorial de la v2 es textil. |
+| D-012 | Cada proceso (tejido, teñido, corte, costura, acabado) se configura como propio, de tercero o mixto, por empresa y por documento (partida, orden de corte, O.S.). Los módulos se venden por separado: un taller puede comprar solo el control de confección sin comercial, textil ni exportación. | Definido por Pablo. LIVES terceriza textil y parte de confección; otras textiles hacen todo en planta; un taller solo confecciona. |
 
 ## Pendientes de decidir
 
@@ -31,3 +32,4 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 - Tasa del minuto manual propio.
 - Si la inspección la hace la empresa.
 - Regla de cierre de la OP cuando embarque y cierre caen en meses distintos.
+- Taller de servicio (maquila): la tela y las piezas son del cliente, no del taller. Se controlan en cantidad, sin valorizarlas como inventario propio; el ingreso es el servicio. Definir cómo se configura esta modalidad frente a la de fabricante dueño del material.

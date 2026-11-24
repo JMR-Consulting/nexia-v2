@@ -28,3 +28,8 @@
 - Corrige: modelo duplicado `diferencias_cambio` (vuelven a correr 110 pruebas de auth) y cierre de OP sin asiento (ahora 422 si el asiento falla; cuentas 211101/711101).
 - Suite v31 con el parche: 1,363 pasan, 0 errores, 11 fallas previas (10 de arquitectura y 1 dependiente del orden).
 - Hallazgo nuevo: hay dos rutas para cerrar una OP sobre la misma tabla; `costos/lote_service.py` la cierra sin ningún asiento.
+
+## 2026-11-23 · Propuesta de cambio en la v31 y decisión D-012
+
+- Correcciones de la v31 subidas como propuesta de cambio #179 en `JMR-Consulting/nexia` (rama `fix/defectos-fase0`), para revisión de los técnicos y fusión por Pablo.
+- D-012: procesos configurables como propio, tercero o mixto; módulos vendibles por separado (ej. solo confección para un taller).
