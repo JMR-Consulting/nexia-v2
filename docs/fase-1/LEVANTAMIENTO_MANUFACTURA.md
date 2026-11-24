@@ -18,9 +18,10 @@ PO del cliente → OP (por estilo y versión) → grupo textil (agrupa OP) → o
 | Paquete (bulto) | Orden de confección | Paquete, presentación, talla, cantidad, numeración desde–hasta, mermas, fecha de habilitado y de despacho; resumen por talla | Existe ajuste de terceros y saldos de costura. Base de la edición Confección. |
 | Operaciones de la orden | Orden, secuencia, orden de corte | Por grupo (cuello, ensamble, etiqueta, mangas…): operación, variante, **tiempo estándar (min)**, familia y grupo de máquina, estado, prendas terminadas | Con lectura de tickets por paquete y operación se mide la eficiencia por trabajador. |
 | Orden de compra / servicio | Número, clase (compra de avíos, compra de tela acabada para OP, etc.), proveedor, condición, moneda, estado, fechas, grupo, proceso textil, centro de costo | Ítems; hilados requeridos; insumos enviados; entregas | **La tela también se compra acabada**, sin pasar por partidas propias: la v2 debe aceptar tela comprada acabada y tela producida por partida. |
-| Orden de servicio de confección | Es una orden de compra de clase "Servicios Manufactura", centro de costo Costura, emitida por Planeamiento (las demás órdenes de compra las emite Logística); grupo, taller, condición, moneda, fechas | Ítem "Servicio de confección", unidad, **precio por prenda**, cantidad requerida y comprada, **cantidad recibida en 0** aunque la orden esté cerrada | El taller cobra por prenda; los minutos (costura, manual, inspección) están en el tarifado y en el reporte de producción de servicios, no en la O.S. La recepción del servicio no se registra en la O.S. |
+| Orden de servicio de confección | Es una orden de compra de clase "Servicios Manufactura", centro de costo Costura, emitida por Planeamiento (las demás órdenes de compra las emite Logística); grupo, taller, condición, moneda, fechas | Ítem "Servicio de confección", unidad, **precio por prenda** (calculado internamente a partir de la cotización), cantidad requerida y comprada, **cantidad recibida en 0** aunque la orden esté cerrada | El taller cobra por prenda; los minutos (costura, manual, inspección) están en el tarifado y en el reporte de producción de servicios, no en la O.S. La recepción del servicio no se registra en la O.S. |
 | Orden de acabado | Orden, OP | Presentación, estilo cliente, talla, prendas, movimiento de origen, fecha | Tiene paquetes, operaciones y tickets propios. |
-| Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** El registro de segundas en esta pantalla no se usa desde 2012. |
+| Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** Esta pantalla no se usa desde 2012. |
+| Segundas por hilandería (Control de Gestión) | Año | Proveedor de hilado, grupo, segundas por defecto: fibras muertas, hilo contaminado, irregularidad de hilo, motas y nudos | Calidad registra las segundas en el ERP con su motivo de defecto; es un reporte que pide el Directorio. La v2 registra la segunda por OP con motivo y origen del defecto (hilandería, tejeduría, tintorería, confección), para atribuirla y, si corresponde, reclamarla al proveedor. |
 
 ## 3. Kárdex observados
 
@@ -37,7 +38,7 @@ Hilo crudo, hilo teñido, tela cruda, tela acabada, ítems, avíos por grupo, tr
 
 ## 5. Pendiente de levantar
 
-- Segundas: las registra el área de Calidad (dato de Pablo). Falta ubicar la pantalla o archivo; no es la clasificación de 2012 ni la aprobación de calidad de órdenes de confección.
+- Pantalla de ingreso de segundas que alimenta el reporte por hilandería (los motivos están en Control Calidad › Mantenimiento Motivos Defectos).
 - Ingreso a producto terminado (probable: movimientos de confección).
 - Parte diario de mano de obra (registro de minutos por colaborador).
 - Packing list (Acabados).
