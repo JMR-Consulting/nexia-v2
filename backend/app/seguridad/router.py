@@ -31,6 +31,12 @@ def elegir_empresa(datos: CambioEmpresa, token: str = Depends(token_actual)):
     return {'token': nuevo, 'empresas': empresas}
 
 
+@router.get('/empresas')
+def empresas(token: str = Depends(token_actual)):
+    with transaccion() as conn:
+        return repo.empresas_de_sesion(conn, token)
+
+
 @router.post('/logout', status_code=204)
 def logout(token: str = Depends(token_actual)):
     with transaccion() as conn:

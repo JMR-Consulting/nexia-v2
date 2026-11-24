@@ -1,4 +1,5 @@
 """Traducción de los errores de la base (códigos NXnnn del DDL) a respuestas HTTP con cuerpo estable."""
+import logging
 import re
 
 from fastapi import Request
@@ -39,6 +40,8 @@ def traducir(ex: DBAPIError) -> tuple[int, str, str]:
 
 async def manejar_db(_: Request, ex: DBAPIError):
     estado, codigo, mensaje = traducir(ex)
+    if estado == 500:
+        logging.getLogger('nexia').exception('error de base de datos no previsto', exc_info=ex)
     return JSONResponse(status_code=estado, content={'codigo': codigo, 'mensaje': mensaje})
 
 

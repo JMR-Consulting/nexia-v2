@@ -1,0 +1,51 @@
+:root {
+  --marino: #1f3864; --marino-2: #2b4a80; --oro: #bf8f00; --oro-suave: #f6edd5;
+  --fondo: #f4f6fa; --borde: #dde3ee; --texto: #1d2433; --tenue: #66708a; --rojo: #b42318; --verde: #1a7f4b;
+  font-family: Calibri, 'Segoe UI', Roboto, Arial, sans-serif; color: var(--texto); background: var(--fondo);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--marino); background: var(--marino); color: #fff; padding: 7px 14px; }
+button.secundario { background: #fff; color: var(--marino); }
+button.peligro { background: #fff; color: var(--rojo); border-color: var(--rojo); }
+button:disabled { opacity: .5; cursor: default; }
+input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--borde); border-radius: 6px; background: #fff; min-width: 0; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--tenue); }
+.marca { font-weight: 700; letter-spacing: .5px; }
+.marca b { color: var(--oro); }
+.acceso { min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, var(--marino), var(--marino-2)); }
+.acceso .tarjeta { width: 380px; }
+.acceso h1 { margin: 0 0 4px; color: var(--marino); }
+.tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 20px; }
+.marco { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+.lateral { background: var(--marino); color: #dbe4f5; padding: 16px 0; }
+.lateral .marca { color: #fff; font-size: 20px; padding: 0 18px 14px; border-bottom: 1px solid #ffffff22; }
+.lateral h4 { margin: 16px 18px 6px; font-size: 11px; text-transform: uppercase; color: var(--oro); letter-spacing: 1px; }
+.lateral a { display: block; padding: 7px 18px; color: #dbe4f5; text-decoration: none; font-size: 14px; }
+.lateral a.activo, .lateral a:hover { background: #ffffff18; color: #fff; border-left: 3px solid var(--oro); padding-left: 15px; }
+.lateral .bloqueado { padding: 7px 18px; font-size: 13px; color: #8ea0c4; }
+.cabecera { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--borde); }
+.cabecera .empresa { font-weight: 600; color: var(--marino); }
+.contenido { padding: 22px 24px; }
+.contenido h2 { margin: 0 0 14px; color: var(--marino); }
+.fila { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
+.grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.indicador .valor { font-size: 28px; font-weight: 700; color: var(--marino); }
+.indicador .rotulo { font-size: 13px; color: var(--tenue); }
+.indicador.alerta .valor { color: var(--rojo); }
+table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+th { text-align: left; background: var(--oro-suave); color: var(--marino); font-weight: 600; padding: 8px; border-bottom: 2px solid var(--oro); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--borde); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.total td { font-weight: 700; border-top: 2px solid var(--marino); }
+tr.clic { cursor: pointer; } tr.clic:hover { background: #f0f4fb; }
+.error { background: #fdecea; color: var(--rojo); border: 1px solid #f5c2bd; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+.ok { background: #e7f5ee; color: var(--verde); border: 1px solid #b7e1c9; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+.etiqueta { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #eef2f8; color: var(--marino-2); }
+.etiqueta.contabilizado, .etiqueta.confirmado, .etiqueta.abierto, .etiqueta.procesado { background: #e7f5ee; color: var(--verde); }
+.etiqueta.extornado, .etiqueta.cerrado, .etiqueta.anulado { background: #fdecea; color: var(--rojo); }
+.vacio { color: var(--tenue); padding: 18px; text-align: center; background: #fff; border: 1px dashed var(--borde); border-radius: 8px; }
+.seccion { margin-top: 18px; }
+.seccion h3 { color: var(--marino); font-size: 16px; margin: 0 0 8px; }
+.empresas button { display: block; width: 100%; text-align: left; margin-bottom: 8px; background: #fff; color: var(--texto); border-color: var(--borde); }
+.empresas button:hover { border-color: var(--oro); }
