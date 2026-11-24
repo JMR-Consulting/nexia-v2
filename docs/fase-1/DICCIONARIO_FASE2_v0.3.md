@@ -4,7 +4,7 @@ Responde a la observación 124 para lo que se programa en la fase 2. El esquema 
 
 Convenciones:
 - PostgreSQL 16 o superior. `id uuid` generado por la aplicación (UUID v7), sin depender de funciones del motor.
-- `empresa_id uuid NOT NULL` en toda tabla de negocio, con RLS (`ARQUITECTURA.md` §3).
+- `empresa_id uuid NOT NULL` en toda tabla de negocio, con RLS (`ARQUITECTURA_v0.3.md` §3).
 - Auditoría de fila: `creado_en timestamptz NOT NULL DEFAULT now()`, `creado_por uuid NOT NULL`; en tablas editables también `actualizado_en`, `actualizado_por`, `version integer NOT NULL DEFAULT 1` (bloqueo optimista). Se omiten abajo para abreviar.
 - Montos `NUMERIC(18,2)`, cantidades `NUMERIC(18,6)`, tipo de cambio `NUMERIC(12,6)`, factores `NUMERIC(18,9)`.
 - Textos con `CHECK` de longitud; estados como `text` con `CHECK` de valores (no ENUM de PostgreSQL, para migrar sin bloqueo).

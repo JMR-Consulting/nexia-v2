@@ -87,3 +87,7 @@
 - Hecho: Pablo aprueba la decisión de negocio D-044 (objeto de costo genérico; grupo, OP, partida y O.S.; acumulación, transferencia, distribución y consolidación sin duplicidades; producción propia, tercerizada o mixta; siete ediciones). Emitidos `MODELO_DATOS_v0.3.md`, y en versión v0.3 `ARQUITECTURA.md`, `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md` y `DICCIONARIO_FASE2.md`. P-29 cerrado; nuevo P-36 (composición de módulos por edición).
 - Verificado: `pruebas_diseno/simulacion_costos.py` cumple las invariantes I1–I6 en los seis escenarios pedidos y el control negativo detecta una duplicidad sembrada. El DDL corre en PostgreSQL 16 (39 tablas) y rechaza una salida con importe positivo y un movimiento de consolidación.
 - Sigue: segunda revisión externa sobre la v0.3. **No se programa la fase 2 hasta aprobar la segunda revisión.**
+
+## 2026-11-23 · Historial de versiones y revisiones
+
+- Pedido de Pablo: renombrar para conservar el historial. Los documentos de diseño llevan versión en el nombre (`_v0.2`, `_v0.3`; la v0.2 recuperada de git). El material de revisiones va a `docs/fase-1/revisiones/` con el formato `R<ronda>_<fecha>_<contenido>_v<versión>.md`: paquete R1 (v0.1, reconstruido del commit entregado), informe del revisor R1, respuesta R1 y paquete R2 (v0.3). `armar_paquete.sh` genera el paquete de cada ronda sin sobrescribir los anteriores.

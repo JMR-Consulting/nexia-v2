@@ -4,7 +4,7 @@ Informe revisado: `NEXIA_V2_Observaciones_Fase1.md` (23/11/2026, 140 observacion
 Respuesta: 23/11/2026. Se conserva la numeración del informe.
 
 Clasificación: **A** aceptada · **PA** parcialmente aceptada · **R** rechazada · **PN** pendiente de decisión del responsable de negocio (Pablo).
-Documentos donde se aplica (versión vigente v0.3): `MODELO_DATOS_v0.3.md` (MOD), `PRUEBAS_DISENO_v0.3.md` (PD), `ARQUITECTURA.md` (ARQ), `CATALOGO_EVENTOS.md` (EVT), `MATRIZ_CONTABLE.md` (MC), `DICCIONARIO_FASE2.md` (DIC), `DECISIONES.md` (D-), `PENDIENTES.md` (P-).
+Documentos donde se aplica (versión vigente v0.3): `MODELO_DATOS_v0.3.md` (MOD), `PRUEBAS_DISENO_v0.3.md` (PD), `ARQUITECTURA_v0.3.md` (ARQ), `CATALOGO_EVENTOS_v0.3.md` (EVT), `MATRIZ_CONTABLE_v0.3.md` (MC), `DICCIONARIO_FASE2_v0.3.md` (DIC), `DECISIONES.md` (D-), `PENDIENTES.md` (P-).
 
 ## Resumen
 
@@ -64,7 +64,7 @@ Conteo verificado contra la columna de clasificación de las 140 filas.
 | 33 | A | La edición Confección no depende de la OP: `orden_confeccion` puede nacer de una `orden_recibida` (orden del cliente fabricante, ficha simplificada, material ajeno). El detalle es de la fase 4, la estructura queda ahora. | MOD §5 |
 | 34 | A | Contabilidad sola: asiento manual, importación de asientos y saldos iniciales (la v31 ya los tiene; se rescatan). | ARQ §6 |
 | 35 | A | Estados del módulo por empresa: activo, en cierre (no admite documentos nuevos, sí terminar los abiertos), suspendido (solo consulta). No se suspende con documentos abiertos sin cierre forzado autorizado. | ARQ §6 |
-| 36 | A | `CATALOGO_EVENTOS.md`: nombre, versión, productor, suscriptores, campos con tipo y unidad, y cómo se corrige (evento compensatorio, nunca edición). | EVT |
+| 36 | A | `CATALOGO_EVENTOS_v0.3.md`: nombre, versión, productor, suscriptores, campos con tipo y unidad, y cómo se corrige (evento compensatorio, nunca edición). | EVT |
 | 37 | A | La matriz de ediciones se prueba desde la fase 2 con módulos vacíos de prueba; la fase 3 entra con la prueba de Manufactura sola. | ARQ §9, PLAN |
 
 ## Asientos PCGE (38–63)
@@ -172,7 +172,7 @@ Conteo verificado contra la columna de clasificación de las 140 filas.
 | 121 | A | D-011 duplicado y pendientes dentro de decisiones: se consolida. | DECISIONES |
 | 122 | PA | Se agrega el glosario. Queda una pregunta real: en LIVES, ¿el objeto de costo es la OP o el grupo de producción (varias OP)? D-006 los iguala y el levantamiento los muestra distintos. **Resuelto por Pablo el 23/11:** el grupo contiene varias OP y todos (grupo, OP, partida, orden de servicio) pueden ser objeto de costo según el módulo (D-043). | ARQ glosario, D-043 |
 | 123 | A | Frontera: motor genérico en la plataforma (lote, kárdex, transformación, objeto y movimiento de costo); documentos propios del proceso textil en sus módulos. "Sin tablas por sector" significa no duplicar conceptos genéricos por sector, no prohibir documentos de proceso. | D-039 |
-| 124 | PA | El esquema físico completo de lo que se programa en la fase 2 (núcleo, plataforma, contabilidad) va en `DICCIONARIO_FASE2.md`. El de Manufactura se completa antes de iniciar la fase 3, con la misma regla "esquema primero". | DIC |
+| 124 | PA | El esquema físico completo de lo que se programa en la fase 2 (núcleo, plataforma, contabilidad) va en `DICCIONARIO_FASE2_v0.3.md`. El de Manufactura se completa antes de iniciar la fase 3, con la misma regla "esquema primero". | DIC |
 | 125 | A | Todas las migraciones se aplican siempre; la licencia habilita uso, nunca crea ni borra tablas. | ARQ §2 |
 | 126 | A | Monolito modular con contratos internos. | ARQ §1, D-032 |
 | 127 | A | `import-linter`: un módulo solo importa el paquete `contrato` de otro. Falla la prueba de arquitectura si no. | ARQ §9 |

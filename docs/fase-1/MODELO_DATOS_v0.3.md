@@ -1,8 +1,8 @@
 # Modelo de datos v0.3 · Núcleo, plataforma y Manufactura
 
-Estado: emitido el 23/11/2026. Incorpora la revisión externa 1 (`RESPUESTA_REVISION_1.md`, v0.2) y la decisión de negocio D-044 sobre el objeto de costo genérico y las siete ediciones (v0.3). Reemplaza a la v0.2, que se conserva como historia. Pendiente: segunda revisión externa; la fase 2 no empieza sin su aprobación.
+Estado: emitido el 23/11/2026. Incorpora la revisión externa 1 (`revisiones/R1_2026-11-23_respuesta_y_v0.2.md`, v0.2) y la decisión de negocio D-044 sobre el objeto de costo genérico y las siete ediciones (v0.3). Reemplaza a la v0.2, que se conserva como historia. Pendiente: segunda revisión externa; la fase 2 no empieza sin su aprobación.
 
-Documentos que lo completan: `PRUEBAS_DISENO_v0.3.md` (seis escenarios verificados), `ARQUITECTURA.md` (capas, eventos, documentos, pruebas, glosario), `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md`, `DICCIONARIO_FASE2.md` (esquema físico de lo que se programa en la fase 2).
+Documentos que lo completan: `PRUEBAS_DISENO_v0.3.md` (seis escenarios verificados), `ARQUITECTURA_v0.3.md` (capas, eventos, documentos, pruebas, glosario), `CATALOGO_EVENTOS_v0.3.md`, `MATRIZ_CONTABLE_v0.3.md`, `DICCIONARIO_FASE2_v0.3.md` (esquema físico de lo que se programa en la fase 2).
 
 Convenciones para todas las tablas (salvo indicación): `id uuid` PK, `empresa_id uuid NOT NULL`, `creado_en`, `creado_por`; llaves únicas de negocio con `empresa_id`; importes `NUMERIC(18,2)`, cantidades `NUMERIC(18,6)`, tipo de cambio `NUMERIC(12,6)`. Entre módulos no hay llave foránea (ARQ §3). Entre paréntesis, la observación de la revisión que origina el cambio.
 
@@ -104,7 +104,7 @@ Convenciones para todas las tablas (salvo indicación): `id uuid` PK, `empresa_i
 | I5 | Material ajeno con valor cero | `CHECK` en `lote` |
 | I6 | Kg de la partida = consumidos por las OP + existencia | Kárdex único |
 
-**Relación con el inventario y la cuenta 23.** La cuenta 23 se lleva por anexo del objeto que controla el inventario (partida u OP). La orden de servicio es transitoria: su costo se capitaliza al devengar la conformidad y, en la misma transacción, se transfiere a su receptor, con la reclasificación de anexo en la 23 (ver `MATRIZ_CONTABLE.md`). Al cierre de mes una O.S. solo puede tener saldo si su conformidad no se transfirió, y eso levanta alerta.
+**Relación con el inventario y la cuenta 23.** La cuenta 23 se lleva por anexo del objeto que controla el inventario (partida u OP). La orden de servicio es transitoria: su costo se capitaliza al devengar la conformidad y, en la misma transacción, se transfiere a su receptor, con la reclasificación de anexo en la 23 (ver `MATRIZ_CONTABLE_v0.3.md`). Al cierre de mes una O.S. solo puede tener saldo si su conformidad no se transfirió, y eso levanta alerta.
 
 Correcciones: fila compensatoria que referencia la original; nunca edición.
 

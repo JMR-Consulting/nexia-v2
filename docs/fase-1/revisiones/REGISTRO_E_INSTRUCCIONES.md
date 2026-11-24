@@ -1,6 +1,6 @@
 # Revisión externa · Fase 1 (diseño del núcleo y de Manufactura)
 
-Paquete para que otra IA (ChatGPT, Gemini o Cursor) revise el diseño antes de programar (D-010). Se entrega este archivo junto con el paquete `paquete_revision_fase1.md`, que reúne: reglas del proyecto, plan, decisiones, levantamiento y modelo de datos v0.1.
+Paquete para que otra IA (ChatGPT, Gemini o Cursor) revise el diseño antes de programar (D-010). Se entrega este archivo junto con el paquete `R1_2026-11-23_paquete_v0.1.md`, que reúne: reglas del proyecto, plan, decisiones, levantamiento y modelo de datos v0.1.
 
 Cada observación que vuelva se verifica antes de aplicarse; se anota en la bitácora si se acepta o se descarta, con el motivo.
 
@@ -31,11 +31,11 @@ Copiar tal cual:
 
 | Fecha | Revisor | Observaciones | Aceptadas | Descartadas | Bitácora |
 |---|---|---|---|---|---|
-| 23/11/2026 | Revisión 1 (informe `NEXIA_V2_Observaciones_Fase1.md`) | 140 | 108 A · 16 PA | 2 R · 14 PN | Ver `RESPUESTA_REVISION_1.md` |
+| 23/11/2026 | Revisión 1 (informe `NEXIA_V2_Observaciones_Fase1.md`) | 140 | 108 A · 16 PA | 2 R · 14 PN | Ver `R1_2026-11-23_respuesta_y_v0.2.md` |
 
 ## Instrucción para la revisión 2
 
-Se entrega `paquete_revision_fase1_r2.md` (diseño v0.3). Copiar tal cual:
+Se entrega `R2_2026-11-23_paquete_v0.3.md` (diseño v0.3). Copiar tal cual:
 
 > Eres el mismo revisor senior de arquitectura de software y de contabilidad de costos para la industria textil peruana (PCGE, NIC 2, SUNAT). Adjunto la respuesta a tu revisión anterior de 140 observaciones y el diseño actualizado a la versión 0.3 (arquitectura, modelo de datos, catálogo de eventos, matriz contable, diccionario físico de la fase 2 y pruebas de diseño). La v0.3 incorpora además la decisión de negocio D-044: objeto de costo genérico con acumulación, transferencia, distribución y consolidación, y siete ediciones comerciales.
 >
