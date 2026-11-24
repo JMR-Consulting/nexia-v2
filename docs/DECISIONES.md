@@ -31,6 +31,7 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-016 | Base del minuto producido = costura + manual + inspección. Es el minuto real que reparte los indirectos (completa D-008). | Definido por Pablo. |
 | D-017 | El tiempo manual y la inspección los hace la empresa y se valorizan a la tasa del minuto propio de la empresa (no a la tarifa del taller). | Definido por Pablo. |
 | D-018 | Costo de ventas por embarque, no por cierre de la OP (reemplaza la parte de D-007 que lo ataba al cierre). En el mes del embarque: costo de ventas = costo acumulado de la OP × prendas embarcadas ÷ prendas producidas de primera. Si sale el 100 %, va todo el costo; si sale el 90 %, va el 90 % y el 10 % queda en producto terminado hasta el embarque siguiente. El cierre de la OP sigue existiendo para la liquidación por proceso, pero no limita el costo de ventas. | Definido por Pablo. |
+| D-019 | Control tributario como módulo transversal: escucha los eventos de todos los módulos y levanta alertas por regla (mermas, segundas y desmedros, almacenes e inventarios, guías de remisión, talleres y servicios, muestras, exportación), cada una con su base legal, umbral configurable y el sustento que la cierra. | Pedido de Pablo: prevenir los reparos tributarios más comunes desde la operación. |
 
 ## Pendientes de decidir
 
@@ -38,3 +39,4 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 - Confección para talleres: control por paquete (bulto) y por operario, eficiencia contra minuto estándar, pago a destajo.
 - Cálculo de la tasa del minuto propio: propuesta = costo de la mano de obra propia del mes ÷ minutos propios trabajados (por confirmar con Pablo).
 - Costos que llegan a la OP después de un embarque parcial (facturas tardías de talleres o servicios): si ajustan el costo unitario de lo ya vendido en el mes del ajuste o se quedan en lo pendiente de embarcar.
+- Validar con Pablo el catálogo inicial de alertas tributarias, sus bases legales marcadas \"por validar\" y los umbrales por defecto.

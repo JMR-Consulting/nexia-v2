@@ -66,6 +66,16 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |
 | `costo_venta_op` | OP, periodo, prendas embarcadas, prendas de primera, costo asignado, referencia al embarque | D-018 |
 
+## Control tributario (D-019)
+
+| Tabla | Campos principales | Para qué |
+|---|---|---|
+| `regla_alerta` | código, tema, condición, umbral, severidad, base legal, sustento requerido, bloquea (sí/no) | Catálogo de reglas configurable por empresa |
+| `alerta` | regla, evento, documento, periodo, valor detectado, umbral, estado, responsable, vencimiento | Cada caso detectado |
+| `alerta_sustento` | alerta, tipo, archivo, fecha, aprobado por | Lo que cierra la alerta (informe técnico, acta notarial, guía, constancia) |
+
+Catálogo inicial: mermas sobre el estándar y sin informe técnico; segundas destruidas sin acta y aviso a SUNAT; venta de segundas bajo valor de mercado; diferencias de inventario físico vs kárdex; kárdex negativo o sin valorizar; material en terceros sin retorno; traslados sin guía de remisión; factura de taller sin detracción; pagos sin bancarización; proveedor no habido o de baja; muestras no cobrables (retiro de bienes, por validar); factura de exportación sin DAM regularizada; exportación sin insumo importado para drawback.
+
 ## Eventos y asientos de Manufactura
 
 | Evento | Asiento (si contabilidad está activa) | Anexo / CC |
