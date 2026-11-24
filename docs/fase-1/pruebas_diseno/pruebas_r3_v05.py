@@ -137,7 +137,7 @@ def registrar_r3(g):
 
     @prueba('T64', '279', 'Dependencias obligatorias: no se suspende Ventas con Exportación activa; no se activa Exportación sin Ventas')
     def _(c):
-        r1 = espera_error(c, "SELECT modulo_suspender('ventas','prueba de dependencia')", (), 'NX022', setup=lambda k: ctx(k))
+        r1 = espera_error(c, "SELECT modulo_suspender('ventas','prueba de dependencia')", (), 'NX022', setup=lambda k: ctx(k, EA, U2))
         r2 = espera_error(c, "SELECT modulo_activar('exportacion','confeccion','2026-11-01')", (), 'NX02', setup=lambda k: ctx(k, EB, UB))
         return f'{r1}; {r2}'
 
