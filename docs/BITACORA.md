@@ -52,3 +52,7 @@
 ## 2026-11-23 · Modelo de datos v0.1
 
 - Borrador del núcleo, contabilidad (motor) y Manufactura en `docs/fase-1/MODELO_DATOS_v0.1.md`, con eventos y asientos.
+
+## 2026-11-23 · Lista única de pendientes
+
+- `docs/PENDIENTES.md` con 21 pendientes abiertos (procesos, certificaciones, reglas, entorno) y los resueltos del día. La regla de anotarlos quedó en CLAUDE.md.

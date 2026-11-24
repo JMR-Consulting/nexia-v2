@@ -1,8 +1,8 @@
 # Reglas de trabajo — NEX.IA v2
 
 ## Al iniciar cada sesión
-1. Leer `docs/PLAN.md`, `docs/DECISIONES.md` y las últimas entradas de `docs/BITACORA.md`.
-2. Trabajar solo en la fase en curso. Lo que se descubra de otra fase se anota en la bitácora, no se programa.
+1. Leer `docs/PLAN.md`, `docs/DECISIONES.md`, `docs/PENDIENTES.md` y las últimas entradas de `docs/BITACORA.md`.
+2. Trabajar solo en la fase en curso. Lo que se descubra de otra fase se anota en la bitácora, no se programa. Toda duda de proceso o información que falte se anota en `docs/PENDIENTES.md` con quién puede darla y qué fase detiene.
 3. Al terminar, registrar en la bitácora qué se hizo, qué falló y qué sigue.
 
 ## Reglas del sistema (lecciones de la v31)
