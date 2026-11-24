@@ -36,6 +36,7 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-021 | Detracción del servicio de confección (fabricación por encargo): 12 %. La muestra no cobrable es retiro de bienes y genera alerta. | Definido por Pablo. |
 | D-022 | Responsables: las segundas las registra Calidad Manufactura; los saldos de prendas (primera calidad que no se embarca) los registra Acabados. Son registros distintos: la segunda tiene motivo de defecto; el saldo es excedente de primera. | Definido por Pablo. |
 | D-023 | Trazabilidad de producto para el cliente: de cada prenda (caja del packing list) se llega a la OP, a la orden de corte, al lote de tela o partida, al lote de hilado y a la hilandería, con los certificados de cada eslabón (GOTS, orgánico, reciclado, OEKO-TEX u otros), su vigencia y los certificados de transacción. Incluye balance de masa: los kg certificados consumidos no pueden superar los kg certificados comprados. Es la misma cadena que la trazabilidad tributaria (D-020), vista desde el producto. | Pablo: los clientes piden saber de dónde viene el hilo de la prenda que reciben y si tiene certificado. El ERP de referencia ya separa "Grupos GOTS" y "Grupos Orgánicos". |
+| D-024 | Segundas y saldos que ya no se exportan van a costo cero; su costo lo absorben las prendas exportadas. El saldo de primera espera un plazo prudente (configurable por empresa) por si hay otro embarque; vencido el plazo pasa a la tienda a costo cero, controlado en cantidad, y el costo que le quedaba se carga al costo de ventas de lo exportado de esa OP. | Confirmado por Pablo: así está estructurado el costo en LIVES. |
 
 ## Pendientes de decidir
 
@@ -44,5 +45,5 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 - Cálculo de la tasa del minuto propio: propuesta = costo de la mano de obra propia del mes ÷ minutos propios trabajados (por confirmar con Pablo).
 - Costos que llegan a la OP después de un embarque parcial (facturas tardías de talleres o servicios): si ajustan el costo unitario de lo ya vendido en el mes del ajuste o se quedan en lo pendiente de embarcar.
 - Validar con Pablo el catálogo inicial de alertas tributarias, sus bases legales marcadas \"por validar\" y los umbrales por defecto.
-- Saldos al cierre de la OP: confirmar que, cuando ya no se van a embarcar, su costo pasa al costo de ventas de lo exportado y el saldo queda a costo cero (criterio dado por Pablo en set. 2026 para segundas y saldos), controlado en cantidad en el kárdex.
 - Qué certificaciones manejan hoy los clientes y proveedores de referencia y qué formato de reporte de trazabilidad exige cada cliente.
+- Plazo por defecto para que el saldo de primera pase a tienda.

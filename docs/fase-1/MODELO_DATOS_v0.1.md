@@ -61,7 +61,7 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `parte_mano_obra` | trabajador, fecha, proceso, centro de costo, OP, minutos | Minuto real propio (D-016, D-017) |
 | `motivo_defecto` | código, descripción, proceso de origen | Motivos de Calidad |
 | `segunda` | OP, paquete, cantidad, motivo, proceso de origen, proveedor de origen, reclamo; registra Calidad Manufactura | Segundas por OP (D-018, D-022) |
-| `saldo_prenda` | OP, presentación, talla, cantidad, destino (próximo embarque, tienda, venta de saldos), almacén; registra Acabados | Excedente de primera que no se embarca (D-022) |
+| `saldo_prenda` | OP, presentación, talla, cantidad, destino (próximo embarque, tienda, venta de saldos), almacén, fecha límite de espera; registra Acabados | Excedente de primera que no se embarca (D-022). Vencido el plazo pasa a tienda a costo cero y su costo restante va al costo de ventas de la OP (D-024) |
 | `ingreso_terminado` | OP, presentación, talla, cantidad de primera | Producto terminado |
 | `tasa_minuto` | periodo, tipo (mano de obra propia, indirectos), importe, minutos, tasa | D-008, D-016, D-017 |
 | `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |
@@ -79,6 +79,8 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 Cadena: `caja_packing` → `op` → `paquete` → `orden_corte_consumo` → `lote_tela` (partida) → `lote_hilado` → hilandería y `certificado`. La partida (Textil) registra de qué lotes de hilado salió; cuando la tela se compra acabada, el certificado y el lote del proveedor de tela reemplazan a la hilandería.
 
 Reporte para el cliente: "pasaporte" por PO, embarque o caja, con la cadena completa y los certificados vigentes a la fecha de cada eslabón.
+
+Alertas de saldos: saldo con plazo de espera vencido sin trasladar a tienda; venta de saldos o segundas sin precio de mercado sustentado.
 
 Alertas: certificado vencido al usar el lote; OP que exige certificación con un lote no certificado; balance de masa negativo (kg certificados consumidos mayores que los comprados).
 
