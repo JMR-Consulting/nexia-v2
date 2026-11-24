@@ -31,12 +31,40 @@ def preguntar(texto, defecto):
     return r or defecto
 
 
+def leer_clave(texto):
+    """Lee una clave sin mostrarla. En Windows descarta las teclas especiales (flechas, Inicio, Fin, F1…), que
+    getpass entrega como un par '\x00'/'\xe0' + código y que terminaban dentro de la clave."""
+    if os.name != 'nt' or not sys.stdin.isatty():
+        return getpass.getpass(texto)
+    import msvcrt
+    print(texto, end='', flush=True)
+    clave = []
+    while True:
+        ch = msvcrt.getwch()
+        if ch in ('\r', '\n'):
+            print()
+            return ''.join(clave)
+        if ch == '\x03':
+            raise KeyboardInterrupt
+        if ch in ('\x00', '\xe0'):
+            msvcrt.getwch()
+            continue
+        if ch == '\x08':
+            if clave:
+                clave.pop()
+            continue
+        if ch == '\x16':
+            continue
+        if ch.isprintable():
+            clave.append(ch)
+
+
 def clave_nueva(texto):
     while True:
-        a = getpass.getpass(f'{texto} (mínimo 8 caracteres): ')
+        a = leer_clave(f'{texto} (mínimo 8 caracteres): ')
         if len(a) < 8:
             print('  Debe tener al menos 8 caracteres.'); continue
-        if getpass.getpass('  Repítala: ') != a:
+        if leer_clave('  Repítala: ') != a:
             print('  No coinciden.'); continue
         return a
 
@@ -46,7 +74,7 @@ def main():
     host = preguntar('Servidor PostgreSQL', 'localhost')
     puerto = preguntar('Puerto', '5432')
     usuario = preguntar('Usuario administrador de PostgreSQL', 'postgres')
-    clave = getpass.getpass(f'Clave de {usuario}: ')
+    clave = leer_clave(f'Clave de {usuario}: ')
     base_admin = f'postgresql://{quote(usuario)}:{quote(clave)}@{host}:{puerto}'
     try:
         c = psycopg2.connect(base_admin + '/postgres')
@@ -104,6 +132,8 @@ if __name__ == '__main__':
     except Exception:
         import traceback
         detalle = traceback.format_exc()
+        if 'dsn' in detalle:
+            detalle = detalle.split('psycopg2.ProgrammingError')[0] + 'psycopg2.ProgrammingError: datos de conexión no válidos (detalle omitido para no mostrar la clave)\n'
         print('\nNEX.IA no pudo arrancar. Detalle del error (también guardado en arranque_error.txt):\n')
         print(detalle)
         with open(os.path.join(RAIZ, 'arranque_error.txt'), 'w', encoding='utf-8') as f:
