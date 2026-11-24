@@ -9,6 +9,7 @@
 - **Esquema primero.** Ninguna tabla se usa en código sin estar en el diccionario de datos y en una migración. Una sola cadena de migraciones Alembic; la prueba de arquitectura falla si hay más de una cabeza, un modelo sin migración o SQL que nombre una tabla inexistente.
 - **Un solo tipo de identificador** (UUID) para todas las entidades.
 - **Una tabla por concepto.** Nada de tablas duplicadas ni alias de tablas eliminadas.
+- **Todo es desmontable (D-013).** Un módulo no consulta ni escribe tablas de otro módulo; se comunica por documentos y eventos. Cada módulo debe funcionar y pasar sus pruebas con los demás apagados, salvo el núcleo (empresas, usuarios y permisos, terceros, ítems).
 - **Sin tablas por sector.** Los sectores son configuración sobre el núcleo genérico (ver D-005).
 - **SQL solo en repositorios**, parametrizado. Prohibido armar SQL con f-strings o concatenación.
 - **La contabilidad nace de la operación.** Cada tipo de documento declara su plantilla de asiento; el motor contable genera el asiento con cuenta de 6 dígitos, anexo y centro de costo.

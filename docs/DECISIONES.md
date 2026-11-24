@@ -25,6 +25,7 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 
 | D-011 | Alcance de la v2: sistema administrativo y de producción textil-confección-exportación. Circuito completo desde la PO del cliente hasta la exportación con packing list: comercial, textil (hilo, tejido, teñido), confección (corte, costura, acabado), exportación, más compras, almacenes, contabilidad, tesorería y planillas. | Definido por Pablo. El núcleo sigue siendo genérico (D-005) pero el primer y único paquete sectorial de la v2 es textil. |
 | D-012 | Cada proceso (tejido, teñido, corte, costura, acabado) se configura como propio, de tercero o mixto, por empresa y por documento (partida, orden de corte, O.S.). Los módulos se venden por separado: un taller puede comprar solo el control de confección sin comercial, textil ni exportación. | Definido por Pablo. LIVES terceriza textil y parte de confección; otras textiles hacen todo en planta; un taller solo confecciona. |
+| D-013 | Toda la arquitectura es desmontable: cada módulo (comercial, textil, confección, exportación, compras, almacenes, contabilidad, tesorería, planillas) funciona solo o combinado. Un módulo no lee las tablas de otro: se comunican por documentos y eventos (por ejemplo, la salida de almacén emite su asiento al motor contable si contabilidad está activa; si no, solo queda el movimiento). El núcleo obligatorio se limita a empresas, usuarios y permisos, terceros e ítems. | Definido por Pablo: vender por partes sin reprogramar. |
 
 ## Pendientes de decidir
 
