@@ -61,3 +61,8 @@
 
 - P-01 resuelto: las segundas se ingresan en Control Calidad › Clasificación de segundas, pero no se registran desde 2012 por debilidad del control interno.
 - D-027: registro de segundas obligatorio para cerrar la OP y descuento al taller. D-028: alertas de control interno (16) por balance de masa en tela, prendas, segundas y sobrecostos.
+
+## 2026-11-23 · Cierre del diseño de la fase 1
+
+- Pablo aprueba el diseño de la fase 1. Se prepara el paquete de revisión externa (`docs/fase-1/REVISION_EXTERNA.md` con la instrucción para la IA revisora; el paquete se genera uniendo reglas, plan, decisiones, levantamiento y modelo).
+- Sigue: diccionario de datos detallado del núcleo (columnas, tipos, restricciones) mientras llega la revisión; la fase 2 empieza con las observaciones verificadas.

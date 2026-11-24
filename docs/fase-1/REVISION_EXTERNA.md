@@ -1,0 +1,34 @@
+# Revisión externa · Fase 1 (diseño del núcleo y de Manufactura)
+
+Paquete para que otra IA (ChatGPT, Gemini o Cursor) revise el diseño antes de programar (D-010). Se entrega este archivo junto con el paquete `paquete_revision_fase1.md`, que reúne: reglas del proyecto, plan, decisiones, levantamiento y modelo de datos v0.1.
+
+Cada observación que vuelva se verifica antes de aplicarse; se anota en la bitácora si se acepta o se descarta, con el motivo.
+
+## Instrucción para la IA revisora
+
+Copiar tal cual:
+
+> Eres revisor senior de arquitectura de software y de contabilidad de costos para la industria textil peruana (PCGE, SUNAT). Adjunto el diseño de un ERP modular (Python, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL) para empresas de confección y textil exportadoras. Aún no hay código: revisa solo el diseño.
+>
+> Responde en español, en una tabla con columnas: N.°, sección del documento, observación, gravedad (crítica / alta / media / baja), propuesta concreta. Después de la tabla, máximo 5 líneas de conclusión. No repitas el contenido del documento ni hagas elogios. Si algo no puedes juzgar por falta de información, dilo como pregunta, no como supuesto.
+>
+> Revisa en especial:
+>
+> 1. **Modelo de datos.** Tablas faltantes, duplicadas o mal ubicadas; relaciones que no cierran; campos que impiden la trazabilidad caja → OP → paquete → orden de corte → lote de tela → lote de hilado → certificado.
+> 2. **Desmontaje por módulos (D-013).** ¿Algún módulo necesita leer o escribir tablas de otro? ¿Los eventos alcanzan para que Manufactura funcione con Contabilidad apagada y viceversa? ¿Qué pasa con los eventos emitidos mientras un módulo estaba apagado y luego se activa?
+> 3. **Asientos contables.** ¿Las plantillas de la sección "Eventos y asientos de Manufactura" son correctas en PCGE (cuentas de 6 dígitos, cargo y abono, destino 9x/79, variación de producción 71)? ¿Falta algún evento con impacto contable (mermas, desmedros, devoluciones a proveedor, notas de débito a talleres, ajustes de inventario)?
+> 4. **Costeo.** Costo por OP con unidad de control partida → orden de corte → paquete; indirectos por minuto producido; costo de ventas por embarque proporcional a prendas de primera; segundas y saldos a costo cero. ¿Hay casos en que el costo no cuadre con la cuenta 23 al liquidar la OP? ¿Embarques parciales, costos tardíos, OP reabiertas?
+> 5. **Control tributario e interno.** ¿Las alertas cubren los reparos comunes de SUNAT en el sector (mermas, desmedros, retiro de bienes, detracciones, guías, operaciones no reales con talleres)? ¿Los balances de masa de las alertas de control interno se pueden calcular con los datos que el modelo registra?
+> 6. **Riesgos de implementación.** Lo que más probablemente fallará al programarlo y cómo evitarlo.
+
+## Qué no se pide revisar
+
+- Infraestructura y despliegue (fase 7).
+- Textil (partidas de hilado, tejido y teñido), comercial y exportación: su diseño detallado es de la fase 6; solo se revisan sus puntos de contacto con el modelo.
+- Pendientes ya listados como abiertos en las decisiones (tasa del minuto propio, umbrales, costos tardíos).
+
+## Registro de la revisión
+
+| Fecha | Revisor | Observaciones | Aceptadas | Descartadas | Bitácora |
+|---|---|---|---|---|---|
+| | | | | | |

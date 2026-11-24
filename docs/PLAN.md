@@ -5,14 +5,12 @@ Alcance (D-011): sistema administrativo y de producción textil, desde la PO del
 Responsables: Pablo Quiroz (negocio, validación, aprobación de cada fase) y Claude (código, pruebas, documentación).
 Los técnicos se incorporan cuando el producto funcione. La versión 31 sigue en producción con sus clientes hasta que la v2 iguale su contabilidad.
 
-Alcance (D-011): administrativo, RRHH, producción, textil, confección y exportación; de la PO del cliente al packing list.
-
 Regla: no se avanza de fase sin la aprobación de Pablo. Al cerrar cada fase hay revisión externa (otra IA) sobre un paquete preparado; cada observación se verifica antes de aplicarse.
 
 | Fase | Contenido | Criterio de salida | Estado |
 |---|---|---|---|
 | 0. Inventario v31 | Qué se rescata y qué se descarta; pruebas ejecutadas; uso real de cada tabla | Inventario entregado | Cerrada (23/11) |
-| 1. Diseño del núcleo y de Manufactura | Modelo de datos y diccionario; plantillas de asiento por documento; modalidades propio/tercero/mixto (D-012); dueño del material o prestador del servicio; contratos entre módulos (D-013) | Aprobado por Pablo y revisión externa | En curso |
+| 1. Diseño del núcleo y de Manufactura | Modelo de datos y diccionario; plantillas de asiento por documento; modalidades propio/tercero/mixto (D-012); dueño del material o prestador del servicio; contratos entre módulos (D-013) | Aprobado por Pablo y revisión externa | Aprobada por Pablo (23/11); en revisión externa |
 | 2. Núcleo | Empresas, usuarios y permisos, terceros, ítems, motor de documentos, motor contable con anexo y centro de costo, catálogo de ediciones | Pruebas de punta a punta; cada módulo pasa con los demás apagados | Pendiente |
 | 3. Manufactura | OP, orden de corte, confección en planta y terceros, acabado, calidad, producto terminado, minutos (D-008), cierre y liquidación por proceso (D-007) | Una OP liquidada que cuadra con su cuenta 23 | Pendiente |
 | 4. Confección (recorte) | Edición para talleres: órdenes recibidas, paquetes, operarios, eficiencia, facturación del servicio | Un taller opera con la edición sola | Pendiente |
