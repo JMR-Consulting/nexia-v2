@@ -43,9 +43,8 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-23 | Plan de cuentas de 6 dígitos de la empresa (catálogo con naturaleza, jerarquía, anexo y centro) para la semilla y las plantillas; incluye cuentas de pérdida anormal, faltantes, sobrantes, gasto de muestras y servicio en proceso (obs. 38) | Pablo | **Fase 2** (pruebas del motor contable) | Abierto |
 | P-24 | Cuenta de salarios: PCGE 6212 es Comisiones; confirmar si el plan usa 621201 para salarios o se corrige a 6211xx (obs. 41) | Pablo | Fase 3 | Abierto |
-| P-25 | Confirmar D-049: en el libro financiero, segundas, retazos y saldos al menor entre costo y VNR deducido del costo principal; vista gerencial a costo cero. Si Pablo prefiere costo cero también en lo financiero, debe sustentarse por inmaterialidad (obs. 53, 66, 67, 232) | Pablo | Fase 3 | En curso (propuesta D-049) |
 | P-26 | Dato: capacidad normal por planta (minutos al mes) para la regla D-048; y si los indirectos de planta se absorben solo con minutos propios (fondo de planta) o también con los de talleres (fondo general) (obs. 68, 69, 227) | Pablo / Ingeniería | Fase 3 | Abierto |
-| P-27 | Método de valuación por tipo de existencia. Propuesta: identificación específica para tela por lote; promedio ponderado para hilo, avíos y suministros; específica por OP para terminado (obs. 77) | Pablo | Fase 3 | Abierto |
+| P-27 | Método de valuación por tipo de existencia. Propuesta: identificación específica para tela por lote; promedio ponderado para hilo, avíos y suministros; específica por OP para terminado (obs. 77) | Pablo | Fase 3 | En curso: D-060 implementa promedio ítem × almacén para hilo y avíos; falta confirmar tela y terminado |
 | P-28 | Valuación de unidades terminadas en una OP parcial: costo de la línea base con ajuste al cierre, o unidades equivalentes por proceso (obs. 75) | Pablo | Fase 3 | Abierto |
 | P-30 | ¿Se identifican rollos de tela o el control es solo por partida? (obs. 8) | Pablo / Corte | Fase 3 | Abierto |
 | P-31 | Tratamiento tributario del descuento a talleres por segundas: nota de crédito del taller, penalidad o indemnización (IGV y renta) (obs. 57) | Pablo | Fase 3 | Abierto |
@@ -56,6 +55,16 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-37 | Merma estándar por proceso (tejido, teñido, corte) para separar normal de anormal; el caso integral usa 2.5 % y 3.5 % como ejemplo (obs. 54, 235) | Pablo / Textil | Fase 3 | Abierto |
 | P-38 | Fuente del VNR de segundas y saldos (precio de tienda, venta de saldos) y su aprobación (obs. 101, D-049) | Pablo / Tienda | Fase 3 | Abierto |
 | P-34 | OP cancelada: ¿hay penalidad del cliente? destino del costo acumulado (obs. 85) | Pablo | Fase 3 | Abierto |
+
+## Revisión externa 3 · decisiones del negocio (v0.5)
+
+| # | Pendiente | Quién decide | Detiene | Estado |
+|---|---|---|---|---|
+| P-39 | Saldos retenidos para el cliente (353): ¿de quién es la propiedad durante la retención, quién controla su venta, hay restricción contractual (exclusividad, destrucción)? Si el cliente los controla, no son existencia de la empresa; si la empresa los controla con restricción, se miden a costo y VNR con la restricción. Dato: un contrato real (Sara / Comercial) | Pablo | Fase 3 | Abierto |
+| P-40 | Precio esperado y costos de venta de segundas y saldos por canal (tienda, venta a granel) para el VNR (352); complementa P-38 | Pablo / Tienda / Logística | Fase 3 | Abierto |
+| P-41 | Tratamiento tributario de la desvalorización de existencias (695): momento de deducción y sustento exigido; control como diferencia temporaria (355) | Pablo | Fase 3 | Abierto |
+| P-42 | Reparto de la diferencia tardía de OP-001 entre 1,500 prendas (primeras, segundas y saldos, como sigue de D-061) o entre 1,450 primeras (como calculó R3). El sistema admite ambas; el caso v0.5 usa 1,500 | Pablo (y revisor en R4) | Fase 3 | Abierto |
+| P-43 | Cuenta de ingreso y de costo de servicios de maquila y su cuenta de servicios en proceso y terminados (235, 215) para Confección (330) | Pablo | Fase 4 | Abierto |
 
 ## Repositorio y entorno
 
@@ -77,4 +86,5 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | — | Saldos a costo cero con retención por contrato | 23/11/2026 | D-025 |
 | — | Dónde se emite la O.S. de confección | 23/11/2026 | Levantamiento |
 | P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
+| P-25 | Medición financiera de segundas, retazos y saldos | 23/11/2026 | D-061 (D-049 reformulada, aprobada tras R3) |
 | P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |

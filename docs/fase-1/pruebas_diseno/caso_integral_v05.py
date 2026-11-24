@@ -80,7 +80,6 @@ CUENTAS = [
     ('922101', 'Costo de producción - teñido', 'deudora', None, False),
     ('923101', 'Costo de producción - costura', 'deudora', None, False),
     ('924101', 'Costo de producción - CIF absorbidos', 'deudora', None, False),
-    ('929101', 'Costo de producción - capacidad no absorbida', 'deudora', None, False),
 ]
 
 
@@ -419,12 +418,11 @@ def correr():
         k.acum(f'cif-fijo:{op[-1]}', d, op, 'cif_fijo', cif[op][0], ('cif_reparto', str(uuid.uuid5(uuid.NAMESPACE_DNS, 'cf' + op))), cant=minutos[op])
         k.acum(f'cif-variable:{op[-1]}', d, op, 'cif_variable', cif[op][1], ('cif_reparto', str(uuid.uuid5(uuid.NAMESPACE_DNS, 'cv' + op))), cant=minutos[op])
     absorbido = sum(a + b for a, b in cif.values()); ocioso = D(2000) - absorbido
-    k.asiento('as-cap-cif', d, 'cif.capitalizado', '2026-11-30', 'CIF absorbidos con capacidad normal (NIC 2.13); no absorbido a 6924', [
-        ('924101', absorbido, 0), ('929101', ocioso, 0), ('791101', 0, 2000),
-        ('231202', sum(cif['OP-001']), 0, {'obj': 'OP-001'}), ('231202', sum(cif['OP-002']), 0, {'obj': 'OP-002'}), ('713101', 0, absorbido),
-        ('692401', ocioso, 0), ('713101', 0, ocioso)])
+    k.asiento('as-cap-cif', d, 'cif.capitalizado', '2026-11-30', 'CIF absorbidos con capacidad normal (NIC 2.13); no absorbido a 6924 contra 79', [
+        ('924101', absorbido, 0), ('692401', ocioso, 0), ('791101', 0, 2000),
+        ('231202', sum(cif['OP-001']), 0, {'obj': 'OP-001'}), ('231202', sum(cif['OP-002']), 0, {'obj': 'OP-002'}), ('713101', 0, absorbido)])
     assert absorbido == o['CIF absorbidos'] and ocioso == o['CIF no absorbidos (6924)']
-    k.fin_paso(16, f'CIF S/ 2,000: absorbidos {absorbido:,.2f}; {ocioso:,.2f} de capacidad ociosa a 6924 (no entra a ningún objeto, I14)')
+    k.fin_paso(16, f'CIF S/ 2,000: absorbidos {absorbido:,.2f} (clase 9 → 23 / 71); {ocioso:,.2f} de capacidad ociosa a 6924 contra 79 (no entra a ningún objeto ni a la 71, I14)')
 
     # 10. Ingreso a terminado (30/11, después de MOD y CIF): costo unitario a primeras, segundas y saldos (D-049)
     d = k.documento('CI', '2026-11-30', 'terminado.ingresado', serie='0004')
@@ -636,11 +634,15 @@ def informe(k, o):
                f'Cada fila es una operación con fuente única; la conciliación por fuente (sección 6) la cruza con su asiento objeto por objeto.\n')
     if tot_fu != D('15940'):
         fallas.append(f'absorbido {tot_fu} distinto de 15,940')
-    cur.execute("SELECT sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '9%%'), -sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '79%%') FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id")
-    c9, c79 = cur.fetchone()
-    out.append(f'Destino (332): clase 9 S/ {m(c9)} = cuenta 79 S/ {m(c79)}; el no absorbido se muestra en 929101 y en 6924 (por función), y no entra a ningún objeto.\n')
-    if c9 != c79:
-        fallas.append('clase 9 distinta de 79')
+    cur.execute("""SELECT sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '9%%'), sum(l.cargo - l.abono) FILTER (WHERE c.codigo = '692401'),
+                          -sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '79%%'), -sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '71%%')
+                   FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id""")
+    c9, c6924, c79, c71 = cur.fetchone()
+    out.append(f'Destino (332): clase 9 S/ {m(c9)} + no absorbido 6924 S/ {m(c6924)} = cuenta 79 S/ {m(c79)}. La clase 9 recoge solo lo que se capitaliza; '
+               f'el no absorbido va directo a 6924 contra 79 y no entra a ningún objeto ni a la 71. Identidad sin doble capitalización: clase 9 = 71 neto '
+               f'S/ {m(c71)} = absorbido fuente por fuente S/ {m(tot_fu)}.\n')
+    if c9 + c6924 != c79 or not (c9 == c71 == tot_fu):
+        fallas.append('clase 9 + 6924 distinta de 79')
 
     out.append('## 8. Doble capitalización\n')
     cur.execute("""SELECT fuente_tipo, count(*), count(DISTINCT (fuente_tipo, fuente_id)), sum((SELECT sum(importe) FROM movimiento_costo m WHERE m.operacion_id=oc.id))

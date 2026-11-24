@@ -21,7 +21,7 @@ Generado por `caso_integral_v05.py` sobre `DDL_FASE2_v0.5.sql` en PostgreSQL 16,
 | 13 | Envío al taller de 1,500 piezas cortadas de OP-001 (control físico de la OP; costo en el libro) | 2026-11 | 19 | 0 |
 | 14 | Taller: 1,480 conformes pagadas a S/ 3.00; las 20 rechazadas vuelven como segundas y no se pagan (control D-028) | 2026-11 | 22 | 0 |
 | 15 | Planilla S/ 4,300 por 12,000 minutos: OP-001 1,612.50, OP-002 2,687.50 | 2026-11 | 24 | 0 |
-| 16 | CIF S/ 2,000: absorbidos 1,760.00; 240.00 de capacidad ociosa a 6924 (no entra a ningún objeto, I14) | 2026-11 | 26 | 0 |
+| 16 | CIF S/ 2,000: absorbidos 1,760.00 (clase 9 → 23 / 71); 240.00 de capacidad ociosa a 6924 contra 79 (no entra a ningún objeto ni a la 71, I14) | 2026-11 | 26 | 0 |
 | 17 | Terminado: PT-OP001 17,816.30; segundas 368.62 → VNR 120.00 (695: 248.62); saldos 245.74 → VNR 120.00 (695: 125.74); PT-OP002 8,064.66. 30 segundas = 20 rechazadas del taller + 10 de inspección | 2026-11 | 36 | 0 |
 | 18 | Cierre de noviembre: costos (sin O.S. con saldo, I13) y contabilidad. Prueba de inmutabilidad: costo con periodo 2026-11 → NX060; asiento del 30/11 → NX101 | — | — | — |
 | 19 | Embarque FOB 1 (03/12): venta US$ 7,000 = S/ 26,250; costo OP-001 12,287.10 (1,000/1,450), OP-002 8,064.66 | 2026-12 | 38 | 0 |
@@ -110,15 +110,14 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 | 702111 | Productos terminados - venta local/exterior - terceros | 0.00 | 33,945.00 | 0.00 | 33,945.00 |
 | 711101 | Variación de productos terminados | 0.00 | 26,538.48 | 0.00 | 26,538.48 |
 | 712101 | Variación de subproductos, desechos y desperdicios | 0.00 | 15.00 | 0.00 | 15.00 |
-| 713101 | Variación de productos en proceso | 26,553.48 | 16,180.00 | 10,373.48 | 0.00 |
+| 713101 | Variación de productos en proceso | 26,553.48 | 15,940.00 | 10,613.48 | 0.00 |
 | 776101 | Diferencia en cambio - ganancia | 0.00 | 350.00 | 0.00 | 350.00 |
 | 791101 | Cargas imputables a cuenta de costos y gastos | 0.00 | 16,180.00 | 0.00 | 16,180.00 |
 | 921101 | Costo de producción - tejido | 2,500.00 | 0.00 | 2,500.00 | 0.00 |
 | 922101 | Costo de producción - teñido | 2,940.00 | 0.00 | 2,940.00 | 0.00 |
 | 923101 | Costo de producción - costura | 8,740.00 | 0.00 | 8,740.00 | 0.00 |
 | 924101 | Costo de producción - CIF absorbidos | 1,760.00 | 0.00 | 1,760.00 | 0.00 |
-| 929101 | Costo de producción - capacidad no absorbida | 240.00 | 0.00 | 240.00 | 0.00 |
-|  | Totales | 320,520.56 | 320,520.56 |  |  |
+|  | Totales | 320,280.56 | 320,280.56 |  |  |
 
 ## 5. Liquidación por objeto de costo (saldo acumulado al cierre de enero)
 
@@ -143,40 +142,40 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 |---|---|---|---|---|---|
 | cuenta | 241101 |  | 0.00 | 0.00 | 0.00 |
 | cuenta | 251101 |  | 500.00 | 500.00 | 0.00 |
-| fuente | cif.devengado 67ed873f OP-001 | 660.00 | 660.00 |  | 0.00 |
-| fuente | cif.devengado 67ed873f OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 P-001 | 6.84 | 6.84 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 PT-OP001 | 9.47 | 9.47 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 PT-OP002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
-| fuente | compra.comprobante 73634b97 SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
-| fuente | corte.cerrado 8a1269bd OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.cerrado 8a1269bd OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.salida_tela fd18c3aa OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
-| fuente | corte.salida_tela fd18c3aa OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
-| fuente | corte.salida_tela fd18c3aa P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
-| fuente | corte.salida_tela fd18c3aa RET-OP001 | 15.00 | 15.00 |  | 0.00 |
-| fuente | inventario.perdida bd491144 P-001 | -183.58 | -183.58 |  | 0.00 |
-| fuente | partida.servicio_conforme 9023c8c1 OS-D1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme 9023c8c1 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
-| fuente | partida.servicio_conforme d880e569 OS-T1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme d880e569 P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
-| fuente | planilla.devengada ceb7002f OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
-| fuente | planilla.devengada ceb7002f OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
-| fuente | servicio.conformidad 26b695e3 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
-| fuente | servicio.conformidad 26b695e3 OS-C1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
-| fuente | terminado.ingresado 87babd6b SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
-| fuente | textil.consumo_hilo 1f6c9035 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
-| fuente | venta.reconocida c1573b81 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
-| fuente | venta.reconocida c1573b81 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | venta.reconocida e4269410 PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
+| fuente | cif.devengado ccbe2e6c OP-001 | 660.00 | 660.00 |  | 0.00 |
+| fuente | cif.devengado ccbe2e6c OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c P-001 | 6.84 | 6.84 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c PT-OP001 | 9.47 | 9.47 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c PT-OP002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
+| fuente | compra.comprobante 76ee010c SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
+| fuente | corte.cerrado 09717845 OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.cerrado 09717845 OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.salida_tela cf050bd5 OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
+| fuente | corte.salida_tela cf050bd5 OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
+| fuente | corte.salida_tela cf050bd5 P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
+| fuente | corte.salida_tela cf050bd5 RET-OP001 | 15.00 | 15.00 |  | 0.00 |
+| fuente | inventario.perdida 372bffdb P-001 | -183.58 | -183.58 |  | 0.00 |
+| fuente | partida.servicio_conforme 06cfa16c OS-T1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme 06cfa16c P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
+| fuente | partida.servicio_conforme be7ba9bf OS-D1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme be7ba9bf P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
+| fuente | planilla.devengada 1f38c529 OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
+| fuente | planilla.devengada 1f38c529 OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
+| fuente | servicio.conformidad 3c836a67 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
+| fuente | servicio.conformidad 3c836a67 OS-C1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
+| fuente | terminado.ingresado a23e5357 SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
+| fuente | textil.consumo_hilo d3218e13 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
+| fuente | venta.reconocida 4f8860f5 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
+| fuente | venta.reconocida 4f8860f5 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | venta.reconocida b7040143 PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
 | objeto | OP-001 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OP-002 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OS-C1 | 0.00 | 0.00 |  | 0.00 |
@@ -209,7 +208,7 @@ Filas: {'cuenta': 2, 'fuente': 34, 'objeto': 11}; diferencias distintas de cero:
 
 Total absorbido por fuentes de conversión: S/ 15,940.00 (R3 cita S/ 15,940 para v0.4: servicios 9,830 + mano de obra 4,300 + CIF 1,760 + diferencia 50). Cada fila es una operación con fuente única; la conciliación por fuente (sección 6) la cruza con su asiento objeto por objeto.
 
-Destino (332): clase 9 S/ 16,180.00 = cuenta 79 S/ 16,180.00; el no absorbido se muestra en 929101 y en 6924 (por función), y no entra a ningún objeto.
+Destino (332): clase 9 S/ 15,940.00 + no absorbido 6924 S/ 240.00 = cuenta 79 S/ 16,180.00. La clase 9 recoge solo lo que se capitaliza; el no absorbido va directo a 6924 contra 79 y no entra a ningún objeto ni a la 71. Identidad sin doble capitalización: clase 9 = 71 neto S/ 15,940.00 = absorbido fuente por fuente S/ 15,940.00.
 
 ## 8. Doble capitalización
 

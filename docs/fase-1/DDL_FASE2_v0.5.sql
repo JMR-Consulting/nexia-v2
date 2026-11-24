@@ -2227,6 +2227,10 @@ GRANT EXECUTE ON FUNCTION _sesion_valida(text), app_empresa_id(), app_usuario_id
 
 -- Capa y módulo dueño de cada tabla (ARQ §2): la prueba de arquitectura de la fase 2 los lee
 COMMENT ON TABLE usuario IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE sesion IS 'capa=nucleo;modulo=seguridad';
+COMMENT ON TABLE contexto_transaccion IS 'capa=nucleo;modulo=seguridad';
+COMMENT ON TABLE aprobacion IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE item_promedio IS 'capa=plataforma;modulo=inventario';
 COMMENT ON TABLE permiso IS 'capa=nucleo;modulo=nucleo';
 COMMENT ON TABLE permiso_incompatible IS 'capa=nucleo;modulo=nucleo';
 COMMENT ON TABLE unidad IS 'capa=nucleo;modulo=nucleo';
