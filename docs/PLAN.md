@@ -11,11 +11,11 @@ Regla: no se avanza de fase sin la aprobación de Pablo. Al cerrar cada fase hay
 
 | Fase | Contenido | Criterio de salida | Estado |
 |---|---|---|---|
-| 0. Inventario v31 | Qué se rescata y qué se descarta; pruebas ejecutadas; los 33 documentos seguidos hasta su asiento; uso real de cada tabla | Lista aprobada por Pablo | En curso |
-| 1. Diseño | Modelo de datos, diccionario, plantilla de asiento por documento | Aprobado por Pablo | Pendiente |
-| 2. Núcleo | Empresas y usuarios, terceros, ítems, almacenes, motor de documentos, motor contable con anexo y centro de costo | Pruebas de punta a punta | Pendiente |
-| 3. Contabilidad | Portada y mejorada desde v31; migración de datos v31 → v2 | Iguala lo que operan los clientes de v31 | Pendiente |
-| 4. RRHH | Empleados (621101) y obreros (621201), parte diario por proceso, beneficios | Planilla de un mes que cuadra con su asiento | Pendiente |
-| 5. Comercial, producción, textil y confección | PO del cliente, estilo, cotización, OP, explosión; partida (hilo, tejido, teñido); orden de corte, costura, acabado; motor de costos genérico y liquidación por proceso | Una OP liquidada que cuadra con su cuenta 23 | Pendiente |
-| 6. Exportación | Packing list, guía, factura de exportación, DAM, costo de ventas al cierre | Una OP de la PO al embarque, con su packing list | Pendiente |
+| 0. Inventario v31 | Qué se rescata y qué se descarta; pruebas ejecutadas; uso real de cada tabla | Inventario entregado | Cerrada (23/11) |
+| 1. Diseño del núcleo y de Manufactura | Modelo de datos y diccionario; plantillas de asiento por documento; modalidades propio/tercero/mixto (D-012); dueño del material o prestador del servicio; contratos entre módulos (D-013) | Aprobado por Pablo y revisión externa | En curso |
+| 2. Núcleo | Empresas, usuarios y permisos, terceros, ítems, motor de documentos, motor contable con anexo y centro de costo, catálogo de ediciones | Pruebas de punta a punta; cada módulo pasa con los demás apagados | Pendiente |
+| 3. Manufactura | OP, orden de corte, confección en planta y terceros, acabado, calidad, producto terminado, minutos (D-008), cierre y liquidación por proceso (D-007) | Una OP liquidada que cuadra con su cuenta 23 | Pendiente |
+| 4. Confección (recorte) | Edición para talleres: órdenes recibidas, paquetes, operarios, eficiencia, facturación del servicio | Un taller opera con la edición sola | Pendiente |
+| 5. Administrativo | Compras, almacenes, contabilidad (portada de v31), tesorería, planillas (621101/621201); migración de clientes v31 | Iguala lo que operan los clientes de v31 | Pendiente |
+| 6. Textil e Integral | Partidas (hilo, tejido, teñido); comercial (PO, estilo, cotización, explosión); exportación (packing list, guía, factura, DAM) | Una PO recorrida hasta su exportación | Pendiente |
 | 7. Infraestructura y entrega | Servidor, respaldos, traspaso a los técnicos | Revisado paso a paso | Pendiente |
