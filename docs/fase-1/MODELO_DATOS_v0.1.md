@@ -62,7 +62,7 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `parte_mano_obra` | trabajador, fecha, proceso, centro de costo, OP, minutos | Minuto real propio (D-016, D-017) |
 | `motivo_defecto` | código, descripción, proceso de origen | Motivos de Calidad |
 | `segunda` | OP, paquete, cantidad, motivo, proceso de origen, proveedor de origen, reclamo; registra Calidad Manufactura | Segundas por OP (D-018, D-022) |
-| `saldo_prenda` | OP, presentación, talla, cantidad, destino (próximo embarque, tienda, venta de saldos), almacén, fecha de liberación según contrato con el cliente; registra Acabados | Saldo de cierre: entra a almacén a costo cero (D-025); retenido hasta la fecha de liberación y luego disponible para tienda |
+| `saldo_prenda` | OP, presentación, talla, cantidad, caja, packing list de saldos, destino (próximo embarque, tienda, venta de saldos), almacén, fecha de liberación según contrato con el cliente; registra Acabados en el packing list de saldos y lo recibe Logística en su almacén | Saldo de cierre: entra a almacén a costo cero (D-025); retenido hasta la fecha de liberación y luego disponible para tienda |
 | `ingreso_terminado` | OP, presentación, talla, cantidad de primera | Producto terminado |
 | `tasa_minuto` | periodo, tipo (mano de obra propia, indirectos), importe, minutos, tasa | D-008, D-016, D-017 |
 | `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |
@@ -81,7 +81,9 @@ Cadena: `caja_packing` → `op` → `paquete` → `orden_corte_consumo` → `lot
 
 Reportes: "pasaporte" por PO, embarque o caja para el cliente; certificado de transacción para GOTS u orgánico; expediente de cadena de suministro por embarque para la aduana de destino (D-026). Todos con con la cadena completa y los certificados vigentes a la fecha de cada eslabón.
 
-Alertas de saldos: venta en tienda de un saldo antes de su fecha de liberación (incumple el contrato con el cliente); saldo liberado sin trasladar a tienda; venta de saldos o segundas sin precio de mercado sustentado.
+Flujo: Acabados emite el packing list de saldos → al confirmarlo se genera la transferencia al almacén de saldos (Logística), que firma la recepción → al vencer la retención, transferencia a tienda. Cada paso es un documento con guía interna; el saldo nunca cambia de almacén sin documento.
+
+Alertas de saldos: OP cerrada con saldo de prendas sin packing list de saldos; packing de saldos enviado y no recepcionado por Logística (o recibido con diferencia); venta en tienda de un saldo antes de su fecha de liberación (incumple el contrato con el cliente); saldo liberado sin trasladar a tienda; venta de saldos o segundas sin precio de mercado sustentado.
 
 Alertas: certificado vencido al usar el lote; OP que exige certificación con un lote no certificado; balance de masa negativo (kg certificados consumidos mayores que los comprados).
 

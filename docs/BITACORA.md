@@ -66,3 +66,7 @@
 
 - Pablo aprueba el diseño de la fase 1. Se prepara el paquete de revisión externa (`docs/fase-1/REVISION_EXTERNA.md` con la instrucción para la IA revisora; el paquete se genera uniendo reglas, plan, decisiones, levantamiento y modelo).
 - Sigue: diccionario de datos detallado del núcleo (columnas, tipos, restricciones) mientras llega la revisión; la fase 2 empieza con las observaciones verificadas.
+
+## 2026-11-23 · Flujo de saldos
+
+- Pablo: Acabados hace un packing list de saldos; un botón los pasa al almacén de Logística (Sara) y de ahí a tienda. Registrado en el levantamiento, en `saldo_prenda`, en D-029 y como P-22 (ubicar la pantalla).

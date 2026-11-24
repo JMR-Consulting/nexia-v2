@@ -48,3 +48,10 @@ Hilo crudo, hilo teñido, tela cruda, tela acabada, ítems, avíos por grupo, tr
 - Ingreso a producto terminado (probable: movimientos de confección).
 - Parte diario de mano de obra (registro de minutos por colaborador).
 - Packing list (Acabados).
+
+## Saldos de prendas (Pablo, 23/11/2026)
+
+- Acabados arma un **packing list de saldos** por OP.
+- Un botón de ese packing traslada las prendas al almacén de saldos, a cargo de la gerente de Logística (Sara).
+- Desde ese almacén pasan a la tienda.
+- Falta ubicar la pantalla en el ERP y ver qué documento genera el traslado (P-22).
