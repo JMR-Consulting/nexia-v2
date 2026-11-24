@@ -33,3 +33,8 @@
 
 - Correcciones de la v31 subidas como propuesta de cambio #179 en `JMR-Consulting/nexia` (rama `fix/defectos-fase0`), para revisión de los técnicos y fusión por Pablo.
 - D-012: procesos configurables como propio, tercero o mixto; módulos vendibles por separado (ej. solo confección para un taller).
+
+## 2026-11-23 · Ediciones y orden de construcción
+
+- D-014: cuatro ediciones (Confección, Textil, Manufactura, ERP Integral). D-015: núcleo y Manufactura primero.
+- Plan reordenado: fase 0 cerrada; fase 1 = diseño del núcleo y de Manufactura.
