@@ -212,4 +212,5 @@
   - Instalación en Windows documentada y `preparar_bd.ps1`, sin ejecutar en Windows.
   - Avance por componente en 5 dimensiones.
   - Backend: 146 de 146.
+- CI: la prueba de respaldo falló en GitHub porque el ejecutor trae pg_dump 17 y el servidor es 16 (`transaction_timeout`). Ahora `respaldo.py` exige el cliente de la misma versión mayor que el servidor y el CI instala el cliente 16 desde PGDG. CI en verde.
 
