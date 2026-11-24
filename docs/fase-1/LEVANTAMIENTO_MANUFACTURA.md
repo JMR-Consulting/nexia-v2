@@ -18,6 +18,7 @@ PO del cliente → OP (por estilo y versión) → grupo textil (agrupa OP) → o
 | Paquete (bulto) | Orden de confección | Paquete, presentación, talla, cantidad, numeración desde–hasta, mermas, fecha de habilitado y de despacho; resumen por talla | Existe ajuste de terceros y saldos de costura. Base de la edición Confección. |
 | Operaciones de la orden | Orden, secuencia, orden de corte | Por grupo (cuello, ensamble, etiqueta, mangas…): operación, variante, **tiempo estándar (min)**, familia y grupo de máquina, estado, prendas terminadas | Con lectura de tickets por paquete y operación se mide la eficiencia por trabajador. |
 | Orden de compra / servicio | Número, clase (compra de avíos, compra de tela acabada para OP, etc.), proveedor, condición, moneda, estado, fechas, grupo, proceso textil, centro de costo | Ítems; hilados requeridos; insumos enviados; entregas | **La tela también se compra acabada**, sin pasar por partidas propias: la v2 debe aceptar tela comprada acabada y tela producida por partida. |
+| Orden de servicio de confección | Es una orden de compra de clase "Servicios Manufactura", centro de costo Costura, emitida por Planeamiento (las demás órdenes de compra las emite Logística); grupo, taller, condición, moneda, fechas | Ítem "Servicio de confección", unidad, **precio por prenda**, cantidad requerida y comprada, **cantidad recibida en 0** aunque la orden esté cerrada | El taller cobra por prenda; los minutos (costura, manual, inspección) están en el tarifado y en el reporte de producción de servicios, no en la O.S. La recepción del servicio no se registra en la O.S. |
 | Orden de acabado | Orden, OP | Presentación, estilo cliente, talla, prendas, movimiento de origen, fecha | Tiene paquetes, operaciones y tickets propios. |
 | Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** El registro de segundas en esta pantalla no se usa desde 2012. |
 
@@ -32,11 +33,11 @@ Hilo crudo, hilo teñido, tela cruda, tela acabada, ítems, avíos por grupo, tr
 3. Liquidación de tela por orden de corte con todos sus destinos: cortada, retazos, puntas, entre cortes, fallada, devolución de primera y de segunda, saldo.
 4. Operaciones con tiempo estándar por orden de confección: de ahí sale el minuto estándar del estilo y, con los tickets, el minuto real por trabajador (D-008, D-016).
 5. Tela comprada acabada como alternativa a la partida propia (D-012).
+6. La O.S. al taller se emite por Planeamiento y se valoriza por prenda; la v2 debe registrar su recepción (prendas recibidas del taller por paquete), hoy ausente, y vincular los minutos del tarifado a la O.S.
 
 ## 5. Pendiente de levantar
 
-- Dónde se registran hoy las segundas de primera calidad que usa D-018 (no es la pantalla de clasificación de 2012).
+- Segundas: las registra el área de Calidad (dato de Pablo). Falta ubicar la pantalla o archivo; no es la clasificación de 2012 ni la aprobación de calidad de órdenes de confección.
 - Ingreso a producto terminado (probable: movimientos de confección).
 - Parte diario de mano de obra (registro de minutos por colaborador).
-- Orden de servicio a talleres de confección: en qué documento se emite y dónde están sus minutos (costura, manual, inspección) y precio.
 - Packing list (Acabados).
