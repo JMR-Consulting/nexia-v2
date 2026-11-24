@@ -144,11 +144,18 @@ def registrar_r4f(g):
                 kk.execute("SELECT documento_transicionar(%s,'confirmado','K001')", (d_,))
                 caso.doc = d_
             return f
-        n0 = admin("SELECT (SELECT count(*) FROM documento) + (SELECT count(*) FROM operacion_fuente) + (SELECT count(*) FROM documento_linea) + (SELECT count(*) FROM operacion_costo)", (), True)
+        # 9.ª instrucción del cierre de R4: también sin efectos residuales en kárdex, existencias, libro de costos ni asientos
+        conteo = """SELECT json_build_object('documento', (SELECT count(*) FROM documento), 'operacion_fuente', (SELECT count(*) FROM operacion_fuente),
+                                         'documento_linea', (SELECT count(*) FROM documento_linea), 'operacion_costo', (SELECT count(*) FROM operacion_costo),
+                                         'movimiento_costo', (SELECT count(*) FROM movimiento_costo), 'movimiento_inventario', (SELECT count(*) FROM movimiento_inventario),
+                                         'existencia', (SELECT coalesce(sum(cantidad_base), 0) || '|' || coalesce(sum(costo_total), 0) FROM existencia), 'lote', (SELECT count(*) FROM lote),
+                                         'asiento', (SELECT count(*) FROM asiento), 'asiento_linea', (SELECT count(*) FROM asiento_linea),
+                                         'documento_transicion', (SELECT count(*) FROM documento_transicion))::text"""
+        n0 = admin(conteo, (), True)
         r = espera_error(c, "SELECT 1", (), 'NX128', setup=caso('conformidad'), commit=True)
-        n1 = admin("SELECT (SELECT count(*) FROM documento) + (SELECT count(*) FROM operacion_fuente) + (SELECT count(*) FROM documento_linea) + (SELECT count(*) FROM operacion_costo)", (), True)
+        n1 = admin(conteo, (), True)
         assert n1 == n0, (n0, n1)
-        res.append(f'la línea declara la fuente compra:<id> y la acumulación registra conformidad:<el mismo id>: {r} al commit; rollback completo (documento, fuente, líneas, kárdex, costo, asiento: 0 filas nuevas)')
+        res.append(f'la línea declara la fuente compra:<id> y la acumulación registra conformidad:<el mismo id>: {r} al commit; rollback completo: 0 filas nuevas en documento, fuente, líneas, operación y movimientos de costo, kárdex, lote, asiento y líneas del asiento, transición; existencias (cantidad y costo) sin cambio')
         k = c.cursor(); caso('compra')(k); c.commit()
         k = c.cursor(); ctx(k); est = escalar(k, "SELECT estado FROM documento WHERE id=%s", (caso.doc,)); c.commit()
         assert est == 'confirmado', est

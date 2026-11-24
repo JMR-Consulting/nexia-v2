@@ -205,4 +205,11 @@
   - `main` es ancestro de `fase2-desarrollo` (15 commits por delante), sin cambios locales y CI en verde.
   - Barrido de credenciales sin claves reales. La clave de la base de pruebas local desechable (`pg_pruebas`) aparece en los guiones de diseño desde la fase 1.
 - Hecho: fusión `--no-ff` a main sin reescribir el historial, etiqueta anotada `v0.9` y rama nueva `fase2-culminacion` para culminar la fase 2.
+- Fusión: `main` = 25cd964 y CI de `main` en verde. La etiqueta anotada `v0.9` está creada localmente, pero GitHub no la recibió: la política del entorno rechazó el envío de etiquetas (403) y no se insistió. Rama nueva `fase2-culminacion` publicada; el CI se activa también para ella.
+- Desarrollo:
+  - T122 verifica además kárdex, lote, existencias, movimientos de costo y líneas del asiento sin efectos residuales.
+  - Respaldo y restauración (`scripts/respaldo.py`, con prueba de igualdad de datos, objetos y seguridad).
+  - Instalación en Windows documentada y `preparar_bd.ps1`, sin ejecutar en Windows.
+  - Avance por componente en 5 dimensiones.
+  - Backend: 146 de 146.
 

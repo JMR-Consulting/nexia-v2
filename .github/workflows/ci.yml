@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: {branches: ['fase2-desarrollo', 'main']}
+  push: {branches: ['fase2-desarrollo', 'fase2-culminacion', 'main']}
   pull_request:
 jobs:
   backend:

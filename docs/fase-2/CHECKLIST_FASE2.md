@@ -26,7 +26,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 12 | 2.1 | Pruebas automatizadas: unitarias, de módulo e integración | H | 87 pasan |
 | 13 | 2.1 | CI | H | GitHub Actions run 45327935332 en verde |
 | 14 | 2.1 | Docker y entornos | P | Dockerfile y compose escritos; no ejecutados aquí, sin demonio Docker |
-| 15 | 2.1 | Respaldo y restauración probados | N | Pendiente |
+| 15 | 2.1 | Respaldo y restauración probados | H | scripts/respaldo.py; tests/modulos/test_respaldo_restauracion.py (datos, objetos y seguridad iguales) |
 | 16 | 2.2 | Empresas: alta configurada por script | H | scripts/configurar_empresa.py |
 | 17 | 2.2 | Autenticación, sesión con token y selector de empresa | H | 5 archivos de integración auth; captura 01 |
 | 18 | 2.2 | Roles, permisos y segregación en la base | H | T99–T101 |
@@ -60,3 +60,5 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 46 | Transversal | Pruebas de integración para todos los endpoints | P | 23 de 35 endpoints tienen archivo |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |
 | 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 21 pantallas, alta de rol y rechazo de permiso sensible |
+| 49 | 2.1 | Instalación en Windows | P | MANUAL_INSTALACION §6 y scripts/preparar_bd.ps1; no ejecutado en un equipo Windows |
+| 50 | 0 · R4 | Fusión a main con etiqueta estable | P | Fusión 25cd964 en main (CI en verde); etiqueta v0.9 creada, pero su envío a GitHub lo rechazó la política del entorno (403) |
