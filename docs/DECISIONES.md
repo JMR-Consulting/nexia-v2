@@ -1,0 +1,25 @@
+# Decisiones
+
+Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisión; si cambia, se agrega otra que la reemplaza.
+
+## 2026-11-23 · Pablo Quiroz
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D-001 | Se construye un sistema nuevo (v2) en el repositorio `JMR-Consulting/nexia-v2`, privado y de JMR. La v31 no se modifica desde aquí: solo se lee. | La v31 acumuló esquema armado a parches (tablas fantasma, tipos de ID mezclados, tablas duplicadas, migraciones con varias ramas). |
+| D-002 | La v2 la desarrollan Pablo y Claude; los técnicos entran cuando el producto funcione. | Los técnicos sostienen la v31 en producción mientras tanto. |
+| D-003 | Mismo stack que v31. | El problema fue el orden de construcción, no la tecnología. |
+| D-004 | Cuentas contables a 6 dígitos (PCGE 2026). El detalle va en anexo y centro de costo, no en más dígitos. | Regla de Pablo. |
+| D-005 | Costos sobre un motor genérico: objeto de costo, unidad de control por tramo y proceso. Los sectores (textil, agro, servicios) son configuración, no tablas propias. | Evitar tablas por sector como `lotes_agro` en v31. |
+| D-006 | Textil: objeto de costo = OP (grupo de producción). Tela controlada por partida en textil y por orden de corte desde corte. Una orden de corte puede consumir varias partidas. | Proceso real de LIVES, definido por Pablo. |
+| D-007 | Costo de ventas al cierre del mes: la OP terminada se cierra y se liquida por proceso, del hilo a la venta (cuánto entró y cuánto salió por proceso). | Definido por Pablo. |
+| D-008 | Indirectos por minuto producido en el mes. Minutos: estándar y real propios; estándar y facturado de talleres. El tiempo manual lo hace la empresa: confección = tarifa del taller + minuto manual propio. | Definido por Pablo. |
+| D-009 | Muestras (grupos M): la mayoría se cobran. Se distingue cobrable (costo de ventas) de no cobrable (gasto de ventas). | Definido por Pablo. |
+| D-010 | Revisión externa por otra IA al cierre de cada fase. | Control independiente del código. |
+
+## Pendientes de decidir
+
+- Base del minuto producido: solo costura o con manual e inspección.
+- Tasa del minuto manual propio.
+- Si la inspección la hace la empresa.
+- Regla de cierre de la OP cuando embarque y cierre caen en meses distintos.
