@@ -56,3 +56,8 @@
 ## 2026-11-23 · Lista única de pendientes
 
 - `docs/PENDIENTES.md` con 21 pendientes abiertos (procesos, certificaciones, reglas, entorno) y los resueltos del día. La regla de anotarlos quedó en CLAUDE.md.
+
+## 2026-11-23 · Segundas y control interno
+
+- P-01 resuelto: las segundas se ingresan en Control Calidad › Clasificación de segundas, pero no se registran desde 2012 por debilidad del control interno.
+- D-027: registro de segundas obligatorio para cerrar la OP y descuento al taller. D-028: alertas de control interno (16) por balance de masa en tela, prendas, segundas y sobrecostos.

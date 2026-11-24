@@ -8,7 +8,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 
 | # | Pendiente | Quién puede darlo | Detiene | Estado |
 |---|---|---|---|---|
-| P-01 | Pantalla donde Calidad Manufactura **ingresa** las segundas (alimenta el reporte "Segundas por Hilandería") | Calidad Manufactura / Sistemas | Migración de histórico (fase 5); no detiene el diseño | Abierto |
 | P-02 | Pantalla o documento de **ingreso a producto terminado** | Acabados / Almacén | Fase 3 | Abierto |
 | P-03 | **Parte diario de mano de obra**: dónde se registran los minutos por trabajador (planta y acabado) | Ingeniería / Planeamiento | Fase 3 (tasa del minuto propio) | Abierto |
 | P-04 | **Packing list**: pantalla y campos (Acabados › Packing List) | Acabados / Comercial | Fase 6 | Abierto |
@@ -31,7 +30,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-12 | Cálculo de la **tasa del minuto propio**: propuesta = costo de MO propia del mes ÷ minutos propios trabajados | Pablo | Fase 3 | Abierto |
 | P-13 | **Costos que llegan tarde** a una OP con embarque parcial: opción A (ajuste al costo de ventas del mes) u opción B (todo al pendiente). Recomendada: A | Pablo | Fase 3 | Abierto |
-| P-14 | **Umbrales por defecto** de cada alerta tributaria | Pablo | Fase 2 (catálogo de alertas) | Abierto |
+| P-14 | **Umbrales por defecto** de cada alerta tributaria y de control interno (merma por proceso, tasa de segundas, días de tela en terceros) | Pablo | Fase 2 (catálogo de alertas) | Abierto |
 | P-15 | Cómo entran los **correos con talleres** al expediente: A buzón, B conexión al correo (recomendada), C carga manual | Pablo | Fase 2 (trazabilidad) | Abierto |
 | P-16 | Modalidad **prestador de servicio** (taller que recibe material ajeno): control en cantidad sin valorizar | Pablo | Fase 4 (edición Confección) | Abierto |
 | P-17 | Confección para talleres: control por paquete y por operario, pago a destajo | Pablo + un taller de referencia | Fase 4 | Abierto |
@@ -56,3 +55,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | — | Quién registra segundas y saldos | 23/11/2026 | D-022 |
 | — | Saldos a costo cero con retención por contrato | 23/11/2026 | D-025 |
 | — | Dónde se emite la O.S. de confección | 23/11/2026 | Levantamiento |
+| P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |

@@ -117,3 +117,26 @@ Catálogo inicial: expediente incompleto al facturar o pagar; minutos facturados
 - Comercial y exportación: PO, cotización, packing list (fase 6).
 - Modalidad prestador de servicio (taller que recibe material ajeno): tablas de control en cantidad sin valorizar.
 - Revisión externa del modelo.
+
+## Alertas de control interno: pérdidas y sobrecostos (D-027, D-028)
+
+Cada alerta se calcula con balance de masa sobre los movimientos ya registrados; no requiere tablas nuevas salvo `regla_alerta` con tipo `control_interno`.
+
+| Frente | Alerta | Cálculo |
+|---|---|---|
+| Tela | Tela perdida en tejeduría o tintorería | Kg de hilo entregado − kg de tela cruda recibida − merma estándar del proceso > umbral, por partida y proveedor |
+| Tela | Tela perdida entre almacén y corte | Kg despachados a corte − kg consumidos por las órdenes de corte − retazos y retornos > umbral |
+| Tela | Consumo de corte sobre el estándar | Kg consumidos ÷ prendas cortadas > consumo de la ficha + % de sobrecorte |
+| Tela | Tela en terceros sin retorno | Partida en un proveedor más de N días sin guía de retorno |
+| Prendas | Prendas faltantes en taller | Piezas o prendas entregadas al taller − prendas recibidas − segundas reportadas ≠ 0, por O.S. |
+| Prendas | Prendas faltantes en la OP | Cortadas − (primeras + segundas + saldos + faltantes declarados) ≠ 0; bloquea el cierre |
+| Prendas | Diferencia de packing | Prendas recibidas en acabado − encajadas − segundas de acabado ≠ 0 |
+| Prendas | Inventario físico vs kárdex | Diferencia en conteo de producto en proceso o terminado |
+| Segundas | OP sin segundas registradas | OP con ingreso a terminado y cero segundas, o tasa muy por debajo del histórico del estilo |
+| Segundas | Segunda de taller sin descuento | Segunda con origen confección en un taller y sin nota de débito ni justificación en su liquidación |
+| Segundas | Tasa de segundas sobre el estándar | Por OP, taller, tejeduría, tintorería o hilandería |
+| Sobrecostos | Factura de taller sobre la O.S. | Precio o cantidad facturada > precio por prenda de la O.S. × prendas recibidas de primera |
+| Sobrecostos | Minutos sobre el estándar | Minutos reales de la OP > minutos de la cotización + umbral |
+| Sobrecostos | Costo real sobre el cotizado | Por OP y por rubro (tela, avíos, servicios, mano de obra) al cierre |
+| Sobrecostos | Compra sobre el precio de referencia | OC con precio unitario > último precio o precio de la explosión + umbral |
+| Sobrecostos | Servicio pagado dos veces | Mismo taller, OP y proceso con más de una O.S. o factura |

@@ -20,7 +20,7 @@ PO del cliente → OP (por estilo y versión) → grupo textil (agrupa OP) → o
 | Orden de compra / servicio | Número, clase (compra de avíos, compra de tela acabada para OP, etc.), proveedor, condición, moneda, estado, fechas, grupo, proceso textil, centro de costo | Ítems; hilados requeridos; insumos enviados; entregas | **La tela también se compra acabada**, sin pasar por partidas propias: la v2 debe aceptar tela comprada acabada y tela producida por partida. |
 | Orden de servicio de confección | Es una orden de compra de clase "Servicios Manufactura", centro de costo Costura, emitida por Planeamiento (las demás órdenes de compra las emite Logística); grupo, taller, condición, moneda, fechas | Ítem "Servicio de confección", unidad, **precio por prenda** (calculado internamente a partir de la cotización), cantidad requerida y comprada, **cantidad recibida en 0** aunque la orden esté cerrada | El taller cobra por prenda; los minutos (costura, manual, inspección) están en el tarifado y en el reporte de producción de servicios, no en la O.S. La recepción del servicio no se registra en la O.S. |
 | Orden de acabado | Orden, OP | Presentación, estilo cliente, talla, prendas, movimiento de origen, fecha | Tiene paquetes, operaciones y tickets propios. |
-| Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** Esta pantalla no se usa desde 2012. |
+| Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** Es la pantalla donde Calidad debe ingresar las segundas (Control Calidad › Clasificación de segundas). No se registra desde 2012 por debilidad del control interno (confirmado por Pablo, 23/11/2026). |
 | Segundas por hilandería (Control de Gestión) | Año | Proveedor de hilado, grupo, segundas por defecto: fibras muertas, hilo contaminado, irregularidad de hilo, motas y nudos | Calidad registra las segundas en el ERP con su motivo de defecto; es un reporte que pide el Directorio. La v2 registra la segunda por OP con motivo y origen del defecto (hilandería, tejeduría, tintorería, confección), para atribuirla y, si corresponde, reclamarla al proveedor. |
 
 ## 2.1 Certificaciones en el ERP de referencia
@@ -45,7 +45,6 @@ Hilo crudo, hilo teñido, tela cruda, tela acabada, ítems, avíos por grupo, tr
 
 ## 5. Pendiente de levantar
 
-- Pantalla de ingreso de segundas que alimenta el reporte por hilandería (los motivos están en Control Calidad › Mantenimiento Motivos Defectos).
 - Ingreso a producto terminado (probable: movimientos de confección).
 - Parte diario de mano de obra (registro de minutos por colaborador).
 - Packing list (Acabados).
