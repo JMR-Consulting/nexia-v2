@@ -1,6 +1,6 @@
-# Arquitectura NEX.IA v2 · v0.2
+# Arquitectura NEX.IA v2 · v0.3
 
-Responde a las observaciones 22–37 y 120–140 de la revisión externa 1. Complementa `MODELO_DATOS_v0.2.md`, `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md` y `DICCIONARIO_FASE2.md`.
+Responde a las observaciones 22–37 y 120–140 de la revisión externa 1 y a la decisión D-044 (objeto de costo genérico y siete ediciones). Complementa `MODELO_DATOS_v0.2.md`, `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md` y `DICCIONARIO_FASE2.md`.
 
 ## 1. Capas y forma de despliegue (D-030, D-031, D-032)
 
@@ -9,8 +9,9 @@ Monolito modular: un solo proceso FastAPI y una sola base PostgreSQL. Los módul
 | Capa | Contenido | Se licencia | Puede apagarse |
 |---|---|---|---|
 | Núcleo (maestros) | Empresa, usuario, rol, permiso, tercero, contrato del cliente, ítem y unidades, centro de costo, almacén y ubicación | No | No |
-| Plataforma (servicios compartidos) | Documento y numeración, outbox de eventos, kárdex único (lote, movimiento, existencia, conteo), objeto y movimiento de costo, transformación, periodos operativos, auditoría, evidencia, motor de alertas | No | No |
+| Plataforma (servicios compartidos) | Documento y numeración, outbox de eventos, kárdex único (lote, movimiento, existencia, conteo), motor de costos genérico (tipos y objetos de costo; acumulación, transferencia, distribución y consolidación), transformación, periodos operativos, auditoría, evidencia, motor de alertas | No | No |
 | Módulos | Contabilidad, Compras, Almacenes, Ventas, Tesorería, Planillas, Comercial, Textil, Manufactura, Confección, Exportación, Control (catálogo de reglas tributarias y de control interno) | Sí | Sí |
+| Ediciones | Paquetes comerciales de módulos: Confección, Textil, Manufactura, Comercial, Contable, Export y Enterprise (D-044; composición en `MODELO_DATOS_v0.3.md` §11) | Sí | — |
 
 Reglas:
 - Un módulo importa de otro solo su paquete `contrato` (funciones y DTO públicos). Nunca modelos ORM ni repositorios ajenos.
@@ -93,7 +94,8 @@ Solo Contabilidad es síncrona porque un documento confirmado sin asiento rompe 
 | Tipo | Qué asegura | Desde |
 |---|---|---|
 | Arquitectura | Una cabeza Alembic; todo modelo tiene migración; ningún SQL nombra tablas inexistentes; `import-linter` con contratos entre módulos; ningún repositorio escribe tablas de otro dueño | Fase 2 |
-| Matriz de ediciones | Cada edición (Confección, Textil, Manufactura, Integral) y Contabilidad sola levantan y pasan su suite con los demás módulos apagados; activación y suspensión | Fase 2 |
+| Matriz de ediciones | Cada una de las siete ediciones (Confección, Textil, Manufactura, Comercial, Contable, Export, Enterprise) levanta y pasa su suite con los demás módulos apagados; activación y suspensión | Fase 2 |
+| Motor de costos | Invariantes I1–I6 de `MODELO_DATOS_v0.3.md` §3 sobre los escenarios E1–E6 de `PRUEBAS_DISENO_v0.3.md`, más el control negativo (una duplicidad sembrada debe fallar) | Fase 2 |
 | Eventos | Duplicados, desorden, caída a mitad de la entrega, reintentos y recuperación | Fase 2 |
 | Invariantes | Partida doble; conservación de masa (kg y prendas) por lote, orden, O.S. y OP; costo acumulado en `movimiento_costo` = saldo de la 23 por OP | Fase 2 (partida doble) y 3 |
 | Concurrencia | Dos consumos simultáneos del mismo lote; dos numeraciones simultáneas | Fase 2 |
@@ -110,8 +112,8 @@ Mapa de identificadores v31 → UUID por tabla; migración por fecha de corte co
 |---|---|
 | PO | Orden de compra del cliente. Documento comercial; puede tener revisiones. |
 | OP | Orden de producción: qué estilo, versión, colores, tallas y cantidades se producen. Es un objeto de costo. |
-| Grupo de producción | Contiene varias OP. Es objeto de costo padre: consolida el costo de sus OP (D-043). |
-| Partida | Lote de tela de un proceso textil (tejido y teñido) con su identidad, kg y costo. |
+| Grupo de producción | Entidad propia que contiene varias OP. Es objeto de costo padre: consolida el costo de sus OP sin duplicarlo (D-044). |
+| Partida | Unidad de control de la tela: transformación, kg, valor y trazabilidad. Abastece a varias OP y una OP consume varias partidas. |
 | Lote | Unidad identificable de material en el kárdex (lote de hilado, partida, lote de tela comprada, lote de avíos). |
 | Orden de corte | Corte de una OP, presentación y tizado; consume uno o varios lotes de tela. |
 | Paquete | Bulto de prendas cortadas de una talla y presentación, con numeración. Se mide en prendas equivalentes. |
@@ -119,4 +121,5 @@ Mapa de identificadores v31 → UUID por tabla; migración por fecha de corte co
 | O.S. | Orden de servicio: compromiso contractual con el taller (Compras). |
 | Segunda | Prenda con defecto, con motivo y proceso de origen. |
 | Saldo | Prenda de primera que no se embarca al cierre de la OP. |
-| Objeto de costo | Lo que acumula costo según el módulo: partida (Textil), orden de servicio u orden recibida (Confección), OP (Manufactura), grupo de producción (Integral). |
+| Objeto de costo | Lo que acumula costo. Genérico y configurable por módulo, sector y empresa (`tipo_objeto_costo`): grupo de producción, OP, partida, orden de servicio, orden recibida y los que se agreguen. |
+| Acumulación, transferencia, distribución, consolidación | Las cuatro operaciones del motor de costos; solo la acumulación agrega costo nuevo y la consolidación no escribe movimientos. |

@@ -52,6 +52,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-32 | Excepciones a la muestra no cobrable como retiro de bienes (obs. 59, 89) | Pablo | Fase 3 | Abierto |
 | P-33 | Volúmenes de referencia: OP por mes, paquetes, tickets por día, movimientos de kárdex; de LIVES y de un taller (obs. 139) | Pablo | Pruebas de carga (fase 3) | Abierto |
 | P-35 | Costos que se registren directamente en el grupo de producción (no identificables con una OP): ¿existen en la práctica y con qué base se reparten a sus OP (prendas, minutos, kg)? | Pablo | Fase 3 | Abierto |
+| P-36 | Composición de módulos de cada una de las siete ediciones (propuesta en `MODELO_DATOS_v0.3.md` §11), en especial Contable (¿incluye Compras, Ventas y Planillas?) y si Control va incluido o es adicional | Pablo | Catálogo de ediciones (fase 2) | Abierto |
 | P-34 | OP cancelada: ¿hay penalidad del cliente? destino del costo acumulado (obs. 85) | Pablo | Fase 3 | Abierto |
 
 ## Repositorio y entorno
@@ -74,4 +75,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | — | Saldos a costo cero con retención por contrato | 23/11/2026 | D-025 |
 | — | Dónde se emite la O.S. de confección | 23/11/2026 | Levantamiento |
 | P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
-| P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | El grupo contiene varias OP; partida, orden de servicio, OP y grupo son objetos de costo según el módulo (D-043) |
+| P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |

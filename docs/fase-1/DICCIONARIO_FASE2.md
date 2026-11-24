@@ -1,4 +1,4 @@
-# Diccionario de datos físico · Fase 2 (núcleo, plataforma y contabilidad)
+# Diccionario de datos físico · Fase 2 (núcleo, plataforma y contabilidad) · v0.3
 
 Responde a la observación 124 para lo que se programa en la fase 2. El esquema físico de Manufactura se emite antes de iniciar la fase 3 (regla "esquema primero").
 
@@ -73,7 +73,7 @@ CREATE TABLE modulo_empresa (
   id uuid PRIMARY KEY,
   empresa_id uuid NOT NULL REFERENCES empresa(id),
   modulo text NOT NULL,
-  edicion text CHECK (edicion IN ('confeccion','textil','manufactura','integral')),
+  edicion text CHECK (edicion IN ('confeccion','textil','manufactura','comercial','contable','export','enterprise')),
   estado text NOT NULL CHECK (estado IN ('activo','en_cierre','suspendido')),
   fecha_corte date,
   vigente_desde date NOT NULL,
@@ -332,15 +332,31 @@ CREATE TABLE existencia (
   FOREIGN KEY (empresa_id, ubicacion_id) REFERENCES ubicacion(empresa_id, id)
 );  -- se actualiza solo en el servicio de inventario, con FOR UPDATE
 
+CREATE TABLE tipo_objeto_costo (     -- catálogo configurable (D-044): global si empresa_id es NULL
+  id uuid PRIMARY KEY,
+  empresa_id uuid REFERENCES empresa(id),
+  codigo text NOT NULL CHECK (codigo ~ '^[a-z_]{2,40}$'),
+  nombre text NOT NULL,
+  modulo text NOT NULL,
+  puede_tener_padre boolean NOT NULL DEFAULT false,
+  puede_ser_padre boolean NOT NULL DEFAULT false,
+  recibe_transferencias boolean NOT NULL DEFAULT true,
+  controla_inventario boolean NOT NULL DEFAULT false,   -- la 23 se lleva por anexo de este objeto
+  transitorio boolean NOT NULL DEFAULT false            -- debe quedar en cero al transferir (O.S.)
+);
+CREATE UNIQUE INDEX tipo_objeto_costo_codigo_uq
+  ON tipo_objeto_costo (COALESCE(empresa_id, '00000000-0000-0000-0000-000000000000'::uuid), codigo);
+-- Semilla global: grupo_produccion, op, partida, orden_servicio, orden_recibida, proyecto.
+
 CREATE TABLE objeto_costo (
   id uuid PRIMARY KEY,
   empresa_id uuid NOT NULL REFERENCES empresa(id),
-  tipo text NOT NULL CHECK (tipo IN ('grupo_produccion','op','partida','orden_servicio','orden_recibida','proyecto')),
-  padre_id uuid,                       -- OP → grupo de producción
-  referencia_id uuid NOT NULL,
+  tipo_id uuid NOT NULL REFERENCES tipo_objeto_costo(id),
+  padre_id uuid,                       -- solo para consolidar (OP → grupo); validado por trigger contra el tipo y sin ciclos
+  referencia_id uuid NOT NULL,         -- documento de su módulo (OP, partida, O.S., …)
   modulo text NOT NULL,
   estado text NOT NULL CHECK (estado IN ('abierto','cerrado','cancelado')),
-  UNIQUE (empresa_id, tipo, referencia_id), UNIQUE (empresa_id, id),
+  UNIQUE (empresa_id, tipo_id, referencia_id), UNIQUE (empresa_id, id),
   FOREIGN KEY (empresa_id, padre_id) REFERENCES objeto_costo(empresa_id, id),
   CHECK (padre_id IS NULL OR padre_id <> id)
 );
@@ -349,17 +365,27 @@ CREATE TABLE movimiento_costo (
   id uuid PRIMARY KEY,
   empresa_id uuid NOT NULL,
   objeto_costo_id uuid NOT NULL,
+  operacion text NOT NULL CHECK (operacion IN ('acumulacion','transferencia_salida','transferencia_entrada',
+                                               'distribucion_salida','distribucion_entrada','perdida','venta','compensacion')),
+  grupo_movimiento_id uuid,            -- une la salida con sus entradas; suman cero
+  base_reparto text,                   -- en distribuciones: kg, prendas, minutos, …
+  cantidad_base numeric(18,6),
   proceso text NOT NULL,
-  rubro text NOT NULL CHECK (rubro IN ('material','mano_obra','servicio','indirecto','transferencia','perdida')),
+  rubro text NOT NULL CHECK (rubro IN ('material','mano_obra','servicio','indirecto','perdida')),
   documento_id uuid NOT NULL,
   evento_id uuid REFERENCES evento(id),
-  importe numeric(18,2) NOT NULL,      -- negativo = salida o transferencia
+  importe numeric(18,2) NOT NULL,
   cantidad numeric(18,6),
   periodo char(7) NOT NULL CHECK (periodo ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
   compensa_movimiento_id uuid,
   FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id),
-  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)
-);  -- sin UPDATE ni DELETE (trigger)
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  CHECK (operacion NOT IN ('transferencia_salida','distribucion_salida','perdida','venta') OR importe <= 0),
+  CHECK (operacion NOT IN ('acumulacion','transferencia_entrada','distribucion_entrada') OR importe >= 0),
+  CHECK ((operacion LIKE 'transferencia%' OR operacion LIKE 'distribucion%') = (grupo_movimiento_id IS NOT NULL)),
+  CHECK (operacion NOT LIKE 'distribucion%' OR base_reparto IS NOT NULL)
+);  -- sin UPDATE ni DELETE (trigger). Trigger de restricción diferido: SUM(importe) = 0 por grupo_movimiento_id.
+    -- No existe la operación "consolidación": el consolidado se calcula (invariante I4).
 
 CREATE TABLE periodo_operativo (
   empresa_id uuid NOT NULL REFERENCES empresa(id),

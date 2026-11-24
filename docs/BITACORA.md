@@ -81,3 +81,9 @@
 ## 2026-11-23 · Objeto de costo por módulo
 
 - P-29 resuelto por Pablo (D-043): el grupo de producción contiene varias OP; partida, orden de servicio, OP y grupo son objetos de costo según el módulo. `objeto_costo` admite jerarquía (OP → grupo). Nuevo P-35: costos registrados directamente en el grupo y su base de reparto. DDL revalidado.
+
+## 2026-11-23 · Diseño v0.3 (D-044)
+
+- Hecho: Pablo aprueba la decisión de negocio D-044 (objeto de costo genérico; grupo, OP, partida y O.S.; acumulación, transferencia, distribución y consolidación sin duplicidades; producción propia, tercerizada o mixta; siete ediciones). Emitidos `MODELO_DATOS_v0.3.md`, y en versión v0.3 `ARQUITECTURA.md`, `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md` y `DICCIONARIO_FASE2.md`. P-29 cerrado; nuevo P-36 (composición de módulos por edición).
+- Verificado: `pruebas_diseno/simulacion_costos.py` cumple las invariantes I1–I6 en los seis escenarios pedidos y el control negativo detecta una duplicidad sembrada. El DDL corre en PostgreSQL 16 (39 tablas) y rechaza una salida con importe positivo y un movimiento de consolidación.
+- Sigue: segunda revisión externa sobre la v0.3. **No se programa la fase 2 hasta aprobar la segunda revisión.**

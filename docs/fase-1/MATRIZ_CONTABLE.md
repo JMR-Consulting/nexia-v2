@@ -1,4 +1,4 @@
-# Matriz contable · v0.2
+# Matriz contable · v0.3
 
 Responde a las observaciones 38–63 y 83. Reemplaza la tabla "Eventos y asientos de Manufactura" del modelo v0.1.
 
@@ -19,6 +19,25 @@ Reglas:
 | | No absorbido (capacidad ociosa, si P-26 lo aprueba) | Sin capitalización: queda como gasto del periodo. En la clase 9 se reclasifica al centro de costo "costo no absorbido" para que se vea | | Fondo − absorbido | CC |
 
 El parte diario y el ticket no generan asientos: dan las bases de reparto (D-040, obs. 40 y 71).
+
+## Motor de costos: transferencias, distribuciones y consolidación (D-044)
+
+| Operación | Asiento | Nota |
+|---|---|---|
+| Acumulación | El de su evento de origen (compra, conformidad, reparto de indirectos) | Única capitalización del costo |
+| Transferencia entre objetos que controlan inventario (partida → OP) | Cargo 23 del proceso destino, anexo destino / abono 23 del proceso origen, anexo origen | Ver "salida de tela a corte" |
+| Transferencia de O.S. a su receptor (O.S. de tejeduría o tintorería → partida; O.S. de confección → OP) | Cargo 23xxxx anexo receptor / abono 23xxxx anexo O.S., misma cuenta del proceso | Reclasificación de anexo en la misma transacción que la conformidad; la O.S. queda en cero |
+| Distribución (grupo → sus OP) | Cargo 23xxxx anexo de cada OP / abono 23xxxx anexo del grupo | Solo si existe costo registrado en el grupo (P-35) |
+| Consolidación (grupo = Σ OP) | **Sin asiento** | Es un reporte; un asiento duplicaría el costo |
+
+## Servicios textiles (O.S. de tejeduría y tintorería)
+
+| Evento | Cargo | Abono | Importe | Anexo / CC |
+|---|---|---|---|---|
+| `partida.servicio_conforme` (devengo) | 633301 | 421101 | kg conformes × tarifa | Tercero, O.S. · CC del proceso textil |
+| | Desde CC (clase 9) | 791101 | Mismo | CC |
+| | 2311xx del proceso de la partida | 713101 | Mismo | Anexo O.S. |
+| | 2311xx | 2311xx | Mismo | Cargo anexo partida / abono anexo O.S. (transferencia) |
 
 ## Tela y corte
 

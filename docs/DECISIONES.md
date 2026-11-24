@@ -66,3 +66,9 @@ Los pendientes de decisión se llevan en `PENDIENTES.md`.
 | # | Decisión | Motivo |
 |---|---|---|
 | D-043 | Precisa D-006. Todos pueden ser objeto de costo y cuál se usa depende del módulo: la **partida** (control de la tela, Textil), la **orden de servicio** (Confección), la **OP** (Manufactura) y el **grupo de producción**, que contiene varias OP (Integral). El grupo es objeto de costo padre de sus OP. | Respuesta de Pablo a P-29 (obs. 122). Confirma también la división en ediciones (D-014). |
+
+## 2026-11-23 · Pablo Quiroz · Decisión de negocio aprobada: objeto de costo y ediciones
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D-044 | Reemplaza D-043 y amplía D-006 y D-014. (1) El grupo de producción es una entidad independiente que puede contener varias OP. (2) La OP mantiene su identidad operativa y puede ser objeto de costo individual. (3) La partida es la unidad de control de la tela: transformación, cantidad, valoración y trazabilidad. (4) Una partida puede abastecer varias OP y una OP puede consumir varias partidas. (5) La orden de servicio también puede ser objeto de costo independiente. (6) El objeto de costo es genérico, configurable y extensible según módulo, sector y empresa. (7) El motor de costos soporta acumulación, distribución, transferencia y consolidación entre objetos de costo, sin duplicidades. (8) La producción puede ser propia, tercerizada o mixta. (9) Se aprueban las ediciones NEXIA Confección, Textil, Manufactura, Comercial, Contable, Export y Enterprise (reemplaza las cuatro de D-014; Enterprise ocupa el lugar de "ERP Integral"). (10) Cada edición opera de forma independiente sobre un núcleo tecnológico común y contratos de integración entre módulos. | Resolución de Pablo sobre la observación 122 y P-29. Instrucción: emitir el diseño v0.3 con pruebas de diseño y no programar la fase 2 hasta aprobar la segunda revisión técnica. |

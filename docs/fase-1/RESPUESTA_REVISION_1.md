@@ -4,7 +4,7 @@ Informe revisado: `NEXIA_V2_Observaciones_Fase1.md` (23/11/2026, 140 observacion
 Respuesta: 23/11/2026. Se conserva la numeración del informe.
 
 Clasificación: **A** aceptada · **PA** parcialmente aceptada · **R** rechazada · **PN** pendiente de decisión del responsable de negocio (Pablo).
-Documentos de la v0.2 donde se aplica: `MODELO_DATOS_v0.2.md` (MOD), `ARQUITECTURA.md` (ARQ), `CATALOGO_EVENTOS.md` (EVT), `MATRIZ_CONTABLE.md` (MC), `DICCIONARIO_FASE2.md` (DIC), `DECISIONES.md` (D-), `PENDIENTES.md` (P-).
+Documentos donde se aplica (versión vigente v0.3): `MODELO_DATOS_v0.3.md` (MOD), `PRUEBAS_DISENO_v0.3.md` (PD), `ARQUITECTURA.md` (ARQ), `CATALOGO_EVENTOS.md` (EVT), `MATRIZ_CONTABLE.md` (MC), `DICCIONARIO_FASE2.md` (DIC), `DECISIONES.md` (D-), `PENDIENTES.md` (P-).
 
 ## Resumen
 
@@ -25,7 +25,7 @@ Conteo verificado contra la columna de clasificación de las 140 filas.
 | N.° | Clas. | Justificación técnica | Dónde queda |
 |---|---|---|---|
 | 1 | A | Correcto: el modelo lo daba por implícito y no basta. Toda tabla de negocio lleva `empresa_id NOT NULL`; las llaves únicas incluyen `empresa_id`; las relaciones dentro de un módulo usan llave compuesta (`empresa_id`, `id`) para que una fila no apunte a otra empresa. RLS de PostgreSQL como segunda barrera (la primera es el filtro del repositorio). | ARQ §3, DIC |
-| 2 | A | D-005 pedía un objeto de costo genérico y el modelo v0.1 amarró el costo a `op`. Se crea `objeto_costo` (tipo: OP, partida, orden recibida, proyecto, servicio; estado; origen); `op` y `partida` lo referencian. | MOD §3 |
+| 2 | A | D-005 pedía un objeto de costo genérico y el modelo v0.1 amarró el costo a `op`. Se crea `objeto_costo`; en la v0.3 sus tipos pasan a un catálogo configurable (`tipo_objeto_costo`) y el motor opera con acumulación, transferencia, distribución y consolidación (D-044). | MOD v0.3 §3 |
 | 3 | PA | La distribución del costo ya ocurría: cada fila de `orden_corte_consumo` pertenece a una OP y consume kg de un lote a su costo. Faltaba la reserva de una partida entre varias OP y el saldo remanente. Se agrega `lote_asignacion` (lote, objeto de costo, kg reservados) y el costo se reparte por kg consumidos (ver 76). | MOD §4 |
 | 4 | A | Sin detalle de caja no se cierra la trazabilidad caja → paquete. Se crea `caja_detalle` (caja, paquete, presentación, talla, cantidad). | MOD §6 |
 | 5 | A | Se crea `transformacion` con `transformacion_entrada` y `transformacion_salida` (muchos a muchos, kg y lote). Sirve para tejido, teñido, lavado y cualquier proceso que cambie la identidad del lote (D-005). | MOD §4 |

@@ -35,12 +35,12 @@ Copiar tal cual:
 
 ## Instrucción para la revisión 2
 
-Se entrega `paquete_revision_fase1_r2.md`. Copiar tal cual:
+Se entrega `paquete_revision_fase1_r2.md` (diseño v0.3). Copiar tal cual:
 
-> Eres el mismo revisor senior de arquitectura de software y de contabilidad de costos para la industria textil peruana (PCGE, NIC 2, SUNAT). Adjunto la respuesta a tu revisión anterior de 140 observaciones y el diseño actualizado a la versión 0.2 (arquitectura, modelo de datos, catálogo de eventos, matriz contable y diccionario físico de la fase 2).
+> Eres el mismo revisor senior de arquitectura de software y de contabilidad de costos para la industria textil peruana (PCGE, NIC 2, SUNAT). Adjunto la respuesta a tu revisión anterior de 140 observaciones y el diseño actualizado a la versión 0.3 (arquitectura, modelo de datos, catálogo de eventos, matriz contable, diccionario físico de la fase 2 y pruebas de diseño). La v0.3 incorpora además la decisión de negocio D-044: objeto de costo genérico con acumulación, transferencia, distribución y consolidación, y siete ediciones comerciales.
 >
 > Responde en español, en dos tablas:
 > 1. **Verificación**: una fila por cada observación anterior clasificada como A o PA, con columnas N.°, ¿resuelta en v0.2? (sí / parcial / no), dónde lo verificaste, comentario. Para las R y PN, solo si tienes un argumento nuevo que cambie la clasificación.
-> 2. **Observaciones nuevas** sobre la v0.2, numeradas desde 141, con columnas N.°, documento y sección, observación, gravedad (crítica / alta / media / baja), propuesta concreta.
+> 2. **Observaciones nuevas** sobre la v0.3, numeradas desde 141, con columnas N.°, documento y sección, observación, gravedad (crítica / alta / media / baja), propuesta concreta.
 >
-> Ejecuta mentalmente el DDL del diccionario y señala errores de sintaxis o restricciones que no funcionen en PostgreSQL. Revisa que la matriz contable cuadre y que ningún costo se capitalice dos veces. Al final, máximo 5 líneas: ¿el diseño está apto para programar la fase 2 (núcleo, plataforma y contabilidad), dejando las PN para la fase 3? No repitas el contenido del documento ni hagas elogios.
+> Ejecuta mentalmente el DDL del diccionario y señala errores de sintaxis o restricciones que no funcionen en PostgreSQL. Revisa que la matriz contable cuadre y que ningún costo se capitalice dos veces. Verifica los seis escenarios de `PRUEBAS_DISENO_v0.3.md` (grupo con varias OP, partida compartida, OP con varias partidas, taller independiente sin Textil ni Contabilidad, producción propia y tercerizada, consolidación sin duplicidades) y si las invariantes I1–I6 bastan para impedir duplicidades. Al final, máximo 5 líneas: ¿el diseño está apto para programar la fase 2 (núcleo, plataforma y contabilidad), dejando las PN para la fase 3? No repitas el contenido del documento ni hagas elogios.

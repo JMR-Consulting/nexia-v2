@@ -1,6 +1,6 @@
 # Modelo de datos v0.2 · Núcleo, plataforma y Manufactura
 
-Estado: emitido el 23/11/2026 tras la revisión externa 1 (`RESPUESTA_REVISION_1.md`). Reemplaza a la v0.1, que se conserva como historia. Pendiente: aprobación de Pablo y segunda revisión externa.
+Estado: **reemplazado por `MODELO_DATOS_v0.3.md`** (23/11/2026). Emitido el 23/11/2026 tras la revisión externa 1 (`RESPUESTA_REVISION_1.md`). Reemplaza a la v0.1, que se conserva como historia. Pendiente: aprobación de Pablo y segunda revisión externa.
 
 Documentos que lo completan: `ARQUITECTURA.md` (capas, eventos, documentos, pruebas, glosario), `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md`, `DICCIONARIO_FASE2.md` (esquema físico de lo que se programa en la fase 2).
 
