@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r backend/requirements-dev.txt
+      - name: Cliente de PostgreSQL 16 (pg_dump/pg_restore de la versión del servidor)
+        run: sudo apt-get install -y postgresql-client-16
       - name: Pruebas (unitarias, de módulo y de integración) sobre una base creada con Alembic
         working-directory: backend
         env: {NEXIA_PRUEBAS_ADMIN_URL: 'postgresql://postgres:ci-solo-pruebas@127.0.0.1:5432/postgres'}
