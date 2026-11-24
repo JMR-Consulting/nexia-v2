@@ -1,0 +1,93 @@
+# Pendientes · v0.5
+
+> Copia del registro vivo (`docs/PENDIENTES.md`) al emitir el diseño v0.5 (23/11/2026).
+
+
+Lista única de lo que falta conseguir o aclarar. Cada línea dice quién puede darlo y qué fase detiene. Se marca como resuelto con fecha y se mueve la respuesta a `DECISIONES.md` o al levantamiento que corresponda.
+
+Estados: **Abierto** · **En curso** · **Resuelto**.
+
+## Procesos y pantallas del ERP de referencia
+
+| # | Pendiente | Quién puede darlo | Detiene | Estado |
+|---|---|---|---|---|
+| P-02 | Pantalla o documento de **ingreso a producto terminado** | Acabados / Almacén | Fase 3 | Abierto |
+| P-03 | **Parte diario de mano de obra**: dónde se registran los minutos por trabajador (planta y acabado) | Ingeniería / Planeamiento | Fase 3 (tasa del minuto propio) | Abierto |
+| P-04 | **Packing list**: pantalla y campos (Acabados › Packing List) | Acabados / Comercial | Fase 6 | Abierto |
+| P-05 | Cómo se calcula el **precio por prenda de la O.S.** a partir de la cotización (minutos × tarifa u otra fórmula) | Planeamiento / Comercial | Fase 3 | Abierto |
+| P-06 | Diferencia de 6 % entre minutos de talleres en Perspectiva Interna (13.21 M) y en las O.S. (12.47 M), ene–set 2026 | Ingeniería / Costos | Validación de minutos (fase 3) | Abierto |
+| P-22 | Pantalla del **packing list de saldos** y qué documento genera su botón de traslado al almacén de Logística (sin presionarlo) | Acabados / Logística (Sara) | Fase 3 | Abierto |
+| P-07 | Tabla de la base de datos de la que sale cada reporte clave (segundas, Cotizado/Real, Capacidad Vendida) | Sistemas (Juan Villegas) | Migración (fase 5) | Abierto |
+
+## Certificaciones y trazabilidad
+
+| # | Pendiente | Quién puede darlo | Detiene | Estado |
+|---|---|---|---|---|
+| P-08 | Certificado de transacción **GOTS** real (en blanco o con datos tapados) | Comercial / Calidad | Formato del documento (fase 6) | Abierto |
+| P-09 | Pedido de información de la **aduana de EE. UU.** sobre lo exportado y la respuesta que se envió | Comercial / Exportaciones | Formato del expediente por embarque (fase 6) | Abierto |
+| P-10 | Formato propio de trazabilidad que pida algún cliente (por ejemplo Coyuchi, Sezane) | Comercial | Formato del pasaporte (fase 6) | Abierto |
+| P-11 | Qué datos guarda hoy LIVES del **lote de hilado** (lote del proveedor, certificado) y dónde | Logística / Textil | Diseño de `lote_hilado` (fase 6) | Abierto |
+
+## Reglas de negocio por definir
+
+| # | Pendiente | Quién decide | Detiene | Estado |
+|---|---|---|---|---|
+| P-12 | Cálculo de la **tasa del minuto propio**: propuesta = costo laboral completo propio del mes ÷ minutos propios; definir si espera, mantenimiento y ociosidad entran al denominador o van a costo no absorbido (obs. 70) | Pablo | Fase 3 | Abierto |
+| P-13 | **Costos que llegan tarde** a una OP con embarque parcial: opción A (ajuste al costo de ventas del mes) u opción B (todo al pendiente). Recomendada: A, ya implementada por defecto en el método acumulado (D-036; obs. 65, 79) | Pablo | Fase 3 | Abierto |
+| P-14 | **Umbrales por defecto** de cada alerta tributaria y de control interno (merma por proceso, tasa de segundas, días de tela en terceros) | Pablo | Fase 2 (catálogo de alertas) | Abierto |
+| P-15 | Cómo entran los **correos con talleres** al expediente: A buzón, B conexión al correo (recomendada), C carga manual | Pablo | Fase 2 (trazabilidad) | Abierto |
+| P-16 | Modalidad **prestador de servicio** (taller que recibe material ajeno): control en cantidad sin valorizar | Pablo | Fase 4 (edición Confección) | Abierto |
+| P-17 | Confección para talleres: control por paquete y por operario, pago a destajo | Pablo + un taller de referencia | Fase 4 | Abierto |
+| P-18 | Otros reparos frecuentes en fiscalizaciones textiles para el catálogo de alertas | Pablo | Fase 2 | Abierto |
+
+## Revisión externa 1 · decisiones del negocio
+
+| # | Pendiente | Quién decide | Detiene | Estado |
+|---|---|---|---|---|
+| P-23 | Plan de cuentas de 6 dígitos de la empresa (catálogo con naturaleza, jerarquía, anexo y centro) para la semilla y las plantillas; incluye cuentas de pérdida anormal, faltantes, sobrantes, gasto de muestras y servicio en proceso (obs. 38) | Pablo | **Fase 2** (pruebas del motor contable) | Abierto |
+| P-24 | Cuenta de salarios: PCGE 6212 es Comisiones; confirmar si el plan usa 621201 para salarios o se corrige a 6211xx (obs. 41) | Pablo | Fase 3 | Abierto |
+| P-26 | Dato: capacidad normal por planta (minutos al mes) para la regla D-048; y si los indirectos de planta se absorben solo con minutos propios (fondo de planta) o también con los de talleres (fondo general) (obs. 68, 69, 227) | Pablo / Ingeniería | Fase 3 | Abierto |
+| P-27 | Método de valuación por tipo de existencia. Propuesta: identificación específica para tela por lote; promedio ponderado para hilo, avíos y suministros; específica por OP para terminado (obs. 77) | Pablo | Fase 3 | En curso: D-060 implementa promedio ítem × almacén para hilo y avíos; falta confirmar tela y terminado |
+| P-28 | Valuación de unidades terminadas en una OP parcial: costo de la línea base con ajuste al cierre, o unidades equivalentes por proceso (obs. 75) | Pablo | Fase 3 | Abierto |
+| P-30 | ¿Se identifican rollos de tela o el control es solo por partida? (obs. 8) | Pablo / Corte | Fase 3 | Abierto |
+| P-31 | Tratamiento tributario del descuento a talleres por segundas: nota de crédito del taller, penalidad o indemnización (IGV y renta) (obs. 57) | Pablo | Fase 3 | Abierto |
+| P-32 | Excepciones a la muestra no cobrable como retiro de bienes (obs. 59, 89) | Pablo | Fase 3 | Abierto |
+| P-33 | Volúmenes de referencia: OP por mes, paquetes, tickets por día, movimientos de kárdex; de LIVES y de un taller (obs. 139) | Pablo | Pruebas de carga (fase 3) | Abierto |
+| P-35 | Costos que se registren directamente en el grupo de producción (no identificables con una OP): ¿existen en la práctica y con qué base se reparten a sus OP (prendas, minutos, kg)? | Pablo | Fase 3 | Abierto |
+| P-36 | Composición de módulos de cada una de las siete ediciones (propuesta en `MODELO_DATOS_v0.5.md` §11 y sembrada en `edicion_modulo`), en especial Contable (¿incluye Compras, Ventas y Planillas?) y si Control va incluido o es adicional | Pablo | Catálogo de ediciones (fase 2) | Abierto |
+| P-37 | Merma estándar por proceso (tejido, teñido, corte) para separar normal de anormal; el caso integral usa 2.5 % y 3.5 % como ejemplo (obs. 54, 235) | Pablo / Textil | Fase 3 | Abierto |
+| P-38 | Fuente del VNR de segundas y saldos (precio de tienda, venta de saldos) y su aprobación (obs. 101, D-049) | Pablo / Tienda | Fase 3 | Abierto |
+| P-34 | OP cancelada: ¿hay penalidad del cliente? destino del costo acumulado (obs. 85) | Pablo | Fase 3 | Abierto |
+
+## Revisión externa 3 · decisiones del negocio (v0.5)
+
+| # | Pendiente | Quién decide | Detiene | Estado |
+|---|---|---|---|---|
+| P-39 | Saldos retenidos para el cliente (353): ¿de quién es la propiedad durante la retención, quién controla su venta, hay restricción contractual (exclusividad, destrucción)? Si el cliente los controla, no son existencia de la empresa; si la empresa los controla con restricción, se miden a costo y VNR con la restricción. Dato: un contrato real (Sara / Comercial) | Pablo | Fase 3 | Abierto |
+| P-40 | Precio esperado y costos de venta de segundas y saldos por canal (tienda, venta a granel) para el VNR (352); complementa P-38 | Pablo / Tienda / Logística | Fase 3 | Abierto |
+| P-41 | Tratamiento tributario de la desvalorización de existencias (695): momento de deducción y sustento exigido; control como diferencia temporaria (355) | Pablo | Fase 3 | Abierto |
+| P-42 | Reparto de la diferencia tardía de OP-001 entre 1,500 prendas (primeras, segundas y saldos, como sigue de D-061) o entre 1,450 primeras (como calculó R3). El sistema admite ambas; el caso v0.5 usa 1,500 | Pablo (y revisor en R4) | Fase 3 | Abierto |
+| P-43 | Cuenta de ingreso y de costo de servicios de maquila y su cuenta de servicios en proceso y terminados (235, 215) para Confección (330) | Pablo | Fase 4 | Abierto |
+
+## Repositorio y entorno
+
+| # | Pendiente | Quién | Detiene | Estado |
+|---|---|---|---|---|
+| P-19 | Poner privado el repositorio antiguo `PabloQuiroz-50/nexia-v30` (hoy público) | Pablo | Seguridad | Abierto |
+| P-20 | Revisión y fusión de la propuesta #179 en la v31 (correcciones de diferencia de cambio y cierre de OP) | Técnicos + Pablo | v31 en producción | Abierto |
+| P-21 | Ruta de cierre de OP en `costos/lote_service.py` que no genera asiento: ¿algún cliente la usa? | Pablo | v31 en producción | Abierto |
+
+## Resueltos
+
+| # | Pendiente | Resuelto | Dónde quedó |
+|---|---|---|---|
+| — | Base del minuto producido | 23/11/2026 | D-016 |
+| — | Tasa del manual e inspección | 23/11/2026 | D-017 |
+| — | Costo de ventas por embarque | 23/11/2026 | D-018 |
+| — | Detracción del servicio de confección (12 %) y muestra no cobrable (retiro de bienes) | 23/11/2026 | D-021 |
+| — | Quién registra segundas y saldos | 23/11/2026 | D-022 |
+| — | Saldos a costo cero con retención por contrato | 23/11/2026 | D-025 |
+| — | Dónde se emite la O.S. de confección | 23/11/2026 | Levantamiento |
+| P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
+| P-25 | Medición financiera de segundas, retazos y saldos | 23/11/2026 | D-061 (D-049 reformulada, aprobada tras R3) |
+| P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |

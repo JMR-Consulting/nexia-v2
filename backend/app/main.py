@@ -1,0 +1,57 @@
+"""NEX.IA v2 · API (fase 2: núcleo, plataforma y contabilidad) y servidor de la interfaz web."""
+import os
+from decimal import Decimal
+
+from fastapi import FastAPI
+from fastapi.encoders import ENCODERS_BY_TYPE
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DBAPIError
+
+from app.comun.errores import ErrorNegocio, manejar_db, manejar_negocio
+from app.config import configuracion
+from app.contabilidad.router import router as contabilidad
+from app.nucleo.router import router as nucleo
+from app.plataforma.router import router as plataforma
+from app.seguridad.roles_router import router as roles
+from app.seguridad.router import router as seguridad
+
+VERSION = '2.0.0-fase2.1'
+ENCODERS_BY_TYPE[Decimal] = lambda d: format(d, 'f')   # importes como texto exacto, nunca float
+
+
+def crear_app() -> FastAPI:
+    cfg = configuracion()
+    app = FastAPI(title='NEX.IA v2', version=VERSION, docs_url='/api/docs', openapi_url='/api/openapi.json')
+    if cfg.origenes_cors:
+        app.add_middleware(CORSMiddleware, allow_origins=cfg.origenes_cors, allow_methods=['*'], allow_headers=['*'])
+    app.add_exception_handler(DBAPIError, manejar_db)
+    app.add_exception_handler(ErrorNegocio, manejar_negocio)
+
+    @app.exception_handler(RequestValidationError)
+    async def validacion(_, ex: RequestValidationError):
+        return JSONResponse(status_code=422, content={'codigo': 'DATOS', 'mensaje': 'datos inválidos',
+                                                      'detalle': [{'campo': '.'.join(str(x) for x in e['loc'][1:]), 'error': e['msg']} for e in ex.errors()]})
+
+    @app.get('/api/salud')
+    def salud():
+        return {'estado': 'ok', 'version': VERSION}
+
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad):
+        app.include_router(r)
+    dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
+    if os.path.isdir(dist):
+        app.mount('/assets', StaticFiles(directory=os.path.join(dist, 'assets')), name='assets')
+
+        @app.get('/{ruta:path}', include_in_schema=False)
+        def spa(ruta: str):
+            archivo = os.path.join(dist, ruta)
+            if ruta and os.path.isfile(archivo) and not ruta.startswith('api'):
+                return FileResponse(archivo)
+            return FileResponse(os.path.join(dist, 'index.html'))
+    return app
+
+
+app = crear_app()

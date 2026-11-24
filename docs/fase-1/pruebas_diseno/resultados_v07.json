@@ -1,0 +1,826 @@
+{
+ "ejecutado": "2026-11-24 06:45:29",
+ "segundos": 32.7,
+ "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+ "resultados": [
+  {
+   "id": "T01",
+   "obs": "182, 183",
+   "descripcion": "Sin contexto la aplicación no ve ni escribe filas",
+   "resultado": "PASA",
+   "detalle": "rechazado: row-level security"
+  },
+  {
+   "id": "T02",
+   "obs": "183, 271",
+   "descripcion": "Variables de sesión falsificadas (set_config, texto no UUID) no dan acceso",
+   "resultado": "PASA",
+   "detalle": "app.empresa_id falsificado con un UUID real y con texto: 0 filas"
+  },
+  {
+   "id": "T03",
+   "obs": "184, 272",
+   "descripcion": "No se abre sesión en una empresa ajena ni con clave errada",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX001; rechazado: NX004"
+  },
+  {
+   "id": "T04",
+   "obs": "256 (I11), 182",
+   "descripcion": "Usuario de A no ve datos de B ni escribe con empresa_id de B",
+   "resultado": "PASA",
+   "detalle": "rechazado: row-level security"
+  },
+  {
+   "id": "T05",
+   "obs": "146, 200",
+   "descripcion": "FK compuesta impide referenciar un almacén de otra empresa (aun como superusuario)",
+   "resultado": "PASA",
+   "detalle": "violación de FK compuesta"
+  },
+  {
+   "id": "T06",
+   "obs": "154, 186",
+   "descripcion": "Tipo de objeto de otra empresa no se ve ni se puede usar",
+   "resultado": "PASA",
+   "detalle": "NX050 y tipo invisible para A; 8 tipos globales visibles"
+  },
+  {
+   "id": "T07",
+   "obs": "186",
+   "descripcion": "La aplicación no crea tipos globales",
+   "resultado": "PASA",
+   "detalle": "rechazado: row-level security"
+  },
+  {
+   "id": "T08",
+   "obs": "185, 257 (I12)",
+   "descripcion": "La aplicación no escribe directo en el libro de costos ni en existencias",
+   "resultado": "PASA",
+   "detalle": "rechazado: permission denied; rechazado: permission denied"
+  },
+  {
+   "id": "T10",
+   "obs": "142, 248, 252 (I7)",
+   "descripcion": "Repetir la misma conformidad no genera un segundo efecto económico",
+   "resultado": "PASA",
+   "detalle": "misma operación; saldo 1,000 (no 2,000)"
+  },
+  {
+   "id": "T11",
+   "obs": "252 (I7)",
+   "descripcion": "La misma fuente con otra clave no se reconoce dos veces",
+   "resultado": "PASA",
+   "detalle": "rechazado: operacion_costo_fuente_uq"
+  },
+  {
+   "id": "T12",
+   "obs": "141, 253 (I8)",
+   "descripcion": "Transferencia mayor al saldo disponible se rechaza",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX068"
+  },
+  {
+   "id": "T13",
+   "obs": "I1, 158",
+   "descripcion": "Transferencia de la composición por componente suma cero",
+   "resultado": "PASA",
+   "detalle": "partida 1,300 → OP 780 + OP 520; partida en 0; composición material/servicio conservada"
+  },
+  {
+   "id": "T14",
+   "obs": "259 (I14)",
+   "descripcion": "Un componente no capitalizable (capacidad ociosa) no entra a un objeto de costo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX062"
+  },
+  {
+   "id": "T15",
+   "obs": "153",
+   "descripcion": "El grupo de producción no recibe transferencias (solo consolida)",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX063"
+  },
+  {
+   "id": "T16",
+   "obs": "160",
+   "descripcion": "Un objeto cerrado no acepta costos",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX061"
+  },
+  {
+   "id": "T17",
+   "obs": "258 (I13)",
+   "descripcion": "La O.S. transitoria no cierra con saldo; cierra en cero tras transferir",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX052; luego cierra con saldo 0"
+  },
+  {
+   "id": "T18",
+   "obs": "160, 80",
+   "descripcion": "Reapertura solo por función con autorizador distinto",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX051; sin aprobación rechazado: NX053; motivo distinto al aprobado rechazado: NX053; con aprobación de U2 se reabre"
+  },
+  {
+   "id": "T19",
+   "obs": "149, 255 (I10)",
+   "descripcion": "Compensación autorizada, exacta y una sola vez",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX073; compensada a 0; rechazado: NX072"
+  },
+  {
+   "id": "T20",
+   "obs": "149, I8",
+   "descripcion": "No se compensa una transferencia cuyo destino ya consumió el costo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX074"
+  },
+  {
+   "id": "T21",
+   "obs": "151, 152, 153",
+   "descripcion": "Jerarquía: tipos válidos, sin ciclos y congelada al cierre del padre",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX055; rechazado: NX057; rechazado: NX054"
+  },
+  {
+   "id": "T22",
+   "obs": "I3, I4, 249",
+   "descripcion": "Consolidado del grupo = suma de sus OP, calculado sin movimientos",
+   "resultado": "PASA",
+   "detalle": "consolidado 1,000 = 700 + 300; movimientos antes = después"
+  },
+  {
+   "id": "T23",
+   "obs": "163, 164, 250 (I5)",
+   "descripcion": "Material ajeno: no se valoriza y exige propietario",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX081; rechazado: lote_check; ingreso a valor 0 aceptado"
+  },
+  {
+   "id": "T24",
+   "obs": "165, 166",
+   "descripcion": "Ubicaciones coherentes con el tipo de movimiento",
+   "resultado": "PASA",
+   "detalle": "rechazado: movimiento_inventario_check; rechazado: movimiento_inventario_check"
+  },
+  {
+   "id": "T25",
+   "obs": "167",
+   "descripcion": "Conversión de unidad histórica por ítem",
+   "resultado": "PASA",
+   "detalle": "factores 0.5 y 0.6 según fecha; rechazado: NX080"
+  },
+  {
+   "id": "T26",
+   "obs": "162, 170",
+   "descripcion": "Salida total sin residuo monetario; salida parcial conserva su costo histórico",
+   "resultado": "PASA",
+   "detalle": "salidas 33.33 + 66.67 = 100.00; existencia 0 kg y S/ 0.00"
+  },
+  {
+   "id": "T27",
+   "obs": "171, 254 (I9)",
+   "descripcion": "Un consumo valorizado sin su movimiento de costo no se confirma",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX086"
+  },
+  {
+   "id": "T28",
+   "obs": "171, I9",
+   "descripcion": "Un lote de producto en proceso se valoriza en el libro de costos, no en el kárdex",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX087"
+  },
+  {
+   "id": "T29",
+   "obs": "172",
+   "descripcion": "Compensación de un ingreso limitada a lo registrado",
+   "resultado": "PASA",
+   "detalle": "6 + 4 compensados; rechazado: NX084 al intentar 6 + 5; existencia en S/ 0.00"
+  },
+  {
+   "id": "T30",
+   "obs": "161, 169",
+   "descripcion": "Existencia insuficiente se rechaza",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX082"
+  },
+  {
+   "id": "T31",
+   "obs": "179, 180, 181",
+   "descripcion": "Secuencia transaccional, duplicado sin efecto, faltante detectado y efecto atómico con la marca",
+   "resultado": "PASA",
+   "detalle": "secuencias 1,2,3; rechazado: NX040; duplicado ignorado; tras fallar el efecto, la entrega sigue pendiente"
+  },
+  {
+   "id": "T32",
+   "obs": "175, 176, 177",
+   "descripcion": "Eventos y entregas no cruzan empresas (FK compuestas)",
+   "resultado": "PASA",
+   "detalle": "entrega y compensación hacia otra empresa rechazadas por FK compuesta"
+  },
+  {
+   "id": "T33",
+   "obs": "128, 189, 190, 191",
+   "descripcion": "Numeración, serie obligatoria, número positivo, moneda con TC y documento confirmado no editable",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX036; números [1, 2]; rechazado: NX031; rechazado: NX030; nace confirmado rechazado: NX037; número 0 rechazado: documento_numero_check"
+  },
+  {
+   "id": "T34",
+   "obs": "192, 194",
+   "descripcion": "Transiciones solo por la máquina de estados, con permiso y autorizador distinto",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX002; autoaprobación rechazado: NX035; rechazado: NX033; rechazado: NX034; anulación con aprobación de U2 aceptada"
+  },
+  {
+   "id": "T35",
+   "obs": "193",
+   "descripcion": "No se asignan permisos incompatibles a un mismo usuario",
+   "resultado": "PASA",
+   "detalle": "NX010: registrar y aprobar ajustes en el mismo usuario"
+  },
+  {
+   "id": "T36",
+   "obs": "198, 199, 200, 209, 210, 212",
+   "descripcion": "Validaciones al contabilizar: cuadre, mínimo de líneas, cuenta imputable, anexo y centro de costo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX103; rechazado: NX102; rechazado: NX104; rechazado: NX105; rechazado: NX106; rechazado: NX107"
+  },
+  {
+   "id": "T37",
+   "obs": "211, 217",
+   "descripcion": "El asiento nace en borrador y contabilizado es inmutable",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX110; rechazado: NX113; rechazado: NX112; rechazado: NX100"
+  },
+  {
+   "id": "T38",
+   "obs": "206",
+   "descripcion": "La proyección contable es idempotente",
+   "resultado": "PASA",
+   "detalle": "misma clave → un solo asiento"
+  },
+  {
+   "id": "T39",
+   "obs": "216, 61",
+   "descripcion": "Extorno único, inverso y nunca de sí mismo",
+   "resultado": "PASA",
+   "detalle": "original extornado, neto 0 en 633301; rechazado: NX116"
+  },
+  {
+   "id": "T40",
+   "obs": "218, 219, 220",
+   "descripcion": "Periodo válido, fecha dentro del periodo y periodo cerrado bloquea",
+   "resultado": "PASA",
+   "detalle": "rechazado: periodo_contable_periodo_check; rechazado: permission denied; rechazado: asiento_check; rechazado: NX101"
+  },
+  {
+   "id": "T41",
+   "obs": "220",
+   "descripcion": "Cierre de periodo concurrente con una contabilización: el cierre espera y luego bloquea",
+   "resultado": "PASA",
+   "detalle": "orden ['contabilizado', 'cerrado']; luego rechazado: NX101"
+  },
+  {
+   "id": "T42",
+   "obs": "202, 203, 205, 207, 268",
+   "descripcion": "Plantillas: DSL cerrado, cuenta fija, vigencias, inmutabilidad y ambigüedad",
+   "resultado": "PASA",
+   "detalle": "rechazado: plantilla_linea_check; rechazado: plantilla_version_empresa_id_plantilla_id_vigencia_excl; rechazado: NX090; rechazado: NX093; DSL libre rechazado"
+  },
+  {
+   "id": "T43",
+   "obs": "208",
+   "descripcion": "Asiento automático exige evento y versión de plantilla",
+   "resultado": "PASA",
+   "detalle": "rechazado: asiento_check"
+  },
+  {
+   "id": "T44",
+   "obs": "262, 371",
+   "descripcion": "Frontera de corte: un documento anterior al corte no se proyecta con fecha anterior al corte",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX111"
+  },
+  {
+   "id": "T45",
+   "obs": "263, 35",
+   "descripcion": "Un módulo con documentos abiertos no se suspende sin cierre forzado motivado",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX020; rechazado: NX021"
+  },
+  {
+   "id": "T46",
+   "obs": "245, 260, 261",
+   "descripcion": "Taller con solo Confección: opera sin Textil ni Contabilidad",
+   "resultado": "PASA",
+   "detalle": "derechos {'confeccion': True, 'textil': False, 'contabilidad': False, 'costos': True, 'inventario': True}; costo del servicio 4,000 sin asientos"
+  },
+  {
+   "id": "T47",
+   "obs": "187, 188",
+   "descripcion": "Auditoría con origen, transacción y solo anexar",
+   "resultado": "PASA",
+   "detalle": "origen usuario, usuario U1, transacción registrada; rechazado: permission denied"
+  },
+  {
+   "id": "T48",
+   "obs": "141, 243 (I8)",
+   "descripcion": "Dos transferencias simultáneas de 60 sobre un saldo de 100: una se rechaza",
+   "resultado": "PASA",
+   "detalle": "una pasa, otra NX068; saldo final 40"
+  },
+  {
+   "id": "T49",
+   "obs": "169, 243",
+   "descripcion": "Dos consumos simultáneos de 60 kg sobre 100 kg: uno se rechaza",
+   "resultado": "PASA",
+   "detalle": "uno pasa, otro NX082; quedan 40 kg"
+  },
+  {
+   "id": "T50",
+   "obs": "152",
+   "descripcion": "Dos sesiones crean A→B y B→A al mismo tiempo: no se forma el ciclo",
+   "resultado": "PASA",
+   "detalle": "una pasa, la otra NX057 (bloqueo consultivo por empresa)"
+  },
+  {
+   "id": "T51",
+   "obs": "128",
+   "descripcion": "Dos confirmaciones simultáneas obtienen números distintos y consecutivos",
+   "resultado": "PASA",
+   "detalle": "números [1, 2]"
+  },
+  {
+   "id": "T52",
+   "obs": "213, 214, 215",
+   "descripcion": "Moneda extranjera: importe ME y TC por línea; cuadre en moneda original",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX108; rechazado: NX109"
+  },
+  {
+   "id": "T53",
+   "obs": "269",
+   "descripcion": "Distribución exige base positiva por destino",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX067"
+  },
+  {
+   "id": "T54",
+   "obs": "160",
+   "descripcion": "Un periodo de costos cerrado no admite operaciones",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX060"
+  },
+  {
+   "id": "T55",
+   "obs": "174, 103",
+   "descripcion": "Evidencia y archivos solo se anexan; conteo físico registrable",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX003; rechazado: sha256_check; conteo creado"
+  },
+  {
+   "id": "T56",
+   "obs": "196, 197",
+   "descripcion": "Jerarquía de cuentas: el padre es prefijo y de menor nivel; nivel = dígitos",
+   "resultado": "PASA",
+   "detalle": "rechazado: cuenta_check; nivel 6 calculado"
+  },
+  {
+   "id": "T57",
+   "obs": "271",
+   "descripcion": "El contexto no se falsifica: set_config, SET LOCAL ni escritura directa en contexto_transaccion",
+   "resultado": "PASA",
+   "detalle": "SET LOCAL sin efecto (app_empresa_id NULL, 0 filas); escritura directa rechazado: permission denied"
+  },
+  {
+   "id": "T58",
+   "obs": "272",
+   "descripcion": "Suplantación: token inválido, sesión cerrada y cambio de identidad dentro de la transacción",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX005; sesión cerrada rechazado: NX00; A→B en la misma transacción rechazado: NX007"
+  },
+  {
+   "id": "T59",
+   "obs": "285",
+   "descripcion": "Conexión reutilizada A-B-A, rollback y transacción sin contexto: no se filtra el contexto anterior",
+   "resultado": "PASA",
+   "detalle": "A ve A; B ve solo B; tras rollback y en transacción nueva sin token: 0 filas; A de nuevo ve solo A"
+  },
+  {
+   "id": "T60",
+   "obs": "273",
+   "descripcion": "La aplicación no lee el hash de las claves",
+   "resultado": "PASA",
+   "detalle": "lee 4 correos; clave_hash rechazado: permission denied"
+  },
+  {
+   "id": "T61",
+   "obs": "274, 275, 363",
+   "descripcion": "Matriz de privilegios efectivos por rol × tabla/función y RLS forzado",
+   "resultado": "PASA",
+   "detalle": "20 privilegios de tabla y 9 de función según lo esperado; RLS forzado en 49 tablas con empresa_id (excluidas por diseño: sesion, contexto_transaccion); 0 SECURITY DEFINER sin search_path; 3 roles sin BYPASSRLS ni superusuario"
+  },
+  {
+   "id": "T62",
+   "obs": "277",
+   "descripcion": "Aprobaciones: autorizador sin permiso, objeto distinto, uso doble y vencida",
+   "resultado": "PASA",
+   "detalle": "operador sin permiso rechazado: NX035; otro objeto rechazado: otro objeto; segundo uso rechazado: ya se usó; vencida rechazado: venció"
+  },
+  {
+   "id": "T63",
+   "obs": "278",
+   "descripcion": "Sin Contabilidad habilitada no se registran asientos (taller con edición Confección)",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX130"
+  },
+  {
+   "id": "T64",
+   "obs": "279",
+   "descripcion": "Dependencias obligatorias: no se suspende Ventas con Exportación activa; no se activa Exportación sin Ventas",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX022; rechazado: NX02"
+  },
+  {
+   "id": "T65",
+   "obs": "282",
+   "descripcion": "Auditoría de operaciones sensibles: aprobación emitida y usada, cambio de estado del asiento",
+   "resultado": "PASA",
+   "detalle": "4 usos de aprobación y 6 cambios de estado de asiento auditados"
+  },
+  {
+   "id": "T66",
+   "obs": "283",
+   "descripcion": "Evidencia: la huella se verifica contra los bytes reales del archivo",
+   "resultado": "PASA",
+   "detalle": "archivo íntegro: verdadero; un byte alterado: falso"
+  },
+  {
+   "id": "T67",
+   "obs": "289, 317",
+   "descripcion": "La misma clave con otro contenido se rechaza (costos, kárdex y asientos)",
+   "resultado": "PASA",
+   "detalle": "costo rechazado: NX042; kárdex rechazado: NX042; asiento rechazado: NX042"
+  },
+  {
+   "id": "T68",
+   "obs": "299",
+   "descripcion": "Clave canónica concepto:documento:línea: dos documentos con el mismo concepto no colisionan",
+   "resultado": "PASA",
+   "detalle": "claves 3 distintas con documento; clave que nombra otro documento rechazado: operacion_costo_check"
+  },
+  {
+   "id": "T69",
+   "obs": "293",
+   "descripcion": "Confirmar exige sus efectos en la misma transacción; un fallo no deja efectos parciales",
+   "resultado": "PASA",
+   "detalle": "sin efectos rechazado: NX120; fallo inyectado tras líneas + kárdex + costo + evento/outbox + asiento + confirmación: 0 filas en las siete tablas y documento en borrador; con efectos completos confirma"
+  },
+  {
+   "id": "T70",
+   "obs": "294, 296, 297",
+   "descripcion": "Máquina de estados publicada es inmutable; el documento conserva su versión",
+   "resultado": "PASA",
+   "detalle": "agregar transición a v1 publicada: NX039; documento previo sigue en v1, nuevo en v2"
+  },
+  {
+   "id": "T71",
+   "obs": "316, 210",
+   "descripcion": "Líneas vs contabilización: ninguna línea entra mientras se contabiliza, ni la contabilización ignora una línea en curso",
+   "resultado": "PASA",
+   "detalle": "contabilización primero → la línea concurrente NX100 (asiento queda con 2 líneas); línea primero → la contabilización espera y la rechaza NX103 (descuadre visto)"
+  },
+  {
+   "id": "T72",
+   "obs": "318",
+   "descripcion": "Dos extornos simultáneos del mismo asiento: uno pasa",
+   "resultado": "PASA",
+   "detalle": "un extorno; el otro NX116"
+  },
+  {
+   "id": "T73",
+   "obs": "303",
+   "descripcion": "Dos compensaciones simultáneas de la misma operación, cada una con su aprobación: una pasa",
+   "resultado": "PASA",
+   "detalle": "una compensación; la otra rechazada (duplicate key value violates unique cons); saldo 0, no −90"
+  },
+  {
+   "id": "T74",
+   "obs": "304",
+   "descripcion": "Cierre del periodo de costos concurrente con una acumulación: espera y luego bloquea",
+   "resultado": "PASA",
+   "detalle": "orden ['acumulado', 'cerrado']; luego rechazado: NX060"
+  },
+  {
+   "id": "T75",
+   "obs": "306",
+   "descripcion": "Transferencias cruzadas simultáneas P1→P2 y P2→P1: orden de bloqueo por UUID, sin interbloqueo",
+   "resultado": "PASA",
+   "detalle": "ambas pasan sin deadlock; saldos 100 y 100"
+  },
+  {
+   "id": "T76",
+   "obs": "288",
+   "descripcion": "Dos consumidores procesan el mismo evento a la vez: un solo efecto",
+   "resultado": "PASA",
+   "detalle": "el segundo consumidor salta la fila bloqueada (SKIP LOCKED); 1 efecto, intentos = 1"
+  },
+  {
+   "id": "T77",
+   "obs": "276",
+   "descripcion": "Dos sesiones asignan a la vez permisos incompatibles al mismo usuario por roles distintos: una se rechaza",
+   "resultado": "PASA",
+   "detalle": "una asignación pasa; la otra NX010 (bloqueo consultivo por empresa)"
+  },
+  {
+   "id": "T78",
+   "obs": "308",
+   "descripcion": "Distribución: los importes deben ser el reparto exacto de la base",
+   "resultado": "PASA",
+   "detalle": "importes invertidos rechazado: NX067; reparto 1:2 aceptado"
+  },
+  {
+   "id": "T79",
+   "obs": "309",
+   "descripcion": "Un componente solo recibe las fuentes que admite",
+   "resultado": "PASA",
+   "detalle": "fuente compra rechazado: NX062; fuente planilla aceptada"
+  },
+  {
+   "id": "T80",
+   "obs": "311",
+   "descripcion": "Transformación: no sale más de lo que entra",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX089"
+  },
+  {
+   "id": "T81",
+   "obs": "312, 313, 162",
+   "descripcion": "Promedio ponderado por ítem y almacén; la devolución vuelve al costo histórico",
+   "resultado": "PASA",
+   "detalle": "consumo de 10 und del lote barato a promedio S/ 15.00 (no 10.00); promedio queda 10 und / 15.00; devolución de 4 a S/ 6.00 (histórico, no el promedio nuevo)"
+  },
+  {
+   "id": "T82",
+   "obs": "315",
+   "descripcion": "Sin retroactividad: no se registra antes del último movimiento del lote",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX094"
+  },
+  {
+   "id": "T83",
+   "obs": "319",
+   "descripcion": "Moneda extranjera: importe en soles = importe ME × TC",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX119"
+  },
+  {
+   "id": "T84",
+   "obs": "300, 314",
+   "descripcion": "El costo de un consumo es material, de acumulación y del periodo de su fecha",
+   "resultado": "PASA",
+   "detalle": "componente servicio rechazado: NX088; periodo distinto a la fecha rechazado: NX088"
+  },
+  {
+   "id": "T85",
+   "obs": "307",
+   "descripcion": "No se agrega un hijo a un padre cerrado",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX059"
+  },
+  {
+   "id": "T86",
+   "obs": "291, 292",
+   "descripcion": "Documento histórico confirmado después de activar Contabilidad: se contabiliza solo con fecha ≥ corte",
+   "resultado": "PASA",
+   "detalle": "con fecha 25/10 rechazado: NX111; con fecha 02/11 aceptado (no estaba en saldos iniciales)"
+  },
+  {
+   "id": "T87",
+   "obs": "344, D-048",
+   "descripcion": "Tasa de CIF fijos con capacidad normal: producción cero, normal y sobre la normal",
+   "resultado": "PASA",
+   "detalle": "producción 0 → absorbe 0 / no absorbido 10,000; 80 % → 8,000 / 2,000; 120 % → 10,000 / 0 (sin sobreabsorber); sin capacidad normal rechazado: NX131"
+  },
+  {
+   "id": "T88",
+   "obs": "310, I13",
+   "descripcion": "No cierra el periodo de costos con una orden de servicio con saldo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX118"
+  },
+  {
+   "id": "T89",
+   "obs": "290",
+   "descripcion": "Evento compensatorio: mismo agregado y de anulación o ajuste",
+   "resultado": "PASA",
+   "detalle": "otro agregado rechazado: NX043; tipo no compensatorio rechazado: NX043; anulación del mismo agregado aceptada"
+  },
+  {
+   "id": "T90",
+   "obs": "287",
+   "descripcion": "Descartar una entrega exige aprobación de otro usuario",
+   "resultado": "PASA",
+   "detalle": "sin aprobación rechazado: NX035; con aprobación de U2: descartado"
+  },
+  {
+   "id": "T91",
+   "obs": "285, I11",
+   "descripcion": "Un usuario de B no alcanza filas de A por ninguna función del motor",
+   "resultado": "PASA",
+   "detalle": "transferencia sobre objeto de A desde B: rechazado: foreign key; saldo y objeto invisibles (0)"
+  },
+  {
+   "id": "T92",
+   "obs": "286",
+   "descripcion": "Un evento sin entrega para el suscriptor no bloquea su secuencia",
+   "resultado": "PASA",
+   "detalle": "el evento 1 (solo para tesorería) no detiene al suscriptor costos en el evento 2"
+  },
+  {
+   "id": "T93",
+   "obs": "295",
+   "descripcion": "Un tipo que no exige número se confirma sin serie; uno que lo exige no",
+   "resultado": "PASA",
+   "detalle": "PR confirmado sin número; NI sin serie rechazado: NX036"
+  },
+  {
+   "id": "T94",
+   "obs": "298",
+   "descripcion": "Activar Contabilidad exige plan de cuentas, periodo abierto y plantillas publicadas",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX025"
+  },
+  {
+   "id": "T95",
+   "obs": "301",
+   "descripcion": "Las acumulaciones ligadas a un consumo no exceden su costo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX086"
+  },
+  {
+   "id": "T96",
+   "obs": "305",
+   "descripcion": "Cierre de un objeto concurrente con una transferencia entrante: la transferencia espera y se rechaza",
+   "resultado": "PASA",
+   "detalle": "el cierre toma el objeto primero; la transferencia espera el bloqueo, ve el objeto cerrado y se rechaza (NX061); saldos intactos"
+  },
+  {
+   "id": "T97",
+   "obs": "368",
+   "descripcion": "Credenciales nulas, vacías o con hash vacío nunca autentican",
+   "resultado": "PASA",
+   "detalle": "9 combinaciones nulas o inválidas rechazadas (NX004); la credencial válida abre sesión"
+  },
+  {
+   "id": "T98",
+   "obs": "367",
+   "descripcion": "La aplicación no escribe roles, permisos, asignaciones, licencias ni periodos de forma directa",
+   "resultado": "PASA",
+   "detalle": "7 escrituras directas rechazadas por privilegio"
+  },
+  {
+   "id": "T99",
+   "obs": "367",
+   "descripcion": "Roles por función: permiso, sin autoasignación ni autoampliación, aprobación para lo sensible",
+   "resultado": "PASA",
+   "detalle": "sin permiso rechazado: NX011; ampliar su propio rol rechazado: NX012; asignarse un rol rechazado: NX012; permiso sensible sin aprobación rechazado: NX035; con aprobación de U3 pasa; asignar rol con permiso sensible sin aprobación rechazado: NX035; con aprobación pasa; 3 cambios auditados"
+  },
+  {
+   "id": "T100",
+   "obs": "367",
+   "descripcion": "Configuración sensible solo con su permiso; periodo cerrado se reabre solo con aprobación",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX011; rechazado: NX035; con aprobación de U3 el periodo se reabre"
+  },
+  {
+   "id": "T101",
+   "obs": "367, 276",
+   "descripcion": "Dos administradores asignan a la vez roles incompatibles al mismo usuario: una asignación se rechaza",
+   "resultado": "PASA",
+   "detalle": "una asignación pasa; la otra NX010 (la verificación se serializa por empresa)"
+  },
+  {
+   "id": "T102",
+   "obs": "370",
+   "descripcion": "Efectos obligatorios íntegros: evento del tipo declarado, efectos ligados al documento, kárdex y libro iguales a contabilidad",
+   "resultado": "PASA",
+   "detalle": "evento de otro tipo rechazado: NX120; kárdex sin evento rechazado: NX121; kárdex 100 vs 241101 90 rechazado: NX122; libro 7 vs 231201 8 rechazado: NX122; íntegro: confirma"
+  },
+  {
+   "id": "T103",
+   "obs": "371",
+   "descripcion": "Una sola regla de obligación contable: el histórico confirmado después de activar exige asiento con fecha ≥ corte",
+   "resultado": "PASA",
+   "detalle": "sin asiento rechazado: NX120 (la confirmación usa la misma regla que el asiento); asiento del 25/10 rechazado: NX111; asiento del 02/11 confirma; regla: exigible, fecha mínima 2026-11-01"
+  },
+  {
+   "id": "T104",
+   "obs": "377, 371",
+   "descripcion": "Contabilidad suspendida: ninguna escritura contable, y la confirmación deja de exigir asiento (misma regla)",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; rechazado: NX130; el documento con efecto asiento confirma sin asiento porque la regla única lo declara no exigible"
+  },
+  {
+   "id": "T105",
+   "obs": "377",
+   "descripcion": "Suspensión concurrente con un registro contable: el registro espera y se rechaza; en el orden inverso la suspensión espera",
+   "resultado": "PASA",
+   "detalle": "suspensión primero → el registro espera la fila de licencia y se rechaza (NX130), 0 asientos; registro primero → la suspensión espera y llega después, 1 asiento"
+  },
+  {
+   "id": "T106",
+   "obs": "fase 2 (autorización contable)",
+   "descripcion": "Registrar a mano y extornar exigen su permiso, por función o por INSERT directo",
+   "resultado": "PASA",
+   "detalle": "usuario de consulta: registrar rechazado: NX011; INSERT directo rechazado: NX011; extornar rechazado: NX011; con permiso registra"
+  },
+  {
+   "id": "T107",
+   "obs": "370, 374",
+   "descripcion": "Integridad respecto del documento fuente: línea omitida en todos los subsistemas, importes concordantes entre sí pero distintos del documento, efectos sin línea; rechazo al commit sin efectos persistidos",
+   "resultado": "PASA",
+   "detalle": "dos líneas declaradas, la segunda omitida en kárdex, costo y contabilidad: rechazado: NX120 al commit, 0 filas y documento en borrador; kárdex 90 y 241101 90 concuerdan, el documento declara 100: rechazado: NX122 al commit, 0 filas y documento en borrador; cantidad 9 en kárdex, el documento declara 10: rechazado: NX122 al commit, 0 filas y documento en borrador; libro de costos 5 y 231201 5 concuerdan, el documento declara 7: rechazado: NX122 al commit, 0 filas y documento en borrador; contabiliza 107, el documento declara 120: rechazado: NX122 al commit, 0 filas y documento en borrador; kárdex con concepto no declarado rechazado: NX123 (al registrar); costo con concepto no declarado rechazado: NX123; documento íntegro confirma (3 líneas, kárdex, costo, asiento, transición); línea nueva tras confirmar rechazado: NX124; cambiar línea rechazado: NX124; borrar línea rechazado: permission denied"
+  },
+  {
+   "id": "T108",
+   "obs": "370",
+   "descripcion": "Concurrencia: una línea declarada mientras otra sesión confirma. Línea primero: la confirmación espera y se rechaza; confirmación primero: la línea espera y se rechaza",
+   "resultado": "PASA",
+   "detalle": "línea primero → la confirmación espera el bloqueo del documento y al commit encuentra la línea 2 sin efecto (NX120); documento en borrador con 2 líneas. Confirmación primero → la línea espera y relee el documento ya confirmado (NX124); documento confirmado con 1 línea"
+  },
+  {
+   "id": "T109",
+   "obs": "371",
+   "descripcion": "Regla contable: frontera exacta del corte, histórico confirmado antes y después de activar, asiento antes de la confirmación, activación con confirmados sin asiento",
+   "resultado": "PASA",
+   "detalle": "activar con corte 01/11 habiendo un confirmado del 05/11 sin asiento rechazado: NX028; con vigencia desde 01/11 y corte 06/11 activa. Confirmados antes de activar (15/10 y 05/11): anterior al corte y en saldos iniciales, no exigibles. Fecha = corte (06/11): exigible, sin fecha mínima; sin asiento rechazado: NX120. Corte − 1 (05/11) confirmado después: exigible con fecha mínima 06/11; asiento automático del 05/11 rechazado: NX111; asiento automático del 06/11 registrado ANTES de confirmar pasa y confirma. Asiento automático para el del 15/10 (saldos iniciales) rechazado: NX111. Asiento manual del 06/11 para otro histórico confirma"
+  },
+  {
+   "id": "T110",
+   "obs": "371",
+   "descripcion": "Confirmación concurrente con la activación de Contabilidad: en ambos órdenes la obligación no cambia entre la verificación y el commit",
+   "resultado": "PASA",
+   "detalle": "confirmación primero (sin Contabilidad, no exigible) → la activación espera la llave y se rechaza (NX028): no queda un confirmado exigible sin asiento. Activación primero → la confirmación espera, ve la licencia activa y exige el asiento (NX120); documento en borrador"
+  },
+  {
+   "id": "T111",
+   "obs": "377",
+   "descripcion": "Contabilidad suspendida: matriz INSERT/UPDATE/DELETE de cabeceras, líneas, plan, cuentas por rubro, plantillas y periodos, y funciones de registro, contabilización, extorno, cierre, creación y reapertura; control positivo con Contabilidad activa",
+   "resultado": "PASA",
+   "detalle": "30 escrituras: con Contabilidad activa 22 pasan y 8 no tienen privilegio; suspendida, 22 se rechazan por NX130 (todas las que pasaban) y 8 por privilegio; ninguna pasa. Contabilizar un borrador por UPDATE directo sin el permiso de registrar, con Contabilidad activa: rechazado: NX011. Detalle: asiento INSERT: activa pasa, suspendida NX130; asiento UPDATE glosa del borrador: activa pasa, suspendida NX130; asiento UPDATE contabilizar el borrador: activa pasa, suspendida NX130; asiento DELETE del borrador: activa pasa, suspendida NX130; asiento_linea INSERT: activa pasa, suspendida NX130; asiento_linea UPDATE: activa pasa, suspendida NX130; asiento_linea DELETE: activa pasa, suspendida NX130; cuenta INSERT: activa pasa, suspendida NX130; cuenta UPDATE: activa pasa, suspendida NX130; cuenta DELETE: activa privilegio, suspendida privilegio; rubro_cuenta INSERT: activa pasa, suspendida NX130; rubro_cuenta UPDATE: activa pasa, suspendida NX130; rubro_cuenta DELETE: activa privilegio, suspendida privilegio; plantilla_asiento INSERT: activa pasa, suspendida NX130; plantilla_asiento UPDATE: activa pasa, suspendida NX130; plantilla_asiento DELETE: activa privilegio, suspendida privilegio; plantilla_version INSERT: activa pasa, suspendida NX130; plantilla_version UPDATE: activa pasa, suspendida NX130; plantilla_version DELETE: activa privilegio, suspendida privilegio; plantilla_linea INSERT: activa pasa, suspendida NX130; plantilla_linea UPDATE: activa pasa, suspendida NX130; plantilla_linea DELETE: activa privilegio, suspendida privilegio; periodo_contable INSERT: activa privilegio, suspendida privilegio; periodo_contable UPDATE: activa privilegio, suspendida privilegio; periodo_contable DELETE: activa privilegio, suspendida privilegio; función asiento_registrar: activa pasa, suspendida NX130; función asiento_extornar: activa pasa, suspendida NX130; función periodo_cerrar: activa pasa, suspendida NX130; función periodo_crear: activa pasa, suspendida NX130; función periodo_reabrir: activa pasa, suspendida NX130"
+  },
+  {
+   "id": "T112",
+   "obs": "376",
+   "descripcion": "Idempotencia concurrente: la misma clave en dos sesiones devuelve el mismo efecto; con otro contenido, NX042 y no una violación de unicidad",
+   "resultado": "PASA",
+   "detalle": "asiento: la segunda sesión llega mientras la primera no confirma, su lectura no la ve, el INSERT espera y devuelve el mismo asiento; con otra glosa NX042 (no 23505). Costo: igual (mismo id; con otro importe NX042). 1 asiento y 1 operación por clave"
+  },
+  {
+   "id": "T113",
+   "obs": "375",
+   "descripcion": "Dos ingresos concurrentes con fechas distintas: el de fecha anterior espera al bloqueo del ámbito y se rechaza por cronología",
+   "resultado": "PASA",
+   "detalle": "mismo lote (identificación específica): el ingreso del 15/11 espera al del 20/11, ve el movimiento posterior y se rechaza (NX094); promedio: otro lote del mismo ítem también (el ámbito es el ítem)"
+  },
+  {
+   "id": "T114",
+   "obs": "373",
+   "descripcion": "Huella canónica: dos contenidos distintos que concat_ws confundía (nulos en otra posición) ya no se toman por un reintento",
+   "resultado": "PASA",
+   "detalle": "concat_ws: origen y destino intercambiados daban la misma huella; _huella las distingue. Misma clave con origen en lugar de destino rechazado: NX042; el reintento idéntico con 3.000 y 30.00 (otra escala) devuelve el mismo movimiento"
+  },
+  {
+   "id": "T115",
+   "obs": "372",
+   "descripcion": "La aplicación no inserta auditoría directamente; los triggers siguen auditando con el usuario real",
+   "resultado": "PASA",
+   "detalle": "INSERT directo rechazado: permission denied; has_table_privilege(INSERT) = falso; un cambio de tercero deja 1 registro con el usuario real"
+  },
+  {
+   "id": "T116",
+   "obs": "369",
+   "descripcion": "La duración de la sesión está acotada por política (1 a 12 horas)",
+   "resultado": "PASA",
+   "detalle": "13, 0, −1, nulo y 100000 horas, y 24 por la vía predeterminada: rechazados (NX009); 12 horas abre sesión de 12.00 h"
+  },
+  {
+   "id": "T117",
+   "obs": "368",
+   "descripcion": "Credenciales nulas por todas las vías de sesión: ninguna crea sesión ni fija contexto",
+   "resultado": "PASA",
+   "detalle": "17 intentos nulos, vacíos o con token inválido rechazados (sesion_abrir, predeterminada, cambiar empresa, listar empresas, set_contexto); sesiones antes 13, después 13; contexto vacío"
+  },
+  {
+   "id": "T118",
+   "obs": "367",
+   "descripcion": "Privilegios efectivos: matriz completa tabla × operación, sin herencia de roles ni concesiones a PUBLIC; sin autoaprobación ni ampliación indirecta del propio rol",
+   "resultado": "PASA",
+   "detalle": "19 tablas × 4 operaciones: 0 privilegios de escritura (has_table_privilege), 0 por columna; nexia_app no es miembro de ningún rol, sin superusuario, BYPASSRLS ni CREATEROLE; 0 concesiones a PUBLIC. 24 escrituras ejecutadas (8 tablas × INSERT/UPDATE/DELETE) rechazadas por privilegio. Usar su propia aprobación rechazado: NX035; otorgar a otro rol que él tiene (autorizador) rechazado: NX012; asignarse otro rol (operador) rechazado: NX012. El modelo no tiene roles anidados: un permiso solo llega por rol_permiso del rol asignado"
+  }
+ ]
+}

@@ -1,0 +1,389 @@
+import { useState } from 'react'
+import { api, periodoActual, soles } from './api.js'
+import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
+
+export function Tablero({ sesion }) {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const { datos, error } = useDatos('/tablero', { periodo }, [periodo])
+  const ind = (rotulo, valor, alerta) => <div className={`tarjeta indicador ${alerta ? 'alerta' : ''}`}><div className="valor">{valor ?? '—'}</div><div className="rotulo">{rotulo}</div></div>
+  return (
+    <>
+      <h2>Tablero</h2>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Error error={error} />
+      {datos && (
+        <div className="grilla">
+          {ind('Asientos contabilizados del periodo', datos.asientos_periodo)}
+          {ind('Documentos del periodo', datos.documentos_periodo)}
+          {ind('Terceros registrados', datos.terceros)}
+          {ind('Periodos contables abiertos', datos.periodos_abiertos)}
+          {ind('Eventos pendientes o en error', datos.eventos_pendientes, datos.eventos_pendientes > 0)}
+          {ind('Diferencias de conciliación', datos.diferencias_conciliacion, datos.diferencias_conciliacion > 0)}
+        </div>
+      )}
+      <div className="tarjeta">
+        <b>Módulos contratados</b>
+        <p>{sesion.modulos.filter((m) => m.capa === 'modulo' && m.habilitado).map((m) => m.nombre).join(' · ') || 'Ninguno'}</p>
+        <small style={{ color: '#66708a' }}>Núcleo y plataforma siempre activos. Los módulos no contratados no aparecen en el menú.</small>
+      </div>
+    </>
+  )
+}
+
+export function Terceros() {
+  const [buscar, setBuscar] = useState('')
+  const { datos, error, cargar } = useDatos('/terceros', { buscar }, [buscar])
+  const vacio = { tipo_documento: '6', numero_documento: '', nombre: '', es_cliente: false, es_proveedor: false, es_trabajador: false, es_taller: false }
+  const [form, setForm] = useState(null)
+  const [errForm, setErrForm] = useState(null)
+  const guardar = async (e) => {
+    e.preventDefault(); setErrForm(null)
+    try {
+      if (form.id) {
+        const { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } = form
+        await api(`/terceros/${form.id}`, { metodo: 'PUT', cuerpo: { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } })
+      } else {
+        const { id, ...cuerpo } = form
+        await api('/terceros', { metodo: 'POST', cuerpo })
+      }
+      setForm(null); cargar()
+    } catch (ex) { setErrForm(ex) }
+  }
+  const casilla = (campo, rotulo) => <label key={campo} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={form[campo]} onChange={(e) => setForm({ ...form, [campo]: e.target.checked })} />{rotulo}</label>
+  const roles = (t) => ['es_cliente', 'es_proveedor', 'es_trabajador', 'es_taller'].filter((k) => t[k]).map((k) => k.slice(3)).join(', ')
+  return (
+    <>
+      <h2>Terceros</h2>
+      <div className="fila">
+        <label>Buscar<input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Nombre o documento" /></label>
+        <button onClick={() => setForm(vacio)}>Nuevo tercero</button>
+      </div>
+      {form && (
+        <form className="tarjeta" onSubmit={guardar} style={{ marginBottom: 16 }}>
+          <Error error={errForm} />
+          <div className="fila">
+            <label>Tipo<select disabled={!!form.id} value={form.tipo_documento} onChange={(e) => setForm({ ...form, tipo_documento: e.target.value })}>
+              <option value="6">6 · RUC</option><option value="1">1 · DNI</option><option value="4">4 · Carné de extranjería</option><option value="7">7 · Pasaporte</option><option value="0">0 · Exterior</option><option value="A">A · Cédula diplomática</option></select></label>
+            <label>Número<input disabled={!!form.id} value={form.numero_documento} onChange={(e) => setForm({ ...form, numero_documento: e.target.value })} required /></label>
+            <label style={{ flex: 1 }}>Nombre o razón social<input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required /></label>
+          </div>
+          <div className="fila">{[casilla('es_cliente', 'Cliente'), casilla('es_proveedor', 'Proveedor'), casilla('es_trabajador', 'Trabajador'), casilla('es_taller', 'Taller')]}</div>
+          <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => setForm(null)}>Cancelar</button></div>
+        </form>
+      )}
+      <Error error={error} />
+      <Tabla filas={datos} alClic={(t) => setForm(t)} columnas={[{ campo: 'tipo_documento', titulo: 'Tipo' }, { campo: 'numero_documento', titulo: 'Documento' },
+        { campo: 'nombre', titulo: 'Nombre' }, { campo: 'roles', titulo: 'Rol', ver: roles }]} />
+    </>
+  )
+}
+
+export function Maestro({ nombre, titulo, columnas }) {
+  const { datos, error } = useDatos(`/maestros/${nombre}`, null, [nombre])
+  return <><h2>{titulo}</h2><Error error={error} /><Tabla filas={datos} columnas={columnas} /></>
+}
+
+export function PlanCuentas() {
+  const { datos, error, cargar } = useDatos('/contabilidad/cuentas', null, [])
+  const [form, setForm] = useState(null)
+  const [errForm, setErrForm] = useState(null)
+  const guardar = async (e) => {
+    e.preventDefault(); setErrForm(null)
+    try { await api('/contabilidad/cuentas', { metodo: 'POST', cuerpo: { ...form, pide_anexo: form.pide_anexo || null } }); setForm(null); cargar() } catch (ex) { setErrForm(ex) }
+  }
+  return (
+    <>
+      <h2>Plan de cuentas</h2>
+      <div className="fila"><button onClick={() => setForm({ codigo: '', nombre: '', naturaleza: 'deudora', pide_anexo: '', pide_centro_costo: false })}>Nueva cuenta</button></div>
+      {form && (
+        <form className="tarjeta" onSubmit={guardar} style={{ marginBottom: 16 }}>
+          <Error error={errForm} />
+          <div className="fila">
+            <label>Código<input value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} pattern="[0-9]{2,6}" required /></label>
+            <label style={{ flex: 1 }}>Nombre<input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required /></label>
+            <label>Naturaleza<select value={form.naturaleza} onChange={(e) => setForm({ ...form, naturaleza: e.target.value })}><option>deudora</option><option>acreedora</option></select></label>
+            <label>Anexo<select value={form.pide_anexo} onChange={(e) => setForm({ ...form, pide_anexo: e.target.value })}><option value="">—</option><option>tercero</option><option>objeto_costo</option><option>trabajador</option><option>documento</option></select></label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={form.pide_centro_costo} onChange={(e) => setForm({ ...form, pide_centro_costo: e.target.checked })} />Centro de costo</label>
+          </div>
+          <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => setForm(null)}>Cancelar</button></div>
+        </form>
+      )}
+      <Error error={error} />
+      <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Cuenta', ver: (c) => c.imputable ? c.codigo : <b>{c.codigo}</b> },
+        { campo: 'nombre', titulo: 'Nombre', ver: (c) => <span style={{ paddingLeft: (c.nivel - 2) * 12 }}>{c.imputable ? c.nombre : <b>{c.nombre}</b>}</span> },
+        { campo: 'naturaleza', titulo: 'Naturaleza' }, { campo: 'pide_anexo', titulo: 'Anexo' }, { campo: 'cc', titulo: 'C. costo', ver: (c) => (c.pide_centro_costo ? 'sí' : '') },
+        { campo: 'mov', titulo: 'Movimiento', ver: (c) => (c.imputable ? 'sí' : 'agrupa') }]} />
+    </>
+  )
+}
+
+export function Periodos() {
+  const { datos, error, cargar } = useDatos('/contabilidad/periodos', null, [])
+  const [nuevo, setNuevo] = useState('')
+  const [err, setErr] = useState(null)
+  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <h2>Periodos contables</h2>
+      <div className="fila">
+        <label>Nuevo periodo<input type="month" value={nuevo} onChange={(e) => setNuevo(e.target.value)} /></label>
+        <button disabled={!nuevo} onClick={() => accion(() => api('/contabilidad/periodos', { metodo: 'POST', cuerpo: { periodo: nuevo } }))}>Crear</button>
+      </div>
+      <Error error={err || error} />
+      <Tabla filas={datos} columnas={[{ campo: 'periodo', titulo: 'Periodo' }, { campo: 'estado', titulo: 'Estado', ver: (p) => <Etiqueta valor={p.estado} /> },
+        { campo: 'acc', titulo: '', ver: (p) => p.estado === 'abierto' && <button className="secundario" onClick={() => window.confirm(`¿Cerrar ${p.periodo}? Un periodo cerrado solo se reabre con aprobación.`) && accion(() => api(`/contabilidad/periodos/${p.periodo}/cierre`, { metodo: 'POST' }))}>Cerrar</button> }]} />
+    </>
+  )
+}
+
+export function Asientos({ ir }) {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const { datos, error } = useDatos('/contabilidad/asientos', { periodo }, [periodo])
+  return (
+    <>
+      <h2>Asientos</h2>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label><button onClick={() => ir('asiento-nuevo')}>Nuevo asiento manual</button></div>
+      <Error error={error} />
+      <Tabla filas={datos} alClic={(a) => ir(`asiento/${a.id}`)} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'doc', titulo: 'Documento', ver: (a) => `${a.serie ?? ''}-${a.numero ?? ''}` },
+        { campo: 'glosa', titulo: 'Glosa' }, { campo: 'origen', titulo: 'Origen' }, { campo: 'estado', titulo: 'Estado', ver: (a) => <Etiqueta valor={a.estado} /> },
+        { campo: 'total', titulo: 'Importe', num: true, ver: (a) => soles(a.total) }]} />
+    </>
+  )
+}
+
+export function AsientoNuevo({ ir }) {
+  const hoy = new Date().toISOString().slice(0, 10)
+  const [cab, setCab] = useState({ fecha: hoy, glosa: '' })
+  const linea = () => ({ cuenta: '', cargo: '', abono: '', centro_costo: '', anexo_tipo: '', anexo_id: '' })
+  const [lineas, setLineas] = useState([linea(), linea()])
+  const [error, setError] = useState(null)
+  const cuentas = useDatos('/contabilidad/cuentas', null, []).datos || []
+  const imputables = cuentas.filter((c) => c.imputable && c.activa)
+  const tc = lineas.reduce((s, l) => s + Number(l.cargo || 0), 0), ta = lineas.reduce((s, l) => s + Number(l.abono || 0), 0)
+  const cambiar = (i, campo, v) => setLineas(lineas.map((l, j) => (j === i ? { ...l, [campo]: v } : l)))
+  const guardar = async () => {
+    setError(null)
+    const cuerpo = { ...cab, lineas: lineas.filter((l) => l.cuenta).map((l) => ({ cuenta: l.cuenta, ...(Number(l.cargo) > 0 ? { cargo: Number(l.cargo).toFixed(2) } : { abono: Number(l.abono || 0).toFixed(2) }),
+      ...(l.centro_costo ? { centro_costo: l.centro_costo } : {}), ...(l.anexo_tipo && l.anexo_id ? { anexo_tipo: l.anexo_tipo, anexo_id: l.anexo_id } : {}) })) }
+    try { const a = await api('/contabilidad/asientos', { metodo: 'POST', cuerpo, cabeceras: { 'Idempotency-Key': crypto.randomUUID() } }); ir(`asiento/${a.id}`) } catch (ex) { setError(ex) }
+  }
+  return (
+    <>
+      <h2>Nuevo asiento manual</h2>
+      <Error error={error} />
+      <div className="fila">
+        <label>Fecha<input type="date" value={cab.fecha} onChange={(e) => setCab({ ...cab, fecha: e.target.value })} /></label>
+        <label style={{ flex: 1 }}>Glosa<input value={cab.glosa} onChange={(e) => setCab({ ...cab, glosa: e.target.value })} /></label>
+      </div>
+      <datalist id="cuentas">{imputables.map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}</datalist>
+      <table>
+        <thead><tr><th>Cuenta</th><th>Nombre</th><th className="n">Cargo</th><th className="n">Abono</th><th>C. costo</th><th>Anexo</th><th></th></tr></thead>
+        <tbody>
+          {lineas.map((l, i) => {
+            const c = cuentas.find((x) => x.codigo === l.cuenta)
+            return (
+              <tr key={i}>
+                <td><input list="cuentas" value={l.cuenta} onChange={(e) => cambiar(i, 'cuenta', e.target.value)} style={{ width: 90 }} /></td>
+                <td>{c?.nombre}</td>
+                <td className="n"><input type="number" step="0.01" min="0" value={l.cargo} onChange={(e) => cambiar(i, 'cargo', e.target.value)} style={{ width: 110 }} /></td>
+                <td className="n"><input type="number" step="0.01" min="0" value={l.abono} onChange={(e) => cambiar(i, 'abono', e.target.value)} style={{ width: 110 }} /></td>
+                <td>{c?.pide_centro_costo && <input value={l.centro_costo} onChange={(e) => cambiar(i, 'centro_costo', e.target.value)} style={{ width: 70 }} placeholder="PRO" />}</td>
+                <td>{c?.pide_anexo && <input value={l.anexo_id} onChange={(e) => { cambiar(i, 'anexo_id', e.target.value); setLineas((ls) => ls.map((x, j) => (j === i ? { ...x, anexo_id: e.target.value, anexo_tipo: c.pide_anexo } : x))) }} placeholder={`id de ${c.pide_anexo}`} style={{ width: 160 }} />}</td>
+                <td>{lineas.length > 2 && <button className="peligro" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>×</button>}</td>
+              </tr>
+            )
+          })}
+          <tr className="total"><td colSpan={2}>Totales {tc.toFixed(2) !== ta.toFixed(2) && <span className="etiqueta cerrado">descuadrado</span>}</td><td className="n">{soles(tc)}</td><td className="n">{soles(ta)}</td><td colSpan={3}></td></tr>
+        </tbody>
+      </table>
+      <div className="fila" style={{ marginTop: 12 }}>
+        <button className="secundario" onClick={() => setLineas([...lineas, linea()])}>Agregar línea</button>
+        <button onClick={guardar} disabled={tc === 0 || tc.toFixed(2) !== ta.toFixed(2)}>Registrar y contabilizar</button>
+        <button className="secundario" onClick={() => ir('asientos')}>Cancelar</button>
+      </div>
+    </>
+  )
+}
+
+export function AsientoDetalle({ id, ir }) {
+  const { datos: a, error, cargar } = useDatos(`/contabilidad/asientos/${id}`, null, [id])
+  const [err, setErr] = useState(null)
+  const extornar = async () => {
+    const fecha = window.prompt('Fecha del extorno (AAAA-MM-DD)', new Date().toISOString().slice(0, 10)); if (!fecha) return
+    const glosa = window.prompt('Motivo del extorno', `Extorno de ${a.glosa}`); if (!glosa) return
+    setErr(null)
+    try { const e = await api(`/contabilidad/asientos/${id}/extorno`, { metodo: 'POST', cuerpo: { fecha, glosa } }); ir(`asiento/${e.id}`) } catch (ex) { setErr(ex) }
+  }
+  if (!a) return <Error error={error} />
+  return (
+    <>
+      <h2>Asiento {a.serie}-{a.numero} <Etiqueta valor={a.estado} /></h2>
+      <Error error={err} />
+      <p>{a.fecha} · {a.glosa} · origen {a.origen}{a.extorna_asiento_id && <> · extorna a <a href={`#/asiento/${a.extorna_asiento_id}`}>{a.extorna_asiento_id.slice(0, 8)}</a></>}</p>
+      <Tabla filas={a.lineas} columnas={[{ campo: 'orden', titulo: '#' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Nombre' },
+        { campo: 'centro_costo', titulo: 'C. costo' }, { campo: 'anexo', titulo: 'Anexo', ver: (l) => (l.anexo_tipo ? `${l.anexo_tipo} ${l.anexo_id.slice(0, 8)}` : '') },
+        { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
+        total={{ nombre: 'Totales', cargo: soles(a.lineas.reduce((s, l) => s + Number(l.cargo), 0)), abono: soles(a.lineas.reduce((s, l) => s + Number(l.abono), 0)) }} />
+      <div className="fila" style={{ marginTop: 12 }}>
+        <button className="secundario" onClick={() => ir('asientos')}>Volver</button>
+        {a.estado === 'contabilizado' && a.origen !== 'extorno' && <button className="peligro" onClick={extornar}>Extornar</button>}
+        <button className="secundario" onClick={cargar}>Actualizar</button>
+      </div>
+    </>
+  )
+}
+
+export function Diario() {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const { datos, error } = useDatos('/contabilidad/diario', { periodo }, [periodo])
+  const t = (c) => soles((datos || []).reduce((s, l) => s + Number(l[c]), 0))
+  return (
+    <>
+      <h2>Libro diario</h2>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Error error={error} />
+      <Tabla filas={datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' },
+        { campo: 'cargo', titulo: 'Debe', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Haber', num: true, ver: (l) => soles(l.abono) }]}
+        total={datos?.length ? { nombre: 'Totales', cargo: t('cargo'), abono: t('abono') } : null} />
+    </>
+  )
+}
+
+export function Mayor() {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const [cuenta, setCuenta] = useState('104101')
+  const { datos, error } = useDatos('/contabilidad/mayor', { periodo, cuenta }, [periodo, cuenta])
+  let saldo = Number(datos?.saldo_inicial || 0)
+  const filas = (datos?.movimientos || []).map((m) => ({ ...m, saldo: (saldo += Number(m.cargo) - Number(m.abono)) }))
+  return (
+    <>
+      <h2>Libro mayor</h2>
+      <div className="fila"><label>Cuenta (2 a 6 dígitos)<input value={cuenta} onChange={(e) => setCuenta(e.target.value)} pattern="[0-9]{2,6}" /></label>
+        <label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Error error={error} />
+      {datos && <p>Saldo inicial: <b>{soles(datos.saldo_inicial)}</b></p>}
+      <Tabla filas={filas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'glosa', titulo: 'Glosa' },
+        { campo: 'cargo', titulo: 'Debe', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Haber', num: true, ver: (l) => soles(l.abono) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (l) => soles(l.saldo) }]} />
+    </>
+  )
+}
+
+export function Balance() {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const [nivel, setNivel] = useState(6)
+  const { datos, error } = useDatos('/contabilidad/balance', { periodo, nivel }, [periodo, nivel])
+  const t = (c) => soles((datos || []).reduce((s, l) => s + Number(l[c]), 0))
+  const deudor = (x) => (Number(x.saldo_final) > 0 ? soles(x.saldo_final) : ''), acreedor = (x) => (Number(x.saldo_final) < 0 ? soles(-x.saldo_final) : '')
+  return (
+    <>
+      <h2>Balance de comprobación</h2>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+        <label>Nivel<select value={nivel} onChange={(e) => setNivel(Number(e.target.value))}>{[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} dígitos</option>)}</select></label></div>
+      <Error error={error} />
+      <Tabla filas={datos} columnas={[{ campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' }, { campo: 'saldo_inicial', titulo: 'Saldo inicial', num: true, ver: (x) => soles(x.saldo_inicial) },
+        { campo: 'cargos', titulo: 'Debe', num: true, ver: (x) => soles(x.cargos) }, { campo: 'abonos', titulo: 'Haber', num: true, ver: (x) => soles(x.abonos) },
+        { campo: 'deudor', titulo: 'Saldo deudor', num: true, ver: deudor }, { campo: 'acreedor', titulo: 'Saldo acreedor', num: true, ver: acreedor }]}
+        total={datos?.length ? { nombre: 'Totales', cargos: t('cargos'), abonos: t('abonos'), saldo_inicial: t('saldo_inicial'),
+          deudor: soles(datos.reduce((s, x) => s + Math.max(Number(x.saldo_final), 0), 0)), acreedor: soles(datos.reduce((s, x) => s + Math.max(-Number(x.saldo_final), 0), 0)) } : null} />
+    </>
+  )
+}
+
+export function Documentos({ ir }) {
+  const { datos, error } = useDatos('/documentos', { limite: 200 }, [])
+  return (
+    <>
+      <h2>Documentos</h2>
+      <Error error={error} />
+      <Tabla filas={datos} alClic={(d) => ir(`documento/${d.id}`)} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'tipo', titulo: 'Tipo' }, { campo: 'modulo', titulo: 'Módulo' },
+        { campo: 'num', titulo: 'Número', ver: (d) => (d.serie ? `${d.serie}-${d.numero}` : 'borrador') }, { campo: 'tercero', titulo: 'Tercero' }, { campo: 'estado', titulo: 'Estado', ver: (d) => <Etiqueta valor={d.estado} /> }]} />
+    </>
+  )
+}
+
+export function Trazabilidad({ id, ir }) {
+  const { datos: d, error } = useDatos(`/documentos/${id}/trazabilidad`, null, [id])
+  if (!d) return <Error error={error} />
+  const sec = (titulo, filas, columnas, clic) => <div className="seccion"><h3>{titulo}</h3><Tabla filas={filas} columnas={columnas} alClic={clic} /></div>
+  return (
+    <>
+      <h2>Trazabilidad · {d.tipo} {d.serie ? `${d.serie}-${d.numero}` : '(borrador)'} <Etiqueta valor={d.estado} /></h2>
+      <p>Fecha {d.fecha} · {d.moneda}{d.tipo_cambio ? ` · TC ${d.tipo_cambio}` : ''} · máquina de estados v{d.maquina_version} · efectos obligatorios: {d.efectos.join(', ') || 'ninguno'}</p>
+      {sec('Transiciones', d.transiciones, [{ campo: 'ocurrido_en', titulo: 'Cuándo' }, { campo: 'estado_anterior', titulo: 'De' }, { campo: 'estado_nuevo', titulo: 'A' }, { campo: 'usuario', titulo: 'Usuario' }, { campo: 'motivo', titulo: 'Motivo' }])}
+      {sec('Eventos', d.eventos, [{ campo: 'secuencia', titulo: '#' }, { campo: 'tipo', titulo: 'Tipo' }, { campo: 'ocurrido_en', titulo: 'Cuándo' },
+        { campo: 'entregas', titulo: 'Entregas', ver: (e) => (e.entregas || []).map((x) => `${x.suscriptor}: ${x.estado}`).join(' · ') }])}
+      {sec('Kárdex', d.kardex, [{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'tipo', titulo: 'Tipo' }, { campo: 'lote', titulo: 'Lote' }, { campo: 'cantidad_base', titulo: 'Cantidad', num: true }, { campo: 'costo_total', titulo: 'Costo', num: true, ver: (k) => soles(k.costo_total) }])}
+      {sec('Libro de costos', d.costos, [{ campo: 'tipo', titulo: 'Operación' }, { campo: 'objeto', titulo: 'Objeto' }, { campo: 'componente', titulo: 'Componente' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (k) => soles(k.importe) }])}
+      {sec('Asientos', d.asientos, [{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'origen', titulo: 'Origen' }, { campo: 'estado', titulo: 'Estado', ver: (a) => <Etiqueta valor={a.estado} /> }, { campo: 'total', titulo: 'Total', num: true, ver: (a) => soles(a.total) }], (a) => ir(`asiento/${a.id}`))}
+    </>
+  )
+}
+
+export function Consulta({ titulo, ruta, conPeriodo, columnas, nota }) {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const { datos, error } = useDatos(ruta, conPeriodo ? { periodo } : null, [ruta, periodo])
+  return (
+    <>
+      <h2>{titulo}</h2>
+      {conPeriodo && <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>}
+      {nota && <p style={{ color: '#66708a' }}>{nota}</p>}
+      <Error error={error} />
+      <Tabla filas={datos} columnas={columnas} />
+    </>
+  )
+}
+
+export function Roles() {
+  const { datos, error, cargar } = useDatos('/seguridad/roles', null, [])
+  const permisos = useDatos('/seguridad/permisos', null, []).datos || []
+  const [nuevo, setNuevo] = useState('')
+  const [otorgar, setOtorgar] = useState({ rol: '', permiso: '', aprobacion_id: '' })
+  const [err, setErr] = useState(null)
+  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <h2>Roles y permisos</h2>
+      <p className="nota">Nadie amplía un rol que tiene asignado. Un permiso sensible exige la aprobación de otro usuario (su identificador va en «Aprobación»).</p>
+      <div className="fila">
+        <label>Nuevo rol<input value={nuevo} placeholder="almacenero" onChange={(e) => setNuevo(e.target.value)} /></label>
+        <button disabled={!nuevo} onClick={() => accion(async () => { await api('/seguridad/roles', { metodo: 'POST', cuerpo: { codigo: nuevo } }); setNuevo('') })}>Crear rol</button>
+      </div>
+      <div className="fila">
+        <label>Rol<select value={otorgar.rol} onChange={(e) => setOtorgar({ ...otorgar, rol: e.target.value })}><option value="">—</option>{(datos || []).map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <label>Permiso<input list="catalogo-permisos" value={otorgar.permiso} placeholder="contabilidad.asiento.registrar" onChange={(e) => setOtorgar({ ...otorgar, permiso: e.target.value })} /></label>
+        <datalist id="catalogo-permisos">{permisos.map((p) => <option key={p.codigo} value={p.codigo}>{p.descripcion}{p.sensible ? ' · sensible' : ''}</option>)}</datalist>
+        <label>Aprobación<input value={otorgar.aprobacion_id} placeholder="solo permisos sensibles" onChange={(e) => setOtorgar({ ...otorgar, aprobacion_id: e.target.value })} /></label>
+        <button disabled={!otorgar.rol || !otorgar.permiso} onClick={() => accion(async () => {
+          await api(`/seguridad/roles/${otorgar.rol}/permisos`, { metodo: 'POST', cuerpo: { permiso: otorgar.permiso, ...(otorgar.aprobacion_id ? { aprobacion_id: otorgar.aprobacion_id } : {}) } })
+          setOtorgar({ ...otorgar, permiso: '', aprobacion_id: '' })
+        })}>Otorgar</button>
+      </div>
+      <Error error={err || error} />
+      <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Rol' }, { campo: 'usuarios', titulo: 'Usuarios', num: true },
+        { campo: 'permisos', titulo: 'Permisos', ver: (r) => (r.permisos.length ? r.permisos.join(' · ') : '—') }]} />
+    </>
+  )
+}
+
+export function Usuarios() {
+  const { datos, error, cargar } = useDatos('/seguridad/usuarios', null, [])
+  const roles = useDatos('/seguridad/roles', null, []).datos || []
+  const [asignar, setAsignar] = useState({ usuario: '', rol_id: '', aprobacion_id: '' })
+  const [err, setErr] = useState(null)
+  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <h2>Usuarios</h2>
+      <p className="nota">Nadie se asigna roles a sí mismo. Un rol con permisos sensibles exige la aprobación de otro usuario.</p>
+      <div className="fila">
+        <label>Usuario<select value={asignar.usuario} onChange={(e) => setAsignar({ ...asignar, usuario: e.target.value })}><option value="">—</option>{(datos || []).map((u) => <option key={u.id} value={u.id}>{u.correo}</option>)}</select></label>
+        <label>Rol<select value={asignar.rol_id} onChange={(e) => setAsignar({ ...asignar, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <label>Aprobación<input value={asignar.aprobacion_id} placeholder="solo roles sensibles" onChange={(e) => setAsignar({ ...asignar, aprobacion_id: e.target.value })} /></label>
+        <button disabled={!asignar.usuario || !asignar.rol_id} onClick={() => accion(() => api(`/seguridad/usuarios/${asignar.usuario}/roles`, { metodo: 'POST', cuerpo: { rol_id: asignar.rol_id, ...(asignar.aprobacion_id ? { aprobacion_id: asignar.aprobacion_id } : {}) } }))}>Asignar rol</button>
+      </div>
+      <Error error={err || error} />
+      <Tabla filas={datos} columnas={[{ campo: 'correo', titulo: 'Correo' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'activo', titulo: 'Activo', ver: (u) => (u.activo ? 'sí' : 'no') },
+        { campo: 'roles', titulo: 'Roles', ver: (u) => (u.roles.length ? u.roles.join(' · ') : '—') }]} />
+    </>
+  )
+}

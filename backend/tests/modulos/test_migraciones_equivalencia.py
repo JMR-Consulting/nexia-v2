@@ -1,0 +1,68 @@
+"""284 / criterio de la fase 2: la base creada por la cadena Alembic es equivalente a la del DDL aprobado.
+
+Compara catálogo (tablas, columnas, restricciones, índices, triggers, políticas, funciones con su cuerpo y seguridad)
+y privilegios de los roles nexia_* sobre tablas y funciones.
+"""
+import os
+import subprocess
+
+import psycopg2
+from psycopg2 import sql
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DDL_APROBADO = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.9.sql')
+DDL_MIGRACION = os.path.join(RAIZ, 'migrations', 'sql', '0001_esquema_fase2.sql')
+CATALOGO = {
+    'columnas': """SELECT table_name, column_name, data_type, is_nullable, coalesce(column_default, ''), coalesce(generation_expression, '')
+                   FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'alembic_version' ORDER BY 1, 2""",
+    'restricciones': """SELECT c.conrelid::regclass::text, c.conname, pg_get_constraintdef(c.oid) FROM pg_constraint c
+                        JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.conrelid::regclass::text <> 'alembic_version' ORDER BY 1, 2""",
+    'indices': "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'alembic_version' ORDER BY 1, 2",
+    'triggers': "SELECT tgrelid::regclass::text, tgname, pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1, 2",
+    'politicas': "SELECT tablename, policyname, cmd, roles::text, coalesce(qual, ''), coalesce(with_check, '') FROM pg_policies ORDER BY 1, 2",
+    'funciones': """SELECT p.oid::regprocedure::text, md5(p.prosrc), p.prosecdef, pg_get_userbyid(p.proowner), coalesce(p.proconfig::text, '')
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
+                    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e') ORDER BY 1""",
+    'rls': "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND relkind = 'r' AND relname <> 'alembic_version' ORDER BY 1",
+    'privilegios_tabla': """SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants
+                            WHERE table_schema = 'public' AND grantee LIKE 'nexia_%%' AND table_name <> 'alembic_version' ORDER BY 1, 2, 3""",
+    'privilegios_columna': """SELECT grantee, table_name, column_name, privilege_type FROM information_schema.column_privileges
+                              WHERE table_schema = 'public' AND grantee LIKE 'nexia_%%' AND table_name <> 'alembic_version' ORDER BY 1, 2, 3, 4""",
+    'privilegios_funcion': """SELECT r.rolname, p.oid::regprocedure::text, has_function_privilege(r.oid, p.oid, 'EXECUTE')
+                              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN pg_roles r
+                              WHERE n.nspname = 'public' AND r.rolname LIKE 'nexia_%%' ORDER BY 1, 2""",
+    'semillas': """SELECT 'permiso', codigo || sensible::text FROM permiso UNION ALL SELECT 'modulo', codigo FROM modulo
+                   UNION ALL SELECT 'edicion_modulo', edicion || modulo || incluido::text FROM edicion_modulo
+                   UNION ALL SELECT 'tipo_objeto_costo', codigo FROM tipo_objeto_costo ORDER BY 1, 2""",
+}
+
+
+def _catalogo(url):
+    c = psycopg2.connect(url); k = c.cursor(); r = {}
+    for nombre, q in CATALOGO.items():
+        k.execute(q); r[nombre] = k.fetchall()
+    c.close()
+    return r
+
+
+def test_ddl_de_la_migracion_es_el_ddl_aprobado():
+    with open(DDL_APROBADO, encoding='utf-8') as a, open(DDL_MIGRACION, encoding='utf-8') as b:
+        assert a.read() == b.read()
+
+
+def test_base_migrada_equivale_a_base_creada_con_el_ddl(url_admin_bd):
+    base = url_admin_bd.rsplit('/', 1)[0]
+    c = psycopg2.connect(base + '/postgres'); c.autocommit = True
+    c.cursor().execute(sql.SQL('DROP DATABASE IF EXISTS nexia_pruebas_ddl WITH (FORCE)'))
+    c.cursor().execute(sql.SQL('CREATE DATABASE nexia_pruebas_ddl'))
+    c.close()
+    d = psycopg2.connect(base + '/nexia_pruebas_ddl'); d.autocommit = True
+    with open(DDL_APROBADO, encoding='utf-8') as f:
+        d.cursor().execute(f.read())
+    d.close()
+    migrada, directa = _catalogo(url_admin_bd), _catalogo(base + '/nexia_pruebas_ddl')
+    for nombre in CATALOGO:
+        solo_migrada = sorted(set(migrada[nombre]) - set(directa[nombre]))
+        solo_ddl = sorted(set(directa[nombre]) - set(migrada[nombre]))
+        assert (nombre, solo_migrada, solo_ddl) == (nombre, [], [])
+    assert len(migrada['funciones']) >= 79 and len(migrada['triggers']) >= 60

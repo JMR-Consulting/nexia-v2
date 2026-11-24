@@ -57,3 +57,32 @@ Se entrega `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Copiar tal cual:
 > 2. **Observaciones nuevas**, numeradas desde 271, con documento y sección, observación, gravedad (crítica / alta / media / baja) y propuesta concreta.
 >
 > Revisa el DDL como código ejecutable (no hace falta ejecutarlo mentalmente: los resultados reales están en `RESULTADOS_PRUEBAS_v0.4.md`, y puedes señalar pruebas que falten o que no prueben lo que dicen). Revisa en el caso integral que ningún costo se capitalice dos veces y que las conciliaciones sean correctas en PCGE y NIC 2. Al final, máximo 5 líneas: ¿el diseño está apto para iniciar la fase 2 (núcleo, plataforma y contabilidad)? No repitas el contenido del documento ni hagas elogios.
+
+## R4 · instrucción para el revisor (diseño v0.5)
+
+> Revisa `PAQUETE_REVISION_FASE1_R4_v0.5.md`. El alcance acordado para R4 son los bloqueantes de la fase 2 y las regresiones.
+>
+> Responde en español, en dos tablas:
+> 1. **Verificación**: una fila por cada observación de `RESPUESTA_REVISION_3.md` (271–366), con N.°, ¿resuelta? (sí / parcial / no), evidencia que revisaste (prueba T##, paso CI-n u objeto del DDL), comentario.
+> 2. **Observaciones nuevas**, numeradas desde 367, solo si bloquean la fase 2 o son regresiones de v0.4, con documento y sección, observación, gravedad y propuesta concreta.
+>
+> Los resultados reales están en `RESULTADOS_PRUEBAS_v0.5.md` (95 pruebas) y `CASO_INTEGRAL_CONTABLE_v0.5.md`; los scripts que los producen van al final del paquete. Puntos que piden tu criterio: el reparto de la diferencia tardía sobre 1,500 prendas en lugar de 1,450 (P-42, consecuencia de D-061) y el registro del CIF no absorbido en 6924 contra 79 (D-064).
+
+## Registro R4
+
+| Fecha | Revisor | Observaciones | Resultado | Respuesta |
+|---|---|---|---|---|
+| 23/11/2026 | Revisión 4 (informe no archivado; resumido en la autorización de la fase 2) | 5 críticas (367, 368, 370, 371, 377) y 369–382 | Diseño aprobado; críticas obligatorias antes de consolidar DDL y Alembic | `fase-2/RESPUESTA_REVISION_4.md` (v0.6, T97–T106) |
+| 24/11/2026 | Verificación focalizada del cierre de R4 | 5 críticas parciales; 369–382 transcritas; 0 regresiones nuevas | No autorizar merge hasta inspeccionar DDL y arnés y completar casos | `fase-2/RESPUESTA_VERIFICACION_R4.md` (v0.7, T107–T118) |
+| 24/11/2026 | Verificación técnica definitiva (v0.7) | 10 de 12 cerradas; 383 (crítica) y 384 (alta) bloqueantes | Fusión condicionada a 383 y 384 | `fase-2/RESPUESTA_CIERRE_DEFINITIVO_R4.md` (v0.8, T119–T120) |
+| 24/11/2026 | Dirección del proyecto sobre v0.8 | 383 cerrada; 384 parcial: 385 (autenticidad de la fuente) y 386 (tipo + id) | Continuar fase 2; fusión tras 385 y 386 | `fase-2/RESPUESTA_OBSERVACIONES_385_386.md` (v0.9, T121–T122) |
+| 24/11/2026 | Dirección del proyecto sobre v0.9 | 384, 385 y 386 cerradas; 0 bloqueantes | **R4 cerrada. Fusión a main autorizada** (etiqueta v0.9) | — |
+
+## Verificación técnica definitiva (DDL v0.7) · instrucción para el revisor
+
+> Eres el mismo revisor que verificó el cierre de R4 el 24/11/2026. Adjunto `RESPUESTA_VERIFICACION_R4.md`, `DDL_FASE2_v0.7.sql`, `DDL_FASE2_v0.6_a_v0.7.diff`, `pruebas_r4_verificacion_v07.py`, `pruebas_r4_v07.py`, `pruebas_r3_v07.py`, `pruebas_ddl_v07.py` y `RESULTADOS_PRUEBAS_FASE2.md` (detalle completo de T97–T118). No es una R5: es la verificación técnica definitiva previa a fusionar la rama a main.
+>
+> Responde en español, en una tabla con N.° (367, 368, 370, 371, 377 y 369, 372–376, 381), ¿cerrada? (sí / parcial / no), evidencia revisada (objeto del DDL o prueba T##), comentario. Para 378–380 indica si es aceptable diferirlas a su fase con la regla registrada (D-080 a D-082); 382 queda abierta como criterio de aceptación de la fase 2.
+>
+> Luego, solo regresiones o defectos nuevos de v0.7 que bloqueen la fusión, numerados desde 383, con documento y sección, observación, gravedad y propuesta. Si no hay, "ninguno". Al final, máximo 3 líneas: ¿la rama es apta para fusionarse a main? No repitas el contenido ni hagas elogios.
+

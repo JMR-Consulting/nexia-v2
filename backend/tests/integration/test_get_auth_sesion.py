@@ -1,0 +1,51 @@
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
+
+MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
+           ('inventario', 'Kárdex único', 'plataforma'), ('almacenes', 'Almacenes', 'modulo'), ('comercial', 'Comercial', 'modulo'),
+           ('compras', 'Compras', 'modulo'), ('confeccion', 'Confección', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
+           ('control', 'Control tributario e interno', 'modulo'), ('exportacion', 'Exportación', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
+           ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('ventas', 'Ventas', 'modulo')]
+PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
+                         'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
+                         'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
+                         'nucleo.maestro.administrar'})
+
+
+def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    uid = ejecutar(url_admin_bd, 'SELECT id::text FROM usuario WHERE correo = %s', (e['admin'],))[0][0]
+    r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
+    assert r.status_code == 200
+    assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
+                        'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('contabilidad', 'tesoreria')} for c, n, k in MODULOS],
+                        'permisos': PERMISOS_ADMIN}
+
+
+def test_sesion_menu_refleja_modulo_suspendido(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    ejecutar(url_admin_bd, "UPDATE modulo_empresa SET estado = 'suspendido' WHERE empresa_id = %s AND modulo = 'tesoreria'", (e['id'],))
+    r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
+    assert r.status_code == 200
+    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['contabilidad']
+
+
+def test_sesion_sin_token_responde_401(cliente):
+    r = cliente.get('/api/auth/sesion')
+    assert r.status_code == 401
+    assert r.json() == {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'}
+
+
+def test_sesion_con_token_mal_formado_responde_401(cliente):
+    r = cliente.get('/api/auth/sesion', headers={'Authorization': 'Bearer abc'})
+    assert r.status_code == 401
+    assert r.json() == {'codigo': 'NX005', 'mensaje': 'token de sesión inválido'}
+
+
+def test_sesion_de_usuario_que_perdio_el_acceso_responde_401(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    ejecutar(url_admin_bd, 'DELETE FROM usuario_empresa_rol WHERE usuario_id = (SELECT id FROM usuario WHERE correo = %s)', (e['admin'],))
+    r = cliente.get('/api/auth/sesion', headers=cabecera(t))
+    assert r.status_code == 401
+    assert r.json() == {'codigo': 'NX006', 'mensaje': 'el usuario ya no tiene acceso a la empresa'}

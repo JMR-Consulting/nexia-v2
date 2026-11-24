@@ -1,0 +1,30 @@
+name: CI
+on:
+  push: {branches: ['fase2-desarrollo', 'main']}
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_PASSWORD: ci-solo-pruebas}
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Pruebas (unitarias, de módulo y de integración) sobre una base creada con Alembic
+        working-directory: backend
+        env: {NEXIA_PRUEBAS_ADMIN_URL: 'postgresql://postgres:ci-solo-pruebas@127.0.0.1:5432/postgres'}
+        run: python -m pytest
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: frontend

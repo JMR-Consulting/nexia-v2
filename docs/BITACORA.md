@@ -98,3 +98,111 @@
 - Verificado en PostgreSQL 16.15: el DDL corre completo en base vacía (55 tablas, 30 triggers, 50 políticas, 47 tablas con RLS forzada); 55 de 55 pruebas pasan como `nexia_app`, cinco con dos sesiones concurrentes; el caso integral hilo → FOB cuadra en sus 15 conciliaciones y prueba una sola capitalización (clase 9 = 71 neto = acumulaciones de naturaleza = S/ 15,940); autoauditoría de 16 controles conforme.
 - Falló y se corrigió durante el trabajo: la bandera por variable de sesión para "solo por función" se podía saltar con `set_config` (se reemplazó por funciones SECURITY DEFINER del rol `nexia_motor`); el contexto RLS se pierde con cada commit (las pruebas lo reponen como lo hará la aplicación); claves idempotentes cortas rechazadas por un CHECK demasiado estricto.
 - Sigue: aprobación de Pablo de D-045 a D-055 (en especial D-049, que cambia la medición financiera de segundas y saldos) y revisión externa R3. **No se programa la fase 2 hasta aprobar la revisión.**
+
+
+## 2026-11-23 · Revisión externa 3 y diseño v0.5
+
+- Hecho (rama `fase1-v0.5`, sin merge): respuesta individual a 271–366: 82 A, 10 PA, 0 R, 4 PN; las 21 críticas aceptadas con evidencia ejecutada. DDL v0.5: sesión con token y contexto atado a proceso y transacción (D-056), rol `nexia_seguridad`, privilegios mínimos con `EXECUTE` revocado a `PUBLIC`, aprobaciones independientes ligadas al contenido (D-057), efectos obligatorios por tipo de documento (D-058), clave canónica y huella (D-059), promedio ítem × almacén (D-060), bloqueos en orden de UUID, máquina de estados publicada inmutable, eventos con `SKIP LOCKED`, `conciliacion()` y `cif_tasa()`. D-049 reformulada (D-061) aprobada tras R3.
+- Verificado en PostgreSQL 16.15: 59 tablas, 41 triggers, 55 políticas, 49 tablas con RLS forzada; 95 de 95 pruebas (55 de regresión, 13 concurrentes) en tres corridas seguidas. Caso integral corregido de 26 pasos (noviembre 2026 a enero 2027) con conciliación por objeto, fuente y cuenta después de cada paso, 0 diferencias, e igual al oráculo independiente; absorbido por fuente S/ 15,940.00 = clase 9 = 71 neto. Autoauditoría v0.5: 19 controles conformes, matriz semántica y evidencia por invariante (12 completas, I5 e I6 parciales por Manufactura y Confección).
+- Falló y se corrigió durante el trabajo: las funciones de invocador usadas por triggers (`_exigir_via`, `_asiento_validar`) quedaron sin `EXECUTE` al revocar `PUBLIC` (se conceden las de invocador, nunca las `SECURITY DEFINER` internas); el promedio por ítem rompía la regresión que valoriza por lote (la siembra separa hilo por identificación específica y avíos por promedio); el CIF no absorbido se registraba con 6924 / 713 y la 71 quedaba inflada en 240: pasó a 6924 / 79 con la identidad clase 9 + 6924 = 79.
+- Diferencia con R3 a decidir: con D-061 la diferencia tardía de OP-001 se reparte en 1,500 prendas (costo de ventas 21.06, terminado 9.47, segundas 0.63, saldos 0.42) y no en 1,450 como calculó R3 (P-42).
+- Sigue: Pablo revisa D-056 a D-064 y P-39 a P-43; revisión externa R4 con `PAQUETE_REVISION_FASE1_R4_v0.5.md`. **No se hace merge a `main` ni se inicia el desarrollo funcional de la fase 2 hasta la aprobación posterior a R4.**
+
+## 2026-11-23 · Fase 2 autorizada: R4 cerrada y primera versión ejecutable
+
+- Hecho (rama `fase2-desarrollo`, commits 910d449, c52503e y 0df1277, sin merge):
+  - DDL v0.6 cierra las críticas R4 367, 368, 370, 371 y 377, más tres brechas encontradas al programar: consulta que registraba y extornaba, maestros sin permiso, y extorno entre empresas.
+  - Backend FastAPI con Alembic igual al DDL: autenticación con selector de empresa, terceros, maestros, plan, periodos, asientos manuales idempotentes, extorno, libros, trazabilidad, kárdex, costos, conciliación y auditoría.
+  - Interfaz React servida por la API.
+  - Dockerfile, compose y CI.
+  - Documentos de seguimiento en `docs/fase-2/`. Decisiones D-065 a D-072.
+- Verificado:
+  - Diseño: 105 de 105 (95 de regresión y 10 de R4, 2 concurrentes).
+  - Caso integral v0.6: 26 pasos sin diferencias.
+  - Backend: 87 de 87 en local y en GitHub Actions.
+  - Recorrido en Chrome con datos registrados por la API (capturas 01–06).
+- Falló y se corrigió:
+  - SQLAlchemy 2.1 usa psycopg3 por defecto: se normaliza la URL.
+  - Los decimales salían como float: ahora se devuelven como texto exacto.
+  - Al revocar la escritura de periodos, la app perdió el FOR SHARE: se creó una función definer.
+  - El balance fallaba por GROUP BY con parámetros: se reescribió con CTE.
+- No hecho:
+  - Docker no se ejecutó (sin demonio).
+  - 16 de 29 endpoints sin prueba de integración.
+  - Falta la API de roles, licencias, plantillas y documentos con efectos, y ME/TC.
+  - 369–382 sin texto (P-44).
+- Sigue:
+  1. Pruebas de integración pendientes.
+  2. Administración de roles y licencias.
+  3. Alta de maestros.
+  4. Plantillas y documentos para regenerar el caso integral desde la aplicación.
+
+## 2026-11-24 · Verificación del cierre de R4 y observaciones 369–382 (DDL v0.7)
+
+- Recibido: informe de verificación focalizada (críticas «parciales», sin regresiones; 369–382 transcritas). Archivado en `fase-1/revisiones/`. P-44 cerrado.
+- Hecho:
+  - DDL v0.7 con líneas económicas del documento (370, 374), llave de la obligación contable y NX028 (371), contabilización directa con permiso (377), sesión de 1 a 12 h (369), auditoría solo por trigger (372), huella canónica (373), cronología bajo bloqueo del ítem (375) e idempotencia con ON CONFLICT (376).
+  - `ARQUITECTURA_v0.6.md` §4 (381). Diccionario v0.7 generado del catálogo. Decisiones D-073 a D-082; P-46.
+  - Respuesta individual en `fase-2/RESPUESTA_VERIFICACION_R4.md`.
+- Verificado:
+  - Diseño: 117 de 117 en dos corridas (12 pruebas nuevas, 5 de ellas concurrentes).
+  - Suite v0.6 sin cambios: 105 de 105. Caso integral v0.7 sin diferencias. Backend 87 de 87 con Alembic = v0.7.
+- Falló y se corrigió durante el trabajo:
+  - Con el INSERT revocado, la auditoría del motor chocaba con la política RLS en migraciones; la política admite sin contexto el origen no usuario.
+  - La regla trataba un histórico sin confirmar como saldo inicial (T44 dependía de eso; se adaptó con justificación).
+  - Activar con fecha pasada dejaba confirmados exigibles sin asiento (NX028).
+  - Pruebas propias: fuente de costo repetida entre casos y un ítem promedio con movimientos de otras pruebas.
+- Sigue:
+  - Verificación técnica definitiva del revisor (instrucción en `REGISTRO_E_INSTRUCCIONES.md`).
+  - Desarrollo de la fase 2: pruebas de integración pendientes, administración de roles y licencias, y plantillas para la obs. 382.
+- Desarrollo (24/11): pruebas de integración de alta de cuentas, alta de periodos, libro diario y libro mayor (26 pruebas, estado exacto y cuerpo estricto; autenticación, permisos, aislamiento entre empresas, datos inválidos e inyección SQL). Backend: 113 de 113. Endpoints con prueba: 17 de 29.
+
+## 2026-11-24 · Cierre definitivo de R4: observaciones 383 y 384 (DDL v0.8)
+
+- Recibido: verificación técnica definitiva. Quedan 10 de 12 cerradas y 2 bloqueantes (383, 384); el diferimiento de 378–380 está aprobado y 382 sigue abierta para el cierre de la fase.
+- Hecho:
+  - DDL v0.8: forma de valorizar obligatoria en cada línea económica, material ajeno sin capitalizar y cero válido distinto de no informado (383).
+  - Declaración de líneas solo por función, con módulo dueño, permiso, fuente única y usuario registrado (384).
+  - T119 y T120. Decisiones D-083 y D-084. Diccionario v0.8.
+- Verificado:
+  - Diseño: 119 de 119 en dos corridas.
+  - Suites v0.7 y v0.6 sin cambios: 117 de 117 y 105 de 105.
+  - Caso integral v0.8 sin diferencias. Backend 113 de 113 con Alembic = v0.8.
+- Falló y se corrigió:
+  - Faltaba conceder la función a la aplicación.
+  - La semilla de pruebas no habilitaba Almacenes en la empresa Enterprise.
+  - T102 acumulaba con fuente aleatoria.
+  - En la API, la declaración del total adelantaba el rechazo al asiento; se movió después del registro.
+- Sigue: la autorización final de la fusión; la fase 2 funcional (roles, licencias, plantillas para 382).
+- Desarrollo (24/11, tarde): administración de roles (2.2): listar, crear y otorgar permisos por las funciones de la base (permiso, sin ampliar el rol propio, aprobación para lo sensible); pantalla «Roles y permisos» (captura 07); 18 pruebas de integración. Base de demostración recreada en v0.8. Backend 131 de 131.
+
+## 2026-11-24 · Observaciones 385 y 386 (DDL v0.9) y seguridad en la API
+
+- Recibido: 383 aprobada; 384 condicionada a 385 y 386; continuidad de la fase 2. El texto llegó cortado en §4.4 (P-47).
+- Hecho:
+  - DDL v0.9: `operacion_fuente`, registrada solo por el rol del módulo dueño, con id de la base, única, inmutable y auditada; la función real de Contabilidad para el asiento manual (385).
+  - Comparación conjunta tipo + id con IS DISTINCT FROM; la v0.8 comparaba solo el id (386).
+  - T121 y T122. Andamiaje de módulos de prueba (`fuentes_v09.py`). Diccionario v0.9.
+  - API y pantallas de catálogo de permisos, usuarios y asignación de roles. Prueba funcional automatizada de la interfaz.
+- Verificado:
+  - Diseño: 121 de 121 en dos corridas.
+  - Suites v0.8 y v0.7 sin cambios. Caso integral v0.9 sin diferencias.
+  - Backend: 145 de 145. Recorrido de 21 pantallas sin error.
+- Falló y se corrigió:
+  - Los roles de módulo se creaban antes de cargar el catálogo; se usa la lista fija y se verifica que estén todos.
+  - La tabla de andamiaje sin RLS hacía fallar T61; ahora tiene RLS forzada.
+  - El servidor de desarrollo no tomó las rutas nuevas hasta reiniciarlo.
+  - La suite del backend cambia la clave de `nexia_app`, que es un rol global del clúster; en local hay que restaurarla para el servidor de desarrollo.
+- Sigue:
+  - La autorización de la fusión.
+  - Obs. 382: motor de plantillas que regenere el caso integral desde la aplicación.
+  - Licencias y maestros con alta.
+
+## 2026-11-24 · R4 cerrada definitivamente; fusión a main
+
+- Recibido: cierre definitivo de R4 (384, 385 y 386 cerradas; 0 bloqueantes) y autorización de fusión.
+- Verificado antes de fusionar:
+  - `main` es ancestro de `fase2-desarrollo` (15 commits por delante), sin cambios locales y CI en verde.
+  - Barrido de credenciales sin claves reales. La clave de la base de pruebas local desechable (`pg_pruebas`) aparece en los guiones de diseño desde la fase 1.
+- Hecho: fusión `--no-ff` a main sin reescribir el historial, etiqueta anotada `v0.9` y rama nueva `fase2-culminacion` para culminar la fase 2.
+
