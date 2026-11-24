@@ -42,3 +42,9 @@
 ## 2026-11-23 · Decisiones de minutos y costo de ventas
 
 - D-016 minuto producido = costura + manual + inspección; D-017 manual e inspección a tasa del minuto propio; D-018 costo de ventas por embarque, proporcional, independiente del cierre de la OP.
+
+## 2026-11-23 · Levantamiento de Manufactura en el ERP de referencia
+
+- Recorrido de pantallas en la PC de Pablo, solo consulta: PO, OP, orden de corte y tela requerida, órdenes de confección, paquetes, operaciones, orden de compra, órdenes de acabado, calidad, kárdex.
+- Documento: `docs/fase-1/LEVANTAMIENTO_MANUFACTURA.md`. Capturas fuera del repositorio.
+- Hallazgos: partidas concatenadas como texto en la orden de corte; tela también comprada acabada; clasificación de segundas sin uso desde 2012.
