@@ -198,3 +198,11 @@
   - Obs. 382: motor de plantillas que regenere el caso integral desde la aplicación.
   - Licencias y maestros con alta.
 
+## 2026-11-24 · R4 cerrada definitivamente; fusión a main
+
+- Recibido: cierre definitivo de R4 (384, 385 y 386 cerradas; 0 bloqueantes) y autorización de fusión.
+- Verificado antes de fusionar:
+  - `main` es ancestro de `fase2-desarrollo` (15 commits por delante), sin cambios locales y CI en verde.
+  - Barrido de credenciales sin claves reales. La clave de la base de pruebas local desechable (`pg_pruebas`) aparece en los guiones de diseño desde la fase 1.
+- Hecho: fusión `--no-ff` a main sin reescribir el historial, etiqueta anotada `v0.9` y rama nueva `fase2-culminacion` para culminar la fase 2.
+

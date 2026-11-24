@@ -79,7 +79,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
-| P-47 | La instrucción del 24/11 (continuidad, 385 y 386) llegó cortada en §4.4 («Cost…»): reenviar el texto completo | Pablo | Nada; lo recibido está atendido | Abierto |
 
 ## Resueltos
 
@@ -97,3 +96,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |
 | P-42 | Reparto de la diferencia tardía de OP-001 | 23/11/2026 | Autorización de la fase 2: sobre las 1,500 prendas, incluidas segundas y saldos, y luego VNR (D-061, D-063) |
 | P-44 | Texto de las observaciones 369–382 de R4 | 24/11/2026 | Recibido en el informe de verificación (`revisiones/R4_2026-11-24_…`); respondidas en `fase-2/RESPUESTA_VERIFICACION_R4.md` |
+| P-47 | Instrucción cortada en §4.4 | 24/11/2026 | Superada por la instrucción de cierre y fusión del 24/11, que cubre §4.4 (comparación contra el oráculo) |

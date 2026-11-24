@@ -18,7 +18,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 7e | 0 · R4 | 383 aprobada; 384 condicionada a 385 y 386 | H | Instrucción del 24/11 (tarde) |
 | 7f | 0 · R4 | 385 autenticidad de la fuente económica | H | DDL v0.9 (operacion_fuente, roles de módulo); T121 |
 | 7g | 0 · R4 | 386 correspondencia tipo + id de la fuente de costos | H | DDL v0.9; T122 |
-| 7h | 0 · R4 | Autorización final de fusión a main | N | Evidencia entregada (RESPUESTA_OBSERVACIONES_385_386.md); espera autorización |
+| 7h | 0 · R4 | Autorización final de fusión a main | H | Autorizada el 24/11 (`revisiones/R4_2026-11-24_cierre_y_autorizacion_fusion.md`); fusión con etiqueta v0.9 |
 | 8 | 2.1 | Estructura del repositorio: backend, frontend, docs | H | árbol en la rama |
 | 9 | 2.1 | Python, FastAPI, SQLAlchemy 2 y PostgreSQL 16 | H | backend/requirements.txt |
 | 10 | 2.1 | Alembic con una sola cabeza, igual al DDL vigente (v0.9) | H | test_migraciones_equivalencia |

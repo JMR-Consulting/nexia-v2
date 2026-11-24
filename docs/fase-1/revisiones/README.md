@@ -27,3 +27,4 @@ Documentos de diseño versionados en `docs/fase-1/` con el sufijo `_v0.x` (la ve
 | R4 | 24/11/2026 | `../../fase-2/RESPUESTA_CIERRE_DEFINITIVO_R4.md` | Respuesta: DDL v0.8, T119–T120 (119/119) |
 | R4 | 24/11/2026 | `R4_2026-11-24_continuidad_385_386.md` | 383 aprobada; 384 condicionada a 385 y 386; continuidad de la fase 2 (texto cortado en §4.4) |
 | R4 | 24/11/2026 | `../../fase-2/RESPUESTA_OBSERVACIONES_385_386.md` | Respuesta: DDL v0.9, T121–T122 (121/121) |
+| R4 | 24/11/2026 | `R4_2026-11-24_cierre_y_autorizacion_fusion.md` | **R4 cerrada definitivamente.** 384, 385 y 386 cerradas; sin bloqueantes; fusión a main autorizada |
