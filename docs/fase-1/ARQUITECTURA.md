@@ -110,7 +110,7 @@ Mapa de identificadores v31 → UUID por tabla; migración por fecha de corte co
 |---|---|
 | PO | Orden de compra del cliente. Documento comercial; puede tener revisiones. |
 | OP | Orden de producción: qué estilo, versión, colores, tallas y cantidades se producen. Es un objeto de costo. |
-| Grupo de producción | Agrupación de OP (por cliente, temporada o compra textil). Si es o no el objeto de costo está pendiente (P-29). |
+| Grupo de producción | Contiene varias OP. Es objeto de costo padre: consolida el costo de sus OP (D-043). |
 | Partida | Lote de tela de un proceso textil (tejido y teñido) con su identidad, kg y costo. |
 | Lote | Unidad identificable de material en el kárdex (lote de hilado, partida, lote de tela comprada, lote de avíos). |
 | Orden de corte | Corte de una OP, presentación y tizado; consume uno o varios lotes de tela. |
@@ -119,4 +119,4 @@ Mapa de identificadores v31 → UUID por tabla; migración por fecha de corte co
 | O.S. | Orden de servicio: compromiso contractual con el taller (Compras). |
 | Segunda | Prenda con defecto, con motivo y proceso de origen. |
 | Saldo | Prenda de primera que no se embarca al cierre de la OP. |
-| Objeto de costo | Lo que acumula costo: OP, partida, orden recibida, servicio. |
+| Objeto de costo | Lo que acumula costo según el módulo: partida (Textil), orden de servicio u orden recibida (Confección), OP (Manufactura), grupo de producción (Integral). |

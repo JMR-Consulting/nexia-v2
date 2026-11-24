@@ -77,3 +77,7 @@
 - Verificado: el DDL del diccionario de la fase 2 corre sin errores en PostgreSQL 16 (38 tablas).
 - Falló / corregido: la v0.1 tenía 691 (mercaderías) en vez de 692, sin IGV en la factura del taller, 621201 (PCGE: comisiones) y el parte diario duplicaba el pasivo de planilla.
 - Sigue: aprobación de Pablo de la v0.2 y de D-030 a D-042; revisión externa 2; P-23 (plan de cuentas) antes de la fase 2. **No se inicia la fase 2 sin aprobación expresa de Pablo.**
+
+## 2026-11-23 · Objeto de costo por módulo
+
+- P-29 resuelto por Pablo (D-043): el grupo de producción contiene varias OP; partida, orden de servicio, OP y grupo son objetos de costo según el módulo. `objeto_costo` admite jerarquía (OP → grupo). Nuevo P-35: costos registrados directamente en el grupo y su base de reparto. DDL revalidado.

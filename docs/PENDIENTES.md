@@ -47,11 +47,11 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-26 | Capacidad normal por planta y fondos de indirectos: ¿los indirectos de planta se absorben con minutos de talleres? Propuesta: fondo de planta (minutos propios) y fondo general de producción (todos los minutos); ociosidad a gasto (obs. 68, 69) | Pablo | Fase 3 | Abierto |
 | P-27 | Método de valuación por tipo de existencia. Propuesta: identificación específica para tela por lote; promedio ponderado para hilo, avíos y suministros; específica por OP para terminado (obs. 77) | Pablo | Fase 3 | Abierto |
 | P-28 | Valuación de unidades terminadas en una OP parcial: costo de la línea base con ajuste al cierre, o unidades equivalentes por proceso (obs. 75) | Pablo | Fase 3 | Abierto |
-| P-29 | ¿El objeto de costo en LIVES es la OP o el grupo de producción (varias OP)? (obs. 122) | Pablo | Fase 3 | Abierto |
 | P-30 | ¿Se identifican rollos de tela o el control es solo por partida? (obs. 8) | Pablo / Corte | Fase 3 | Abierto |
 | P-31 | Tratamiento tributario del descuento a talleres por segundas: nota de crédito del taller, penalidad o indemnización (IGV y renta) (obs. 57) | Pablo | Fase 3 | Abierto |
 | P-32 | Excepciones a la muestra no cobrable como retiro de bienes (obs. 59, 89) | Pablo | Fase 3 | Abierto |
 | P-33 | Volúmenes de referencia: OP por mes, paquetes, tickets por día, movimientos de kárdex; de LIVES y de un taller (obs. 139) | Pablo | Pruebas de carga (fase 3) | Abierto |
+| P-35 | Costos que se registren directamente en el grupo de producción (no identificables con una OP): ¿existen en la práctica y con qué base se reparten a sus OP (prendas, minutos, kg)? | Pablo | Fase 3 | Abierto |
 | P-34 | OP cancelada: ¿hay penalidad del cliente? destino del costo acumulado (obs. 85) | Pablo | Fase 3 | Abierto |
 
 ## Repositorio y entorno
@@ -74,3 +74,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | — | Saldos a costo cero con retención por contrato | 23/11/2026 | D-025 |
 | — | Dónde se emite la O.S. de confección | 23/11/2026 | Levantamiento |
 | P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
+| P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | El grupo contiene varias OP; partida, orden de servicio, OP y grupo son objetos de costo según el módulo (D-043) |

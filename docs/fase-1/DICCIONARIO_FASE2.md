@@ -335,11 +335,14 @@ CREATE TABLE existencia (
 CREATE TABLE objeto_costo (
   id uuid PRIMARY KEY,
   empresa_id uuid NOT NULL REFERENCES empresa(id),
-  tipo text NOT NULL CHECK (tipo IN ('op','partida','orden_recibida','servicio','proyecto')),
+  tipo text NOT NULL CHECK (tipo IN ('grupo_produccion','op','partida','orden_servicio','orden_recibida','proyecto')),
+  padre_id uuid,                       -- OP → grupo de producción
   referencia_id uuid NOT NULL,
   modulo text NOT NULL,
   estado text NOT NULL CHECK (estado IN ('abierto','cerrado','cancelado')),
-  UNIQUE (empresa_id, tipo, referencia_id), UNIQUE (empresa_id, id)
+  UNIQUE (empresa_id, tipo, referencia_id), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, padre_id) REFERENCES objeto_costo(empresa_id, id),
+  CHECK (padre_id IS NULL OR padre_id <> id)
 );
 
 CREATE TABLE movimiento_costo (

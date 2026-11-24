@@ -60,3 +60,9 @@ Los pendientes de decisión se llevan en `PENDIENTES.md`.
 | D-040 | El servicio del taller se devenga con la recepción conforme, no con la factura. El costo de personal nace una sola vez en Planillas; parte diario y ticket solo dan bases de reparto. | Obs. 40, 44, 71. |
 | D-041 | El costo de ventas se reconoce en el mismo evento que el ingreso (transferencia del control según Incoterm). Precisa D-018. | Obs. 52. |
 | D-042 | Merma y reproceso hasta el estándar del proceso van al costo; el exceso es pérdida del periodo (NIC 2.16 a), con informe técnico para su deducción. | Obs. 54, 81, 87. |
+
+## 2026-11-23 · Pablo Quiroz · Objeto de costo
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D-043 | Precisa D-006. Todos pueden ser objeto de costo y cuál se usa depende del módulo: la **partida** (control de la tela, Textil), la **orden de servicio** (Confección), la **OP** (Manufactura) y el **grupo de producción**, que contiene varias OP (Integral). El grupo es objeto de costo padre de sus OP. | Respuesta de Pablo a P-29 (obs. 122). Confirma también la división en ediciones (D-014). |

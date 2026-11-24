@@ -50,7 +50,7 @@ Convenciones para todas las tablas (salvo indicación): `id uuid` PK, `empresa_i
 | `movimiento_inventario` | documento, evento, tipo (ingreso, salida, transferencia, ajuste, cambio de custodia), lote, ubicación origen y destino, propietario, custodio que entrega, custodio que recibe, cantidad en unidad del documento y en unidad base, costo unitario, guía, recepción confirmada en | Kárdex único (10, 13, 25) |
 | `existencia` | lote, ubicación, propietario, cantidad, costo | Proyección del kárdex con bloqueo para consumos; cantidad ≥ 0 (129) |
 | `conteo`, `conteo_linea` | conteo: almacén, fecha, estado; línea: lote, ubicación, cantidad sistema, contada, reconteo, diferencia | Inventario físico (113) |
-| `objeto_costo` | tipo (OP, partida, orden recibida, servicio, proyecto), referencia, estado, origen | Objeto de costo genérico (2) |
+| `objeto_costo` | tipo (grupo de producción, OP, partida, orden de servicio, orden recibida, proyecto), objeto padre, referencia, módulo, estado | Objeto de costo genérico (2); jerarquía grupo → OP (D-043) |
 | `movimiento_costo` | objeto de costo, proceso, rubro, documento, evento, importe, cantidad, periodo, compensa a | Libro de costos inmutable (73) |
 | `transformacion`, `transformacion_entrada`, `transformacion_salida` | proceso, objeto de costo; entradas y salidas: lote, cantidad, costo | Genealogía de lotes: tejido, teñido, lavado (5) |
 | `periodo_operativo` | empresa, módulo, año, mes, estado | Cierre operativo por módulo |
@@ -59,7 +59,8 @@ Convenciones para todas las tablas (salvo indicación): `id uuid` PK, `empresa_i
 
 ## 3. Costo genérico
 
-- Cada OP, partida y orden recibida crea su `objeto_costo` al liberarse.
+- Todos pueden ser objeto de costo; cuál se usa depende del módulo (D-043): Textil costea la **partida**; Confección, la **orden de servicio** u orden recibida; Manufactura, la **OP**; Integral consolida en el **grupo de producción**, que contiene varias OP (`objeto_costo.padre_id`).
+- Cada uno crea su `objeto_costo` al liberarse. El costo de la partida pasa a las OP por kg consumidos (§4); el del grupo es la suma de sus OP más lo que se registre directamente en el grupo (base de reparto en P-35).
 - Todo costo que se agrega, transfiere o pierde es una fila de `movimiento_costo`. La liquidación por proceso, el WIP por OP y la conciliación con la 23 se calculan desde ahí; no hay importes duplicados en otras tablas (73, 74).
 - Correcciones: fila compensatoria que referencia la original.
 
@@ -80,8 +81,8 @@ El costo de la tela consumida se reparte por kg consumidos a cada OP; el saldo q
 | `estilo`, `estilo_version` | código, cliente, temporada; versión, estado (borrador, vigente, congelada) | Se congela al emitir la primera OP (14) |
 | `estilo_componente` | estilo_version, componente, ítem de tela, consumo neto por prenda (kg) | Cuelga de la versión (14) |
 | `estilo_operacion` | estilo_version, proceso, operación, minutos estándar, familia de máquina | Cuelga de la versión (14) |
-| `grupo_produccion` | código, descripción, temporada | P-29 define si es objeto de costo |
-| `op` | objeto de costo, número, estilo_version, cliente, contrato_cliente, grupo, tipo (normal, reposición, adicional, muestra), muestra cobrable, estado | Sin `material_de` (16); tipo (21) |
+| `grupo_produccion` | objeto de costo, código, descripción, cliente, temporada, estado | Contiene varias OP; objeto de costo padre (D-043) |
+| `op` | objeto de costo (hijo del grupo), número, estilo_version, cliente, contrato_cliente, grupo, tipo (normal, reposición, adicional, muestra), muestra cobrable, estado | Sin `material_de` (16); tipo (21) |
 | `op_detalle` | presentación, talla, requeridas, a producir, % sobrecorte, `po_linea_ref` | Contrato con la PO (21, 137) |
 | `orden_recibida` | cliente fabricante, referencia del cliente, ficha simplificada, cantidades, precio por prenda | Edición Confección sin OP (33) |
 | `orden_corte` | OP, presentación, modalidad (propio, tercero), tercero, estado | — |

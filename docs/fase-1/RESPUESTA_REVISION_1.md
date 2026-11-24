@@ -170,7 +170,7 @@ Conteo verificado contra la columna de clasificación de las 140 filas.
 |---|---|---|---|
 | 120 | A | Matriz decisión → tabla → evento → regla → prueba. | MOD anexo A |
 | 121 | A | D-011 duplicado y pendientes dentro de decisiones: se consolida. | DECISIONES |
-| 122 | PA | Se agrega el glosario. Queda una pregunta real: en LIVES, ¿el objeto de costo es la OP o el grupo de producción (varias OP)? D-006 los iguala y el levantamiento los muestra distintos. | MOD §0, P-29 |
+| 122 | PA | Se agrega el glosario. Queda una pregunta real: en LIVES, ¿el objeto de costo es la OP o el grupo de producción (varias OP)? D-006 los iguala y el levantamiento los muestra distintos. **Resuelto por Pablo el 23/11:** el grupo contiene varias OP y todos (grupo, OP, partida, orden de servicio) pueden ser objeto de costo según el módulo (D-043). | ARQ glosario, D-043 |
 | 123 | A | Frontera: motor genérico en la plataforma (lote, kárdex, transformación, objeto y movimiento de costo); documentos propios del proceso textil en sus módulos. "Sin tablas por sector" significa no duplicar conceptos genéricos por sector, no prohibir documentos de proceso. | D-039 |
 | 124 | PA | El esquema físico completo de lo que se programa en la fase 2 (núcleo, plataforma, contabilidad) va en `DICCIONARIO_FASE2.md`. El de Manufactura se completa antes de iniciar la fase 3, con la misma regla "esquema primero". | DIC |
 | 125 | A | Todas las migraciones se aplican siempre; la licencia habilita uso, nunca crea ni borra tablas. | ARQ §2 |
