@@ -17,6 +17,14 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-009 | Muestras (grupos M): la mayoría se cobran. Se distingue cobrable (costo de ventas) de no cobrable (gasto de ventas). | Definido por Pablo. |
 | D-010 | Revisión externa por otra IA al cierre de cada fase. | Control independiente del código. |
 
+## 2026-11-23 · Pablo Quiroz · Alcance
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D-011 | Alcance de la v2: sistema administrativo (compras, almacenes, ventas, tesorería, contabilidad), RRHH, producción, textil (hilo, tejido, teñido), confección (corte, costura, acabado) y exportación. El circuito va desde que se recibe la PO (orden de compra del cliente) hasta que se exporta la prenda con su packing list. | Definido por Pablo. La v2 nace como ERP textil completo sobre el núcleo genérico; otros sectores se agregan después como configuración. |
+
+| D-011 | Alcance de la v2: sistema administrativo y de producción textil-confección-exportación. Circuito completo desde la PO del cliente hasta la exportación con packing list: comercial, textil (hilo, tejido, teñido), confección (corte, costura, acabado), exportación, más compras, almacenes, contabilidad, tesorería y planillas. | Definido por Pablo. El núcleo sigue siendo genérico (D-005) pero el primer y único paquete sectorial de la v2 es textil. |
+
 ## Pendientes de decidir
 
 - Base del minuto producido: solo costura o con manual e inspección.

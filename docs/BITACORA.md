@@ -12,3 +12,12 @@
   - 22 sentencias SQL escritas a mano en 9 archivos; 3 arman la consulta con texto variable (por revisar).
   - 867 pruebas en 191 archivos, aún no ejecutadas.
 - Siguiente: ejecutar las pruebas de v31, seguir los 33 documentos hasta su asiento, uso real de cada tabla.
+
+## 2026-11-23 · Fase 0: pruebas y esquema de la v31
+
+- Alcance de la v2 registrado (D-011): administrativo + textil, confección y exportación, de la PO al packing list.
+- Pruebas v31 ejecutadas con PostgreSQL 16 local (`uuidv7()` agregada; la v31 exige PostgreSQL 18): unitarias 619/619, integración 480/480, módulo 110 sin correr por modelo duplicado `diferencias_cambio`, arquitectura 10 fallas.
+- Esquema: 4 modelos sin migración, 12 tablas sin uso, 1 tabla declarada dos veces.
+- Motor contable: plantillas en código con códigos cortos, 9 de 16 sin uso; cierre de OP genera solo 21/71 y falla en silencio.
+- Inventario en `docs/fase-0/INVENTARIO_V31.md`.
+- Siguiente: seguir los 33 documentos hasta su asiento y su pantalla; cobertura del frontend; estructura de datos de clientes para la migración.
