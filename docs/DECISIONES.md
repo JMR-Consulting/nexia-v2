@@ -28,12 +28,13 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-013 | Toda la arquitectura es desmontable: cada módulo (comercial, textil, confección, exportación, compras, almacenes, contabilidad, tesorería, planillas) funciona solo o combinado. Un módulo no lee las tablas de otro: se comunican por documentos y eventos (por ejemplo, la salida de almacén emite su asiento al motor contable si contabilidad está activa; si no, solo queda el movimiento). El núcleo obligatorio se limita a empresas, usuarios y permisos, terceros e ítems. | Definido por Pablo: vender por partes sin reprogramar. |
 | D-014 | Cuatro ediciones comerciales sobre los mismos módulos: **Confección** (talleres que solo confeccionan: órdenes recibidas, paquetes, operarios, producción, eficiencia, entregas, facturación del servicio); **Textil** (tejedurías y tintorerías: partidas, kilos, máquinas, procesos, mermas, servicios, costos); **Manufactura** (fabricantes de prendas: corte, confección, acabado, calidad, producto terminado, planta propia o terceros); **ERP Integral** (exportadoras textiles: de la PO comercial al packing list, con compras, producción, inventarios, costos y contabilidad). Lo administrativo (compras, almacenes, contabilidad, tesorería, planillas) se puede agregar a cualquier edición. En material comercial no se nombra a LIVES sin su autorización escrita. | Definido por Pablo. |
 | D-015 | Orden de construcción: núcleo y Manufactura primero; Confección sale como recorte de Manufactura; luego Textil e Integral. | Recomendación aceptada por Pablo: Confección e Integral se apoyan en Manufactura. |
+| D-016 | Base del minuto producido = costura + manual + inspección. Es el minuto real que reparte los indirectos (completa D-008). | Definido por Pablo. |
+| D-017 | El tiempo manual y la inspección los hace la empresa y se valorizan a la tasa del minuto propio de la empresa (no a la tarifa del taller). | Definido por Pablo. |
+| D-018 | Costo de ventas por embarque, no por cierre de la OP (reemplaza la parte de D-007 que lo ataba al cierre). En el mes del embarque: costo de ventas = costo acumulado de la OP × prendas embarcadas ÷ prendas producidas de primera. Si sale el 100 %, va todo el costo; si sale el 90 %, va el 90 % y el 10 % queda en producto terminado hasta el embarque siguiente. El cierre de la OP sigue existiendo para la liquidación por proceso, pero no limita el costo de ventas. | Definido por Pablo. |
 
 ## Pendientes de decidir
 
-- Base del minuto producido: solo costura o con manual e inspección.
-- Tasa del minuto manual propio.
-- Si la inspección la hace la empresa.
-- Regla de cierre de la OP cuando embarque y cierre caen en meses distintos.
 - Taller de servicio (maquila): la tela y las piezas son del cliente, no del taller. Se controlan en cantidad, sin valorizarlas como inventario propio; el ingreso es el servicio. Definir cómo se configura esta modalidad frente a la de fabricante dueño del material.
 - Confección para talleres: control por paquete (bulto) y por operario, eficiencia contra minuto estándar, pago a destajo.
+- Cálculo de la tasa del minuto propio: propuesta = costo de la mano de obra propia del mes ÷ minutos propios trabajados (por confirmar con Pablo).
+- Costos que llegan a la OP después de un embarque parcial (facturas tardías de talleres o servicios): si ajustan el costo unitario de lo ya vendido en el mes del ajuste o se quedan en lo pendiente de embarcar.

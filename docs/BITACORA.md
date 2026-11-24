@@ -38,3 +38,7 @@
 
 - D-014: cuatro ediciones (Confección, Textil, Manufactura, ERP Integral). D-015: núcleo y Manufactura primero.
 - Plan reordenado: fase 0 cerrada; fase 1 = diseño del núcleo y de Manufactura.
+
+## 2026-11-23 · Decisiones de minutos y costo de ventas
+
+- D-016 minuto producido = costura + manual + inspección; D-017 manual e inspección a tasa del minuto propio; D-018 costo de ventas por embarque, proporcional, independiente del cierre de la OP.
