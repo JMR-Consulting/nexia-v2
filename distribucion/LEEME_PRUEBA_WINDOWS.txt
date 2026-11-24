@@ -2,7 +2,7 @@ NEX.IA v2 - version de prueba (fase 2, rama fase2-culminacion). No apta para pro
 
 Requisitos (una sola vez):
   1. PostgreSQL 16: https://www.postgresql.org/download/windows/ (instalador de EDB). Anote la clave de "postgres".
-  2. Python 3.12: https://www.python.org/downloads/ (marque "Add python.exe to PATH").
+  2. Python 3.13 o 3.14: https://www.python.org/downloads/windows/ -> "Windows installer (64-bit)" (marque "Add python.exe to PATH"). Las 3.13 recientes solo traen codigo fuente; use la ultima 3.14 con instalador.
   3. Conexion a internet la primera vez (descarga las librerias de Python).
 
 Para probar:

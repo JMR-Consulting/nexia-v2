@@ -42,7 +42,7 @@ Estado: los pasos y el guion `preparar_bd.ps1` están escritos para Windows, per
 
 1. Instale:
    - PostgreSQL 16 (instalador de EDB). Anote la clave de `postgres` y agregue `C:\Program Files\PostgreSQL\16\bin` al PATH.
-   - Python 3.12, marcando «Add python.exe to PATH».
+   - Python 3.13 o 3.14 con «Windows installer (64-bit)», marcando «Add python.exe to PATH».
    - Node.js 22 LTS.
    - Git.
 2. Cree la base: `psql -U postgres -c "CREATE DATABASE nexia"`.
