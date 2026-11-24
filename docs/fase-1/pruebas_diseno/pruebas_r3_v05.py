@@ -43,7 +43,7 @@ def registrar_r3(g):
                          (u(EA), u(U1)), 'permission denied')
         return f'SET LOCAL sin efecto (app_empresa_id NULL, 0 filas); escritura directa {r}'
 
-    @prueba('T58', '272, 276', 'Suplantación: token inválido, sesión cerrada y cambio de identidad dentro de la transacción')
+    @prueba('T58', '272', 'Suplantación: token inválido, sesión cerrada y cambio de identidad dentro de la transacción')
     def _(c):
         r1 = espera_error(c, "SELECT set_contexto(%s)", ('0' * 64,), 'NX005')
         k = conn_app(); x = k.cursor()
@@ -54,7 +54,7 @@ def registrar_r3(g):
         r3 = espera_error(c, "SELECT set_contexto(%s)", (token(EB, UB),), 'NX007')
         return f'{r1}; sesión cerrada {r2}; A→B en la misma transacción {r3}'
 
-    @prueba('T59', '275', 'Conexión reutilizada A-B-A, rollback y transacción sin contexto: no se filtra el contexto anterior')
+    @prueba('T59', '285', 'Conexión reutilizada A-B-A, rollback y transacción sin contexto: no se filtra el contexto anterior')
     def _(c):
         cur = c.cursor()
         cur.execute("SELECT set_contexto(%s)", (token(EA, U1),)); a1 = escalar(cur, "SELECT count(DISTINCT empresa_id) FROM tercero WHERE empresa_id=%s", (u(EA),)); c.commit()
@@ -72,7 +72,7 @@ def registrar_r3(g):
         r = espera_error(c, "SELECT clave_hash FROM usuario", (), 'permission denied', setup=lambda k: ctx(k))
         return f'lee {n} correos; clave_hash {r}'
 
-    @prueba('T61', '274, 280, 281', 'Matriz de privilegios efectivos por rol × tabla/función y RLS forzado')
+    @prueba('T61', '274, 275, 363', 'Matriz de privilegios efectivos por rol × tabla/función y RLS forzado')
     def _(c):
         a = conn_admin(); k = a.cursor()
         k.execute("""
@@ -183,7 +183,7 @@ def registrar_r3(g):
         assert claves == sorted([f'flete:{d1}:1', f'flete:{d2}:1', f'flete:{d1}:2']), claves
         return f'claves {len(claves)} distintas con documento; clave que nombra otro documento {r}'
 
-    @prueba('T69', '310 (atomicidad)', 'Confirmar exige sus efectos en la misma transacción; un fallo no deja efectos parciales')
+    @prueba('T69', '293', 'Confirmar exige sus efectos en la misma transacción; un fallo no deja efectos parciales')
     def _(c):
         a = conn_admin(); k = a.cursor()
         k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,'GI','almacenes','{kardex,costo}') RETURNING id", (u(EA),)); t = k.fetchone()[0]
@@ -196,16 +196,20 @@ def registrar_r3(g):
         try:
             cur.execute("SELECT inv_registrar('ing',%s,NULL,'ingreso',%s,NULL,%s,NULL,5,'KGM',50,'2026-11-10')", (d, l, u1))
             acumular(cur, 'flete', d, o, 'servicio', 7)
+            cur.execute("SELECT evento_publicar('almacen.ingreso',1,'doc',%s,%s,'{}'::jsonb,ARRAY['contabilidad'])", (d, d))
+            cur.execute("SELECT asiento_registrar('t69',%s,NULL,NULL,'2026-11-10','manual','con fallo',%s)", (d, lineas(('633301', 7, 0, None, None, 'COS'), ('421201', 0, 7, 'tercero', prov(cur), None))))
             cur.execute("SELECT documento_transicionar(%s,'confirmado','G001')", (d,))
             cur.execute("SELECT 1/0"); c.commit()
         except Exception:  # noqa: BLE001
             c.rollback()
-        n = escalar(cur, "SELECT (SELECT count(*) FROM movimiento_inventario WHERE documento_id=%s) + (SELECT count(*) FROM operacion_costo WHERE documento_id=%s) + (SELECT count(*) FROM documento_transicion WHERE documento_id=%s)", (d, d, d))
+        n = escalar(cur, """SELECT (SELECT count(*) FROM movimiento_inventario WHERE documento_id=%s) + (SELECT count(*) FROM operacion_costo WHERE documento_id=%s)
+                               + (SELECT count(*) FROM documento_transicion WHERE documento_id=%s) + (SELECT count(*) FROM evento WHERE documento_id=%s)
+                               + (SELECT count(*) FROM asiento WHERE documento_id=%s) + (SELECT count(*) FROM secuencia_agregado WHERE agregado_id=%s)""", (d, d, d, d, d, d))
         est = escalar(cur, "SELECT estado FROM documento WHERE id=%s", (d,)); c.commit()
         assert n == 0 and est == 'borrador', (n, est)
         cur.execute("SELECT inv_registrar('ing',%s,NULL,'ingreso',%s,NULL,%s,NULL,5,'KGM',50,'2026-11-10')", (d, l, u1))
         acumular(cur, 'flete', d, o, 'servicio', 7); cur.execute("SELECT documento_transicionar(%s,'confirmado','G001')", (d,)); c.commit()
-        return f'sin efectos {r1}; fallo inyectado tras kárdex+costo+confirmación: 0 filas y documento en borrador; con efectos completos confirma'
+        return f'sin efectos {r1}; fallo inyectado tras kárdex + costo + evento/outbox + asiento + confirmación: 0 filas en las seis tablas y documento en borrador; con efectos completos confirma'
 
     @prueba('T70', '294, 296, 297', 'Máquina de estados publicada es inmutable; el documento conserva su versión')
     def _(c):
@@ -225,7 +229,7 @@ def registrar_r3(g):
         return f'agregar transición a v1 publicada: {res[0]}; documento previo sigue en v1, nuevo en v2'
 
     # ============================================================ Concurrencia (210, 293, 303–306, 318, 181)
-    @prueba('T71', '210, R3-concurrencia', 'Líneas vs contabilización: ninguna línea entra mientras se contabiliza, ni la contabilización ignora una línea en curso')
+    @prueba('T71', '316, 210', 'Líneas vs contabilización: ninguna línea entra mientras se contabiliza, ni la contabilización ignora una línea en curso')
     def _(c):
         cur = c.cursor(); ctx(cur); d = doc(cur, 'AS'); p = prov(cur)
         def borrador(clave):
@@ -314,7 +318,7 @@ def registrar_r3(g):
         assert err == [None, None] and s == [100, 100], (err, s)
         return 'ambas pasan sin deadlock; saldos 100 y 100'
 
-    @prueba('T76', '181, 305', 'Dos consumidores procesan el mismo evento a la vez: un solo efecto')
+    @prueba('T76', '288', 'Dos consumidores procesan el mismo evento a la vez: un solo efecto')
     def _(c):
         cur = c.cursor(); ctx(cur); d = doc(cur)
         cur.execute("SELECT evento_publicar('op.liberada',1,'op',gen_random_uuid(),%s,'{}'::jsonb,ARRAY['costos'])", (d,)); ev = cur.fetchone()[0]; c.commit()
@@ -329,7 +333,7 @@ def registrar_r3(g):
         assert err == [None, None] and len(hechos) == 1 and est == ('procesado', 1), (err, hechos, est)
         return 'el segundo consumidor salta la fila bloqueada (SKIP LOCKED); 1 efecto, intentos = 1'
 
-    @prueba('T77', '293', 'Dos sesiones asignan a la vez permisos incompatibles al mismo usuario por roles distintos: una se rechaza')
+    @prueba('T77', '276', 'Dos sesiones asignan a la vez permisos incompatibles al mismo usuario por roles distintos: una se rechaza')
     def _(c):
         a = conn_admin(); k = a.cursor()
         k.execute("INSERT INTO rol (empresa_id, codigo) VALUES (%s,'rol_prueba_a'),(%s,'rol_prueba_b') RETURNING id", (u(EA), u(EA))); ra, rb = [x[0] for x in k.fetchall()]
@@ -445,7 +449,7 @@ def registrar_r3(g):
         assert (float(cero[1]), float(cero[2])) == (0, 10000) and (float(baja[1]), float(baja[2])) == (8000, 2000) and (float(alta[1]), float(alta[2])) == (10000, 0), (cero, baja, alta)
         return f'producción 0 → absorbe 0 / no absorbido 10,000; 80 % → 8,000 / 2,000; 120 % → 10,000 / 0 (sin sobreabsorber); sin capacidad normal {r}'
 
-    @prueba('T88', 'I13, 304', 'No cierra el periodo de costos con una orden de servicio con saldo')
+    @prueba('T88', '310, I13', 'No cierra el periodo de costos con una orden de servicio con saldo')
     def _(c):
         a = conn_admin(); k = a.cursor(); k.execute("INSERT INTO periodo_operativo VALUES (%s,'costos','2027-03','abierto')", (u(EA),)); a.commit(); a.close()
         cur = c.cursor(); ctx(cur); d = doc(cur); os_ = objeto(cur, 'orden_servicio', 'OS-T88')
@@ -461,7 +465,7 @@ def registrar_r3(g):
         cur = c.cursor(); ctx(cur); cur.execute("SELECT evento_publicar('compra.anulada',1,'oc',%s,%s,'{}'::jsonb,ARRAY[]::text[],%s)", (ag, d, ev)); c.commit()
         return f'otro agregado {r1}; tipo no compensatorio {r2}; anulación del mismo agregado aceptada'
 
-    @prueba('T90', '305', 'Descartar una entrega exige aprobación de otro usuario')
+    @prueba('T90', '287', 'Descartar una entrega exige aprobación de otro usuario')
     def _(c):
         cur = c.cursor(); ctx(cur); d = doc(cur)
         cur.execute("SELECT evento_publicar('op.liberada',1,'op',gen_random_uuid(),%s,'{}'::jsonb,ARRAY['tesoreria'])", (d,)); ev = cur.fetchone()[0]
@@ -475,10 +479,63 @@ def registrar_r3(g):
         assert est == 'descartado'
         return f'sin aprobación {r}; con aprobación de U2: descartado'
 
-    @prueba('T91', '284, 285 (aislamiento)', 'Un usuario de B no alcanza filas de A por ninguna función del motor')
+    @prueba('T91', '285, I11', 'Un usuario de B no alcanza filas de A por ninguna función del motor')
     def _(c):
         cur = c.cursor(); ctx(cur); d = doc(cur); o = objeto(cur, 'op', 'OP-T91'); acumular(cur, 'a', d, o, 'material', 10); c.commit()
         r1 = espera_error(c, "SELECT costo_transferir_fraccion('x',%s,NULL,'2026-11',%s,%s,1)", (d, o, o), 'foreign key', setup=lambda k: ctx(k, EB, UB))
         cur = c.cursor(); ctx(cur, EB, UB); s = escalar(cur, "SELECT costo_saldo(%s)", (o,)); vis = escalar(cur, "SELECT count(*) FROM objeto_costo WHERE id=%s", (o,)); c.commit()
         assert s == 0 and vis == 0, (s, vis)
         return f'transferencia sobre objeto de A desde B: {r1}; saldo y objeto invisibles (0)'
+
+    # ============================================================ Complementarias (286, 295, 298, 301, 305)
+    @prueba('T92', '286', 'Un evento sin entrega para el suscriptor no bloquea su secuencia')
+    def _(c):
+        cur = c.cursor(); ctx(cur); d = doc(cur); ag = str(uuid.uuid4())
+        cur.execute("SELECT evento_publicar('op.liberada',1,'op',%s,%s,'{}'::jsonb,ARRAY['tesoreria'])", (ag, d))
+        cur.execute("SELECT evento_publicar('op.cerrada',1,'op',%s,%s,'{}'::jsonb,ARRAY['costos'])", (ag, d)); e2 = cur.fetchone()[0]; c.commit()
+        cur.execute("SELECT evento_marcar_procesado(%s,'costos')", (e2,)); est = escalar(cur, "SELECT estado FROM evento_entrega WHERE evento_id=%s", (e2,)); c.commit()
+        assert est == 'procesado'
+        return 'el evento 1 (solo para tesorería) no detiene al suscriptor costos en el evento 2'
+
+    @prueba('T93', '295', 'Un tipo que no exige número se confirma sin serie; uno que lo exige no')
+    def _(c):
+        a = conn_admin(); k = a.cursor()
+        k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, requiere_numero) VALUES (%s,'PR','almacenes',false) RETURNING id", (u(EA),)); t = k.fetchone()[0]
+        k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','documentos.documento.confirmar',false)", (u(EA), t))
+        k.execute("UPDATE tipo_documento SET maquina_publicada=1 WHERE id=%s", (t,)); a.commit(); a.close()
+        cur = c.cursor(); ctx(cur); d1 = doc(cur, 'PR'); cur.execute("SELECT documento_transicionar(%s,'confirmado')", (d1,)); c.commit()
+        cur = c.cursor(); ctx(cur); d2 = doc(cur); c.commit()
+        r = espera_error(c, "SELECT documento_transicionar(%s,'confirmado')", (d2,), 'NX036', setup=lambda k: ctx(k))
+        return f'PR confirmado sin número; NI sin serie {r}'
+
+    @prueba('T94', '298', 'Activar Contabilidad exige plan de cuentas, periodo abierto y plantillas publicadas')
+    def _(c):
+        return espera_error(c, "SELECT modulo_activar('contabilidad','confeccion','2026-12-01')", (), 'NX025', setup=lambda k: ctx(k, EB, UB))
+
+    @prueba('T95', '301', 'Las acumulaciones ligadas a un consumo no exceden su costo')
+    def _(c):
+        cur = c.cursor(); ctx(cur); d = doc(cur); u1 = ubic(cur); l = lote(cur, 'L-T95'); o = objeto(cur, 'op', 'OP-T95')
+        cur.execute("SELECT inv_registrar('ing',%s,NULL,'ingreso',%s,NULL,%s,NULL,10,'KGM',100,'2026-11-10')", (d, l, u1)); c.commit()
+        def doble(k):
+            k.execute("SELECT inv_registrar('cons',%s,NULL,'consumo',%s,%s,NULL,%s,10,'KGM',NULL,'2026-11-10')", (d, l, u1, o)); mv = k.fetchone()[0]
+            for i in (1, 2):
+                k.execute("SELECT costo_acumular(%s,%s,NULL,'2026-11','consumo',%s,%s,(SELECT id FROM componente_costo WHERE codigo='material' AND empresa_id=app_empresa_id()),100,10,%s)",
+                          (f'k:{i}', d, gen_fuente(mv, i), o, mv))
+        return espera_error(c, "SELECT 1", (), 'NX086', setup=lambda k: (ctx(k), doble(k)), commit=True)
+
+    def gen_fuente(mv, i):
+        return str(mv) if i == 1 else str(uuid.uuid4())
+
+    @prueba('T96', '305', 'Cierre de un objeto concurrente con una transferencia entrante: la transferencia espera y se rechaza')
+    def _(c):
+        cur = c.cursor(); ctx(cur); d = doc(cur); p = objeto(cur, 'proyecto', 'X-T96'); o = objeto(cur, 'op', 'OP-T96')
+        acumular(cur, 'a', d, p, 'material', 50); c.commit()
+        def cerrar(k):
+            x = k.cursor(); ctx(x); x.execute("UPDATE objeto_costo SET estado='cerrado' WHERE id=%s", (o,)); time.sleep(0.8)
+        def transferir(k):
+            time.sleep(0.3); x = k.cursor(); ctx(x)
+            x.execute("SELECT costo_transferir_fraccion('tr',%s,NULL,'2026-11',%s,%s,1)", (d, p, o))
+        err = concurrentes([cerrar, transferir])
+        cur = c.cursor(); ctx(cur); s = [escalar(cur, "SELECT costo_saldo(%s)", (x,)) for x in (p, o)]; c.commit()
+        assert err[0] is None and 'NX061' in (err[1] or '') and s == [50, 0], (err, s)
+        return 'el cierre toma el objeto primero; la transferencia espera el bloqueo, ve el objeto cerrado y se rechaza (NX061); saldos intactos'

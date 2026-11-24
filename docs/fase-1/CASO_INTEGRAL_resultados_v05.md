@@ -23,7 +23,7 @@ Generado por `caso_integral_v05.py` sobre `DDL_FASE2_v0.5.sql` en PostgreSQL 16,
 | 15 | Planilla S/ 4,300 por 12,000 minutos: OP-001 1,612.50, OP-002 2,687.50 | 2026-11 | 24 | 0 |
 | 16 | CIF S/ 2,000: absorbidos 1,760.00; 240.00 de capacidad ociosa a 6924 (no entra a ningún objeto, I14) | 2026-11 | 26 | 0 |
 | 17 | Terminado: PT-OP001 17,816.30; segundas 368.62 → VNR 120.00 (695: 248.62); saldos 245.74 → VNR 120.00 (695: 125.74); PT-OP002 8,064.66. 30 segundas = 20 rechazadas del taller + 10 de inspección | 2026-11 | 36 | 0 |
-| 18 | Cierre de noviembre: periodo de costos (sin O.S. con saldo, I13) y periodo contable | — | — | — |
+| 18 | Cierre de noviembre: costos (sin O.S. con saldo, I13) y contabilidad. Prueba de inmutabilidad: costo con periodo 2026-11 → NX060; asiento del 30/11 → NX101 | — | — | — |
 | 19 | Embarque FOB 1 (03/12): venta US$ 7,000 = S/ 26,250; costo OP-001 12,287.10 (1,000/1,450), OP-002 8,064.66 | 2026-12 | 38 | 0 |
 | 20 | Factura tardía S/ 50 (05/12): P-001 6.84 (130 kg); OP-001 31.58 → primeras 30.53 (vendido 21.06, queda 9.47), segundas 0.63, saldos 0.42; OP-002 11.58 → todo a costo de ventas. OP reabiertas con aprobación del gerente | 2026-12 | 45 | 0 |
 | 21 | Pérdida anormal: 10 kg de P-001, S/ 183.58 a 6925 con abono a 23 (una sola vez) | 2026-12 | 46 | 0 |
@@ -143,40 +143,40 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 |---|---|---|---|---|---|
 | cuenta | 241101 |  | 0.00 | 0.00 | 0.00 |
 | cuenta | 251101 |  | 500.00 | 500.00 | 0.00 |
-| fuente | cif.devengado 7cfb1323 OP-001 | 660.00 | 660.00 |  | 0.00 |
-| fuente | cif.devengado 7cfb1323 OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 P-001 | 6.84 | 6.84 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 PT-OP001 | 9.47 | 9.47 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 PT-OP002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
-| fuente | compra.comprobante 83a74919 SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
-| fuente | corte.cerrado 4564e189 OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.cerrado 4564e189 OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.salida_tela 1c767862 OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
-| fuente | corte.salida_tela 1c767862 OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
-| fuente | corte.salida_tela 1c767862 P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
-| fuente | corte.salida_tela 1c767862 RET-OP001 | 15.00 | 15.00 |  | 0.00 |
-| fuente | inventario.perdida bf330e16 P-001 | -183.58 | -183.58 |  | 0.00 |
-| fuente | partida.servicio_conforme 1227b988 OS-T1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme 1227b988 P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
-| fuente | partida.servicio_conforme 2ed02691 OS-D1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme 2ed02691 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
-| fuente | planilla.devengada 9b9ff150 OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
-| fuente | planilla.devengada 9b9ff150 OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
-| fuente | servicio.conformidad 7eaeeba4 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
-| fuente | servicio.conformidad 7eaeeba4 OS-C1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
-| fuente | terminado.ingresado 2a8ae4c0 SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
-| fuente | textil.consumo_hilo 56248dbf P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
-| fuente | venta.reconocida a5717d8b PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
-| fuente | venta.reconocida a5717d8b PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | venta.reconocida e285b87e PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
+| fuente | cif.devengado 67ed873f OP-001 | 660.00 | 660.00 |  | 0.00 |
+| fuente | cif.devengado 67ed873f OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 P-001 | 6.84 | 6.84 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 PT-OP001 | 9.47 | 9.47 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 PT-OP002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
+| fuente | compra.comprobante 73634b97 SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
+| fuente | corte.cerrado 8a1269bd OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.cerrado 8a1269bd OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.salida_tela fd18c3aa OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
+| fuente | corte.salida_tela fd18c3aa OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
+| fuente | corte.salida_tela fd18c3aa P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
+| fuente | corte.salida_tela fd18c3aa RET-OP001 | 15.00 | 15.00 |  | 0.00 |
+| fuente | inventario.perdida bd491144 P-001 | -183.58 | -183.58 |  | 0.00 |
+| fuente | partida.servicio_conforme 9023c8c1 OS-D1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme 9023c8c1 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
+| fuente | partida.servicio_conforme d880e569 OS-T1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme d880e569 P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
+| fuente | planilla.devengada ceb7002f OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
+| fuente | planilla.devengada ceb7002f OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
+| fuente | servicio.conformidad 26b695e3 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
+| fuente | servicio.conformidad 26b695e3 OS-C1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
+| fuente | terminado.ingresado 87babd6b SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
+| fuente | textil.consumo_hilo 1f6c9035 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
+| fuente | venta.reconocida c1573b81 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
+| fuente | venta.reconocida c1573b81 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | venta.reconocida e4269410 PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
 | objeto | OP-001 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OP-002 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OS-C1 | 0.00 | 0.00 |  | 0.00 |
@@ -191,7 +191,27 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 
 Filas: {'cuenta': 2, 'fuente': 34, 'objeto': 11}; diferencias distintas de cero: 0.
 
-## 7. Doble capitalización
+## 7. Costos de conversión absorbidos, fuente por fuente (339)
+
+| Fecha | Fuente | Documento | Objeto que la recibe | Componente | Importe | Evento |
+|---|---|---|---|---|---|---|
+| 2026-11-09 | conformidad | 0001-1 | OS-T1 | servicio | 2,450.00 | partida.servicio_conforme |
+| 2026-11-14 | conformidad | 0002-1 | OS-D1 | servicio | 2,940.00 | partida.servicio_conforme |
+| 2026-11-24 | conformidad | 0003-1 | OS-C1 | servicio | 4,440.00 | servicio.conformidad |
+| 2026-11-30 | cif_reparto | 0001-1 | OP-001 | cif_fijo | 360.00 | cif.devengado |
+| 2026-11-30 | cif_reparto | 0001-1 | OP-002 | cif_fijo | 600.00 | cif.devengado |
+| 2026-11-30 | cif_reparto | 0001-1 | OP-001 | cif_variable | 300.00 | cif.devengado |
+| 2026-11-30 | cif_reparto | 0001-1 | OP-002 | cif_variable | 500.00 | cif.devengado |
+| 2026-11-30 | planilla_reparto | 0001-1 | OP-001 | mano_obra | 1,612.50 | planilla.devengada |
+| 2026-11-30 | planilla_reparto | 0001-1 | OP-002 | mano_obra | 2,687.50 | planilla.devengada |
+| 2026-12-05 | diferencia_factura | 0003-1 | P-001 | servicio | 50.00 | compra.comprobante |
+|  |  |  |  | Total | 15,940.00 |  |
+
+Total absorbido por fuentes de conversión: S/ 15,940.00 (R3 cita S/ 15,940 para v0.4: servicios 9,830 + mano de obra 4,300 + CIF 1,760 + diferencia 50). Cada fila es una operación con fuente única; la conciliación por fuente (sección 6) la cruza con su asiento objeto por objeto.
+
+Destino (332): clase 9 S/ 16,180.00 = cuenta 79 S/ 16,180.00; el no absorbido se muestra en 929101 y en 6924 (por función), y no entra a ningún objeto.
+
+## 8. Doble capitalización
 
 | Fuente | Operaciones | Fuentes distintas | Importe acumulado |
 |---|---|---|---|
@@ -203,13 +223,13 @@ Filas: {'cuenta': 2, 'fuente': 34, 'objeto': 11}; diferencias distintas de cero:
 
 Cada fuente económica entra una sola vez al libro (índice único de fuente); movimientos con componentes no capitalizables: 0. El CIF no absorbido (6924), la pérdida anormal (6925) y la desvalorización (695) no están en ningún objeto: el libro conserva el costo y la provisión 292 vive solo en contabilidad (capa financiera, conciliada en la sección 2).
 
-## 8. Kárdex de materiales (rubros valorizados en el kárdex)
+## 9. Kárdex de materiales (rubros valorizados en el kárdex)
 
 | Lote | Fecha | Tipo | Cantidad | Costo |
 |---|---|---|---|---|
 | AV-001 | 2026-11-03 | ingreso | 3,000.00 | 1,500.00 |
-| AV-001 | 2026-11-16 | consumo | 1,500.00 | 750.00 |
 | AV-001 | 2026-11-16 | consumo | 500.00 | 250.00 |
+| AV-001 | 2026-11-16 | consumo | 1,500.00 | 750.00 |
 | HIL-001 | 2026-11-02 | ingreso | 1,000.00 | 12,000.00 |
 | HIL-001 | 2026-11-03 | custodia | 1,000.00 | 12,000.00 |
 | HIL-001 | 2026-11-08 | consumo | 1,000.00 | 12,000.00 |

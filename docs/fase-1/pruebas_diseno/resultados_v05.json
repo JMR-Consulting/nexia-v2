@@ -1,6 +1,6 @@
 {
- "ejecutado": "2026-11-23 22:35:14",
- "segundos": 10.6,
+ "ejecutado": "2026-11-23 22:44:02",
+ "segundos": 11.7,
  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
  "resultados": [
   {
@@ -397,14 +397,14 @@
   },
   {
    "id": "T58",
-   "obs": "272, 276",
+   "obs": "272",
    "descripcion": "Suplantación: token inválido, sesión cerrada y cambio de identidad dentro de la transacción",
    "resultado": "PASA",
    "detalle": "rechazado: NX005; sesión cerrada rechazado: NX00; A→B en la misma transacción rechazado: NX007"
   },
   {
    "id": "T59",
-   "obs": "275",
+   "obs": "285",
    "descripcion": "Conexión reutilizada A-B-A, rollback y transacción sin contexto: no se filtra el contexto anterior",
    "resultado": "PASA",
    "detalle": "A ve A; B ve solo B; tras rollback y en transacción nueva sin token: 0 filas; A de nuevo ve solo A"
@@ -418,7 +418,7 @@
   },
   {
    "id": "T61",
-   "obs": "274, 280, 281",
+   "obs": "274, 275, 363",
    "descripcion": "Matriz de privilegios efectivos por rol × tabla/función y RLS forzado",
    "resultado": "PASA",
    "detalle": "20 privilegios de tabla y 9 de función según lo esperado; RLS forzado en 48 tablas con empresa_id (excluidas por diseño: sesion, contexto_transaccion); 0 SECURITY DEFINER sin search_path; 3 roles sin BYPASSRLS ni superusuario"
@@ -474,10 +474,10 @@
   },
   {
    "id": "T69",
-   "obs": "310 (atomicidad)",
+   "obs": "293",
    "descripcion": "Confirmar exige sus efectos en la misma transacción; un fallo no deja efectos parciales",
    "resultado": "PASA",
-   "detalle": "sin efectos rechazado: NX120; fallo inyectado tras kárdex+costo+confirmación: 0 filas y documento en borrador; con efectos completos confirma"
+   "detalle": "sin efectos rechazado: NX120; fallo inyectado tras kárdex + costo + evento/outbox + asiento + confirmación: 0 filas en las seis tablas y documento en borrador; con efectos completos confirma"
   },
   {
    "id": "T70",
@@ -488,7 +488,7 @@
   },
   {
    "id": "T71",
-   "obs": "210, R3-concurrencia",
+   "obs": "316, 210",
    "descripcion": "Líneas vs contabilización: ninguna línea entra mientras se contabiliza, ni la contabilización ignora una línea en curso",
    "resultado": "PASA",
    "detalle": "contabilización primero → la línea concurrente NX100 (asiento queda con 2 líneas); línea primero → la contabilización espera y la rechaza NX103 (descuadre visto)"
@@ -523,14 +523,14 @@
   },
   {
    "id": "T76",
-   "obs": "181, 305",
+   "obs": "288",
    "descripcion": "Dos consumidores procesan el mismo evento a la vez: un solo efecto",
    "resultado": "PASA",
    "detalle": "el segundo consumidor salta la fila bloqueada (SKIP LOCKED); 1 efecto, intentos = 1"
   },
   {
    "id": "T77",
-   "obs": "293",
+   "obs": "276",
    "descripcion": "Dos sesiones asignan a la vez permisos incompatibles al mismo usuario por roles distintos: una se rechaza",
    "resultado": "PASA",
    "detalle": "una asignación pasa; la otra NX010 (bloqueo consultivo por empresa)"
@@ -607,7 +607,7 @@
   },
   {
    "id": "T88",
-   "obs": "I13, 304",
+   "obs": "310, I13",
    "descripcion": "No cierra el periodo de costos con una orden de servicio con saldo",
    "resultado": "PASA",
    "detalle": "rechazado: NX118"
@@ -621,17 +621,52 @@
   },
   {
    "id": "T90",
-   "obs": "305",
+   "obs": "287",
    "descripcion": "Descartar una entrega exige aprobación de otro usuario",
    "resultado": "PASA",
    "detalle": "sin aprobación rechazado: NX035; con aprobación de U2: descartado"
   },
   {
    "id": "T91",
-   "obs": "284, 285 (aislamiento)",
+   "obs": "285, I11",
    "descripcion": "Un usuario de B no alcanza filas de A por ninguna función del motor",
    "resultado": "PASA",
    "detalle": "transferencia sobre objeto de A desde B: rechazado: foreign key; saldo y objeto invisibles (0)"
+  },
+  {
+   "id": "T92",
+   "obs": "286",
+   "descripcion": "Un evento sin entrega para el suscriptor no bloquea su secuencia",
+   "resultado": "PASA",
+   "detalle": "el evento 1 (solo para tesorería) no detiene al suscriptor costos en el evento 2"
+  },
+  {
+   "id": "T93",
+   "obs": "295",
+   "descripcion": "Un tipo que no exige número se confirma sin serie; uno que lo exige no",
+   "resultado": "PASA",
+   "detalle": "PR confirmado sin número; NI sin serie rechazado: NX036"
+  },
+  {
+   "id": "T94",
+   "obs": "298",
+   "descripcion": "Activar Contabilidad exige plan de cuentas, periodo abierto y plantillas publicadas",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX025"
+  },
+  {
+   "id": "T95",
+   "obs": "301",
+   "descripcion": "Las acumulaciones ligadas a un consumo no exceden su costo",
+   "resultado": "PASA",
+   "detalle": "rechazado: NX086"
+  },
+  {
+   "id": "T96",
+   "obs": "305",
+   "descripcion": "Cierre de un objeto concurrente con una transferencia entrante: la transferencia espera y se rechaza",
+   "resultado": "PASA",
+   "detalle": "el cierre toma el objeto primero; la transferencia espera el bloqueo, ve el objeto cerrado y se rechaza (NX061); saldos intactos"
   }
  ]
 }

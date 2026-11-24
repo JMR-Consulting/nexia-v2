@@ -453,7 +453,18 @@ def correr():
 
     # 11. Cierre de noviembre: costos y contabilidad
     k.q("SELECT costo_periodo_cerrar('2026-11')"); k.q("SELECT periodo_cerrar('2026-11')"); k.commit()
-    k.pasos.append((18, 'Cierre de noviembre: periodo de costos (sin O.S. con saldo, I13) y periodo contable'))
+    # Inmutabilidad histórica (341): con noviembre cerrado no entra costo ni asiento con fecha de noviembre
+    rech = []
+    for sql, args in (("SELECT costo_acumular('tardio',%s,NULL,'2026-11','compra',gen_random_uuid(),%s,%s,1)", (d, k.ids['P-001'], k.ids['C-servicio'])),
+                      ("SELECT asiento_registrar('tardio',%s,NULL,NULL,'2026-11-30','manual','fuera de plazo',%s)",
+                       (d, Json([{'cuenta': '633101', 'cargo': '1', 'cc': 'TEJ'}, {'cuenta': '421201', 'abono': '1', 'anexo_tipo': 'tercero', 'anexo_id': str(k.ids['T-TEJ'])}])))):
+        try:
+            k.q(sql, args); k.c.commit(); rech.append('ACEPTÓ')
+        except psycopg2.Error as ex:
+            k.c.rollback(); rech.append(str(ex).split()[0])
+        k.ctx()
+    assert rech == ['NX060', 'NX101'], rech
+    k.pasos.append((18, f'Cierre de noviembre: costos (sin O.S. con saldo, I13) y contabilidad. Prueba de inmutabilidad: costo con periodo 2026-11 → {rech[0]}; asiento del 30/11 → {rech[1]}'))
 
     # ================================ Diciembre 2026 ================================
     # 12. Embarque 1 (FOB, 03/12, TC 3.75)
@@ -614,7 +625,24 @@ def informe(k, o):
         por[r[0]] += 1
     out.append(f"Filas: {dict(por)}; diferencias distintas de cero: {sum(r[5] != 0 for r in filas)}.\n")
 
-    out.append('## 7. Doble capitalización\n')
+    out.append('## 7. Costos de conversión absorbidos, fuente por fuente (339)\n')
+    cur.execute("""SELECT oc.fecha_registro, oc.fuente_tipo, d.serie || '-' || d.numero, o.codigo, c.codigo, m.importe, e.tipo
+                   FROM operacion_costo oc JOIN movimiento_costo m ON m.operacion_id = oc.id JOIN objeto_costo o ON o.id = m.objeto_costo_id
+                   JOIN componente_costo c ON c.id = m.componente_id JOIN documento d ON d.id = oc.documento_id JOIN evento e ON e.id = oc.evento_id
+                   WHERE oc.tipo = 'acumulacion' AND oc.fuente_tipo <> 'consumo' ORDER BY d.fecha_operativa, oc.clave_idempotente""".replace('oc.fecha_registro', 'd.fecha_operativa'))
+    fu = cur.fetchall(); tot_fu = sum(r[5] for r in fu)
+    tabla(['Fecha', 'Fuente', 'Documento', 'Objeto que la recibe', 'Componente', 'Importe', 'Evento'], [(r[0], r[1], r[2], r[3], r[4], m(r[5]), r[6]) for r in fu] + [('', '', '', '', 'Total', m(tot_fu), '')])
+    out.append(f'Total absorbido por fuentes de conversión: S/ {m(tot_fu)} (R3 cita S/ 15,940 para v0.4: servicios 9,830 + mano de obra 4,300 + CIF 1,760 + diferencia 50). '
+               f'Cada fila es una operación con fuente única; la conciliación por fuente (sección 6) la cruza con su asiento objeto por objeto.\n')
+    if tot_fu != D('15940'):
+        fallas.append(f'absorbido {tot_fu} distinto de 15,940')
+    cur.execute("SELECT sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '9%%'), -sum(l.cargo - l.abono) FILTER (WHERE c.codigo LIKE '79%%') FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id")
+    c9, c79 = cur.fetchone()
+    out.append(f'Destino (332): clase 9 S/ {m(c9)} = cuenta 79 S/ {m(c79)}; el no absorbido se muestra en 929101 y en 6924 (por función), y no entra a ningún objeto.\n')
+    if c9 != c79:
+        fallas.append('clase 9 distinta de 79')
+
+    out.append('## 8. Doble capitalización\n')
     cur.execute("""SELECT fuente_tipo, count(*), count(DISTINCT (fuente_tipo, fuente_id)), sum((SELECT sum(importe) FROM movimiento_costo m WHERE m.operacion_id=oc.id))
                    FROM operacion_costo oc WHERE tipo='acumulacion' GROUP BY 1 ORDER BY 1""")
     dc = cur.fetchall()
@@ -627,7 +655,7 @@ def informe(k, o):
                f'El CIF no absorbido (6924), la pérdida anormal (6925) y la desvalorización (695) no están en ningún objeto: el libro conserva el costo '
                f'y la provisión 292 vive solo en contabilidad (capa financiera, conciliada en la sección 2).\n')
 
-    out.append('## 8. Kárdex de materiales (rubros valorizados en el kárdex)\n')
+    out.append('## 9. Kárdex de materiales (rubros valorizados en el kárdex)\n')
     cur.execute("""SELECT l.codigo, m.fecha, m.tipo, m.cantidad_base, m.costo_total FROM movimiento_inventario m JOIN lote l ON l.id=m.lote_id
                    WHERE l.valoracion='kardex' ORDER BY l.codigo, m.fecha, CASE m.tipo WHEN 'ingreso' THEN 0 WHEN 'custodia' THEN 1 ELSE 2 END""")
     tabla(['Lote', 'Fecha', 'Tipo', 'Cantidad', 'Costo'], [(r[0], r[1], r[2], f'{r[3]:,.2f}', m(r[4])) for r in cur.fetchall()])
