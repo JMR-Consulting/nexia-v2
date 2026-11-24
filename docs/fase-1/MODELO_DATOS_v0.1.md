@@ -67,6 +67,21 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |
 | `costo_venta_op` | OP, periodo, prendas embarcadas, prendas de primera, costo asignado, referencia al embarque | D-018 |
 
+## Trazabilidad de producto (D-023)
+
+| Tabla | Campos principales | Para qué |
+|---|---|---|
+| `certificado` | tercero, tipo (GOTS, orgánico, reciclado, OEKO-TEX, otro), número, alcance, vigencia desde–hasta, archivo | Certificado del proveedor o de la propia empresa |
+| `lote_hilado` | proveedor (hilandería), lote del proveedor, título, kg, certificado, certificado de transacción | Primer eslabón de la cadena |
+| `certificado_transaccion` | certificado, documento de compra o de venta, kg, archivo | Certificado por envío (exigido por algunas certificaciones) |
+| `caja_packing` | embarque, número de caja, OP, presentación, talla, cantidad | Último eslabón: lo que recibe el cliente |
+
+Cadena: `caja_packing` → `op` → `paquete` → `orden_corte_consumo` → `lote_tela` (partida) → `lote_hilado` → hilandería y `certificado`. La partida (Textil) registra de qué lotes de hilado salió; cuando la tela se compra acabada, el certificado y el lote del proveedor de tela reemplazan a la hilandería.
+
+Reporte para el cliente: "pasaporte" por PO, embarque o caja, con la cadena completa y los certificados vigentes a la fecha de cada eslabón.
+
+Alertas: certificado vencido al usar el lote; OP que exige certificación con un lote no certificado; balance de masa negativo (kg certificados consumidos mayores que los comprados).
+
 ## Control tributario (D-019)
 
 | Tabla | Campos principales | Para qué |
