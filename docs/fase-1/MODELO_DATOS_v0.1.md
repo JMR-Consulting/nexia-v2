@@ -73,8 +73,10 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `regla_alerta` | código, tema, condición, umbral, severidad, base legal, sustento requerido, bloquea (sí/no) | Catálogo de reglas configurable por empresa |
 | `alerta` | regla, evento, documento, periodo, valor detectado, umbral, estado, responsable, vencimiento | Cada caso detectado |
 | `alerta_sustento` | alerta, tipo, archivo, fecha, aprobado por | Lo que cierra la alerta (informe técnico, acta notarial, guía, constancia) |
+| `expediente` | tercero, tipo (servicio de taller, tejido, teñido, compra), periodo, documento raíz (O.S.), estado (completo / incompleto) | Agrupa toda la evidencia de una operación con un tercero (D-020) |
+| `evidencia` | expediente, tipo (O.S., cotización, guía, paquete, kárdex, ticket, inspección, correo, adjunto, factura, detracción, pago, conformidad), origen (automático del sistema / manual), referencia al documento, archivo, fecha, hash | Cada pieza de prueba; las del sistema se agregan solas al ocurrir el evento |
 
-Catálogo inicial: mermas sobre el estándar y sin informe técnico; segundas destruidas sin acta y aviso a SUNAT; venta de segundas bajo valor de mercado; diferencias de inventario físico vs kárdex; kárdex negativo o sin valorizar; material en terceros sin retorno; traslados sin guía de remisión; factura de taller sin detracción; pagos sin bancarización; proveedor no habido o de baja; muestras no cobrables (retiro de bienes, por validar); factura de exportación sin DAM regularizada; exportación sin insumo importado para drawback.
+Catálogo inicial: expediente incompleto al facturar o pagar; minutos facturados por el taller por encima de su capacidad (trabajadores y máquinas); operación sin comunicaciones registradas; mermas sobre el estándar y sin informe técnico; segundas destruidas sin acta y aviso a SUNAT; venta de segundas bajo valor de mercado; diferencias de inventario físico vs kárdex; kárdex negativo o sin valorizar; material en terceros sin retorno; traslados sin guía de remisión; factura de taller sin detracción (12 %); pagos sin bancarización; proveedor no habido o de baja; muestra no cobrable (retiro de bienes); factura de exportación sin DAM regularizada; exportación sin insumo importado para drawback.
 
 ## Eventos y asientos de Manufactura
 
