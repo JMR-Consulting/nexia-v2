@@ -31,6 +31,9 @@ def preguntar(texto, defecto):
     return r or defecto
 
 
+NUMPAD = {'R': '0', 'O': '1', 'P': '2', 'Q': '3', 'K': '4', 'L': '5', 'M': '6', 'G': '7', 'H': '8', 'I': '9'}
+
+
 def leer_clave(texto):
     """Lee una clave sin mostrarla. En Windows descarta las teclas especiales (flechas, Inicio, Fin, F1…), que
     getpass entrega como un par '\x00'/'\xe0' + código y que terminaban dentro de la clave."""
@@ -46,7 +49,13 @@ def leer_clave(texto):
             return ''.join(clave)
         if ch == '\x03':
             raise KeyboardInterrupt
-        if ch in ('\x00', '\xe0'):
+        if ch == '\x00':
+            # Teclado numérico con Bloq Num apagado: se toma el dígito que el usuario quiso escribir.
+            d = NUMPAD.get(msvcrt.getwch())
+            if d:
+                clave.append(d)
+            continue
+        if ch == '\xe0':
             msvcrt.getwch()
             continue
         if ch == '\x08':
@@ -74,12 +83,23 @@ def main():
     host = preguntar('Servidor PostgreSQL', 'localhost')
     puerto = preguntar('Puerto', '5432')
     usuario = preguntar('Usuario administrador de PostgreSQL', 'postgres')
-    clave = leer_clave(f'Clave de {usuario}: ')
-    base_admin = f'postgresql://{quote(usuario)}:{quote(clave)}@{host}:{puerto}'
-    try:
-        c = psycopg2.connect(base_admin + '/postgres')
-    except psycopg2.OperationalError as e:
-        sys.exit(f'\nNo se pudo conectar a PostgreSQL: {e}')
+    for intento in range(3):
+        clave = leer_clave(f'Clave de {usuario}: ')
+        base_admin = f'postgresql://{quote(usuario)}:{quote(clave)}@{host}:{puerto}'
+        try:
+            c = psycopg2.connect(base_admin + '/postgres')
+            break
+        except UnicodeDecodeError:
+            # PostgreSQL en Windows responde en español (WIN1252) y psycopg2 no puede leer el mensaje: es la clave rechazada.
+            print('  PostgreSQL rechazó la clave. Escríbala de nuevo (si tiene números, use la fila de arriba del teclado o active Bloq Num).')
+        except psycopg2.OperationalError as e:
+            texto = str(e)
+            if 'password' in texto or 'contrase' in texto or 'autentifica' in texto:
+                print('  PostgreSQL rechazó la clave. Escríbala de nuevo.')
+            else:
+                sys.exit(f'\nNo se pudo conectar a PostgreSQL en {host}:{puerto}. ¿Está instalado y encendido el servicio? Detalle: {texto}')
+    else:
+        sys.exit('\nTres intentos fallidos con la clave de PostgreSQL.')
     c.autocommit = True; k = c.cursor()
     k.execute('SHOW server_version_num'); version = int(k.fetchone()[0])
     if version < 160000:
