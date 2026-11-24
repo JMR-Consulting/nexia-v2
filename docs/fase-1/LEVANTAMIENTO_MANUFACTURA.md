@@ -23,6 +23,13 @@ PO del cliente → OP (por estilo y versión) → grupo textil (agrupa OP) → o
 | Clasificación de segundas | Fecha o fábrica + OP | — | **Día abierto: 20/09/2012.** Esta pantalla no se usa desde 2012. |
 | Segundas por hilandería (Control de Gestión) | Año | Proveedor de hilado, grupo, segundas por defecto: fibras muertas, hilo contaminado, irregularidad de hilo, motas y nudos | Calidad registra las segundas en el ERP con su motivo de defecto; es un reporte que pide el Directorio. La v2 registra la segunda por OP con motivo y origen del defecto (hilandería, tejeduría, tintorería, confección), para atribuirla y, si corresponde, reclamarla al proveedor. |
 
+## 2.1 Certificaciones en el ERP de referencia
+
+| Pantalla | Contenido | Observación |
+|---|---|---|
+| Grupos GOTS / Grupos Orgánicos | Código de grupo, cliente, fecha de actualización, usuario, tipo (GOTS, No GOTS, OCS), observación | Solo marca el grupo. 6 grupos GOTS desde 2020 (el último de agosto 2026); 0 grupos OCS. No guarda certificados, vigencias, certificados de transacción, lotes de hilado ni balance de masa. |
+| Pedidos de información de aduana de destino | No se encontró pantalla | Se atienden fuera del ERP. |
+
 ## 3. Kárdex observados
 
 Hilo crudo, hilo teñido, tela cruda, tela acabada, ítems, avíos por grupo, trazabilidad de telas por grupo, movimientos de confección, stocks por almacén.
