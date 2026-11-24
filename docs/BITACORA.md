@@ -155,4 +155,4 @@
 - Sigue:
   - Verificación técnica definitiva del revisor (instrucción en `REGISTRO_E_INSTRUCCIONES.md`).
   - Desarrollo de la fase 2: pruebas de integración pendientes, administración de roles y licencias, y plantillas para la obs. 382.
-
+- Desarrollo (24/11): pruebas de integración de alta de cuentas, alta de periodos, libro diario y libro mayor (26 pruebas, estado exacto y cuerpo estricto; autenticación, permisos, aislamiento entre empresas, datos inválidos e inyección SQL). Backend: 113 de 113. Endpoints con prueba: 17 de 29.

@@ -39,7 +39,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 31 | 2.4 | Asientos manuales con anexo, centro e idempotencia | H | test_post_contabilidad_asientos, con concurrencia de 4 hilos |
 | 32 | 2.4 | Aprobación y contabilización; inmutabilidad posterior | H | DDL T-series; registro y confirmación en la API |
 | 33 | 2.4 | Extorno | H | test_post_contabilidad_asiento_extorno |
-| 34 | 2.4 | Diario, mayor y balance de comprobación | P | Endpoints y pantallas; solo el balance tiene prueba de integración |
+| 34 | 2.4 | Diario, mayor y balance de comprobación | H | Endpoints, pantallas y pruebas de integración de los tres libros |
 | 35 | 2.4 | Cierre de periodo contable | H | test_post_contabilidad_periodo_cierre |
 | 36 | 2.4 | Plantillas automáticas y motor por eventos | P | En la base y en el caso integral; falta la API y la UI de plantillas |
 | 37 | 2.4 | Caso integral regenerado por el motor de plantillas desde la aplicación (obs. 382) | N | Hoy lo regenera el script de diseño, no la aplicación |
@@ -51,5 +51,5 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 43 | 2.5 | Pantallas contables | H | Capturas 03–05 |
 | 44 | 2.5 | Trazabilidad documental | H | Captura 06 |
 | 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |
-| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 13 de 29 endpoints tienen archivo |
+| 46 | Transversal | Pruebas de integración para todos los endpoints | P | 17 de 29 endpoints tienen archivo (24/11: alta de cuentas y periodos, diario y mayor) |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |

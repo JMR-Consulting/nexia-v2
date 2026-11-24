@@ -6,7 +6,7 @@ Ejecución real del 2026-11-24 06:45:29 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
-| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.7) e integración por endpoint contra una base creada con Alembic | 87 de 87 pasan |
+| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic = DDL v0.7) e integración por endpoint contra una base creada con Alembic | 113 de 113 pasan |
 | DDL v0.7 `pruebas_ddl_v07.py` | Regresión T01–T106, verificación del cierre de R4 y 369–382 (T107–T118), como `nexia_app`, con sesiones concurrentes | 117 de 117 pasan (32.7 s) |
 | DDL v0.6 `pruebas_ddl_v06.py` | La suite entregada a R4, sobre su propio DDL (sin cambios) | 105 de 105 pasan |
 | Caso integral `caso_integral_v07.py` | 26 pasos hilo → FOB, OS y FE con líneas económicas; conciliación por objeto, fuente y cuenta en cada paso; oráculo independiente | Sin diferencias; oráculo coincide |
@@ -157,6 +157,16 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_get_contabilidad_balance.py` | test_balance_por_nivel_dos | PASA |
 | `integration/test_get_contabilidad_balance.py` | test_balance_no_incluye_otra_empresa | PASA |
 | `integration/test_get_contabilidad_balance.py` | test_periodo_mal_formado_responde_422 | PASA |
+| `integration/test_get_contabilidad_diario.py` | test_diario_del_periodo_en_orden_de_fecha_y_linea | PASA |
+| `integration/test_get_contabilidad_diario.py` | test_el_asiento_extornado_y_su_extorno_aparecen | PASA |
+| `integration/test_get_contabilidad_diario.py` | test_no_muestra_asientos_de_otra_empresa | PASA |
+| `integration/test_get_contabilidad_diario.py` | test_falta_el_periodo_responde_422 | PASA |
+| `integration/test_get_contabilidad_diario.py` | test_token_invalido_responde_401 | PASA |
+| `integration/test_get_contabilidad_mayor.py` | test_mayor_con_saldo_inicial_y_movimientos_del_periodo | PASA |
+| `integration/test_get_contabilidad_mayor.py` | test_mayor_de_una_cuenta_agrupadora_suma_sus_subcuentas | PASA |
+| `integration/test_get_contabilidad_mayor.py` | test_no_incluye_otra_empresa | PASA |
+| `integration/test_get_contabilidad_mayor.py` | test_cuenta_con_inyeccion_sql_responde_422 | PASA |
+| `integration/test_get_contabilidad_mayor.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_tercero.py` | test_ver_tercero_propio | PASA |
 | `integration/test_get_tercero.py` | test_tercero_de_otra_empresa_no_existe_para_la_sesion | PASA |
 | `integration/test_get_tercero.py` | test_id_que_no_es_uuid_responde_422 | PASA |
@@ -197,10 +207,26 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_contabilidad_asientos.py` | test_una_sola_linea_responde_422 | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_importe_con_tres_decimales_responde_422 | PASA |
 | `integration/test_post_contabilidad_asientos.py` | test_dos_registros_simultaneos_numeran_sin_duplicar | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_crear_cuenta_con_padre_registrado | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_cuenta_que_pide_anexo_y_centro_de_costo | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_cuenta_duplicada_responde_409 | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_cuenta_sin_padre_registrado_responde_422 | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_codigo_con_letras_responde_422 | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_propiedad_extra_responde_422 | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_usuario_sin_permiso_del_plan_responde_403_y_no_persiste | PASA |
+| `integration/test_post_contabilidad_cuentas.py` | test_la_cuenta_queda_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_periodo | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_sin_permiso_responde_403 | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_periodo_inexistente_responde_404 | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_no_cierra_el_periodo_de_otra_empresa | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_crear_periodo_lo_abre | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_periodo_existente_responde_409_y_no_cambia | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_mes_invalido_responde_422 | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_falta_el_periodo_responde_422 | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_usuario_sin_permiso_responde_403_y_no_persiste | PASA |
+| `integration/test_post_contabilidad_periodos.py` | test_el_periodo_se_crea_solo_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_persiste_en_la_empresa_de_la_sesion | PASA |
 | `integration/test_post_terceros.py` | test_crear_tercero_duplicado_responde_409 | PASA |
 | `integration/test_post_terceros.py` | test_el_mismo_documento_puede_existir_en_otra_empresa | PASA |
