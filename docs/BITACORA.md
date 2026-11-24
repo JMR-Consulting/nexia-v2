@@ -91,3 +91,10 @@
 ## 2026-11-23 · Historial de versiones y revisiones
 
 - Pedido de Pablo: renombrar para conservar el historial. Los documentos de diseño llevan versión en el nombre (`_v0.2`, `_v0.3`; la v0.2 recuperada de git). El material de revisiones va a `docs/fase-1/revisiones/` con el formato `R<ronda>_<fecha>_<contenido>_v<versión>.md`: paquete R1 (v0.1, reconstruido del commit entregado), informe del revisor R1, respuesta R1 y paquete R2 (v0.3). `armar_paquete.sh` genera el paquete de cada ronda sin sobrescribir los anteriores.
+
+## 2026-11-23 · Revisión externa 2 y diseño v0.4
+
+- Hecho: evaluadas las 49 observaciones parciales de R1 (incluida la 78, reconsiderada) y las 130 nuevas (141–270): 147 aceptadas y 32 parcialmente aceptadas, ninguna rechazada ni pendiente de negocio (`RESPUESTA_REVISION_2.md`). Emitidos los 12 entregables v0.4, la autoauditoría y `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Decisiones D-045 a D-055 (propuestas, sujetas a aprobación de Pablo); P-25 pasa a confirmación de D-049; nuevos P-37 y P-38.
+- Verificado en PostgreSQL 16.15: el DDL corre completo en base vacía (55 tablas, 30 triggers, 50 políticas, 47 tablas con RLS forzada); 55 de 55 pruebas pasan como `nexia_app`, cinco con dos sesiones concurrentes; el caso integral hilo → FOB cuadra en sus 15 conciliaciones y prueba una sola capitalización (clase 9 = 71 neto = acumulaciones de naturaleza = S/ 15,940); autoauditoría de 16 controles conforme.
+- Falló y se corrigió durante el trabajo: la bandera por variable de sesión para "solo por función" se podía saltar con `set_config` (se reemplazó por funciones SECURITY DEFINER del rol `nexia_motor`); el contexto RLS se pierde con cada commit (las pruebas lo reponen como lo hará la aplicación); claves idempotentes cortas rechazadas por un CHECK demasiado estricto.
+- Sigue: aprobación de Pablo de D-045 a D-055 (en especial D-049, que cambia la medición financiera de segundas y saldos) y revisión externa R3. **No se programa la fase 2 hasta aprobar la revisión.**

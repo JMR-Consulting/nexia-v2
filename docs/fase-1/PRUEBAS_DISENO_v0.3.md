@@ -1,5 +1,7 @@
 # Pruebas de diseño · v0.3
 
+> Historial: versión v0.3. **Reemplazada por `PRUEBAS_DISENO_v0.4.md`.**
+
 Pedido de Pablo (23/11/2026, D-044): demostrar con escenarios que el diseño soporta el objeto de costo genérico, las partidas compartidas, las modalidades y la consolidación sin duplicidades, antes de la segunda revisión.
 
 Método: los seis escenarios se simulan con el libro de costos del diseño (`movimiento_costo` y sus cuatro operaciones) en `pruebas_diseno/simulacion_costos.py`. El script no es código de producto: verifica las invariantes I1–I6 de `MODELO_DATOS_v0.3.md` §3 y termina con error si alguna falla. Las restricciones del DDL (`DICCIONARIO_FASE2_v0.3.md`) se probaron además en PostgreSQL 16: una salida con importe positivo y un movimiento de "consolidación" son rechazados por la base.

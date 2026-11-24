@@ -32,6 +32,7 @@ Copiar tal cual:
 | Fecha | Revisor | Observaciones | Aceptadas | Descartadas | Bitácora |
 |---|---|---|---|---|---|
 | 23/11/2026 | Revisión 1 (informe `NEXIA_V2_Observaciones_Fase1.md`) | 140 | 108 A · 16 PA | 2 R · 14 PN | Ver `R1_2026-11-23_respuesta_y_v0.2.md` |
+| 23/11/2026 | Revisión 2 (informe `NEXIA_V2_Revision_R2_Orden_v04.md`) | 49 parciales de R1 + 130 nuevas | 147 A · 32 PA | 0 R · 0 PN | Ver `R2_2026-11-23_respuesta.md` |
 
 ## Instrucción para la revisión 2
 
@@ -44,3 +45,15 @@ Se entrega `R2_2026-11-23_paquete_v0.3.md` (diseño v0.3). Copiar tal cual:
 > 2. **Observaciones nuevas** sobre la v0.3, numeradas desde 141, con columnas N.°, documento y sección, observación, gravedad (crítica / alta / media / baja), propuesta concreta.
 >
 > Ejecuta mentalmente el DDL del diccionario y señala errores de sintaxis o restricciones que no funcionen en PostgreSQL. Revisa que la matriz contable cuadre y que ningún costo se capitalice dos veces. Verifica los seis escenarios de `PRUEBAS_DISENO_v0.3.md` (grupo con varias OP, partida compartida, OP con varias partidas, taller independiente sin Textil ni Contabilidad, producción propia y tercerizada, consolidación sin duplicidades) y si las invariantes I1–I6 bastan para impedir duplicidades. Al final, máximo 5 líneas: ¿el diseño está apto para programar la fase 2 (núcleo, plataforma y contabilidad), dejando las PN para la fase 3? No repitas el contenido del documento ni hagas elogios.
+
+## Instrucción para la revisión 3
+
+Se entrega `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Copiar tal cual:
+
+> Eres el mismo revisor senior de arquitectura de software, PostgreSQL y contabilidad de costos para la industria textil peruana (PCGE, NIC 2, SUNAT). Adjunto la respuesta a tu revisión R2 (una fila por cada observación parcial de R1 y por cada observación 141–270) y el diseño v0.4: arquitectura, modelo de datos, catálogo de eventos, matriz contable, diccionario, DDL ejecutable, pruebas ejecutadas en PostgreSQL 16 con sus resultados, caso integral hilo → FOB cargado en la base y autoauditoría.
+>
+> Responde en español, en dos tablas:
+> 1. **Verificación**: una fila por cada observación de `RESPUESTA_REVISION_2.md`, con N.°, ¿resuelta? (sí / parcial / no), evidencia que revisaste (prueba, paso del caso u objeto del DDL), comentario. Para las PA, indica si el motivo para dejarlas en su fase es aceptable.
+> 2. **Observaciones nuevas**, numeradas desde 271, con documento y sección, observación, gravedad (crítica / alta / media / baja) y propuesta concreta.
+>
+> Revisa el DDL como código ejecutable (no hace falta ejecutarlo mentalmente: los resultados reales están en `RESULTADOS_PRUEBAS_v0.4.md`, y puedes señalar pruebas que falten o que no prueben lo que dicen). Revisa en el caso integral que ningún costo se capitalice dos veces y que las conciliaciones sean correctas en PCGE y NIC 2. Al final, máximo 5 líneas: ¿el diseño está apto para iniciar la fase 2 (núcleo, plataforma y contabilidad)? No repitas el contenido del documento ni hagas elogios.

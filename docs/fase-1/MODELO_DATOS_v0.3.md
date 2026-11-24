@@ -1,6 +1,6 @@
 # Modelo de datos v0.3 · Núcleo, plataforma y Manufactura
 
-Estado: emitido el 23/11/2026. Incorpora la revisión externa 1 (`revisiones/R1_2026-11-23_respuesta_y_v0.2.md`, v0.2) y la decisión de negocio D-044 sobre el objeto de costo genérico y las siete ediciones (v0.3). Reemplaza a la v0.2, que se conserva como historia. Pendiente: segunda revisión externa; la fase 2 no empieza sin su aprobación.
+Estado: **reemplazado por `MODELO_DATOS_v0.4.md`** (23/11/2026). Emitido el 23/11/2026. Incorpora la revisión externa 1 (`revisiones/R1_2026-11-23_respuesta_y_v0.2.md`, v0.2) y la decisión de negocio D-044 sobre el objeto de costo genérico y las siete ediciones (v0.3). Reemplaza a la v0.2, que se conserva como historia. Pendiente: segunda revisión externa; la fase 2 no empieza sin su aprobación.
 
 Documentos que lo completan: `PRUEBAS_DISENO_v0.3.md` (seis escenarios verificados), `ARQUITECTURA_v0.3.md` (capas, eventos, documentos, pruebas, glosario), `CATALOGO_EVENTOS_v0.3.md`, `MATRIZ_CONTABLE_v0.3.md`, `DICCIONARIO_FASE2_v0.3.md` (esquema físico de lo que se programa en la fase 2).
 

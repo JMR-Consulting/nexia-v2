@@ -1,5 +1,7 @@
 # Matriz contable · v0.3
 
+> Historial: versión v0.3. **Reemplazada por `MATRIZ_CONTABLE_v0.4.md`.**
+
 Responde a las observaciones 38–63 y 83. Reemplaza la tabla "Eventos y asientos de Manufactura" del modelo v0.1.
 
 Reglas:

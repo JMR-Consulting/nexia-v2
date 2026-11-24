@@ -1,5 +1,7 @@
 # Arquitectura NEX.IA v2 · v0.3
 
+> Historial: versión v0.3. **Reemplazada por `ARQUITECTURA_v0.4.md`.**
+
 Responde a las observaciones 22–37 y 120–140 de la revisión externa 1 y a la decisión D-044 (objeto de costo genérico y siete ediciones). Complementa `MODELO_DATOS_v0.2.md`, `CATALOGO_EVENTOS_v0.3.md`, `MATRIZ_CONTABLE_v0.3.md` y `DICCIONARIO_FASE2_v0.3.md`.
 
 ## 1. Capas y forma de despliegue (D-030, D-031, D-032)

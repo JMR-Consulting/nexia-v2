@@ -1,5 +1,7 @@
 # Catálogo de eventos · v0.3
 
+> Historial: versión v0.3. **Reemplazada por `CATALOGO_EVENTOS_v0.4.md`.**
+
 Responde a las observaciones 27, 31, 36, 53, 56, 96, 98 y 100. Reglas generales en `ARQUITECTURA_v0.3.md` §5.
 
 Campos comunes de todo evento (sobre): `id`, `tipo`, `version_esquema`, `empresa_id`, `agregado_tipo`, `agregado_id`, `secuencia`, `documento_id`, `ocurrido_en` (fecha operativa), `registrado_en`, `usuario_id`, `compensa_evento_id` (si corrige otro).

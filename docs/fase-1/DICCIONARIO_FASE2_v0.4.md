@@ -1,0 +1,1370 @@
+# Diccionario de datos físico · Fase 2 · v0.4
+
+Generado del catálogo de PostgreSQL 16.15 tras ejecutar `DDL_FASE2_v0.4.sql` en una base vacía (no escrito a mano). La fuente de verdad es el DDL; este documento lo describe. Responde a las observaciones 124 (R1) y 173, 174, 264–267 (R2).
+
+Convenciones: `id uuid` generado por la aplicación (UUID v7; en pruebas `gen_random_uuid()`); `empresa_id` en toda tabla de negocio con RLS forzada; importes `numeric(18,2)`, cantidades `numeric(20,6)`, tipo de cambio `numeric(12,6)`; estados como `text` con CHECK (no ENUM). Cada tabla declara su capa y módulo dueño en su comentario.
+
+## Resumen
+
+| Capa · módulo | Tablas |
+|---|---|
+| modulo · contabilidad | `asiento`, `asiento_linea`, `cuenta`, `periodo_contable`, `plantilla_asiento`, `plantilla_linea`, `plantilla_version`, `rubro_cuenta` |
+| nucleo · nucleo | `almacen`, `centro_costo`, `edicion`, `edicion_modulo`, `empresa`, `item`, `item_unidad`, `modulo`, `modulo_dependencia`, `modulo_empresa`, `permiso`, `permiso_incompatible`, `rol`, `rol_permiso`, `rubro`, `tercero`, `ubicacion`, `unidad`, `usuario`, `usuario_empresa_rol` |
+| plataforma · costos | `componente_costo`, `movimiento_costo`, `objeto_costo`, `objeto_costo_pertenencia`, `operacion_costo`, `tipo_objeto_costo` |
+| plataforma · documentos | `auditoria`, `correlativo`, `documento`, `documento_transicion`, `evento`, `evento_entrega`, `evidencia`, `evidencia_archivo`, `periodo_operativo`, `secuencia_agregado`, `suscriptor_cursor`, `tipo_documento`, `tipo_documento_transicion` |
+| plataforma · inventario | `conteo`, `conteo_linea`, `existencia`, `lote`, `movimiento_inventario`, `transformacion`, `transformacion_entrada`, `transformacion_salida` |
+
+Totales: 55 tablas, 47 con RLS forzada, 50 políticas, 30 triggers.
+
+## `asiento`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `clave_idempotente` | text | no |  |
+| `documento_id` | uuid | no |  |
+| `evento_id` | uuid | sí |  |
+| `plantilla_version_id` | uuid | sí |  |
+| `periodo` | character(7) | no |  |
+| `fecha` | date | no |  |
+| `origen` | text | no |  |
+| `estado` | text | no | `'borrador'::text` |
+| `extorna_asiento_id` | uuid | sí |  |
+| `glosa` | text | no |  |
+
+Restricciones:
+
+- `asiento_check`: `CHECK (((origen <> 'automatico'::text) OR ((evento_id IS NOT NULL) AND (plantilla_version_id IS NOT NULL))))`
+- `asiento_check1`: `CHECK (((origen = 'extorno'::text) = (extorna_asiento_id IS NOT NULL)))`
+- `asiento_check2`: `CHECK (((extorna_asiento_id IS NULL) OR (extorna_asiento_id <> id)))`
+- `asiento_check3`: `CHECK (((to_char((fecha)::timestamp with time zone, 'YYYY-MM'::text) = (periodo)::text) OR (origen = ANY (ARRAY['cierre'::text, 'extorno'::text]))))`
+- `asiento_estado_check`: `CHECK ((estado = ANY (ARRAY['borrador'::text, 'contabilizado'::text, 'extornado'::text])))`
+- `asiento_glosa_check`: `CHECK (((length(glosa) >= 3) AND (length(glosa) <= 300)))`
+- `asiento_origen_check`: `CHECK ((origen = ANY (ARRAY['automatico'::text, 'manual'::text, 'importado'::text, 'saldo_inicial'::text, 'extorno'::text, 'cierre'::text])))`
+- `asiento_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `asiento_empresa_id_evento_id_fkey`: `FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id)`
+- `asiento_empresa_id_extorna_asiento_id_fkey`: `FOREIGN KEY (empresa_id, extorna_asiento_id) REFERENCES asiento(empresa_id, id)`
+- `asiento_empresa_id_periodo_fkey`: `FOREIGN KEY (empresa_id, periodo) REFERENCES periodo_contable(empresa_id, periodo)`
+- `asiento_empresa_id_plantilla_version_id_fkey`: `FOREIGN KEY (empresa_id, plantilla_version_id) REFERENCES plantilla_version(empresa_id, id)`
+- `asiento_pkey`: `PRIMARY KEY (id)`
+- `asiento_empresa_id_clave_idempotente_key`: `UNIQUE (empresa_id, clave_idempotente)`
+- `asiento_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- índice `asiento_un_solo_extorno_uq`: `CREATE UNIQUE INDEX asiento_un_solo_extorno_uq ON public.asiento USING btree (empresa_id, extorna_asiento_id) WHERE (extorna_asiento_id IS NOT NULL)`
+- triggers: `asiento_guard`
+
+## `asiento_linea`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `asiento_id` | uuid | no |  |
+| `orden` | smallint | no |  |
+| `cuenta_id` | uuid | no |  |
+| `cargo` | numeric(18,2) | no | `0` |
+| `abono` | numeric(18,2) | no | `0` |
+| `moneda` | character(3) | no |  |
+| `importe_me` | numeric(18,2) | sí |  |
+| `tipo_cambio` | numeric(12,6) | sí |  |
+| `anexo_tipo` | text | sí |  |
+| `anexo_subtipo` | text | sí |  |
+| `anexo_id` | uuid | sí |  |
+| `centro_costo_id` | uuid | sí |  |
+
+Restricciones:
+
+- `asiento_linea_abono_check`: `CHECK ((abono >= (0)::numeric))`
+- `asiento_linea_anexo_tipo_check`: `CHECK ((anexo_tipo = ANY (ARRAY['tercero'::text, 'objeto_costo'::text, 'trabajador'::text, 'documento'::text])))`
+- `asiento_linea_cargo_check`: `CHECK ((cargo >= (0)::numeric))`
+- `asiento_linea_check`: `CHECK (((cargo > (0)::numeric) <> (abono > (0)::numeric)))`
+- `asiento_linea_check1`: `CHECK (((anexo_tipo IS NULL) = (anexo_id IS NULL)))`
+- `asiento_linea_check2`: `CHECK (((importe_me IS NULL) = (tipo_cambio IS NULL)))`
+- `asiento_linea_importe_me_check`: `CHECK ((importe_me > (0)::numeric))`
+- `asiento_linea_moneda_check`: `CHECK ((moneda ~ '^[A-Z]{3}$'::text))`
+- `asiento_linea_orden_check`: `CHECK ((orden >= 1))`
+- `asiento_linea_tipo_cambio_check`: `CHECK ((tipo_cambio > (0)::numeric))`
+- `asiento_linea_empresa_id_asiento_id_fkey`: `FOREIGN KEY (empresa_id, asiento_id) REFERENCES asiento(empresa_id, id)`
+- `asiento_linea_empresa_id_centro_costo_id_fkey`: `FOREIGN KEY (empresa_id, centro_costo_id) REFERENCES centro_costo(empresa_id, id)`
+- `asiento_linea_empresa_id_cuenta_id_fkey`: `FOREIGN KEY (empresa_id, cuenta_id) REFERENCES cuenta(empresa_id, id)`
+- `asiento_linea_pkey`: `PRIMARY KEY (empresa_id, asiento_id, orden)`
+- triggers: `asiento_linea_guard`
+
+## `cuenta`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | character varying(6) | no |  |
+| `nombre` | text | no |  |
+| `naturaleza` | text | no |  |
+| `nivel` | smallint | sí | generada: `length((codigo)::text)` |
+| `padre_codigo` | character varying(6) | sí |  |
+| `activa` | boolean | no | `true` |
+| `imputable` | boolean | sí | generada: `(length((codigo)::text) = 6)` |
+| `pide_anexo` | text | sí |  |
+| `pide_centro_costo` | boolean | no | `false` |
+
+Restricciones:
+
+- `cuenta_check`: `CHECK (((length((codigo)::text) = 2) = (padre_codigo IS NULL)))`
+- `cuenta_check1`: `CHECK (((padre_codigo IS NULL) OR (("left"((codigo)::text, length((padre_codigo)::text)) = (padre_codigo)::text) AND (length((padre_codigo)::text) < length((codigo)::text)))))`
+- `cuenta_codigo_check`: `CHECK (((codigo)::text ~ '^[0-9]{2,6}$'::text))`
+- `cuenta_naturaleza_check`: `CHECK ((naturaleza = ANY (ARRAY['deudora'::text, 'acreedora'::text])))`
+- `cuenta_pide_anexo_check`: `CHECK ((pide_anexo = ANY (ARRAY['tercero'::text, 'objeto_costo'::text, 'trabajador'::text, 'documento'::text])))`
+- `cuenta_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `cuenta_empresa_id_padre_codigo_fkey`: `FOREIGN KEY (empresa_id, padre_codigo) REFERENCES cuenta(empresa_id, codigo)`
+- `cuenta_pkey`: `PRIMARY KEY (id)`
+- `cuenta_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `cuenta_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `auditar_cuenta`
+
+## `periodo_contable`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `periodo` | character(7) | no |  |
+| `estado` | text | no |  |
+
+Restricciones:
+
+- `periodo_contable_estado_check`: `CHECK ((estado = ANY (ARRAY['abierto'::text, 'en_cierre'::text, 'cerrado'::text])))`
+- `periodo_contable_periodo_check`: `CHECK ((periodo ~ '^[0-9]{4}-(0[1-9]\|1[0-2])$'::text))`
+- `periodo_contable_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `periodo_contable_pkey`: `PRIMARY KEY (empresa_id, periodo)`
+
+## `plantilla_asiento`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `tipo_evento` | text | no |  |
+| `condicion_clave` | text | no | `'general'::text` |
+
+Restricciones:
+
+- `plantilla_asiento_tipo_evento_check`: `CHECK ((tipo_evento ~ '^[a-z_]+\.[a-z_]+$'::text))`
+- `plantilla_asiento_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `plantilla_asiento_pkey`: `PRIMARY KEY (id)`
+- `plantilla_asiento_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `plantilla_asiento_empresa_id_tipo_evento_condicion_clave_key`: `UNIQUE (empresa_id, tipo_evento, condicion_clave)`
+
+## `plantilla_linea`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `plantilla_version_id` | uuid | no |  |
+| `orden` | smallint | no |  |
+| `lado` | text | no |  |
+| `regla_cuenta` | text | no |  |
+| `cuenta_fija` | character varying(6) | sí |  |
+| `regla_importe` | text | no |  |
+| `regla_anexo` | text | sí |  |
+| `regla_centro_costo` | text | sí |  |
+
+Restricciones:
+
+- `plantilla_linea_check`: `CHECK (((regla_cuenta = 'fija'::text) = (cuenta_fija IS NOT NULL)))`
+- `plantilla_linea_lado_check`: `CHECK ((lado = ANY (ARRAY['cargo'::text, 'abono'::text])))`
+- `plantilla_linea_orden_check`: `CHECK ((orden >= 1))`
+- `plantilla_linea_regla_anexo_check`: `CHECK ((regla_anexo = ANY (ARRAY['tercero'::text, 'objeto_costo'::text, 'objeto_costo_destino'::text, 'trabajador'::text, 'documento'::text])))`
+- `plantilla_linea_regla_centro_costo_check`: `CHECK ((regla_centro_costo = ANY (ARRAY['documento'::text, 'objeto_costo'::text, 'fijo'::text])))`
+- `plantilla_linea_regla_cuenta_check`: `CHECK ((regla_cuenta = ANY (ARRAY['fija'::text, 'rubro_existencia'::text, 'rubro_consumo'::text, 'centro_costo_destino'::text, 'proceso_objeto'::text])))`
+- `plantilla_linea_regla_importe_check`: `CHECK ((regla_importe = ANY (ARRAY['base'::text, 'igv'::text, 'total'::text, 'costo'::text, 'diferencia'::text, 'costo_unidades'::text, 'tc_diferencia'::text])))`
+- `plantilla_linea_empresa_id_cuenta_fija_fkey`: `FOREIGN KEY (empresa_id, cuenta_fija) REFERENCES cuenta(empresa_id, codigo)`
+- `plantilla_linea_empresa_id_plantilla_version_id_fkey`: `FOREIGN KEY (empresa_id, plantilla_version_id) REFERENCES plantilla_version(empresa_id, id)`
+- `plantilla_linea_pkey`: `PRIMARY KEY (empresa_id, plantilla_version_id, orden)`
+- triggers: `plantilla_linea_inmutable`
+
+## `plantilla_version`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `plantilla_id` | uuid | no |  |
+| `version` | integer | no |  |
+| `vigencia` | daterange | no |  |
+| `prioridad` | smallint | no | `100` |
+| `publicada` | boolean | no | `false` |
+
+Restricciones:
+
+- `plantilla_version_prioridad_check`: `CHECK ((prioridad > 0))`
+- `plantilla_version_version_check`: `CHECK ((version >= 1))`
+- `plantilla_version_vigencia_check`: `CHECK (((NOT isempty(vigencia)) AND (lower(vigencia) IS NOT NULL)))`
+- `plantilla_version_empresa_id_plantilla_id_fkey`: `FOREIGN KEY (empresa_id, plantilla_id) REFERENCES plantilla_asiento(empresa_id, id)`
+- `plantilla_version_pkey`: `PRIMARY KEY (id)`
+- `plantilla_version_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `plantilla_version_empresa_id_plantilla_id_version_key`: `UNIQUE (empresa_id, plantilla_id, version)`
+- `plantilla_version_empresa_id_plantilla_id_vigencia_excl`: `EXCLUDE USING gist (empresa_id WITH =, plantilla_id WITH =, vigencia WITH &&)`
+- triggers: `auditar_plantilla_version`, `plantilla_version_inmutable`
+
+## `rubro_cuenta`
+
+Capa: modulo · módulo: contabilidad · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `rubro_id` | uuid | no |  |
+| `cuenta_existencia` | character varying(6) | sí |  |
+| `cuenta_consumo` | character varying(6) | sí |  |
+
+Restricciones:
+
+- `rubro_cuenta_empresa_id_cuenta_consumo_fkey`: `FOREIGN KEY (empresa_id, cuenta_consumo) REFERENCES cuenta(empresa_id, codigo)`
+- `rubro_cuenta_empresa_id_cuenta_existencia_fkey`: `FOREIGN KEY (empresa_id, cuenta_existencia) REFERENCES cuenta(empresa_id, codigo)`
+- `rubro_cuenta_empresa_id_rubro_id_fkey`: `FOREIGN KEY (empresa_id, rubro_id) REFERENCES rubro(empresa_id, id)`
+- `rubro_cuenta_pkey`: `PRIMARY KEY (empresa_id, rubro_id)`
+
+## `almacen`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `tipo` | text | no |  |
+
+Restricciones:
+
+- `almacen_tipo_check`: `CHECK ((tipo = ANY (ARRAY['propio'::text, 'en_tercero'::text, 'saldos'::text, 'segundas'::text, 'tienda'::text, 'transito'::text])))`
+- `almacen_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `almacen_pkey`: `PRIMARY KEY (id)`
+- `almacen_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `almacen_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `centro_costo`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `nombre` | text | no |  |
+| `destino` | text | no |  |
+
+Restricciones:
+
+- `centro_costo_destino_check`: `CHECK ((destino = ANY (ARRAY['produccion'::text, 'administracion'::text, 'ventas'::text, 'financiero'::text])))`
+- `centro_costo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `centro_costo_pkey`: `PRIMARY KEY (id)`
+- `centro_costo_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `centro_costo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `edicion`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `codigo` | text | no |  |
+| `nombre` | text | no |  |
+
+Restricciones:
+
+- `edicion_codigo_check`: `CHECK ((codigo = ANY (ARRAY['confeccion'::text, 'textil'::text, 'manufactura'::text, 'comercial'::text, 'contable'::text, 'export'::text, 'enterprise'::text])))`
+- `edicion_pkey`: `PRIMARY KEY (codigo)`
+
+## `edicion_modulo`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `edicion` | text | no |  |
+| `modulo` | text | no |  |
+| `incluido` | boolean | no |  |
+
+Restricciones:
+
+- `edicion_modulo_edicion_fkey`: `FOREIGN KEY (edicion) REFERENCES edicion(codigo)`
+- `edicion_modulo_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `edicion_modulo_pkey`: `PRIMARY KEY (edicion, modulo)`
+
+## `empresa`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `ruc` | character(11) | no |  |
+| `razon_social` | text | no |  |
+| `moneda_funcional` | character(3) | no | `'PEN'::bpchar` |
+| `activa` | boolean | no | `true` |
+
+Restricciones:
+
+- `empresa_moneda_funcional_check`: `CHECK ((moneda_funcional ~ '^[A-Z]{3}$'::text))`
+- `empresa_razon_social_check`: `CHECK (((length(razon_social) >= 1) AND (length(razon_social) <= 200)))`
+- `empresa_ruc_check`: `CHECK ((ruc ~ '^(10\|15\|17\|20)[0-9]{9}$'::text))`
+- `empresa_pkey`: `PRIMARY KEY (id)`
+- `empresa_ruc_key`: `UNIQUE (ruc)`
+
+## `item`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `descripcion` | text | no |  |
+| `tipo` | text | no |  |
+| `unidad_base` | text | no |  |
+| `rubro_id` | uuid | no |  |
+
+Restricciones:
+
+- `item_codigo_check`: `CHECK (((length(codigo) >= 1) AND (length(codigo) <= 40)))`
+- `item_tipo_check`: `CHECK ((tipo = ANY (ARRAY['hilo'::text, 'tela'::text, 'avio'::text, 'prenda'::text, 'servicio'::text, 'suministro'::text, 'otro'::text])))`
+- `item_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `item_empresa_id_rubro_id_fkey`: `FOREIGN KEY (empresa_id, rubro_id) REFERENCES rubro(empresa_id, id)`
+- `item_unidad_base_fkey`: `FOREIGN KEY (unidad_base) REFERENCES unidad(codigo)`
+- `item_pkey`: `PRIMARY KEY (id)`
+- `item_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `item_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `auditar_item`
+
+## `item_unidad`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `item_id` | uuid | no |  |
+| `unidad` | text | no |  |
+| `factor_a_base` | numeric(20,9) | no |  |
+| `vigencia` | daterange | no |  |
+
+Restricciones:
+
+- `item_unidad_factor_a_base_check`: `CHECK ((factor_a_base > (0)::numeric))`
+- `item_unidad_empresa_id_item_id_fkey`: `FOREIGN KEY (empresa_id, item_id) REFERENCES item(empresa_id, id)`
+- `item_unidad_unidad_fkey`: `FOREIGN KEY (unidad) REFERENCES unidad(codigo)`
+- `item_unidad_pkey`: `PRIMARY KEY (id)`
+- `item_unidad_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `item_unidad_empresa_id_item_id_unidad_vigencia_excl`: `EXCLUDE USING gist (empresa_id WITH =, item_id WITH =, unidad WITH =, vigencia WITH &&)`
+
+## `modulo`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `codigo` | text | no |  |
+| `nombre` | text | no |  |
+| `capa` | text | no |  |
+
+Restricciones:
+
+- `modulo_capa_check`: `CHECK ((capa = ANY (ARRAY['nucleo'::text, 'plataforma'::text, 'modulo'::text])))`
+- `modulo_codigo_check`: `CHECK ((codigo ~ '^[a-z_]{3,30}$'::text))`
+- `modulo_pkey`: `PRIMARY KEY (codigo)`
+
+## `modulo_dependencia`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `modulo` | text | no |  |
+| `requiere` | text | no |  |
+| `obligatoria` | boolean | no |  |
+
+Restricciones:
+
+- `modulo_dependencia_check`: `CHECK ((modulo <> requiere))`
+- `modulo_dependencia_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `modulo_dependencia_requiere_fkey`: `FOREIGN KEY (requiere) REFERENCES modulo(codigo)`
+- `modulo_dependencia_pkey`: `PRIMARY KEY (modulo, requiere)`
+
+## `modulo_empresa`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `modulo` | text | no |  |
+| `edicion` | text | sí |  |
+| `estado` | text | no |  |
+| `fecha_corte` | date | sí |  |
+| `vigencia` | daterange | no |  |
+
+Restricciones:
+
+- `modulo_empresa_estado_check`: `CHECK ((estado = ANY (ARRAY['activo'::text, 'en_cierre'::text, 'suspendido'::text])))`
+- `modulo_empresa_edicion_fkey`: `FOREIGN KEY (edicion) REFERENCES edicion(codigo)`
+- `modulo_empresa_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `modulo_empresa_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `modulo_empresa_pkey`: `PRIMARY KEY (id)`
+- `modulo_empresa_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `modulo_empresa_empresa_id_modulo_vigencia_excl`: `EXCLUDE USING gist (empresa_id WITH =, modulo WITH =, vigencia WITH &&)`
+- triggers: `auditar_modulo_empresa`
+
+## `permiso`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `codigo` | text | no |  |
+| `modulo` | text | no |  |
+| `descripcion` | text | no |  |
+| `sensible` | boolean | no | `false` |
+
+Restricciones:
+
+- `permiso_codigo_check`: `CHECK ((codigo ~ '^[a-z_]+\.[a-z_]+\.[a-z_]+$'::text))`
+- `permiso_pkey`: `PRIMARY KEY (codigo)`
+
+## `permiso_incompatible`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `permiso_a` | text | no |  |
+| `permiso_b` | text | no |  |
+
+Restricciones:
+
+- `permiso_incompatible_check`: `CHECK ((permiso_a < permiso_b))`
+- `permiso_incompatible_permiso_a_fkey`: `FOREIGN KEY (permiso_a) REFERENCES permiso(codigo)`
+- `permiso_incompatible_permiso_b_fkey`: `FOREIGN KEY (permiso_b) REFERENCES permiso(codigo)`
+- `permiso_incompatible_pkey`: `PRIMARY KEY (permiso_a, permiso_b)`
+
+## `rol`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+
+Restricciones:
+
+- `rol_codigo_check`: `CHECK ((codigo ~ '^[a-z_]{2,40}$'::text))`
+- `rol_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `rol_pkey`: `PRIMARY KEY (id)`
+- `rol_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `rol_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `rol_permiso`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `rol_id` | uuid | no |  |
+| `permiso` | text | no |  |
+
+Restricciones:
+
+- `rol_permiso_empresa_id_rol_id_fkey`: `FOREIGN KEY (empresa_id, rol_id) REFERENCES rol(empresa_id, id)`
+- `rol_permiso_permiso_fkey`: `FOREIGN KEY (permiso) REFERENCES permiso(codigo)`
+- `rol_permiso_pkey`: `PRIMARY KEY (empresa_id, rol_id, permiso)`
+- `permisos_incompatibles_rp`: `TRIGGER DEFERRABLE INITIALLY DEFERRED`
+- triggers: `auditar_rol_permiso`, `permisos_incompatibles_rp`
+
+## `rubro`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `nombre` | text | no |  |
+| `afecta_almacen` | boolean | no |  |
+| `metodo_valuacion` | text | no |  |
+
+Restricciones:
+
+- `rubro_metodo_valuacion_check`: `CHECK ((metodo_valuacion = ANY (ARRAY['promedio'::text, 'identificacion_especifica'::text])))`
+- `rubro_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `rubro_pkey`: `PRIMARY KEY (id)`
+- `rubro_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `rubro_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `tercero`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `tipo_documento` | character(1) | no |  |
+| `numero_documento` | text | no |  |
+| `nombre` | text | no |  |
+| `es_cliente` | boolean | no | `false` |
+| `es_proveedor` | boolean | no | `false` |
+| `es_trabajador` | boolean | no | `false` |
+| `es_taller` | boolean | no | `false` |
+
+Restricciones:
+
+- `tercero_nombre_check`: `CHECK (((length(nombre) >= 1) AND (length(nombre) <= 250)))`
+- `tercero_numero_documento_check`: `CHECK (((length(numero_documento) >= 1) AND (length(numero_documento) <= 15)))`
+- `tercero_tipo_documento_check`: `CHECK ((tipo_documento = ANY (ARRAY['0'::bpchar, '1'::bpchar, '4'::bpchar, '6'::bpchar, '7'::bpchar, 'A'::bpchar])))`
+- `tercero_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `tercero_pkey`: `PRIMARY KEY (id)`
+- `tercero_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `tercero_empresa_id_tipo_documento_numero_documento_key`: `UNIQUE (empresa_id, tipo_documento, numero_documento)`
+- triggers: `auditar_tercero`
+
+## `ubicacion`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `almacen_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `custodio_tercero_id` | uuid | sí |  |
+
+Restricciones:
+
+- `ubicacion_empresa_id_almacen_id_fkey`: `FOREIGN KEY (empresa_id, almacen_id) REFERENCES almacen(empresa_id, id)`
+- `ubicacion_empresa_id_custodio_tercero_id_fkey`: `FOREIGN KEY (empresa_id, custodio_tercero_id) REFERENCES tercero(empresa_id, id)`
+- `ubicacion_pkey`: `PRIMARY KEY (id)`
+- `ubicacion_empresa_id_almacen_id_codigo_key`: `UNIQUE (empresa_id, almacen_id, codigo)`
+- `ubicacion_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `unidad`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `codigo` | text | no |  |
+| `nombre` | text | no |  |
+| `magnitud` | text | no |  |
+
+Restricciones:
+
+- `unidad_codigo_check`: `CHECK (((length(codigo) >= 1) AND (length(codigo) <= 3)))`
+- `unidad_magnitud_check`: `CHECK ((magnitud = ANY (ARRAY['masa'::text, 'longitud'::text, 'unidad'::text, 'volumen'::text, 'tiempo'::text, 'servicio'::text])))`
+- `unidad_pkey`: `PRIMARY KEY (codigo)`
+
+## `usuario`
+
+Capa: nucleo · módulo: nucleo · RLS: no (catálogo global de solo lectura)
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `correo` | text | no |  |
+| `nombre` | text | no |  |
+| `clave_hash` | text | no |  |
+| `activo` | boolean | no | `true` |
+
+Restricciones:
+
+- `usuario_correo_check`: `CHECK ((((length(correo) >= 3) AND (length(correo) <= 254)) AND (correo ~~ '%@%'::text)))`
+- `usuario_nombre_check`: `CHECK (((length(nombre) >= 1) AND (length(nombre) <= 120)))`
+- `usuario_pkey`: `PRIMARY KEY (id)`
+- `usuario_correo_key`: `UNIQUE (correo)`
+
+## `usuario_empresa_rol`
+
+Capa: nucleo · módulo: nucleo · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `usuario_id` | uuid | no |  |
+| `rol_id` | uuid | no |  |
+
+Restricciones:
+
+- `usuario_empresa_rol_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `usuario_empresa_rol_empresa_id_rol_id_fkey`: `FOREIGN KEY (empresa_id, rol_id) REFERENCES rol(empresa_id, id)`
+- `usuario_empresa_rol_usuario_id_fkey`: `FOREIGN KEY (usuario_id) REFERENCES usuario(id)`
+- `usuario_empresa_rol_pkey`: `PRIMARY KEY (empresa_id, usuario_id, rol_id)`
+- `permisos_incompatibles_uer`: `TRIGGER DEFERRABLE INITIALLY DEFERRED`
+- triggers: `auditar_usuario_empresa_rol`, `permisos_incompatibles_uer`
+
+## `componente_costo`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `naturaleza` | text | no |  |
+| `capitalizable` | boolean | no |  |
+
+Restricciones:
+
+- `componente_costo_codigo_check`: `CHECK ((codigo ~ '^[a-z_]{2,40}$'::text))`
+- `componente_costo_naturaleza_check`: `CHECK ((naturaleza = ANY (ARRAY['material'::text, 'mano_obra'::text, 'servicio'::text, 'cif_variable'::text, 'cif_fijo'::text])))`
+- `componente_costo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `componente_costo_pkey`: `PRIMARY KEY (id)`
+- `componente_costo_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `componente_costo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `movimiento_costo`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `operacion_id` | uuid | no |  |
+| `linea` | smallint | no |  |
+| `objeto_costo_id` | uuid | no |  |
+| `componente_id` | uuid | no |  |
+| `importe` | numeric(18,2) | no |  |
+| `cantidad` | numeric(20,6) | sí |  |
+| `movimiento_inventario_id` | uuid | sí |  |
+
+Restricciones:
+
+- `movimiento_costo_importe_check`: `CHECK ((importe <> (0)::numeric))`
+- `movimiento_costo_linea_check`: `CHECK ((linea >= 1))`
+- `movimiento_costo_empresa_id_componente_id_fkey`: `FOREIGN KEY (empresa_id, componente_id) REFERENCES componente_costo(empresa_id, id)`
+- `movimiento_costo_empresa_id_movimiento_inventario_id_fkey`: `FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id)`
+- `movimiento_costo_empresa_id_objeto_costo_id_fkey`: `FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id)`
+- `movimiento_costo_empresa_id_operacion_id_fkey`: `FOREIGN KEY (empresa_id, operacion_id) REFERENCES operacion_costo(empresa_id, id)`
+- `movimiento_costo_pkey`: `PRIMARY KEY (id)`
+- `operacion_cuadre`: `TRIGGER DEFERRABLE INITIALLY DEFERRED`
+- `saldo_no_negativo`: `TRIGGER DEFERRABLE INITIALLY DEFERRED`
+- `movimiento_costo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `movimiento_costo_empresa_id_operacion_id_linea_key`: `UNIQUE (empresa_id, operacion_id, linea)`
+- índice `movimiento_costo_saldo_ix`: `CREATE INDEX movimiento_costo_saldo_ix ON public.movimiento_costo USING btree (empresa_id, objeto_costo_id, componente_id)`
+- triggers: `movimiento_costo_inmutable`, `movimiento_costo_insert`, `operacion_cuadre`, `saldo_no_negativo`
+
+## `objeto_costo`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `tipo_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `referencia_id` | uuid | sí |  |
+| `lote_id` | uuid | sí |  |
+| `estado` | text | no | `'abierto'::text` |
+| `cerrado_en_periodo` | character(7) | sí |  |
+
+Restricciones:
+
+- `objeto_costo_estado_check`: `CHECK ((estado = ANY (ARRAY['abierto'::text, 'cerrado'::text, 'cancelado'::text])))`
+- `objeto_costo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `objeto_costo_empresa_id_lote_id_fkey`: `FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id)`
+- `objeto_costo_tipo_id_fkey`: `FOREIGN KEY (tipo_id) REFERENCES tipo_objeto_costo(id)`
+- `objeto_costo_pkey`: `PRIMARY KEY (id)`
+- `objeto_costo_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `objeto_costo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `auditar_objeto_costo`, `objeto_costo_validar`
+
+## `objeto_costo_pertenencia`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `hijo_id` | uuid | no |  |
+| `padre_id` | uuid | no |  |
+| `vigencia` | daterange | no |  |
+| `congelada` | boolean | no | `false` |
+
+Restricciones:
+
+- `objeto_costo_pertenencia_check`: `CHECK ((hijo_id <> padre_id))`
+- `objeto_costo_pertenencia_empresa_id_hijo_id_fkey`: `FOREIGN KEY (empresa_id, hijo_id) REFERENCES objeto_costo(empresa_id, id)`
+- `objeto_costo_pertenencia_empresa_id_padre_id_fkey`: `FOREIGN KEY (empresa_id, padre_id) REFERENCES objeto_costo(empresa_id, id)`
+- `objeto_costo_pertenencia_pkey`: `PRIMARY KEY (id)`
+- `objeto_costo_pertenencia_empresa_id_hijo_id_vigencia_excl`: `EXCLUDE USING gist (empresa_id WITH =, hijo_id WITH =, vigencia WITH &&)`
+- triggers: `pertenencia_validar`
+
+## `operacion_costo`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `clave_idempotente` | text | no |  |
+| `tipo` | text | no |  |
+| `evento_id` | uuid | sí |  |
+| `documento_id` | uuid | no |  |
+| `periodo` | character(7) | no |  |
+| `base_reparto` | text | sí |  |
+| `fuente_tipo` | text | sí |  |
+| `fuente_id` | uuid | sí |  |
+| `compensa_operacion_id` | uuid | sí |  |
+| `autorizado_por` | uuid | sí |  |
+| `motivo` | text | sí |  |
+| `registrado_por` | uuid | no |  |
+| `registrado_en` | timestamp with time zone | no | `clock_timestamp()` |
+
+Restricciones:
+
+- `operacion_costo_check`: `CHECK (((tipo <> 'distribucion'::text) OR (base_reparto IS NOT NULL)))`
+- `operacion_costo_check1`: `CHECK (((tipo <> 'acumulacion'::text) OR ((fuente_tipo IS NOT NULL) AND (fuente_id IS NOT NULL))))`
+- `operacion_costo_check2`: `CHECK (((tipo = 'compensacion'::text) = (compensa_operacion_id IS NOT NULL)))`
+- `operacion_costo_check3`: `CHECK (((tipo <> 'compensacion'::text) OR ((autorizado_por IS NOT NULL) AND (motivo IS NOT NULL))))`
+- `operacion_costo_check4`: `CHECK (((compensa_operacion_id IS NULL) OR (compensa_operacion_id <> id)))`
+- `operacion_costo_clave_idempotente_check`: `CHECK (((length(clave_idempotente) >= 3) AND (length(clave_idempotente) <= 300)))`
+- `operacion_costo_periodo_check`: `CHECK ((periodo ~ '^[0-9]{4}-(0[1-9]\|1[0-2])$'::text))`
+- `operacion_costo_tipo_check`: `CHECK ((tipo = ANY (ARRAY['acumulacion'::text, 'transferencia'::text, 'distribucion'::text, 'venta'::text, 'baja'::text, 'compensacion'::text])))`
+- `operacion_costo_autorizado_por_fkey`: `FOREIGN KEY (autorizado_por) REFERENCES usuario(id)`
+- `operacion_costo_empresa_id_compensa_operacion_id_fkey`: `FOREIGN KEY (empresa_id, compensa_operacion_id) REFERENCES operacion_costo(empresa_id, id)`
+- `operacion_costo_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `operacion_costo_empresa_id_evento_id_fkey`: `FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id)`
+- `operacion_costo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `operacion_costo_registrado_por_fkey`: `FOREIGN KEY (registrado_por) REFERENCES usuario(id)`
+- `operacion_costo_pkey`: `PRIMARY KEY (id)`
+- `operacion_costo_empresa_id_clave_idempotente_key`: `UNIQUE (empresa_id, clave_idempotente)`
+- `operacion_costo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- índice `operacion_costo_compensa_uq`: `CREATE UNIQUE INDEX operacion_costo_compensa_uq ON public.operacion_costo USING btree (empresa_id, compensa_operacion_id) WHERE (compensa_operacion_id IS NOT NULL)`
+- índice `operacion_costo_fuente_uq`: `CREATE UNIQUE INDEX operacion_costo_fuente_uq ON public.operacion_costo USING btree (empresa_id, fuente_tipo, fuente_id) WHERE (tipo = 'acumulacion'::text)`
+- triggers: `operacion_costo_inmutable`
+
+## `tipo_objeto_costo`
+
+Capa: plataforma · módulo: costos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | sí |  |
+| `codigo` | text | no |  |
+| `modulo` | text | no |  |
+| `puede_tener_padre` | boolean | no | `false` |
+| `puede_ser_padre` | boolean | no | `false` |
+| `recibe_transferencias` | boolean | no | `true` |
+| `controla_inventario` | boolean | no | `false` |
+| `transitorio` | boolean | no | `false` |
+
+Restricciones:
+
+- `tipo_objeto_costo_codigo_check`: `CHECK ((codigo ~ '^[a-z_]{2,40}$'::text))`
+- `tipo_objeto_costo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `tipo_objeto_costo_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `tipo_objeto_costo_pkey`: `PRIMARY KEY (id)`
+- `tipo_objeto_costo_empresa_id_codigo_key`: `UNIQUE NULLS NOT DISTINCT (empresa_id, codigo)`
+- `tipo_objeto_costo_id_empresa_id_key`: `UNIQUE (id, empresa_id)`
+
+## `auditoria`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | bigint | no |  |
+| `empresa_id` | uuid | sí |  |
+| `origen` | text | no |  |
+| `usuario_id` | uuid | sí |  |
+| `tabla` | text | no |  |
+| `registro_id` | text | no |  |
+| `operacion` | text | no |  |
+| `antes` | jsonb | sí |  |
+| `despues` | jsonb | sí |  |
+| `transaccion` | xid8 | no | `pg_current_xact_id()` |
+| `registrado_en` | timestamp with time zone | no | `clock_timestamp()` |
+
+Restricciones:
+
+- `auditoria_check`: `CHECK (((origen <> 'usuario'::text) OR ((usuario_id IS NOT NULL) AND (empresa_id IS NOT NULL))))`
+- `auditoria_operacion_check`: `CHECK ((operacion = ANY (ARRAY['INSERT'::text, 'UPDATE'::text, 'DELETE'::text])))`
+- `auditoria_origen_check`: `CHECK ((origen = ANY (ARRAY['usuario'::text, 'sistema'::text, 'migracion'::text, 'tarea'::text])))`
+- `auditoria_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `auditoria_usuario_id_fkey`: `FOREIGN KEY (usuario_id) REFERENCES usuario(id)`
+- `auditoria_pkey`: `PRIMARY KEY (id)`
+- triggers: `auditoria_inmutable`
+
+## `correlativo`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `tipo_documento_id` | uuid | no |  |
+| `serie` | text | no |  |
+| `ultimo_numero` | bigint | no | `0` |
+
+Restricciones:
+
+- `correlativo_serie_check`: `CHECK ((serie ~ '^[A-Z0-9]{1,4}$'::text))`
+- `correlativo_ultimo_numero_check`: `CHECK ((ultimo_numero >= 0))`
+- `correlativo_empresa_id_tipo_documento_id_fkey`: `FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id)`
+- `correlativo_pkey`: `PRIMARY KEY (empresa_id, tipo_documento_id, serie)`
+
+## `documento`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `tipo_documento_id` | uuid | no |  |
+| `maquina_version` | integer | no | `1` |
+| `serie` | text | sí |  |
+| `numero` | bigint | sí |  |
+| `fecha_operativa` | date | no |  |
+| `fecha_contable` | date | sí |  |
+| `tercero_id` | uuid | sí |  |
+| `tercero_snapshot` | jsonb | sí |  |
+| `moneda` | character(3) | no |  |
+| `tipo_cambio` | numeric(12,6) | sí |  |
+| `estado` | text | no | `'borrador'::text` |
+
+Restricciones:
+
+- `documento_check`: `CHECK (((estado = 'borrador'::text) OR ((serie IS NOT NULL) AND (numero IS NOT NULL)) OR (estado = 'anulado_borrador'::text)))`
+- `documento_moneda_check`: `CHECK ((moneda ~ '^[A-Z]{3}$'::text))`
+- `documento_numero_check`: `CHECK ((numero > 0))`
+- `documento_tipo_cambio_check`: `CHECK ((tipo_cambio > (0)::numeric))`
+- `documento_empresa_id_tercero_id_fkey`: `FOREIGN KEY (empresa_id, tercero_id) REFERENCES tercero(empresa_id, id)`
+- `documento_empresa_id_tipo_documento_id_fkey`: `FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id)`
+- `documento_pkey`: `PRIMARY KEY (id)`
+- `documento_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `documento_empresa_id_tipo_documento_id_serie_numero_key`: `UNIQUE (empresa_id, tipo_documento_id, serie, numero)`
+- triggers: `documento_validar`
+
+## `documento_transicion`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `documento_id` | uuid | no |  |
+| `estado_anterior` | text | no |  |
+| `estado_nuevo` | text | no |  |
+| `usuario_id` | uuid | no |  |
+| `autorizado_por` | uuid | sí |  |
+| `motivo` | text | sí |  |
+| `ocurrido_en` | timestamp with time zone | no | `clock_timestamp()` |
+
+Restricciones:
+
+- `documento_transicion_check`: `CHECK (((autorizado_por IS NULL) OR (autorizado_por <> usuario_id)))`
+- `documento_transicion_autorizado_por_fkey`: `FOREIGN KEY (autorizado_por) REFERENCES usuario(id)`
+- `documento_transicion_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `documento_transicion_usuario_id_fkey`: `FOREIGN KEY (usuario_id) REFERENCES usuario(id)`
+- `documento_transicion_pkey`: `PRIMARY KEY (id)`
+
+## `evento`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `tipo` | text | no |  |
+| `version_esquema` | integer | no |  |
+| `agregado_tipo` | text | no |  |
+| `agregado_id` | uuid | no |  |
+| `secuencia` | bigint | no |  |
+| `documento_id` | uuid | sí |  |
+| `datos` | jsonb | no |  |
+| `compensa_evento_id` | uuid | sí |  |
+| `ocurrido_en` | timestamp with time zone | no |  |
+| `registrado_en` | timestamp with time zone | no | `clock_timestamp()` |
+| `usuario_id` | uuid | no |  |
+
+Restricciones:
+
+- `evento_check`: `CHECK (((compensa_evento_id IS NULL) OR (compensa_evento_id <> id)))`
+- `evento_secuencia_check`: `CHECK ((secuencia > 0))`
+- `evento_tipo_check`: `CHECK ((tipo ~ '^[a-z_]+\.[a-z_]+$'::text))`
+- `evento_version_esquema_check`: `CHECK ((version_esquema >= 1))`
+- `evento_empresa_id_compensa_evento_id_fkey`: `FOREIGN KEY (empresa_id, compensa_evento_id) REFERENCES evento(empresa_id, id)`
+- `evento_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `evento_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `evento_usuario_id_fkey`: `FOREIGN KEY (usuario_id) REFERENCES usuario(id)`
+- `evento_pkey`: `PRIMARY KEY (id)`
+- `evento_empresa_id_agregado_tipo_agregado_id_secuencia_key`: `UNIQUE (empresa_id, agregado_tipo, agregado_id, secuencia)`
+- `evento_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `evento_inmutable`
+
+## `evento_entrega`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `evento_id` | uuid | no |  |
+| `suscriptor` | text | no |  |
+| `estado` | text | no |  |
+| `intentos` | integer | no | `0` |
+| `ultimo_error` | text | sí |  |
+| `siguiente_intento` | timestamp with time zone | sí |  |
+| `procesado_en` | timestamp with time zone | sí |  |
+
+Restricciones:
+
+- `evento_entrega_check`: `CHECK (((estado = 'procesado'::text) = (procesado_en IS NOT NULL)))`
+- `evento_entrega_estado_check`: `CHECK ((estado = ANY (ARRAY['pendiente'::text, 'procesado'::text, 'error'::text, 'descartado'::text])))`
+- `evento_entrega_intentos_check`: `CHECK ((intentos >= 0))`
+- `evento_entrega_empresa_id_evento_id_fkey`: `FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id)`
+- `evento_entrega_pkey`: `PRIMARY KEY (empresa_id, suscriptor, evento_id)`
+
+## `evidencia`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `expediente_ref` | uuid | no |  |
+| `tipo` | text | no |  |
+| `origen` | text | no |  |
+| `documento_id` | uuid | sí |  |
+| `registrado_por` | uuid | no |  |
+| `registrado_en` | timestamp with time zone | no | `clock_timestamp()` |
+
+Restricciones:
+
+- `evidencia_origen_check`: `CHECK ((origen = ANY (ARRAY['sistema'::text, 'manual'::text])))`
+- `evidencia_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `evidencia_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `evidencia_registrado_por_fkey`: `FOREIGN KEY (registrado_por) REFERENCES usuario(id)`
+- `evidencia_pkey`: `PRIMARY KEY (id)`
+- `evidencia_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `evidencia_inmutable`
+
+## `evidencia_archivo`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `evidencia_id` | uuid | no |  |
+| `version` | integer | no |  |
+| `nombre` | text | no |  |
+| `mime` | text | no |  |
+| `bytes` | bigint | no |  |
+| `sha256` | character(64) | no |  |
+| `uri` | text | no |  |
+
+Restricciones:
+
+- `evidencia_archivo_bytes_check`: `CHECK ((bytes > 0))`
+- `evidencia_archivo_sha256_check`: `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `evidencia_archivo_version_check`: `CHECK ((version >= 1))`
+- `evidencia_archivo_empresa_id_evidencia_id_fkey`: `FOREIGN KEY (empresa_id, evidencia_id) REFERENCES evidencia(empresa_id, id)`
+- `evidencia_archivo_pkey`: `PRIMARY KEY (id)`
+- `evidencia_archivo_empresa_id_evidencia_id_version_key`: `UNIQUE (empresa_id, evidencia_id, version)`
+- triggers: `evidencia_archivo_inmutable`
+
+## `periodo_operativo`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `modulo` | text | no |  |
+| `periodo` | character(7) | no |  |
+| `estado` | text | no |  |
+
+Restricciones:
+
+- `periodo_operativo_estado_check`: `CHECK ((estado = ANY (ARRAY['abierto'::text, 'en_cierre'::text, 'cerrado'::text])))`
+- `periodo_operativo_periodo_check`: `CHECK ((periodo ~ '^[0-9]{4}-(0[1-9]\|1[0-2])$'::text))`
+- `periodo_operativo_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `periodo_operativo_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `periodo_operativo_pkey`: `PRIMARY KEY (empresa_id, modulo, periodo)`
+
+## `secuencia_agregado`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `agregado_tipo` | text | no |  |
+| `agregado_id` | uuid | no |  |
+| `ultima` | bigint | no | `0` |
+
+Restricciones:
+
+- `secuencia_agregado_ultima_check`: `CHECK ((ultima >= 0))`
+- `secuencia_agregado_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `secuencia_agregado_pkey`: `PRIMARY KEY (empresa_id, agregado_tipo, agregado_id)`
+
+## `suscriptor_cursor`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `suscriptor` | text | no |  |
+| `agregado_tipo` | text | no |  |
+| `agregado_id` | uuid | no |  |
+| `ultima_secuencia` | bigint | no | `0` |
+
+Restricciones:
+
+- `suscriptor_cursor_ultima_secuencia_check`: `CHECK ((ultima_secuencia >= 0))`
+- `suscriptor_cursor_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `suscriptor_cursor_pkey`: `PRIMARY KEY (empresa_id, suscriptor, agregado_tipo, agregado_id)`
+
+## `tipo_documento`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `modulo` | text | no |  |
+| `requiere_numero` | boolean | no | `true` |
+| `maquina_version` | integer | no | `1` |
+
+Restricciones:
+
+- `tipo_documento_maquina_version_check`: `CHECK ((maquina_version >= 1))`
+- `tipo_documento_empresa_id_fkey`: `FOREIGN KEY (empresa_id) REFERENCES empresa(id)`
+- `tipo_documento_modulo_fkey`: `FOREIGN KEY (modulo) REFERENCES modulo(codigo)`
+- `tipo_documento_pkey`: `PRIMARY KEY (id)`
+- `tipo_documento_empresa_id_codigo_key`: `UNIQUE (empresa_id, codigo)`
+- `tipo_documento_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `tipo_documento_transicion`
+
+Capa: plataforma · módulo: documentos · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `tipo_documento_id` | uuid | no |  |
+| `maquina_version` | integer | no |  |
+| `estado_origen` | text | no |  |
+| `estado_destino` | text | no |  |
+| `permiso` | text | no |  |
+| `requiere_autorizacion` | boolean | no | `false` |
+
+Restricciones:
+
+- `tipo_documento_transicion_check`: `CHECK ((estado_origen <> estado_destino))`
+- `tipo_documento_transicion_maquina_version_check`: `CHECK ((maquina_version >= 1))`
+- `tipo_documento_transicion_empresa_id_tipo_documento_id_fkey`: `FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id)`
+- `tipo_documento_transicion_permiso_fkey`: `FOREIGN KEY (permiso) REFERENCES permiso(codigo)`
+- `tipo_documento_transicion_pkey`: `PRIMARY KEY (empresa_id, tipo_documento_id, maquina_version, estado_origen, estado_destino)`
+
+## `conteo`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `documento_id` | uuid | no |  |
+| `almacen_id` | uuid | no |  |
+| `estado` | text | no |  |
+
+Restricciones:
+
+- `conteo_estado_check`: `CHECK ((estado = ANY (ARRAY['abierto'::text, 'contado'::text, 'aprobado'::text, 'anulado'::text])))`
+- `conteo_empresa_id_almacen_id_fkey`: `FOREIGN KEY (empresa_id, almacen_id) REFERENCES almacen(empresa_id, id)`
+- `conteo_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `conteo_pkey`: `PRIMARY KEY (id)`
+- `conteo_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `conteo_linea`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `conteo_id` | uuid | no |  |
+| `lote_id` | uuid | no |  |
+| `ubicacion_id` | uuid | no |  |
+| `cantidad_sistema` | numeric(20,6) | no |  |
+| `cantidad_contada` | numeric(20,6) | no |  |
+| `cantidad_reconteo` | numeric(20,6) | sí |  |
+| `movimiento_ajuste_id` | uuid | sí |  |
+
+Restricciones:
+
+- `conteo_linea_cantidad_contada_check`: `CHECK ((cantidad_contada >= (0)::numeric))`
+- `conteo_linea_cantidad_reconteo_check`: `CHECK ((cantidad_reconteo >= (0)::numeric))`
+- `conteo_linea_cantidad_sistema_check`: `CHECK ((cantidad_sistema >= (0)::numeric))`
+- `conteo_linea_empresa_id_conteo_id_fkey`: `FOREIGN KEY (empresa_id, conteo_id) REFERENCES conteo(empresa_id, id)`
+- `conteo_linea_empresa_id_lote_id_fkey`: `FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id)`
+- `conteo_linea_empresa_id_movimiento_ajuste_id_fkey`: `FOREIGN KEY (empresa_id, movimiento_ajuste_id) REFERENCES movimiento_inventario(empresa_id, id)`
+- `conteo_linea_empresa_id_ubicacion_id_fkey`: `FOREIGN KEY (empresa_id, ubicacion_id) REFERENCES ubicacion(empresa_id, id)`
+- `conteo_linea_pkey`: `PRIMARY KEY (empresa_id, conteo_id, lote_id, ubicacion_id)`
+
+## `existencia`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `lote_id` | uuid | no |  |
+| `ubicacion_id` | uuid | no |  |
+| `cantidad_base` | numeric(20,6) | no |  |
+| `costo_total` | numeric(18,2) | no |  |
+
+Restricciones:
+
+- `existencia_cantidad_base_check`: `CHECK ((cantidad_base >= (0)::numeric))`
+- `existencia_check`: `CHECK (((cantidad_base > (0)::numeric) OR (costo_total = (0)::numeric)))`
+- `existencia_costo_total_check`: `CHECK ((costo_total >= (0)::numeric))`
+- `existencia_empresa_id_lote_id_fkey`: `FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id)`
+- `existencia_empresa_id_ubicacion_id_fkey`: `FOREIGN KEY (empresa_id, ubicacion_id) REFERENCES ubicacion(empresa_id, id)`
+- `existencia_pkey`: `PRIMARY KEY (empresa_id, lote_id, ubicacion_id)`
+- triggers: `existencia_via`
+
+## `lote`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `item_id` | uuid | no |  |
+| `codigo` | text | no |  |
+| `origen` | text | no |  |
+| `propietario_tercero_id` | uuid | sí |  |
+| `valoracion` | text | no | `'kardex'::text` |
+| `fecha` | date | no |  |
+
+Restricciones:
+
+- `lote_check`: `CHECK (((origen <> 'cliente'::text) OR (propietario_tercero_id IS NOT NULL)))`
+- `lote_origen_check`: `CHECK ((origen = ANY (ARRAY['compra'::text, 'partida'::text, 'transformacion'::text, 'cliente'::text, 'saldo_inicial'::text, 'ajuste'::text])))`
+- `lote_valoracion_check`: `CHECK ((valoracion = ANY (ARRAY['kardex'::text, 'libro_costos'::text])))`
+- `lote_empresa_id_item_id_fkey`: `FOREIGN KEY (empresa_id, item_id) REFERENCES item(empresa_id, id)`
+- `lote_empresa_id_propietario_tercero_id_fkey`: `FOREIGN KEY (empresa_id, propietario_tercero_id) REFERENCES tercero(empresa_id, id)`
+- `lote_pkey`: `PRIMARY KEY (id)`
+- `lote_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- `lote_empresa_id_item_id_codigo_key`: `UNIQUE (empresa_id, item_id, codigo)`
+
+## `movimiento_inventario`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `clave_idempotente` | text | no |  |
+| `documento_id` | uuid | no |  |
+| `evento_id` | uuid | sí |  |
+| `tipo` | text | no |  |
+| `lote_id` | uuid | no |  |
+| `ubicacion_origen_id` | uuid | sí |  |
+| `ubicacion_destino_id` | uuid | sí |  |
+| `objeto_costo_id` | uuid | sí |  |
+| `cantidad` | numeric(20,6) | no |  |
+| `unidad` | text | no |  |
+| `factor_aplicado` | numeric(20,9) | no |  |
+| `cantidad_base` | numeric(20,6) | no |  |
+| `costo_total` | numeric(18,2) | no |  |
+| `costo_unitario` | numeric(24,10) | sí | generada: `round((costo_total / cantidad_base), 10)` |
+| `custodio_entrega` | uuid | sí |  |
+| `custodio_recibe` | uuid | sí |  |
+| `recepcion_confirmada_en` | timestamp with time zone | sí |  |
+| `compensa_movimiento_id` | uuid | sí |  |
+| `fecha` | date | no |  |
+
+Restricciones:
+
+- `movimiento_inventario_cantidad_base_check`: `CHECK ((cantidad_base > (0)::numeric))`
+- `movimiento_inventario_cantidad_check`: `CHECK ((cantidad > (0)::numeric))`
+- `movimiento_inventario_check`: `CHECK (
+CASE tipo
+    WHEN 'ingreso'::text THEN ((ubicacion_origen_id IS NULL) AND (ubicacion_destino_id IS NOT NULL))
+    WHEN 'ajuste_mas'::text THEN ((ubicacion_origen_id IS NULL) AND (ubicacion_destino_id IS NOT NULL))
+    WHEN 'consumo'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NULL) AND (objeto_costo_id IS NOT NULL))
+    WHEN 'perdida'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NULL))
+    WHEN 'venta'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NULL))
+    WHEN 'ajuste_menos'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NULL))
+    WHEN 'devolucion'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NULL))
+    WHEN 'transferencia'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NOT NULL))
+    WHEN 'custodia'::text THEN ((ubicacion_origen_id IS NOT NULL) AND (ubicacion_destino_id IS NOT NULL))
+    WHEN 'compensacion'::text THEN (compensa_movimiento_id IS NOT NULL)
+    ELSE NULL::boolean
+END)`
+- `movimiento_inventario_check1`: `CHECK ((ubicacion_origen_id IS DISTINCT FROM ubicacion_destino_id))`
+- `movimiento_inventario_check2`: `CHECK (((compensa_movimiento_id IS NULL) OR (compensa_movimiento_id <> id)))`
+- `movimiento_inventario_costo_total_check`: `CHECK ((costo_total >= (0)::numeric))`
+- `movimiento_inventario_factor_aplicado_check`: `CHECK ((factor_aplicado > (0)::numeric))`
+- `movimiento_inventario_tipo_check`: `CHECK ((tipo = ANY (ARRAY['ingreso'::text, 'consumo'::text, 'transferencia'::text, 'devolucion'::text, 'perdida'::text, 'venta'::text, 'ajuste_mas'::text, 'ajuste_menos'::text, 'custodia'::text, 'compensacion'::text])))`
+- `movimiento_inventario_custodio_entrega_fkey`: `FOREIGN KEY (custodio_entrega) REFERENCES usuario(id)`
+- `movimiento_inventario_custodio_recibe_fkey`: `FOREIGN KEY (custodio_recibe) REFERENCES usuario(id)`
+- `movimiento_inventario_empresa_id_compensa_movimiento_id_fkey`: `FOREIGN KEY (empresa_id, compensa_movimiento_id) REFERENCES movimiento_inventario(empresa_id, id)`
+- `movimiento_inventario_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `movimiento_inventario_empresa_id_evento_id_fkey`: `FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id)`
+- `movimiento_inventario_empresa_id_lote_id_fkey`: `FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id)`
+- `movimiento_inventario_empresa_id_objeto_costo_id_fkey`: `FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id)`
+- `movimiento_inventario_empresa_id_ubicacion_destino_id_fkey`: `FOREIGN KEY (empresa_id, ubicacion_destino_id) REFERENCES ubicacion(empresa_id, id)`
+- `movimiento_inventario_empresa_id_ubicacion_origen_id_fkey`: `FOREIGN KEY (empresa_id, ubicacion_origen_id) REFERENCES ubicacion(empresa_id, id)`
+- `movimiento_inventario_unidad_fkey`: `FOREIGN KEY (unidad) REFERENCES unidad(codigo)`
+- `movimiento_inventario_pkey`: `PRIMARY KEY (id)`
+- `consumo_con_costo`: `TRIGGER DEFERRABLE INITIALLY DEFERRED`
+- `movimiento_inventario_empresa_id_clave_idempotente_key`: `UNIQUE (empresa_id, clave_idempotente)`
+- `movimiento_inventario_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+- triggers: `consumo_con_costo`, `movimiento_inventario_inmutable`, `movimiento_inventario_via`
+
+## `transformacion`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |
+| `empresa_id` | uuid | no |  |
+| `documento_id` | uuid | no |  |
+| `proceso` | text | no |  |
+| `objeto_costo_id` | uuid | no |  |
+| `merma_estandar_pct` | numeric(7,4) | no |  |
+
+Restricciones:
+
+- `transformacion_merma_estandar_pct_check`: `CHECK (((merma_estandar_pct >= (0)::numeric) AND (merma_estandar_pct <= (100)::numeric)))`
+- `transformacion_proceso_check`: `CHECK ((proceso = ANY (ARRAY['tejido'::text, 'tenido'::text, 'lavado'::text, 'acabado_textil'::text, 'otro'::text])))`
+- `transformacion_empresa_id_documento_id_fkey`: `FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)`
+- `transformacion_empresa_id_objeto_costo_id_fkey`: `FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id)`
+- `transformacion_pkey`: `PRIMARY KEY (id)`
+- `transformacion_empresa_id_id_key`: `UNIQUE (empresa_id, id)`
+
+## `transformacion_entrada`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `transformacion_id` | uuid | no |  |
+| `movimiento_inventario_id` | uuid | no |  |
+
+Restricciones:
+
+- `transformacion_entrada_empresa_id_movimiento_inventario_id_fkey`: `FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id)`
+- `transformacion_entrada_empresa_id_transformacion_id_fkey`: `FOREIGN KEY (empresa_id, transformacion_id) REFERENCES transformacion(empresa_id, id)`
+- `transformacion_entrada_pkey`: `PRIMARY KEY (empresa_id, transformacion_id, movimiento_inventario_id)`
+
+## `transformacion_salida`
+
+Capa: plataforma · módulo: inventario · RLS: forzada
+
+| Columna | Tipo | Nulo | Por defecto / generado |
+|---|---|---|---|
+| `empresa_id` | uuid | no |  |
+| `transformacion_id` | uuid | no |  |
+| `movimiento_inventario_id` | uuid | no |  |
+
+Restricciones:
+
+- `transformacion_salida_empresa_id_movimiento_inventario_id_fkey`: `FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id)`
+- `transformacion_salida_empresa_id_transformacion_id_fkey`: `FOREIGN KEY (empresa_id, transformacion_id) REFERENCES transformacion(empresa_id, id)`
+- `transformacion_salida_pkey`: `PRIMARY KEY (empresa_id, transformacion_id, movimiento_inventario_id)`
+
+## Funciones
+
+| Función | Seguridad | Dueño |
+|---|---|---|
+| `_asiento_validar(a asiento)` | invoker | postgres |
+| `_costo_cabecera(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text, p_base text, p_fuente_tipo text, p_fuente_id uuid, p_compensa uuid, p_autorizado uuid, p_motivo text, OUT o_id uuid, OUT o_nueva boolean)` | SECURITY DEFINER | nexia_motor |
+| `_costo_linea(p_operacion uuid, p_linea integer, p_objeto uuid, p_componente uuid, p_importe numeric, p_cantidad numeric, p_mov uuid)` | SECURITY DEFINER | nexia_motor |
+| `_exigir_via(p text)` | invoker | postgres |
+| `_via(p text)` | invoker | postgres |
+| `app_empresa_id()` | invoker | postgres |
+| `app_usuario_id()` | invoker | postgres |
+| `asiento_extornar(p_asiento uuid, p_clave text, p_fecha date, p_glosa text)` | SECURITY DEFINER | nexia_motor |
+| `asiento_registrar(p_clave text, p_documento uuid, p_evento uuid, p_plantilla_version uuid, p_fecha date, p_origen text, p_glosa text, p_lineas jsonb)` | invoker | postgres |
+| `costo_acumular(p_clave text, p_documento uuid, p_evento uuid, p_periodo text, p_fuente_tipo text, p_fuente_id uuid, p_objeto uuid, p_componente uuid, p_importe numeric, p_cantidad numeric, p_mov uuid)` | SECURITY DEFINER | nexia_motor |
+| `costo_balance_periodo(p_periodo text)` | invoker | postgres |
+| `costo_compensar(p_clave text, p_operacion uuid, p_autorizado uuid, p_motivo text, p_periodo text)` | SECURITY DEFINER | nexia_motor |
+| `costo_consolidado(p_objeto uuid, p_fecha date)` | invoker | postgres |
+| `costo_saldo(p_objeto uuid, p_componente uuid)` | invoker | postgres |
+| `costo_salida(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text, p_objeto uuid, p_fraccion numeric, p_cantidad numeric)` | SECURITY DEFINER | nexia_motor |
+| `costo_transferir(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text, p_origen uuid, p_componente uuid, p_destinos jsonb, p_base text, p_mov uuid)` | SECURITY DEFINER | nexia_motor |
+| `costo_transferir_fraccion(p_clave text, p_documento uuid, p_evento uuid, p_periodo text, p_origen uuid, p_destino uuid, p_fraccion numeric, p_cantidad numeric, p_mov uuid)` | SECURITY DEFINER | nexia_motor |
+| `documento_transicionar(p_documento uuid, p_estado text, p_serie text, p_autorizado_por uuid, p_motivo text)` | SECURITY DEFINER | nexia_motor |
+| `evento_marcar_procesado(p_evento uuid, p_suscriptor text)` | SECURITY DEFINER | nexia_motor |
+| `evento_publicar(p_tipo text, p_version integer, p_agregado_tipo text, p_agregado_id uuid, p_documento uuid, p_datos jsonb, p_suscriptores text[], p_compensa uuid)` | SECURITY DEFINER | nexia_motor |
+| `inv_compensar(p_clave text, p_movimiento uuid, p_cantidad numeric)` | SECURITY DEFINER | nexia_motor |
+| `inv_registrar(p_clave text, p_documento uuid, p_evento uuid, p_tipo text, p_lote uuid, p_origen uuid, p_destino uuid, p_objeto uuid, p_cantidad numeric, p_unidad text, p_costo_total numeric, p_fecha date)` | SECURITY DEFINER | nexia_motor |
+| `modulo_habilitado(p_modulo text, p_fecha date)` | invoker | postgres |
+| `modulo_suspender(p_modulo text, p_motivo text, p_forzar boolean)` | invoker | postgres |
+| `objeto_costo_reabrir(p_objeto uuid, p_autorizado_por uuid, p_motivo text)` | SECURITY DEFINER | nexia_motor |
+| `periodo_cerrar(p_periodo text)` | invoker | postgres |
+| `plantilla_seleccionar(p_tipo_evento text, p_condiciones text[], p_fecha date)` | invoker | postgres |
+| `set_contexto(p_empresa uuid, p_usuario uuid, p_origen text)` | invoker | postgres |
+| `tg_asiento_guard()` | invoker | postgres |
+| `tg_asiento_linea_guard()` | invoker | postgres |
+| `tg_auditar()` | invoker | postgres |
+| `tg_consumo_con_costo()` | invoker | postgres |
+| `tg_documento_validar()` | invoker | postgres |
+| `tg_inmutable()` | invoker | postgres |
+| `tg_inventario_via()` | invoker | postgres |
+| `tg_movimiento_costo_insert()` | invoker | postgres |
+| `tg_objeto_costo_validar()` | invoker | postgres |
+| `tg_operacion_cuadre()` | invoker | postgres |
+| `tg_permisos_incompatibles()` | invoker | postgres |
+| `tg_pertenencia_validar()` | invoker | postgres |
+| `tg_plantilla_linea_inmutable()` | invoker | postgres |
+| `tg_plantilla_version_inmutable()` | invoker | postgres |
+| `tg_saldo_no_negativo()` | invoker | postgres |
+| `usuario_tiene_permiso(p_empresa uuid, p_usuario uuid, p_permiso text)` | invoker | postgres |
+
+## Vistas
+
+- `inv_balance_lote` (security_invoker): ingresos, consumos, ventas y devoluciones, pérdidas, compensaciones y existencia por lote (161, I6).

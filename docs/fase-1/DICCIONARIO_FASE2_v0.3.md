@@ -1,5 +1,7 @@
 # Diccionario de datos físico · Fase 2 (núcleo, plataforma y contabilidad) · v0.3
 
+> Historial: versión v0.3. **Reemplazada por `DICCIONARIO_FASE2_v0.4.md`.**
+
 Responde a la observación 124 para lo que se programa en la fase 2. El esquema físico de Manufactura se emite antes de iniciar la fase 3 (regla "esquema primero").
 
 Convenciones:
