@@ -48,3 +48,7 @@
 - Recorrido de pantallas en la PC de Pablo, solo consulta: PO, OP, orden de corte y tela requerida, órdenes de confección, paquetes, operaciones, orden de compra, órdenes de acabado, calidad, kárdex.
 - Documento: `docs/fase-1/LEVANTAMIENTO_MANUFACTURA.md`. Capturas fuera del repositorio.
 - Hallazgos: partidas concatenadas como texto en la orden de corte; tela también comprada acabada; clasificación de segundas sin uso desde 2012.
+
+## 2026-11-23 · Modelo de datos v0.1
+
+- Borrador del núcleo, contabilidad (motor) y Manufactura en `docs/fase-1/MODELO_DATOS_v0.1.md`, con eventos y asientos.

@@ -1,0 +1,88 @@
+# Modelo de datos v0.1 · Núcleo y Manufactura
+
+Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANTAMIENTO_MANUFACTURA.md`.
+
+## Reglas que el modelo cumple
+
+| Regla | Cómo se cumple |
+|---|---|
+| Un solo tipo de ID (UUID) | Todas las tablas usan `id uuid`. Catálogos oficiales (SUNAT) también. |
+| Desmontable (D-013) | Cada módulo es dueño de sus tablas. Entre módulos no hay llaves foráneas: se guarda el `id` del documento de otro módulo como referencia y se comunican por la tabla `evento`. Solo el núcleo puede ser referenciado con llave foránea por todos. |
+| 6 dígitos + anexo + centro de costo (D-004) | `asiento_linea` lleva `cuenta` (6), `anexo_tipo`, `anexo_id`, `centro_costo_id`. |
+| Contabilidad desde la operación | Cada `tipo_documento` tiene su `plantilla_asiento`; el asiento lo arma el motor, no el módulo. Si contabilidad no está activa, el evento queda sin procesar y no bloquea la operación. Si está activa y el asiento falla, el documento no se confirma. |
+| Propio, tercero o mixto (D-012) | `modalidad` y `tercero_id` en orden de corte, orden de confección y procesos. |
+| Dueño del material o servicio | `empresa.modalidad_material` por defecto y `op.material_de` (empresa / cliente) por OP. |
+
+## Núcleo (obligatorio en todo cliente)
+
+| Tabla | Campos principales | Para qué |
+|---|---|---|
+| `empresa` | ruc, razón social, moneda funcional, régimen, modalidad de material por defecto | Tenant |
+| `usuario`, `rol`, `permiso`, `usuario_empresa` | — | Acceso por empresa y rol |
+| `modulo_activo` | empresa, módulo, edición, vigencia | Lo que el cliente compró (D-014) |
+| `tercero` | tipo y número de documento, nombre, país, es_cliente, es_proveedor, es_trabajador, es_taller | Clientes, proveedores, talleres, trabajadores en una sola tabla |
+| `item` | código, descripción, tipo (hilo, tela, avío, prenda, servicio, envase, suministro), unidad SUNAT, rubro | Todo lo que se compra, produce o vende |
+| `rubro` | código, cuenta de existencia, cuenta de gasto, afecta almacén, crédito fiscal, detracción | Lleva el ítem a su cuenta (v31, rescatado) |
+| `centro_costo` | código, nombre, tipo (proceso, sede, área), destino (producción, administración, ventas) | Detalle del 9 y de los procesos |
+| `almacen` | código, nombre, sede, `en_poder_de_tercero_id` | Incluye ubicaciones en terceros (taller, tejedor) |
+| `tipo_documento` | código, módulo, serie, correlativo, plantilla de asiento | Numeración y contabilización |
+| `documento` | tipo, serie, número, fecha, tercero, moneda, tipo de cambio, estado, asiento_id | Cabecera común: numera, da estado y enlaza el asiento. Cada módulo guarda su detalle en sus tablas |
+| `evento` | tipo, documento, datos, procesado_en, error | Comunicación entre módulos (D-013) |
+
+## Contabilidad (motor)
+
+| Tabla | Campos principales |
+|---|---|
+| `cuenta` | código (6), nombre, naturaleza, acepta movimiento, pide anexo, pide centro de costo, fijo/variable |
+| `plantilla_asiento` | tipo de documento, evento, descripción |
+| `plantilla_linea` | orden, regla de cuenta (fija, desde rubro del ítem, desde tercero), cargo o abono, regla de importe, regla de anexo, regla de centro de costo |
+| `asiento` | documento, fecha, periodo, estado (pendiente, contabilizado, extornado), modo (automático o supervisado) |
+| `asiento_linea` | cuenta, cargo, abono, moneda, importe ME, anexo_tipo, anexo_id, centro_costo_id |
+| `periodo` | año, mes, estado |
+
+## Manufactura
+
+| Tabla | Campos principales | Origen en el levantamiento |
+|---|---|---|
+| `estilo`, `estilo_version` | código, cliente, temporada, versión vigente | OP con versión |
+| `estilo_componente` | componente (cuerpo, refuerzo, tapete…), ítem de tela, consumo por prenda | Tizado por componente |
+| `estilo_operacion` | proceso (corte, costura, manual, inspección, acabado), operación, variante, **minutos estándar**, familia de máquina | Operaciones con T/S |
+| `grupo_produccion` | código, descripción, temporada | Grupo textil |
+| `op` | número, estilo_version, cliente, grupo, tipo (normal, muestra), muestra_cobrable, material_de, estado, referencia a PO (sin llave foránea) | OP (D-006, D-009) |
+| `op_detalle` | presentación (color), talla, requeridas, a producir, % sobrecorte | Detalle de la OP |
+| `lote_tela` | ítem de tela, origen (partida propia, compra acabada, del cliente), kg, costo por kg, almacén | Tela comprada acabada (hallazgo 2) |
+| `orden_corte` | OP, presentación, modalidad (propio, tercero), tercero, estado | Orden de corte |
+| `orden_corte_tizado` | tizado, componente, capas programadas y reales, prendas programadas y cortadas | Grilla de la orden de corte |
+| `orden_corte_consumo` | componente, **lote_tela (una fila por partida)**, kg entregados, kg consumidos, retazos, puntas, entre cortes, fallada, devolución 1.ª y 2.ª | Corrige las partidas concatenadas |
+| `orden_confeccion` | OP, orden de corte, secuencia, modalidad (planta, taller), tercero (taller), línea, precio por prenda y su origen (cotización), minutos de costura, manual e inspección | Orden de confección + O.S. |
+| `paquete` | orden de confección, presentación, talla, cantidad, numeración desde–hasta, estado | Paquetes |
+| `paquete_movimiento` | tipo (envío a taller, recepción del taller, ingreso a acabado, encajado), fecha, cantidad, mermas | **Recepción del taller (hoy no existe)** |
+| `ticket` | paquete, estilo_operacion, trabajador, fecha, minutos estándar, minutos reales | Eficiencia por operario |
+| `parte_mano_obra` | trabajador, fecha, proceso, centro de costo, OP, minutos | Minuto real propio (D-016, D-017) |
+| `motivo_defecto` | código, descripción, proceso de origen | Motivos de Calidad |
+| `segunda` | OP, paquete, cantidad, motivo, proceso de origen, proveedor de origen, reclamo | Segundas por OP (D-018) |
+| `ingreso_terminado` | OP, presentación, talla, cantidad de primera | Producto terminado |
+| `tasa_minuto` | periodo, tipo (mano de obra propia, indirectos), importe, minutos, tasa | D-008, D-016, D-017 |
+| `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |
+| `costo_venta_op` | OP, periodo, prendas embarcadas, prendas de primera, costo asignado, referencia al embarque | D-018 |
+
+## Eventos y asientos de Manufactura
+
+| Evento | Asiento (si contabilidad está activa) | Anexo / CC |
+|---|---|---|
+| Salida de tela a corte | Cargo 231201 / abono 231103 (o 231104 si es reserva) | OP, orden de corte · CC Corte |
+| Parte de mano de obra | Cargo 621201 / abono 411101; destino 911101 / 791101; cargo 231xxx del proceso / abono 713101 | Trabajador · CC del proceso |
+| Envío de paquetes al taller | Cargo 231202 / abono 231201 | OP, orden de confección, taller |
+| Factura del taller | Cargo 633301 / abono 421201; destino 911101 / 791101; cargo 231202 / abono 713101 | Taller, OP · CC Costura |
+| Recepción del taller a acabado | Cargo 231204 / abono 231202 | OP, paquete |
+| Ingreso a terminado | Cargo 211101 / abono 711101; cargo 713101 / abono 231204 | OP |
+| Tasa de indirectos del mes | Cargo 231xxx / abono 713101 por minuto producido | OP · CC del proceso |
+| Embarque | Cargo 691101 / abono 211101 por costo_venta_op | OP, cliente |
+| Segunda | Sin asiento propio: reduce las prendas de primera que absorben el costo | OP, motivo |
+
+## Pendiente para v0.2
+
+- Textil: `partida` y sus procesos (tejido, teñido) como extensión de `lote_tela`.
+- Comercial y exportación: PO, cotización, packing list (fase 6).
+- Modalidad prestador de servicio (taller que recibe material ajeno): tablas de control en cantidad sin valorizar.
+- Revisión externa del modelo.
