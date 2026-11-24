@@ -107,3 +107,32 @@
 - Falló y se corrigió durante el trabajo: las funciones de invocador usadas por triggers (`_exigir_via`, `_asiento_validar`) quedaron sin `EXECUTE` al revocar `PUBLIC` (se conceden las de invocador, nunca las `SECURITY DEFINER` internas); el promedio por ítem rompía la regresión que valoriza por lote (la siembra separa hilo por identificación específica y avíos por promedio); el CIF no absorbido se registraba con 6924 / 713 y la 71 quedaba inflada en 240: pasó a 6924 / 79 con la identidad clase 9 + 6924 = 79.
 - Diferencia con R3 a decidir: con D-061 la diferencia tardía de OP-001 se reparte en 1,500 prendas (costo de ventas 21.06, terminado 9.47, segundas 0.63, saldos 0.42) y no en 1,450 como calculó R3 (P-42).
 - Sigue: Pablo revisa D-056 a D-064 y P-39 a P-43; revisión externa R4 con `PAQUETE_REVISION_FASE1_R4_v0.5.md`. **No se hace merge a `main` ni se inicia el desarrollo funcional de la fase 2 hasta la aprobación posterior a R4.**
+
+## 2026-11-23 · Fase 2 autorizada: R4 cerrada y primera versión ejecutable
+
+- Hecho (rama `fase2-desarrollo`, commits 910d449, c52503e y 0df1277, sin merge):
+  - DDL v0.6 cierra las críticas R4 367, 368, 370, 371 y 377, más tres brechas encontradas al programar: consulta que registraba y extornaba, maestros sin permiso, y extorno entre empresas.
+  - Backend FastAPI con Alembic igual al DDL: autenticación con selector de empresa, terceros, maestros, plan, periodos, asientos manuales idempotentes, extorno, libros, trazabilidad, kárdex, costos, conciliación y auditoría.
+  - Interfaz React servida por la API.
+  - Dockerfile, compose y CI.
+  - Documentos de seguimiento en `docs/fase-2/`. Decisiones D-065 a D-072.
+- Verificado:
+  - Diseño: 105 de 105 (95 de regresión y 10 de R4, 2 concurrentes).
+  - Caso integral v0.6: 26 pasos sin diferencias.
+  - Backend: 87 de 87 en local y en GitHub Actions.
+  - Recorrido en Chrome con datos registrados por la API (capturas 01–06).
+- Falló y se corrigió:
+  - SQLAlchemy 2.1 usa psycopg3 por defecto: se normaliza la URL.
+  - Los decimales salían como float: ahora se devuelven como texto exacto.
+  - Al revocar la escritura de periodos, la app perdió el FOR SHARE: se creó una función definer.
+  - El balance fallaba por GROUP BY con parámetros: se reescribió con CTE.
+- No hecho:
+  - Docker no se ejecutó (sin demonio).
+  - 16 de 29 endpoints sin prueba de integración.
+  - Falta la API de roles, licencias, plantillas y documentos con efectos, y ME/TC.
+  - 369–382 sin texto (P-44).
+- Sigue:
+  1. Pruebas de integración pendientes.
+  2. Administración de roles y licencias.
+  3. Alta de maestros.
+  4. Plantillas y documentos para regenerar el caso integral desde la aplicación.

@@ -88,3 +88,5 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-01 | Pantalla de ingreso de segundas | 23/11/2026 | Control Calidad › Clasificación de segundas; sin uso desde 2012 por control interno (D-027) |
 | P-25 | Medición financiera de segundas, retazos y saldos | 23/11/2026 | D-061 (D-049 reformulada, aprobada tras R3) |
 | P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |
+| P-44 | Texto del informe R4 con las observaciones 369–382 (no críticas). La autorización pide incorporarlas «según R4», pero el repositorio solo tiene las cinco críticas | Pablo | Respuesta individual a 369–382; no detiene la fase 2 | 23/11/2026 |
+| P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | 23/11/2026 |

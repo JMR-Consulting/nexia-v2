@@ -1,0 +1,14 @@
+# Registro de decisiones · Fase 2
+
+Son decisiones técnicas ordinarias. La autorización de inicio de la fase 2 permite tomarlas sin consulta previa. Se copian a `docs/DECISIONES.md`. Las decisiones de negocio, contables o de arquitectura que no estén aprobadas van a `PENDIENTES.md` y no se toman aquí.
+
+| N.° | Decisión | Motivo | Evidencia |
+|---|---|---|---|
+| D-065 | Iniciar sesión sin RUC entra a la empresa predeterminada del usuario. `sesion_empresas` lista las empresas a las que pertenece y `sesion_cambiar_empresa` abre un token nuevo y revoca el anterior. | Selector de empresa (2.5) sin que un token sirva para dos empresas; el aislamiento sigue atado al token | test_post_auth_empresa, test_get_auth_empresas |
+| D-066 | La aplicación no escribe directamente seguridad, licencias ni periodos. Todo pasa por funciones SECURITY DEFINER con permiso, prohibición de autoasignarse o autoampliarse, y aprobación de un tercero para lo sensible. | Crítica 367 | T98–T101 |
+| D-067 | Crear y editar maestros (terceros, ítems, rubros, centros, almacenes, ubicaciones) exige `nucleo.maestro.administrar`; registrar asientos a mano exige `contabilidad.asiento.registrar`; extornar exige `contabilidad.asiento.extornar`. | Brechas encontradas al programar la API | T106; pruebas de integración |
+| D-068 | Backend FastAPI con SQLAlchemy 2. El SQL va parametrizado y solo en `repositorio.py` de cada módulo; el driver es psycopg2. Cada endpoint abre su transacción con el token, de modo que los errores de triggers diferidos se devuelven en la misma respuesta. Frontend React + Vite, compilado y servido por la misma API. | Una sola imagen desplegable; CLAUDE.md | backend/app, frontend |
+| D-069 | La migración 0001 ejecuta una copia exacta del DDL v0.6 aprobado. Cada cambio posterior será una migración nueva; 0001 no se edita después de fusionarse a `main`. | Criterio «Alembic ≡ DDL aprobado» | test_migraciones_equivalencia |
+| D-070 | Contrato de errores de la API. NX004–008 → 401; permisos y segregación → 403; inexistente → 404; otras reglas de negocio → 409; datos inválidos → 422, con el detalle de cada campo; lo no previsto → 500, registrado en el log sin exponer detalle. Los importes viajan como texto decimal exacto, nunca como float. | Cuerpos estrictos en las pruebas; sin redondeos | tests/unit/comun/test_errores.py |
+| D-071 | El asiento manual es un documento de tipo AS, serie MAN, con efecto `asiento`. La cabecera `Idempotency-Key` evita duplicarlo. | La contabilidad nace de un documento también en lo manual, con trazabilidad | test_post_contabilidad_asientos (idempotencia y concurrencia) |
+| D-072 | Límite de intentos de login en memoria por proceso (5 por minuto por correo e IP). | Suficiente para un solo proceso; con varios workers o servidores se pasará a la base o a Redis (anotado en PENDIENTES) | test_limite, test_post_auth_login |
