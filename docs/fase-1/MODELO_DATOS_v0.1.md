@@ -60,7 +60,8 @@ Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANT
 | `ticket` | paquete, estilo_operacion, trabajador, fecha, minutos estándar, minutos reales | Eficiencia por operario |
 | `parte_mano_obra` | trabajador, fecha, proceso, centro de costo, OP, minutos | Minuto real propio (D-016, D-017) |
 | `motivo_defecto` | código, descripción, proceso de origen | Motivos de Calidad |
-| `segunda` | OP, paquete, cantidad, motivo, proceso de origen, proveedor de origen, reclamo | Segundas por OP (D-018) |
+| `segunda` | OP, paquete, cantidad, motivo, proceso de origen, proveedor de origen, reclamo; registra Calidad Manufactura | Segundas por OP (D-018, D-022) |
+| `saldo_prenda` | OP, presentación, talla, cantidad, destino (próximo embarque, tienda, venta de saldos), almacén; registra Acabados | Excedente de primera que no se embarca (D-022) |
 | `ingreso_terminado` | OP, presentación, talla, cantidad de primera | Producto terminado |
 | `tasa_minuto` | periodo, tipo (mano de obra propia, indirectos), importe, minutos, tasa | D-008, D-016, D-017 |
 | `liquidacion_proceso` | OP, periodo, proceso, unidad, entra, agrega, sale, pérdida (cantidad y soles) | D-007 |

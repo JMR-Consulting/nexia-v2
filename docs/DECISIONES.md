@@ -34,6 +34,7 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-019 | Control tributario como módulo transversal: escucha los eventos de todos los módulos y levanta alertas por regla (mermas, segundas y desmedros, almacenes e inventarios, guías de remisión, talleres y servicios, muestras, exportación), cada una con su base legal, umbral configurable y el sustento que la cierra. | Pedido de Pablo: prevenir los reparos tributarios más comunes desde la operación. |
 | D-020 | Trazabilidad por expediente: cada operación con un tercero (taller, tejedor, tintorería) arma solo su expediente con toda la evidencia del negocio: orden de servicio y origen del precio (cotización), guías de envío y retorno, paquetes enviados y recibidos, kárdex en poder del tercero, avance y tickets, inspecciones de calidad, comunicaciones (correos y adjuntos), factura, constancia de detracción, pago bancarizado y conformidad. Cada evidencia queda con fecha y huella (hash) para demostrar que no se alteró. El expediente se exporta por proveedor y periodo para una fiscalización. | Pablo: SUNAT ya no se queda con factura y guía; revisa comunicaciones, kárdex e historial con los talleres para probar que la operación es real. |
 | D-021 | Detracción del servicio de confección (fabricación por encargo): 12 %. La muestra no cobrable es retiro de bienes y genera alerta. | Definido por Pablo. |
+| D-022 | Responsables: las segundas las registra Calidad Manufactura; los saldos de prendas (primera calidad que no se embarca) los registra Acabados. Son registros distintos: la segunda tiene motivo de defecto; el saldo es excedente de primera. | Definido por Pablo. |
 
 ## Pendientes de decidir
 
@@ -42,3 +43,4 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 - Cálculo de la tasa del minuto propio: propuesta = costo de la mano de obra propia del mes ÷ minutos propios trabajados (por confirmar con Pablo).
 - Costos que llegan a la OP después de un embarque parcial (facturas tardías de talleres o servicios): si ajustan el costo unitario de lo ya vendido en el mes del ajuste o se quedan en lo pendiente de embarcar.
 - Validar con Pablo el catálogo inicial de alertas tributarias, sus bases legales marcadas \"por validar\" y los umbrales por defecto.
+- Saldos al cierre de la OP: confirmar que, cuando ya no se van a embarcar, su costo pasa al costo de ventas de lo exportado y el saldo queda a costo cero (criterio dado por Pablo en set. 2026 para segundas y saldos), controlado en cantidad en el kárdex.
