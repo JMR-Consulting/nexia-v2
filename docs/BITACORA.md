@@ -156,3 +156,22 @@
   - Verificación técnica definitiva del revisor (instrucción en `REGISTRO_E_INSTRUCCIONES.md`).
   - Desarrollo de la fase 2: pruebas de integración pendientes, administración de roles y licencias, y plantillas para la obs. 382.
 - Desarrollo (24/11): pruebas de integración de alta de cuentas, alta de periodos, libro diario y libro mayor (26 pruebas, estado exacto y cuerpo estricto; autenticación, permisos, aislamiento entre empresas, datos inválidos e inyección SQL). Backend: 113 de 113. Endpoints con prueba: 17 de 29.
+
+## 2026-11-24 · Cierre definitivo de R4: observaciones 383 y 384 (DDL v0.8)
+
+- Recibido: verificación técnica definitiva. Quedan 10 de 12 cerradas y 2 bloqueantes (383, 384); el diferimiento de 378–380 está aprobado y 382 sigue abierta para el cierre de la fase.
+- Hecho:
+  - DDL v0.8: forma de valorizar obligatoria en cada línea económica, material ajeno sin capitalizar y cero válido distinto de no informado (383).
+  - Declaración de líneas solo por función, con módulo dueño, permiso, fuente única y usuario registrado (384).
+  - T119 y T120. Decisiones D-083 y D-084. Diccionario v0.8.
+- Verificado:
+  - Diseño: 119 de 119 en dos corridas.
+  - Suites v0.7 y v0.6 sin cambios: 117 de 117 y 105 de 105.
+  - Caso integral v0.8 sin diferencias. Backend 113 de 113 con Alembic = v0.8.
+- Falló y se corrigió:
+  - Faltaba conceder la función a la aplicación.
+  - La semilla de pruebas no habilitaba Almacenes en la empresa Enterprise.
+  - T102 acumulaba con fuente aleatoria.
+  - En la API, la declaración del total adelantaba el rechazo al asiento; se movió después del registro.
+- Sigue: la autorización final de la fusión; la fase 2 funcional (roles, licencias, plantillas para 382).
+

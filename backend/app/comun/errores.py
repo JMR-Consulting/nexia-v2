@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError
 
 NO_AUTENTICADO = {'NX004', 'NX005', 'NX006', 'NX008'}
 PROHIBIDO = {'NX001', 'NX007', 'NX011', 'NX012', 'NX034', 'NX035', 'NX053', 'NX073'}
-INEXISTENTE = {'NX013', 'NX032', 'NX041', 'NX071', 'NX083', 'NX115', 'NX117', 'NX132'}
+INEXISTENTE = {'NX013', 'NX032', 'NX041', 'NX071', 'NX083', 'NX115', 'NX117', 'NX132', 'NX127'}
 
 
 class ErrorNegocio(Exception):

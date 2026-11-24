@@ -12,10 +12,13 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 6 | 0 · R4 | Regresión de las 95 pruebas previas | H | resultados_v06.json, 105 de 105 |
 | 7 | 0 · R4 | Respuesta a las observaciones 369–382 | H | RESPUESTA_VERIFICACION_R4.md §2; 11 implementadas con prueba (T107–T118), 3 registradas para su fase (378–380) |
 | 7a | 0 · R4 | Verificación del cierre: evidencia de lo que quedó parcial en 367, 368, 370, 371, 377 | H | T107–T111, T117, T118; DDL v0.7 y arnés entregados |
-| 7b | 0 · R4 | Verificación técnica definitiva del revisor sobre v0.7 (condición de fusión a main) | N | Paquete listo; espera al revisor |
+| 7b | 0 · R4 | Verificación técnica definitiva del revisor sobre v0.7 | H | 24/11: 10 de 12 cerradas; 383 y 384 bloqueantes |
+| 7c | 0 · R4 | 383 integridad de las líneas económicas (crítica) | H | DDL v0.8; T119 |
+| 7d | 0 · R4 | 384 autorización de la fuente económica (bloqueante) | H | DDL v0.8; T120 |
+| 7e | 0 · R4 | Autorización final de fusión a main | N | Evidencia entregada (RESPUESTA_CIERRE_DEFINITIVO_R4.md); espera autorización |
 | 8 | 2.1 | Estructura del repositorio: backend, frontend, docs | H | árbol en la rama |
 | 9 | 2.1 | Python, FastAPI, SQLAlchemy 2 y PostgreSQL 16 | H | backend/requirements.txt |
-| 10 | 2.1 | Alembic con una sola cabeza, igual al DDL vigente (v0.7) | H | test_migraciones_equivalencia |
+| 10 | 2.1 | Alembic con una sola cabeza, igual al DDL vigente (v0.8) | H | test_migraciones_equivalencia |
 | 11 | 2.1 | Credenciales fuera del repositorio | H | .env.example, preparar_bd.sh, rol NOLOGIN en el DDL |
 | 12 | 2.1 | Pruebas automatizadas: unitarias, de módulo e integración | H | 87 pasan |
 | 13 | 2.1 | CI | H | GitHub Actions run 45327935332 en verde |
@@ -29,7 +32,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |
 | 23 | 2.2 | Configuración general | N | Pendiente |
-| 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas (370, 374) | H | DDL v0.7, T01–T118 |
+| 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas y valorizadas (370, 374, 383, 384) | H | DDL v0.8, T01–T120 |
 | 25 | 2.3 | Eventos, auditoría y evidencias en la base | H | DDL v0.6; consulta de auditoría en la UI |
 | 26 | 2.3 | Kárdex, lotes, existencias y motor de costos en la base | H | DDL v0.6, caso integral v0.6 |
 | 27 | 2.3 | API de escritura de documentos, kárdex y costos | N | Solo hay consultas |

@@ -138,8 +138,10 @@ def registrar_asiento(datos: AsientoManual, token: str = Depends(token_actual), 
         doc = repo.crear_documento_manual(conn, datos.fecha.isoformat(), datos.moneda, datos.tipo_cambio)
         if doc is None:
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento AS (asiento manual) configurado')
-        repo.declarar_total(conn, doc, sum(x.cargo for x in datos.lineas))
         asiento_id = repo.registrar_asiento(conn, clave, doc, datos.fecha.isoformat(), datos.glosa, lineas)
+        # la línea económica va después del registro: así el rechazo por permiso o por Contabilidad suspendida
+        # es el del asiento, y la línea se declara en la misma transacción, antes de confirmar
+        repo.declarar_total(conn, doc, sum(x.cargo for x in datos.lineas))
         repo.confirmar_documento(conn, doc, 'MAN')
         return repo.asiento(conn, asiento_id)
 

@@ -23,3 +23,5 @@ Convención de nombres: `R<ronda>_<fecha>_<contenido>_v<versión del diseño>.md
 Registro de rondas e instrucción para el revisor: `REGISTRO_E_INSTRUCCIONES.md`. El paquete se arma con `armar_paquete.sh`.
 
 Documentos de diseño versionados en `docs/fase-1/` con el sufijo `_v0.x` (la versión mayor es la vigente): `MODELO_DATOS`, `ARQUITECTURA`, `CATALOGO_EVENTOS`, `MATRIZ_CONTABLE`, `DICCIONARIO_FASE2`, `PRUEBAS_DISENO`, `DECISIONES`, `PENDIENTES`; desde la v0.4 además `DDL_FASE2`, `RESULTADOS_PRUEBAS`, `CASO_INTEGRAL_CONTABLE` y `AUTOAUDITORIA`.
+| R4 | 24/11/2026 | `R4_2026-11-24_cierre_definitivo_383_384.md` | Verificación técnica definitiva: 10 de 12 cerradas; 383 y 384 bloqueantes; 378–380 diferidas aprobadas |
+| R4 | 24/11/2026 | `../../fase-2/RESPUESTA_CIERRE_DEFINITIVO_R4.md` | Respuesta: DDL v0.8, T119–T120 (119/119) |
