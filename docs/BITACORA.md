@@ -70,3 +70,10 @@
 ## 2026-11-23 · Flujo de saldos
 
 - Pablo: Acabados hace un packing list de saldos; un botón los pasa al almacén de Logística (Sara) y de ahí a tienda. Registrado en el levantamiento, en `saldo_prenda`, en D-029 y como P-22 (ubicar la pantalla).
+
+## 2026-11-23 · Revisión externa 1 y modelo v0.2
+
+- Hecho: evaluadas las 140 observaciones (108 aceptadas, 16 parcialmente, 2 rechazadas, 14 pendientes de decisión del negocio) en `RESPUESTA_REVISION_1.md`. Emitidos `MODELO_DATOS_v0.2.md`, `ARQUITECTURA.md`, `CATALOGO_EVENTOS.md`, `MATRIZ_CONTABLE.md` y `DICCIONARIO_FASE2.md`. Decisiones D-030 a D-042 (propuestas, sujetas a aprobación de Pablo). Pendientes P-23 a P-34. D-011 duplicado consolidado.
+- Verificado: el DDL del diccionario de la fase 2 corre sin errores en PostgreSQL 16 (38 tablas).
+- Falló / corregido: la v0.1 tenía 691 (mercaderías) en vez de 692, sin IGV en la factura del taller, 621201 (PCGE: comisiones) y el parte diario duplicaba el pasivo de planilla.
+- Sigue: aprobación de Pablo de la v0.2 y de D-030 a D-042; revisión externa 2; P-23 (plan de cuentas) antes de la fase 2. **No se inicia la fase 2 sin aprobación expresa de Pablo.**

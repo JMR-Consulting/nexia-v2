@@ -1,6 +1,6 @@
 # Modelo de datos v0.1 · Núcleo y Manufactura
 
-Estado: borrador para aprobación de Pablo. Basado en D-001 a D-018 y en `LEVANTAMIENTO_MANUFACTURA.md`.
+Estado: **reemplazado por `MODELO_DATOS_v0.2.md`** (23/11/2026). Se conserva como historia. Basado en D-001 a D-018 y en `LEVANTAMIENTO_MANUFACTURA.md`.
 
 ## Reglas que el modelo cumple
 

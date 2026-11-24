@@ -29,13 +29,30 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 
 | # | Pendiente | Quién decide | Detiene | Estado |
 |---|---|---|---|---|
-| P-12 | Cálculo de la **tasa del minuto propio**: propuesta = costo de MO propia del mes ÷ minutos propios trabajados | Pablo | Fase 3 | Abierto |
-| P-13 | **Costos que llegan tarde** a una OP con embarque parcial: opción A (ajuste al costo de ventas del mes) u opción B (todo al pendiente). Recomendada: A | Pablo | Fase 3 | Abierto |
+| P-12 | Cálculo de la **tasa del minuto propio**: propuesta = costo laboral completo propio del mes ÷ minutos propios; definir si espera, mantenimiento y ociosidad entran al denominador o van a costo no absorbido (obs. 70) | Pablo | Fase 3 | Abierto |
+| P-13 | **Costos que llegan tarde** a una OP con embarque parcial: opción A (ajuste al costo de ventas del mes) u opción B (todo al pendiente). Recomendada: A, ya implementada por defecto en el método acumulado (D-036; obs. 65, 79) | Pablo | Fase 3 | Abierto |
 | P-14 | **Umbrales por defecto** de cada alerta tributaria y de control interno (merma por proceso, tasa de segundas, días de tela en terceros) | Pablo | Fase 2 (catálogo de alertas) | Abierto |
 | P-15 | Cómo entran los **correos con talleres** al expediente: A buzón, B conexión al correo (recomendada), C carga manual | Pablo | Fase 2 (trazabilidad) | Abierto |
 | P-16 | Modalidad **prestador de servicio** (taller que recibe material ajeno): control en cantidad sin valorizar | Pablo | Fase 4 (edición Confección) | Abierto |
 | P-17 | Confección para talleres: control por paquete y por operario, pago a destajo | Pablo + un taller de referencia | Fase 4 | Abierto |
 | P-18 | Otros reparos frecuentes en fiscalizaciones textiles para el catálogo de alertas | Pablo | Fase 2 | Abierto |
+
+## Revisión externa 1 · decisiones del negocio
+
+| # | Pendiente | Quién decide | Detiene | Estado |
+|---|---|---|---|---|
+| P-23 | Plan de cuentas de 6 dígitos de la empresa (catálogo con naturaleza, jerarquía, anexo y centro) para la semilla y las plantillas; incluye cuentas de pérdida anormal, faltantes, sobrantes, gasto de muestras y servicio en proceso (obs. 38) | Pablo | **Fase 2** (pruebas del motor contable) | Abierto |
+| P-24 | Cuenta de salarios: PCGE 6212 es Comisiones; confirmar si el plan usa 621201 para salarios o se corrige a 6211xx (obs. 41) | Pablo | Fase 3 | Abierto |
+| P-25 | Valuación de segundas y saldos: costo cero en ambos libros, o costo cero gerencial y costo/VNR financiero (NIC 2.9 y 2.14; materialidad) (obs. 53, 66, 67) | Pablo | Fase 3 | Abierto |
+| P-26 | Capacidad normal por planta y fondos de indirectos: ¿los indirectos de planta se absorben con minutos de talleres? Propuesta: fondo de planta (minutos propios) y fondo general de producción (todos los minutos); ociosidad a gasto (obs. 68, 69) | Pablo | Fase 3 | Abierto |
+| P-27 | Método de valuación por tipo de existencia. Propuesta: identificación específica para tela por lote; promedio ponderado para hilo, avíos y suministros; específica por OP para terminado (obs. 77) | Pablo | Fase 3 | Abierto |
+| P-28 | Valuación de unidades terminadas en una OP parcial: costo de la línea base con ajuste al cierre, o unidades equivalentes por proceso (obs. 75) | Pablo | Fase 3 | Abierto |
+| P-29 | ¿El objeto de costo en LIVES es la OP o el grupo de producción (varias OP)? (obs. 122) | Pablo | Fase 3 | Abierto |
+| P-30 | ¿Se identifican rollos de tela o el control es solo por partida? (obs. 8) | Pablo / Corte | Fase 3 | Abierto |
+| P-31 | Tratamiento tributario del descuento a talleres por segundas: nota de crédito del taller, penalidad o indemnización (IGV y renta) (obs. 57) | Pablo | Fase 3 | Abierto |
+| P-32 | Excepciones a la muestra no cobrable como retiro de bienes (obs. 59, 89) | Pablo | Fase 3 | Abierto |
+| P-33 | Volúmenes de referencia: OP por mes, paquetes, tickets por día, movimientos de kárdex; de LIVES y de un taller (obs. 139) | Pablo | Pruebas de carga (fase 3) | Abierto |
+| P-34 | OP cancelada: ¿hay penalidad del cliente? destino del costo acumulado (obs. 85) | Pablo | Fase 3 | Abierto |
 
 ## Repositorio y entorno
 

@@ -31,4 +31,16 @@ Copiar tal cual:
 
 | Fecha | Revisor | Observaciones | Aceptadas | Descartadas | Bitácora |
 |---|---|---|---|---|---|
-| | | | | | |
+| 23/11/2026 | Revisión 1 (informe `NEXIA_V2_Observaciones_Fase1.md`) | 140 | 108 A · 16 PA | 2 R · 14 PN | Ver `RESPUESTA_REVISION_1.md` |
+
+## Instrucción para la revisión 2
+
+Se entrega `paquete_revision_fase1_r2.md`. Copiar tal cual:
+
+> Eres el mismo revisor senior de arquitectura de software y de contabilidad de costos para la industria textil peruana (PCGE, NIC 2, SUNAT). Adjunto la respuesta a tu revisión anterior de 140 observaciones y el diseño actualizado a la versión 0.2 (arquitectura, modelo de datos, catálogo de eventos, matriz contable y diccionario físico de la fase 2).
+>
+> Responde en español, en dos tablas:
+> 1. **Verificación**: una fila por cada observación anterior clasificada como A o PA, con columnas N.°, ¿resuelta en v0.2? (sí / parcial / no), dónde lo verificaste, comentario. Para las R y PN, solo si tienes un argumento nuevo que cambie la clasificación.
+> 2. **Observaciones nuevas** sobre la v0.2, numeradas desde 141, con columnas N.°, documento y sección, observación, gravedad (crítica / alta / media / baja), propuesta concreta.
+>
+> Ejecuta mentalmente el DDL del diccionario y señala errores de sintaxis o restricciones que no funcionen en PostgreSQL. Revisa que la matriz contable cuadre y que ningún costo se capitalice dos veces. Al final, máximo 5 líneas: ¿el diseño está apto para programar la fase 2 (núcleo, plataforma y contabilidad), dejando las PN para la fase 3? No repitas el contenido del documento ni hagas elogios.

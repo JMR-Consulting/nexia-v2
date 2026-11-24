@@ -17,12 +17,10 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-009 | Muestras (grupos M): la mayoría se cobran. Se distingue cobrable (costo de ventas) de no cobrable (gasto de ventas). | Definido por Pablo. |
 | D-010 | Revisión externa por otra IA al cierre de cada fase. | Control independiente del código. |
 
-## 2026-11-23 · Pablo Quiroz · Alcance
+## 2026-11-23 · Pablo Quiroz · Alcance y diseño
 
 | # | Decisión | Motivo |
 |---|---|---|
-| D-011 | Alcance de la v2: sistema administrativo (compras, almacenes, ventas, tesorería, contabilidad), RRHH, producción, textil (hilo, tejido, teñido), confección (corte, costura, acabado) y exportación. El circuito va desde que se recibe la PO (orden de compra del cliente) hasta que se exporta la prenda con su packing list. | Definido por Pablo. La v2 nace como ERP textil completo sobre el núcleo genérico; otros sectores se agregan después como configuración. |
-
 | D-011 | Alcance de la v2: sistema administrativo y de producción textil-confección-exportación. Circuito completo desde la PO del cliente hasta la exportación con packing list: comercial, textil (hilo, tejido, teñido), confección (corte, costura, acabado), exportación, más compras, almacenes, contabilidad, tesorería y planillas. | Definido por Pablo. El núcleo sigue siendo genérico (D-005) pero el primer y único paquete sectorial de la v2 es textil. |
 | D-012 | Cada proceso (tejido, teñido, corte, costura, acabado) se configura como propio, de tercero o mixto, por empresa y por documento (partida, orden de corte, O.S.). Los módulos se venden por separado: un taller puede comprar solo el control de confección sin comercial, textil ni exportación. | Definido por Pablo. LIVES terceriza textil y parte de confección; otras textiles hacen todo en planta; un taller solo confecciona. |
 | D-013 | Toda la arquitectura es desmontable: cada módulo (comercial, textil, confección, exportación, compras, almacenes, contabilidad, tesorería, planillas) funciona solo o combinado. Un módulo no lee las tablas de otro: se comunican por documentos y eventos (por ejemplo, la salida de almacén emite su asiento al motor contable si contabilidad está activa; si no, solo queda el movimiento). El núcleo obligatorio se limita a empresas, usuarios y permisos, terceros e ítems. | Definido por Pablo: vender por partes sin reprogramar. |
@@ -39,15 +37,26 @@ Cada decisión: fecha, quién decidió, qué y por qué. No se borra una decisi�
 | D-024 | Segundas y saldos que ya no se exportan van a costo cero; su costo lo absorben las prendas exportadas. El saldo de primera espera un plazo prudente (configurable por empresa) por si hay otro embarque; vencido el plazo pasa a la tienda a costo cero, controlado en cantidad, y el costo que le quedaba se carga al costo de ventas de lo exportado de esa OP. | Confirmado por Pablo: así está estructurado el costo en LIVES. |
 | D-025 | Corrige D-024: al cierre de la OP los saldos pasan a almacén **a costo cero de inmediato**; su costo ya lo asumió la venta principal de primera. Quedan retenidos el plazo que fija el contrato con el cliente (por ejemplo 6 meses o 1 año) y recién después se liberan para la venta en tienda. El plazo es un dato del cliente (o del contrato), no de la empresa. | Pablo. |
 | D-026 | La trazabilidad de producto (D-023) cubre las certificaciones GOTS y orgánico y los pedidos de información de la aduana de destino (por ejemplo la de EE. UU.) sobre lo exportado: el sistema entrega por embarque el expediente de la cadena de suministro, desde el origen del hilo hasta la caja, con documentos de compra, producción y proveedores. | Pablo. |
-
-## Pendientes de decidir
-
-- Taller de servicio (maquila): la tela y las piezas son del cliente, no del taller. Se controlan en cantidad, sin valorizarlas como inventario propio; el ingreso es el servicio. Definir cómo se configura esta modalidad frente a la de fabricante dueño del material.
-- Confección para talleres: control por paquete (bulto) y por operario, eficiencia contra minuto estándar, pago a destajo.
-- Cálculo de la tasa del minuto propio: propuesta = costo de la mano de obra propia del mes ÷ minutos propios trabajados (por confirmar con Pablo).
-- Costos que llegan a la OP después de un embarque parcial (facturas tardías de talleres o servicios): si ajustan el costo unitario de lo ya vendido en el mes del ajuste o se quedan en lo pendiente de embarcar.
-- Validar con Pablo el catálogo inicial de alertas tributarias, sus bases legales marcadas \"por validar\" y los umbrales por defecto.
-- Formato exacto que piden GOTS (certificado de transacción) y la aduana de destino para el expediente por embarque.
 | D-027 | El registro de segundas es obligatorio: la OP no se cierra si prendas cortadas ≠ primeras + segundas + saldos + faltantes declarados. La segunda imputable a un taller genera el descuento en su liquidación (nota de débito) o una justificación firmada; sin una de las dos, alerta. | En LIVES la pantalla existe pero no se usa desde 2012 por debilidad del control interno; las segundas no informadas no se descuentan al taller. |
 | D-028 | Alertas de control interno (pérdidas y sobrecostos) junto a las tributarias en el mismo módulo transversal (D-019), con balance de masa por partida, orden de corte, O.S. y OP. | Pedido de Pablo: detectar dónde se pierden telas y prendas, sobrecostos y segundas que no se descuentan al taller. |
 | D-029 | Los saldos se trasladan con documento: packing list de saldos (Acabados) → recepción en el almacén de saldos (Logística) → transferencia a tienda al vencer la retención. Sin recepción firmada el saldo sigue a cargo de Acabados y salta la alerta. | Así opera LIVES hoy (botón del packing de saldos al almacén de Logística); la v2 agrega la recepción para que la diferencia tenga responsable. |
+
+Los pendientes de decisión se llevan en `PENDIENTES.md`.
+
+## 2026-11-23 · Respuesta a la revisión externa 1 · propuestas de Claude, sujetas a aprobación de Pablo
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D-030 | Tres capas: núcleo (maestros), plataforma (documentos, numeración, eventos, kárdex, costo genérico, periodos, auditoría, evidencia, motor de alertas) y módulos licenciados. Núcleo y plataforma no se licencian ni se apagan. Precisa D-013. | Obs. 22: el núcleo de D-013 y el modelo v0.1 no coincidían. |
+| D-031 | Kárdex único en la plataforma; todos los módulos mueven material por su contrato. | Obs. 25: riesgo de dos kárdex para el mismo material. |
+| D-032 | Monolito modular. Contabilidad se proyecta de forma síncrona por contrato dentro de la transacción de confirmación; lo demás por outbox transaccional con entrega por suscriptor e idempotencia. | Obs. 29–31, 126. |
+| D-033 | Activar un módulo tarde: fecha de corte con saldos iniciales; reproceso histórico solo autorizado y en periodos abiertos. Estados del módulo: activo, en cierre, suspendido. | Obs. 28, 35. |
+| D-034 | El documento no guarda el asiento; Contabilidad es dueña de las plantillas (versionadas) y de la relación documento–asientos. | Obs. 20, 23, 24, 62. |
+| D-035 | `movimiento_costo` inmutable es el libro de costos; la liquidación por proceso se deriva de él. | Obs. 73, 74. |
+| D-036 | Costo de ventas por método acumulado: objetivo = costo total de la OP × vendidas acumuladas ÷ primeras destinadas a la venta; se reconoce objetivo − reconocido. Reconcilia D-018 con D-025 sin cambiar su intención. | Obs. 64, 65. |
+| D-037 | Propietario y custodio por lote y por movimiento; reemplaza `op.material_de`. El material ajeno va al kárdex con costo cero. | Obs. 16, 60. |
+| D-038 | Corrige D-027: Calidad declara las segundas de cada OP también cuando son cero. El descuento al taller se hace por nota de crédito del taller, penalidad contractual o indemnización (no por nota de débito de la empresa); tratamiento tributario en P-31. | Obs. 57, 114. |
+| D-039 | Precisa D-005: el motor genérico (lote, kárdex, transformación, objeto y movimiento de costo) está en la plataforma; los documentos propios del proceso textil (orden de corte, paquete) viven en sus módulos. "Sin tablas por sector" prohíbe duplicar conceptos genéricos, no los documentos de proceso. | Obs. 123. |
+| D-040 | El servicio del taller se devenga con la recepción conforme, no con la factura. El costo de personal nace una sola vez en Planillas; parte diario y ticket solo dan bases de reparto. | Obs. 40, 44, 71. |
+| D-041 | El costo de ventas se reconoce en el mismo evento que el ingreso (transferencia del control según Incoterm). Precisa D-018. | Obs. 52. |
+| D-042 | Merma y reproceso hasta el estándar del proceso van al costo; el exceso es pérdida del periodo (NIC 2.16 a), con informe técnico para su deducción. | Obs. 54, 81, 87. |
