@@ -213,4 +213,5 @@
   - Avance por componente en 5 dimensiones.
   - Backend: 146 de 146.
 - CI: la prueba de respaldo falló en GitHub porque el ejecutor trae pg_dump 17 y el servidor es 16 (`transaction_timeout`). Ahora `respaldo.py` exige el cliente de la misma versión mayor que el servidor y el CI instala el cliente 16 desde PGDG. CI en verde.
+- Paquete de prueba para Windows: `INICIAR_NEXIA.bat` (entorno de Python y dependencias) y `iniciar_nexia.py`. El lanzador pide la clave de PostgreSQL, crea la base `nexia_demo`, migra, crea la empresa de prueba con claves elegidas por el usuario, genera una clave al azar para `nexia_app` y abre el navegador. `distribucion/armar_paquete_prueba.sh` arma el ZIP. Lanzador probado en Linux (primera vez y segundo arranque); el .bat no se ha ejecutado en Windows.
 

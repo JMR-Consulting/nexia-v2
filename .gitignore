@@ -6,3 +6,4 @@ __pycache__/
 node_modules/
 frontend/dist/
 .pytest_cache/
+NEXIA_v2_prueba_windows.zip

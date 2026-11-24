@@ -1,0 +1,98 @@
+"""Arranque de prueba de NEX.IA v2 (Windows, Linux o macOS). Lo llama INICIAR_NEXIA.bat.
+
+1. Pide la conexión a PostgreSQL 16 (servidor, puerto, usuario administrador y su clave; la clave no se guarda).
+2. La primera vez crea la base nexia_demo y una empresa de prueba con su administrador (usted elige correo y clave).
+3. Aplica las migraciones (Alembic), genera una clave nueva al azar para nexia_app en cada arranque y levanta la API.
+4. Abre el navegador en http://localhost:8000. Para detener el sistema, cierre esta ventana o pulse Ctrl+C.
+
+No usa datos simulados: todo lo que vea en pantalla es lo que usted registre.
+"""
+import getpass
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from urllib.parse import quote
+
+import psycopg2
+from psycopg2 import sql
+
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+BACKEND = os.path.join(RAIZ, 'backend')
+BD = 'nexia_demo'
+PUERTO_WEB = 8000
+
+
+def preguntar(texto, defecto):
+    r = input(f'{texto} [{defecto}]: ').strip()
+    return r or defecto
+
+
+def clave_nueva(texto):
+    while True:
+        a = getpass.getpass(f'{texto} (mínimo 8 caracteres): ')
+        if len(a) < 8:
+            print('  Debe tener al menos 8 caracteres.'); continue
+        if getpass.getpass('  Repítala: ') != a:
+            print('  No coinciden.'); continue
+        return a
+
+
+def main():
+    print('NEX.IA v2 · arranque de prueba\n')
+    host = preguntar('Servidor PostgreSQL', 'localhost')
+    puerto = preguntar('Puerto', '5432')
+    usuario = preguntar('Usuario administrador de PostgreSQL', 'postgres')
+    clave = getpass.getpass(f'Clave de {usuario}: ')
+    base_admin = f'postgresql://{quote(usuario)}:{quote(clave)}@{host}:{puerto}'
+    try:
+        c = psycopg2.connect(base_admin + '/postgres')
+    except psycopg2.OperationalError as e:
+        sys.exit(f'\nNo se pudo conectar a PostgreSQL: {e}')
+    c.autocommit = True; k = c.cursor()
+    k.execute('SHOW server_version_num'); version = int(k.fetchone()[0])
+    if version < 160000:
+        sys.exit(f'\nNEX.IA v2 necesita PostgreSQL 16 o superior (este servidor es {version // 10000}).')
+    k.execute('SELECT 1 FROM pg_database WHERE datname = %s', (BD,))
+    if not k.fetchone():
+        print(f'\nCreando la base {BD}...')
+        k.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(BD)))
+    c.close()
+    url_bd = f'{base_admin}/{BD}'
+    print('Aplicando migraciones...')
+    r = subprocess.run([sys.executable, '-m', 'alembic', 'upgrade', 'head'], cwd=BACKEND, env=dict(os.environ, NEXIA_MIGRACION_URL=url_bd),
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('\nFallaron las migraciones:\n' + r.stderr[-2000:])
+    clave_app = secrets.token_hex(16)
+    c = psycopg2.connect(url_bd); c.autocommit = True; k = c.cursor()
+    k.execute(sql.SQL('ALTER ROLE nexia_app LOGIN PASSWORD {}').format(sql.Literal(clave_app)))
+    k.execute('SELECT count(*) FROM empresa')
+    if k.fetchone()[0] == 0:
+        print('\nPrimera vez: se crea la empresa de prueba «Confecciones Demo S.A.C.» (RUC 20555555551).')
+        correo = preguntar('Correo del administrador', 'admin@demo.pe')
+        clave_admin = clave_nueva('Clave del administrador')
+        correo_sup = preguntar('Correo del supervisor (aprueba operaciones sensibles)', 'supervisor@demo.pe')
+        clave_sup = clave_nueva('Clave del supervisor')
+        sys.path.insert(0, os.path.join(BACKEND, 'scripts'))
+        from configurar_empresa import configurar
+        c.autocommit = False
+        configurar(c, '20555555551', 'Confecciones Demo S.A.C.', correo, clave_admin, 'Administrador', correo_sup, clave_sup, 'contable')
+        c.commit()
+        print('Empresa creada.')
+    c.close()
+    entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
+                   NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')
+    print(f'\nNEX.IA v2 en http://localhost:{PUERTO_WEB}  (cierre esta ventana o pulse Ctrl+C para detenerlo)\n')
+    threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PUERTO_WEB}')).start()
+    try:
+        subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == '__main__':
+    main()

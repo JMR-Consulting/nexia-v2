@@ -1,0 +1,20 @@
+NEX.IA v2 - version de prueba (fase 2, rama fase2-culminacion). No apta para produccion.
+
+Requisitos (una sola vez):
+  1. PostgreSQL 16: https://www.postgresql.org/download/windows/ (instalador de EDB). Anote la clave de "postgres".
+  2. Python 3.12: https://www.python.org/downloads/ (marque "Add python.exe to PATH").
+  3. Conexion a internet la primera vez (descarga las librerias de Python).
+
+Para probar:
+  Doble clic en INICIAR_NEXIA.bat. Pide la clave de postgres; la primera vez crea la base nexia_demo y la empresa de
+  prueba, y le pide el correo y la clave del administrador y del supervisor. Luego abre el navegador en
+  http://localhost:8000. Para detener, cierre la ventana negra.
+
+Que se puede probar: inicio de sesion, tablero, terceros, plan de cuentas, periodos, asientos manuales, extorno,
+libro diario, libro mayor, balance de comprobacion, trazabilidad, usuarios, roles y permisos.
+Aun no: registro de documentos operativos (compras, almacen, produccion), motor de plantillas, exportacion a Excel/PDF.
+
+Notas:
+  - Cada arranque genera una clave nueva al azar para el rol nexia_app de PostgreSQL. No use este servidor para otra
+    instalacion de NEX.IA al mismo tiempo.
+  - No se guardan claves en archivos.
