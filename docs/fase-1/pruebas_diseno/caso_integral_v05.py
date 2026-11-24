@@ -265,6 +265,9 @@ class Caso:
         for s in ('contabilidad', 'costos'):
             self.q("SELECT evento_marcar_procesado(%s,%s)", (self.ev, s))
         self.commit()
+        self.conciliar(n, texto)
+
+    def conciliar(self, n, texto):
         self.cur.execute("SELECT control, clave, diferencia FROM conciliacion(%s) WHERE diferencia <> 0", (self.periodo,))
         malas = self.cur.fetchall()
         self.cur.execute("SELECT count(*) FROM conciliacion(%s)", (self.periodo,)); filas = self.cur.fetchone()[0]
@@ -462,7 +465,7 @@ def correr():
             k.c.rollback(); rech.append(str(ex).split()[0])
         k.ctx()
     assert rech == ['NX060', 'NX101'], rech
-    k.pasos.append((18, f'Cierre de noviembre: costos (sin O.S. con saldo, I13) y contabilidad. Prueba de inmutabilidad: costo con periodo 2026-11 → {rech[0]}; asiento del 30/11 → {rech[1]}'))
+    k.conciliar(18, f'Cierre de noviembre: costos (sin O.S. con saldo, I13) y contabilidad. Prueba de inmutabilidad: costo con periodo 2026-11 → {rech[0]}; asiento del 30/11 → {rech[1]}')
 
     # ================================ Diciembre 2026 ================================
     # 12. Embarque 1 (FOB, 03/12, TC 3.75)
@@ -532,7 +535,7 @@ def correr():
     assert aj['SEG'] == o['Ajuste desvalorización segundas dic'] and aj['SAL'] == o['Ajuste desvalorización saldos dic'], aj
     k.fin_paso(23, f"VNR al 31/12: segundas reversión {-aj['SEG']:,.2f} (≤ {prov['SEG']:,.2f} registrado); saldos +{aj['SAL']:,.2f} por la diferencia de factura")
     k.q("SELECT costo_periodo_cerrar('2026-12')"); k.q("SELECT periodo_cerrar('2026-12')"); k.commit()
-    k.pasos.append((24, 'Cierre de diciembre: costos y contabilidad'))
+    k.conciliar(24, 'Cierre de diciembre: costos y contabilidad')
 
     # ================================ Enero 2027 ================================
     d = k.documento('FE', '2027-01-10', 'venta.reconocida', 'USD', D('3.80'), serie='0002')

@@ -11,7 +11,11 @@ Convención de nombres: `R<ronda>_<fecha>_<contenido>_v<versión del diseño>.md
 | R2 | 23/11/2026 | `R2_2026-11-23_observaciones_revisor_sobre_v0.3.md` | Informe del revisor: verificación de R1 y 130 observaciones nuevas |
 | R2 | 23/11/2026 | `R2_2026-11-23_respuesta.md` | Respuesta (copia de `RESPUESTA_REVISION_2.md`) |
 | R3 | 23/11/2026 | `../PAQUETE_REVISION_FASE1_R3_v0.4.md` | Paquete para la tercera revisión (diseño v0.4) |
-| R3 | — | `R3_<fecha>_observaciones_revisor_sobre_v0.4.md` | Pendiente: informe del revisor |
+| R3 | 23/11/2026 | `R3_2026-11-23_observaciones_revisor_sobre_v0.4.md` | Informe del revisor: 96 observaciones (271–366) y aprobación condicionada |
+| R3 | 23/11/2026 | `R3_2026-11-23_instrucciones_y_autorizacion_v0.5.md` | Instrucción de Pablo posterior a R3 (prioridades, decisiones aprobadas, alcance autorizado) |
+| R3 | 23/11/2026 | `R3_2026-11-23_respuesta.md` | Respuesta (copia de `RESPUESTA_REVISION_3.md`) |
+| R4 | 23/11/2026 | `../PAQUETE_REVISION_FASE1_R4_v0.5.md` | Paquete para la cuarta revisión (diseño v0.5), armado con `armar_paquete_r4.sh` |
+| R4 | — | `R4_<fecha>_observaciones_revisor_sobre_v0.5.md` | Pendiente: informe del revisor |
 
 Registro de rondas e instrucción para el revisor: `REGISTRO_E_INSTRUCCIONES.md`. El paquete se arma con `armar_paquete.sh`.
 

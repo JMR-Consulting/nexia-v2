@@ -57,3 +57,14 @@ Se entrega `PAQUETE_REVISION_FASE1_R3_v0.4.md`. Copiar tal cual:
 > 2. **Observaciones nuevas**, numeradas desde 271, con documento y sección, observación, gravedad (crítica / alta / media / baja) y propuesta concreta.
 >
 > Revisa el DDL como código ejecutable (no hace falta ejecutarlo mentalmente: los resultados reales están en `RESULTADOS_PRUEBAS_v0.4.md`, y puedes señalar pruebas que falten o que no prueben lo que dicen). Revisa en el caso integral que ningún costo se capitalice dos veces y que las conciliaciones sean correctas en PCGE y NIC 2. Al final, máximo 5 líneas: ¿el diseño está apto para iniciar la fase 2 (núcleo, plataforma y contabilidad)? No repitas el contenido del documento ni hagas elogios.
+
+## R4 · instrucción para el revisor (diseño v0.5)
+
+> Revisa `PAQUETE_REVISION_FASE1_R4_v0.5.md`. El alcance acordado para R4 son los bloqueantes de la fase 2 y las regresiones.
+>
+> Responde en español, en dos tablas:
+> 1. **Verificación**: una fila por cada observación de `RESPUESTA_REVISION_3.md` (271–366), con N.°, ¿resuelta? (sí / parcial / no), evidencia que revisaste (prueba T##, paso CI-n u objeto del DDL), comentario.
+> 2. **Observaciones nuevas**, numeradas desde 367, solo si bloquean la fase 2 o son regresiones de v0.4, con documento y sección, observación, gravedad y propuesta concreta.
+>
+> Los resultados reales están en `RESULTADOS_PRUEBAS_v0.5.md` (95 pruebas) y `CASO_INTEGRAL_CONTABLE_v0.5.md`; los scripts que los producen van al final del paquete. Puntos que piden tu criterio: el reparto de la diferencia tardía sobre 1,500 prendas en lugar de 1,450 (P-42, consecuencia de D-061) y el registro del CIF no absorbido en 6924 contra 79 (D-064).
+
