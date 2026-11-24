@@ -21,3 +21,10 @@
 - Motor contable: plantillas en código con códigos cortos, 9 de 16 sin uso; cierre de OP genera solo 21/71 y falla en silencio.
 - Inventario en `docs/fase-0/INVENTARIO_V31.md`.
 - Siguiente: seguir los 33 documentos hasta su asiento y su pantalla; cobertura del frontend; estructura de datos de clientes para la migración.
+
+## 2026-11-23 · Correcciones entregadas para la v31
+
+- Pablo aplica él mismo las correcciones a la v31 (los técnicos no intervienen). Se le entregó `v31-correcciones-fase0.patch` con instrucciones.
+- Corrige: modelo duplicado `diferencias_cambio` (vuelven a correr 110 pruebas de auth) y cierre de OP sin asiento (ahora 422 si el asiento falla; cuentas 211101/711101).
+- Suite v31 con el parche: 1,363 pasan, 0 errores, 11 fallas previas (10 de arquitectura y 1 dependiente del orden).
+- Hallazgo nuevo: hay dos rutas para cerrar una OP sobre la misma tabla; `costos/lote_service.py` la cierra sin ningún asiento.
