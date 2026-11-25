@@ -1,0 +1,3340 @@
+-- =====================================================================================
+-- NEX.IA v2 · DDL · Fase 2 (núcleo, plataforma y contabilidad) · v0.10
+-- v0.10 (observación 382, migración 0002): el asiento automático lo genera asiento_proyectar desde los hechos del evento y la
+-- plantilla vigente (sección final); cuenta contable del objeto de costo con historia y reclasificación; ME por partidas.
+-- v0.9 (observaciones 385 y 386): la fuente de una línea económica es una operación registrada por el propio módulo
+-- dueño (operacion_fuente): identificador generado por la base, registro solo por las funciones del módulo, que se
+-- ejecutan con su rol (nexia_mod_<módulo>), única por registro del módulo e inmutable. La acumulación de costo debe
+-- coincidir con la fuente de su línea en tipo e identificador a la vez, con comparación segura frente a NULL.
+-- v0.8 (cierre definitivo de R4, observaciones 383 y 384): cada línea económica declara cómo se valoriza
+-- (declarada, por el motor o sin valor en kárdex), con cantidad obligatoria en kárdex e importe obligatorio cuando es
+-- declarada; los materiales ajenos y los lotes del libro de costos no se capitalizan en kárdex. Las líneas solo se
+-- declaran por función, con el permiso de confirmar el documento, desde el módulo dueño y con una operación fuente
+-- única de ese módulo; la aplicación no las escribe directamente.
+-- v0.7 (verificación del cierre de R4 y observaciones 369–382): líneas económicas del documento como fuente de los
+-- efectos obligatorios (370, 374); regla contable serializada con la activación y suspensión (371); contabilización
+-- directa con permiso (377); duración máxima de sesión (369); auditoría solo por trigger (372); huella canónica (373);
+-- cronología verificada después de bloquear el ámbito de valoración (375); idempotencia sin carrera (376).
+-- v0.6 (revisión R4, críticas 367, 368, 370, 371, 377): escritura de roles, permisos, licencias, periodos y
+-- configuración sensible solo por funciones con permiso y aprobación; sin credenciales nulas; efectos obligatorios
+-- íntegros en sentido y en importe; una sola regla de obligación contable; Contabilidad suspendida no admite escrituras.
+-- v0.5: contexto de seguridad no falsificable, autorizaciones por credencial, privilegios mínimos,
+-- concurrencia en asientos, objetos y periodos, reclamo de eventos, efectos obligatorios atómicos,
+-- conciliación por fuente, objeto y periodo (revisión R3).
+-- PostgreSQL 16. Ejecutable de punta a punta sobre una base vacía:
+--   psql -v ON_ERROR_STOP=1 -f DDL_FASE2_v0.9.sql
+-- No es código productivo: es el esquema de diseño que se convierte en migraciones Alembic
+-- al iniciar la fase 2. Cada bloque indica las observaciones de la revisión R2 que atiende.
+-- =====================================================================================
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- vigencias sin superposición (203, 268)
+CREATE EXTENSION IF NOT EXISTS pgcrypto;     -- gen_random_uuid en pruebas; la app usa UUID v7
+
+-- -------------------------------------------------------------------------------------
+-- 0. Roles y contexto de seguridad (182–186)
+-- -------------------------------------------------------------------------------------
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexia_app') THEN
+    -- Sin credencial en el DDL (274): el despliegue habilita LOGIN y fija la clave desde el gestor de secretos;
+    -- las pruebas lo hacen con su propio script de arranque
+    CREATE ROLE nexia_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+  -- Dueño de las funciones del motor (SECURITY DEFINER): única vía para escribir kárdex, libro de costos y estados
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexia_motor') THEN
+    CREATE ROLE nexia_motor NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+  -- Dueño de sesiones y contexto: única vía para fijar empresa y usuario de una transacción
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexia_seguridad') THEN
+    CREATE ROLE nexia_seguridad NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+
+-- Contexto de seguridad (v0.5, R3): ya no vive en variables de sesión que la aplicación puede fijar con
+-- set_config. Vive en `contexto_transaccion`, escrita solo por `set_contexto(token)` (SECURITY DEFINER de
+-- nexia_seguridad) tras validar una sesión abierta con credenciales. La fila queda atada al proceso y a la
+-- transacción: al terminar la transacción deja de valer, aunque la conexión se reutilice.
+CREATE TABLE sesion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id uuid NOT NULL,
+  empresa_id uuid NOT NULL,
+  tipo text NOT NULL DEFAULT 'usuario' CHECK (tipo IN ('usuario','servicio')),
+  token_hash bytea NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+  abierta_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  expira_en timestamptz NOT NULL,
+  revocada boolean NOT NULL DEFAULT false,
+  CHECK (expira_en > abierta_en)
+);
+CREATE UNLOGGED TABLE contexto_transaccion (
+  pid integer PRIMARY KEY,
+  xact xid8 NOT NULL,
+  empresa_id uuid NOT NULL,
+  usuario_id uuid NOT NULL,
+  sesion_id uuid NOT NULL,
+  origen text NOT NULL CHECK (origen IN ('usuario','sistema','tarea','migracion'))
+);
+
+-- Lectura del contexto: solo vale si es del mismo proceso y de la misma transacción (183, R3)
+CREATE FUNCTION app_empresa_id() RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v uuid;
+BEGIN
+  SELECT empresa_id INTO v FROM contexto_transaccion WHERE pid = pg_backend_pid() AND xact = pg_current_xact_id_if_assigned();
+  RETURN v;
+END $$;
+CREATE FUNCTION app_usuario_id() RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v uuid;
+BEGIN
+  SELECT usuario_id INTO v FROM contexto_transaccion WHERE pid = pg_backend_pid() AND xact = pg_current_xact_id_if_assigned();
+  RETURN v;
+END $$;
+CREATE FUNCTION app_origen() RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v text;
+BEGIN
+  SELECT origen INTO v FROM contexto_transaccion WHERE pid = pg_backend_pid() AND xact = pg_current_xact_id_if_assigned();
+  RETURN v;
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- 1. Catálogos globales (sin empresa_id; la app solo los lee)
+-- -------------------------------------------------------------------------------------
+CREATE TABLE usuario (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  correo text NOT NULL UNIQUE CHECK (length(correo) BETWEEN 3 AND 254 AND correo LIKE '%@%'),
+  nombre text NOT NULL CHECK (length(nombre) BETWEEN 1 AND 120),
+  clave_hash text NOT NULL,
+  activo boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE permiso (
+  codigo text PRIMARY KEY CHECK (codigo ~ '^[a-z_]+\.[a-z_]+\.[a-z_]+$'),
+  modulo text NOT NULL,
+  descripcion text NOT NULL,
+  sensible boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE permiso_incompatible (
+  permiso_a text NOT NULL REFERENCES permiso(codigo),
+  permiso_b text NOT NULL REFERENCES permiso(codigo),
+  PRIMARY KEY (permiso_a, permiso_b),
+  CHECK (permiso_a < permiso_b)
+);
+
+CREATE TABLE unidad (
+  codigo text PRIMARY KEY CHECK (length(codigo) BETWEEN 1 AND 3),
+  nombre text NOT NULL,
+  magnitud text NOT NULL CHECK (magnitud IN ('masa','longitud','unidad','volumen','tiempo','servicio'))
+);
+
+-- Ediciones y módulos (260, 261)
+CREATE TABLE modulo (
+  codigo text PRIMARY KEY CHECK (codigo ~ '^[a-z_]{3,30}$'),
+  nombre text NOT NULL,
+  capa text NOT NULL CHECK (capa IN ('nucleo','plataforma','modulo'))
+);
+CREATE TABLE modulo_dependencia (
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  requiere text NOT NULL REFERENCES modulo(codigo),
+  obligatoria boolean NOT NULL,           -- false = integración opcional por contrato
+  PRIMARY KEY (modulo, requiere),
+  CHECK (modulo <> requiere)
+);
+CREATE FUNCTION tg_dependencia_sin_ciclo() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (WITH RECURSIVE c(m) AS (SELECT NEW.requiere UNION SELECT d.requiere FROM modulo_dependencia d JOIN c ON d.modulo = c.m)
+             SELECT 1 FROM c WHERE m = NEW.modulo) THEN
+    RAISE EXCEPTION 'NX027 la dependencia % → % forma un ciclo', NEW.modulo, NEW.requiere;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER dependencia_sin_ciclo BEFORE INSERT OR UPDATE ON modulo_dependencia FOR EACH ROW EXECUTE FUNCTION tg_dependencia_sin_ciclo();
+
+CREATE TABLE edicion (
+  codigo text PRIMARY KEY CHECK (codigo IN ('confeccion','textil','manufactura','comercial','contable','export','enterprise')),
+  nombre text NOT NULL
+);
+CREATE TABLE edicion_modulo (
+  edicion text NOT NULL REFERENCES edicion(codigo),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  incluido boolean NOT NULL,              -- true incluido; false adicional que se puede contratar
+  PRIMARY KEY (edicion, modulo)
+);
+
+-- -------------------------------------------------------------------------------------
+-- 2. Núcleo por empresa
+-- -------------------------------------------------------------------------------------
+CREATE TABLE empresa (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  ruc char(11) NOT NULL UNIQUE CHECK (ruc ~ '^(10|15|17|20)[0-9]{9}$'),
+  razon_social text NOT NULL CHECK (length(razon_social) BETWEEN 1 AND 200),
+  moneda_funcional char(3) NOT NULL DEFAULT 'PEN' CHECK (moneda_funcional ~ '^[A-Z]{3}$'),
+  activa boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE rol (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL CHECK (codigo ~ '^[a-z_]{2,40}$'),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+CREATE TABLE rol_permiso (
+  empresa_id uuid NOT NULL,
+  rol_id uuid NOT NULL,
+  permiso text NOT NULL REFERENCES permiso(codigo),
+  PRIMARY KEY (empresa_id, rol_id, permiso),
+  FOREIGN KEY (empresa_id, rol_id) REFERENCES rol(empresa_id, id)
+);
+CREATE TABLE usuario_empresa_rol (
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  usuario_id uuid NOT NULL REFERENCES usuario(id),
+  rol_id uuid NOT NULL,
+  PRIMARY KEY (empresa_id, usuario_id, rol_id),
+  FOREIGN KEY (empresa_id, rol_id) REFERENCES rol(empresa_id, id)
+);
+
+CREATE TABLE modulo_empresa (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  edicion text REFERENCES edicion(codigo),
+  estado text NOT NULL CHECK (estado IN ('activo','en_cierre','suspendido')),
+  fecha_corte date,                       -- frontera de corte al activar con historia (262)
+  activado_en timestamptz NOT NULL DEFAULT clock_timestamp(),   -- 291: separa lo que entró en saldos iniciales
+  vigencia daterange NOT NULL,
+  UNIQUE (empresa_id, id),
+  EXCLUDE USING gist (empresa_id WITH =, modulo WITH =, vigencia WITH &&)
+);
+
+CREATE TABLE tercero (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  tipo_documento char(1) NOT NULL CHECK (tipo_documento IN ('0','1','4','6','7','A')),
+  numero_documento text NOT NULL CHECK (length(numero_documento) BETWEEN 1 AND 15),
+  nombre text NOT NULL CHECK (length(nombre) BETWEEN 1 AND 250),
+  es_cliente boolean NOT NULL DEFAULT false,
+  es_proveedor boolean NOT NULL DEFAULT false,
+  es_trabajador boolean NOT NULL DEFAULT false,
+  es_taller boolean NOT NULL DEFAULT false,
+  UNIQUE (empresa_id, tipo_documento, numero_documento), UNIQUE (empresa_id, id)
+);
+
+CREATE TABLE rubro (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL,
+  nombre text NOT NULL,
+  afecta_almacen boolean NOT NULL,
+  metodo_valuacion text NOT NULL CHECK (metodo_valuacion IN ('promedio','identificacion_especifica')),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+
+CREATE TABLE item (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  codigo text NOT NULL CHECK (length(codigo) BETWEEN 1 AND 40),
+  descripcion text NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('hilo','tela','avio','prenda','servicio','suministro','otro')),
+  unidad_base text NOT NULL REFERENCES unidad(codigo),
+  rubro_id uuid NOT NULL,
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id) REFERENCES empresa(id),
+  FOREIGN KEY (empresa_id, rubro_id) REFERENCES rubro(empresa_id, id)
+);
+
+-- Conversión histórica por ítem (167): sin superposición de vigencias
+CREATE TABLE item_unidad (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  item_id uuid NOT NULL,
+  unidad text NOT NULL REFERENCES unidad(codigo),
+  factor_a_base numeric(20,9) NOT NULL CHECK (factor_a_base > 0),
+  vigencia daterange NOT NULL,
+  UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, item_id) REFERENCES item(empresa_id, id),
+  EXCLUDE USING gist (empresa_id WITH =, item_id WITH =, unidad WITH =, vigencia WITH &&)
+);
+
+CREATE TABLE centro_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL,
+  nombre text NOT NULL,
+  destino text NOT NULL CHECK (destino IN ('produccion','administracion','ventas','financiero')),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+
+CREATE TABLE almacen (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('propio','en_tercero','saldos','segundas','tienda','transito')),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+CREATE TABLE ubicacion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  almacen_id uuid NOT NULL,
+  codigo text NOT NULL,
+  custodio_tercero_id uuid,
+  UNIQUE (empresa_id, almacen_id, codigo), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, almacen_id) REFERENCES almacen(empresa_id, id),
+  FOREIGN KEY (empresa_id, custodio_tercero_id) REFERENCES tercero(empresa_id, id)
+);
+
+-- -------------------------------------------------------------------------------------
+-- 3. Documentos, máquina de estados y numeración (189–194)
+-- -------------------------------------------------------------------------------------
+CREATE TABLE tipo_documento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL,
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  requiere_numero boolean NOT NULL DEFAULT true,
+  maquina_version integer NOT NULL DEFAULT 1 CHECK (maquina_version >= 1),
+  maquina_publicada integer NOT NULL DEFAULT 0 CHECK (maquina_publicada >= 0 AND maquina_publicada <= maquina_version),   -- 297
+  -- Efectos obligatorios al confirmar (R3, atomicidad): se verifican al commit
+  efectos text[] NOT NULL DEFAULT '{}' CHECK (efectos <@ ARRAY['evento','kardex','costo','asiento']::text[]),
+  -- 370: tipos de evento que dan sentido a la confirmación; obligatorio si el tipo exige evento
+  eventos_confirmacion text[] NOT NULL DEFAULT '{}',
+  CHECK (NOT ('evento' = ANY (efectos)) OR cardinality(eventos_confirmacion) > 0),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+-- Máquina de estados relacional y versionada (194): reemplaza el JSONB libre
+CREATE TABLE tipo_documento_transicion (
+  empresa_id uuid NOT NULL,
+  tipo_documento_id uuid NOT NULL,
+  maquina_version integer NOT NULL CHECK (maquina_version >= 1),
+  estado_origen text NOT NULL,
+  estado_destino text NOT NULL,
+  permiso text NOT NULL REFERENCES permiso(codigo),
+  requiere_autorizacion boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (empresa_id, tipo_documento_id, maquina_version, estado_origen, estado_destino),
+  FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id),
+  CHECK (estado_origen <> estado_destino)
+);
+
+CREATE FUNCTION tg_maquina_publicada() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_pub int; r record;
+BEGIN
+  r := CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  SELECT maquina_publicada INTO v_pub FROM tipo_documento WHERE empresa_id = r.empresa_id AND id = r.tipo_documento_id;
+  IF r.maquina_version <= v_pub OR (TG_OP = 'UPDATE' AND OLD.maquina_version <= v_pub) THEN
+    RAISE EXCEPTION 'NX039 la máquina de estados versión % está publicada: cree una versión nueva (297)', r.maquina_version;
+  END IF;
+  RETURN r;
+END $$;
+CREATE TRIGGER maquina_publicada BEFORE INSERT OR UPDATE OR DELETE ON tipo_documento_transicion FOR EACH ROW EXECUTE FUNCTION tg_maquina_publicada();
+
+CREATE TABLE correlativo (
+  empresa_id uuid NOT NULL,
+  tipo_documento_id uuid NOT NULL,
+  serie text NOT NULL CHECK (serie ~ '^[A-Z0-9]{1,4}$'),
+  ultimo_numero bigint NOT NULL DEFAULT 0 CHECK (ultimo_numero >= 0),
+  PRIMARY KEY (empresa_id, tipo_documento_id, serie),
+  FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id)
+);
+
+CREATE TABLE documento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  tipo_documento_id uuid NOT NULL,
+  maquina_version integer NOT NULL DEFAULT 1,
+  serie text,
+  numero bigint CHECK (numero > 0),                                      -- 190
+  fecha_operativa date NOT NULL,
+  fecha_contable date,
+  tercero_id uuid,
+  tercero_snapshot jsonb,
+  moneda char(3) NOT NULL CHECK (moneda ~ '^[A-Z]{3}$'),                -- 191
+  tipo_cambio numeric(12,6) CHECK (tipo_cambio > 0),                     -- 191, 214
+  estado text NOT NULL DEFAULT 'borrador',
+  UNIQUE (empresa_id, tipo_documento_id, serie, numero), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, tipo_documento_id) REFERENCES tipo_documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, tercero_id) REFERENCES tercero(empresa_id, id),
+  CHECK ((serie IS NULL) = (numero IS NULL))
+);  -- serie y número obligatorios fuera de borrador según el tipo (189, 295): trigger documento_validar
+
+CREATE TABLE documento_transicion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  documento_id uuid NOT NULL,
+  estado_anterior text NOT NULL,
+  estado_nuevo text NOT NULL,
+  usuario_id uuid NOT NULL REFERENCES usuario(id),
+  autorizado_por uuid REFERENCES usuario(id),
+  motivo text,
+  ocurrido_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  CHECK (autorizado_por IS NULL OR autorizado_por <> usuario_id)          -- 192
+);
+
+-- 385 (v0.9): operación fuente. La registra el módulo dueño del documento, con su rol propio, desde sus funciones
+-- autorizadas: la aplicación no puede insertarla. El identificador lo genera la base (no se acepta uno del cliente);
+-- (módulo, tipo, referencia) identifica el registro operativo del módulo y es único, de modo que la misma operación no
+-- se registra dos veces. La plataforma no lee tablas de los módulos (D-013): el módulo verifica su propio registro
+-- antes de llamar, y la plataforma verifica empresa, módulo, documento, usuario e inmutabilidad.
+CREATE TABLE operacion_fuente (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  tipo text NOT NULL CHECK (tipo ~ '^[a-z0-9_]{2,40}$'),
+  referencia text NOT NULL CHECK (length(referencia) BETWEEN 1 AND 200),
+  documento_id uuid NOT NULL,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (empresa_id, modulo, tipo, referencia), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)
+);
+
+-- 370, 374 (v0.7): líneas económicas del documento. El módulo dueño del documento declara, mientras está en borrador
+-- o en la misma transacción que lo confirma, qué efecto produce cada línea y por cuánto. Los efectos de kárdex y de
+-- costo se atan a su línea por la clave económica concepto:documento:línea; el asiento, por su total. Al confirmar se
+-- exige que cada línea tenga su efecto con la cantidad y el importe declarados y que no haya efectos sin línea.
+CREATE TABLE documento_linea (
+  empresa_id uuid NOT NULL,
+  documento_id uuid NOT NULL,
+  efecto text NOT NULL CHECK (efecto IN ('kardex','costo','asiento')),
+  concepto text NOT NULL CHECK (concepto ~* '^[a-z0-9_-]{1,40}$'),
+  linea integer NOT NULL CHECK (linea BETWEEN 1 AND 999999),
+  -- 383 (v0.8): cómo se valoriza la línea. 'declarada': el documento fija el importe (cero es un importe válido);
+  -- 'motor': el importe lo calcula el motor de valoración (salidas al costo, transferencias, distribuciones, ventas,
+  -- bajas) y se verifica contra los demás subsistemas; 'sin_valor': kárdex físico de un lote ajeno (material del
+  -- cliente) o del libro de costos, que no se capitaliza en kárdex. Importe NULL nunca significa cero.
+  valorizacion text NOT NULL CHECK (valorizacion IN ('declarada','motor','sin_valor')),
+  cantidad numeric(20,6) CHECK (cantidad > 0),
+  importe numeric(18,2) CHECK (importe >= 0),
+  -- 384 (v0.8): operación fuente del módulo dueño (p. ej. compras.oc_linea); una fuente da un solo efecto de cada clase
+  fuente_tipo text NOT NULL CHECK (fuente_tipo ~ '^[a-z_]+\.[a-z0-9_]+$'),
+  fuente_id uuid NOT NULL,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (empresa_id, documento_id, efecto, concepto, linea),
+  UNIQUE (empresa_id, efecto, fuente_tipo, fuente_id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, fuente_id) REFERENCES operacion_fuente(empresa_id, id),     -- 385: la fuente existe
+  CHECK (efecto <> 'kardex' OR cantidad IS NOT NULL),                                     -- 383
+  CHECK ((valorizacion = 'declarada') = (importe IS NOT NULL)),                           -- 383: declarada ⇔ importe informado
+  CHECK (efecto <> 'costo' OR valorizacion IN ('declarada','motor')),
+  CHECK (efecto <> 'asiento' OR (valorizacion = 'declarada' AND importe > 0 AND cantidad IS NULL))
+);
+
+-- -------------------------------------------------------------------------------------
+-- 4. Eventos: outbox, secuencia por agregado, entrega por suscriptor y cursor (175–181)
+-- -------------------------------------------------------------------------------------
+CREATE TABLE secuencia_agregado (
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  agregado_tipo text NOT NULL,
+  agregado_id uuid NOT NULL,
+  ultima bigint NOT NULL DEFAULT 0 CHECK (ultima >= 0),
+  PRIMARY KEY (empresa_id, agregado_tipo, agregado_id)
+);
+
+CREATE TABLE evento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  tipo text NOT NULL CHECK (tipo ~ '^[a-z_]+\.[a-z_]+$'),
+  version_esquema integer NOT NULL CHECK (version_esquema >= 1),
+  agregado_tipo text NOT NULL,
+  agregado_id uuid NOT NULL,
+  secuencia bigint NOT NULL CHECK (secuencia > 0),                       -- 181
+  documento_id uuid,
+  datos jsonb NOT NULL,
+  compensa_evento_id uuid,
+  ocurrido_en timestamptz NOT NULL,
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  usuario_id uuid NOT NULL REFERENCES usuario(id),
+  UNIQUE (empresa_id, agregado_tipo, agregado_id, secuencia), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, compensa_evento_id) REFERENCES evento(empresa_id, id),   -- 175
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),      -- 178
+  CHECK (compensa_evento_id IS NULL OR compensa_evento_id <> id)
+);
+
+CREATE TABLE evento_entrega (
+  empresa_id uuid NOT NULL,                                                -- 176
+  evento_id uuid NOT NULL,
+  suscriptor text NOT NULL,
+  estado text NOT NULL CHECK (estado IN ('pendiente','procesado','error','descartado')),
+  intentos integer NOT NULL DEFAULT 0 CHECK (intentos >= 0),
+  ultimo_error text,
+  siguiente_intento timestamptz,
+  procesado_en timestamptz,
+  PRIMARY KEY (empresa_id, suscriptor, evento_id),
+  FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id),
+  CHECK ((estado = 'procesado') = (procesado_en IS NOT NULL))
+);
+
+-- Cursor por suscriptor y agregado: detecta secuencias faltantes (180)
+CREATE TABLE suscriptor_cursor (
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  suscriptor text NOT NULL,
+  agregado_tipo text NOT NULL,
+  agregado_id uuid NOT NULL,
+  ultima_secuencia bigint NOT NULL DEFAULT 0 CHECK (ultima_secuencia >= 0),
+  PRIMARY KEY (empresa_id, suscriptor, agregado_tipo, agregado_id)
+);
+
+-- -------------------------------------------------------------------------------------
+-- 5. Motor de costos (141–160, I1–I14)
+-- -------------------------------------------------------------------------------------
+-- Componentes de costo configurables (157); elegibilidad NIC 2 (259, I14)
+CREATE TABLE componente_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo text NOT NULL CHECK (codigo ~ '^[a-z_]{2,40}$'),
+  naturaleza text NOT NULL CHECK (naturaleza IN ('material','mano_obra','servicio','cif_variable','cif_fijo')),   -- 147
+  capitalizable boolean NOT NULL,          -- false: capacidad ociosa, merma anormal, gasto de venta (I14)
+  fuentes_permitidas text[] NOT NULL DEFAULT '{}',   -- 309: fuentes económicas que pueden alimentarlo (vacío = cualquiera)
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+
+-- Tipos de objeto de costo: globales o de la misma empresa (154), indicadores efectivos (153)
+CREATE TABLE tipo_objeto_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid REFERENCES empresa(id),
+  codigo text NOT NULL CHECK (codigo ~ '^[a-z_]{2,40}$'),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  puede_tener_padre boolean NOT NULL DEFAULT false,
+  puede_ser_padre boolean NOT NULL DEFAULT false,
+  recibe_transferencias boolean NOT NULL DEFAULT true,
+  controla_inventario boolean NOT NULL DEFAULT false,
+  transitorio boolean NOT NULL DEFAULT false,     -- debe quedar en cero al cerrarse (I13)
+  UNIQUE NULLS NOT DISTINCT (empresa_id, codigo),  -- 267: sin UUID centinela
+  UNIQUE (id, empresa_id)
+);
+
+CREATE TABLE objeto_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  tipo_id uuid NOT NULL REFERENCES tipo_objeto_costo(id),
+  codigo text NOT NULL,
+  referencia_id uuid,                     -- documento del módulo (OP, partida, O.S.)
+  lote_id uuid,                           -- lote controlado (partida)
+  estado text NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto','cerrado','cancelado')),
+  cerrado_en_periodo char(7),
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id)
+);
+
+-- Pertenencia versionada hijo → padre (151); sin ciclos ni concurrencia que los cree (152)
+CREATE TABLE objeto_costo_pertenencia (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  hijo_id uuid NOT NULL,
+  padre_id uuid NOT NULL,
+  vigencia daterange NOT NULL,
+  congelada boolean NOT NULL DEFAULT false,  -- true cuando el padre cerró: no se modifica
+  FOREIGN KEY (empresa_id, hijo_id) REFERENCES objeto_costo(empresa_id, id),
+  FOREIGN KEY (empresa_id, padre_id) REFERENCES objeto_costo(empresa_id, id),
+  CHECK (hijo_id <> padre_id),
+  EXCLUDE USING gist (empresa_id WITH =, hijo_id WITH =, vigencia WITH &&)
+);
+
+-- Cabecera de operación (145): una por efecto económico, con clave idempotente (142, I7)
+CREATE TABLE operacion_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  -- Identidad económica canónica (299): concepto:documento:línea. Repetir la clave con otro contenido se rechaza (289)
+  clave_idempotente text NOT NULL,
+  huella bytea NOT NULL CHECK (length(huella) = 32),
+  tipo text NOT NULL CHECK (tipo IN ('acumulacion','transferencia','distribucion','venta','baja','compensacion')),
+  evento_id uuid,
+  documento_id uuid NOT NULL,
+  periodo char(7) NOT NULL CHECK (periodo ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  base_reparto text,                       -- distribución: kg, prendas, minutos (269)
+  fuente_tipo text,                        -- acumulación: compra, planilla, conformidad, cif (143)
+  fuente_id uuid,
+  compensa_operacion_id uuid,
+  referencia_operacion_id uuid,           -- ajuste de costo vendido: venta a la que corrige (237)
+  autorizado_por uuid REFERENCES usuario(id),
+  motivo text,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (empresa_id, clave_idempotente), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id),          -- 177
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, compensa_operacion_id) REFERENCES operacion_costo(empresa_id, id),
+  FOREIGN KEY (empresa_id, referencia_operacion_id) REFERENCES operacion_costo(empresa_id, id),
+  CHECK (clave_idempotente ~* '^[a-z0-9_-]+:[0-9a-f-]{36}:[0-9]{1,6}$' AND split_part(clave_idempotente, ':', 2) = documento_id::text),
+  CHECK (tipo <> 'distribucion' OR base_reparto IS NOT NULL),
+  CHECK (tipo <> 'acumulacion' OR (fuente_tipo IS NOT NULL AND fuente_id IS NOT NULL)),
+  CHECK ((tipo = 'compensacion') = (compensa_operacion_id IS NOT NULL)),
+  CHECK (tipo <> 'compensacion' OR (autorizado_por IS NOT NULL AND motivo IS NOT NULL)),       -- 149
+  CHECK (compensa_operacion_id IS NULL OR compensa_operacion_id <> id)
+);
+-- Una operación solo se compensa una vez (I10, 149)
+CREATE UNIQUE INDEX operacion_costo_compensa_uq ON operacion_costo (empresa_id, compensa_operacion_id) WHERE compensa_operacion_id IS NOT NULL;
+-- Una fuente económica se reconoce una sola vez (I7, 252)
+CREATE UNIQUE INDEX operacion_costo_fuente_uq ON operacion_costo (empresa_id, fuente_tipo, fuente_id) WHERE tipo = 'acumulacion';
+
+CREATE TABLE movimiento_costo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  operacion_id uuid NOT NULL,
+  linea smallint NOT NULL CHECK (linea >= 1),
+  objeto_costo_id uuid NOT NULL,
+  componente_id uuid NOT NULL,
+  importe numeric(18,2) NOT NULL CHECK (importe <> 0),
+  cantidad numeric(20,6),
+  movimiento_inventario_id uuid,          -- vínculo atómico con el kárdex (171)
+  UNIQUE (empresa_id, operacion_id, linea), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, operacion_id) REFERENCES operacion_costo(empresa_id, id),   -- 146
+  FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id),
+  FOREIGN KEY (empresa_id, componente_id) REFERENCES componente_costo(empresa_id, id)
+);
+CREATE INDEX movimiento_costo_saldo_ix ON movimiento_costo (empresa_id, objeto_costo_id, componente_id);
+
+-- -------------------------------------------------------------------------------------
+-- 6. Kárdex único (161–172)
+-- -------------------------------------------------------------------------------------
+CREATE TABLE lote (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  item_id uuid NOT NULL,
+  codigo text NOT NULL,
+  origen text NOT NULL CHECK (origen IN ('compra','partida','transformacion','cliente','saldo_inicial','ajuste')),
+  propietario_tercero_id uuid,            -- NULL = la empresa
+  -- Dónde vive el valor: 'kardex' para material comprado (cuentas 20, 24, 25); 'libro_costos' para producto
+  -- en proceso, terminado y subproductos (cuentas 21, 22, 23): su kárdex es físico y su valor está en el objeto de costo (I9)
+  valoracion text NOT NULL DEFAULT 'kardex' CHECK (valoracion IN ('kardex','libro_costos')),
+  fecha date NOT NULL,
+  UNIQUE (empresa_id, item_id, codigo), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, item_id) REFERENCES item(empresa_id, id),
+  FOREIGN KEY (empresa_id, propietario_tercero_id) REFERENCES tercero(empresa_id, id),
+  CHECK (origen <> 'cliente' OR propietario_tercero_id IS NOT NULL)        -- 164
+);
+ALTER TABLE objeto_costo ADD FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id);
+
+CREATE TABLE movimiento_inventario (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  clave_idempotente text NOT NULL,
+  huella bytea NOT NULL CHECK (length(huella) = 32),
+  documento_id uuid NOT NULL,
+  evento_id uuid,
+  tipo text NOT NULL CHECK (tipo IN ('ingreso','consumo','transferencia','devolucion','perdida','venta','ajuste_mas','ajuste_menos','custodia','compensacion')),
+  lote_id uuid NOT NULL,
+  ubicacion_origen_id uuid,
+  ubicacion_destino_id uuid,
+  objeto_costo_id uuid,                   -- consumo: a qué objeto entra el costo
+  cantidad numeric(20,6) NOT NULL CHECK (cantidad > 0),
+  unidad text NOT NULL REFERENCES unidad(codigo),
+  factor_aplicado numeric(20,9) NOT NULL CHECK (factor_aplicado > 0),          -- 167
+  cantidad_base numeric(20,6) NOT NULL CHECK (cantidad_base > 0),
+  costo_total numeric(18,2) NOT NULL CHECK (costo_total >= 0),                 -- 168: importe definitivo
+  costo_unitario numeric(24,10) GENERATED ALWAYS AS (round(costo_total / cantidad_base, 10)) STORED,
+  custodio_entrega uuid REFERENCES usuario(id),          -- custodia y recepción confirmada (R1-10)
+  custodio_recibe uuid REFERENCES usuario(id),
+  recepcion_confirmada_en timestamptz,
+  compensa_movimiento_id uuid,
+  fecha date NOT NULL,
+  UNIQUE (empresa_id, clave_idempotente), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id),                  -- 177
+  FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id),
+  FOREIGN KEY (empresa_id, ubicacion_origen_id) REFERENCES ubicacion(empresa_id, id),
+  FOREIGN KEY (empresa_id, ubicacion_destino_id) REFERENCES ubicacion(empresa_id, id),
+  FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id),
+  FOREIGN KEY (empresa_id, compensa_movimiento_id) REFERENCES movimiento_inventario(empresa_id, id),  -- 172
+  -- 165: ubicaciones según tipo
+  CHECK (CASE tipo
+          WHEN 'ingreso'      THEN ubicacion_origen_id IS NULL AND ubicacion_destino_id IS NOT NULL
+          WHEN 'ajuste_mas'   THEN ubicacion_origen_id IS NULL AND ubicacion_destino_id IS NOT NULL
+          WHEN 'consumo'      THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NULL AND objeto_costo_id IS NOT NULL
+          WHEN 'perdida'      THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NULL
+          WHEN 'venta'        THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NULL
+          WHEN 'ajuste_menos' THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NULL
+          WHEN 'devolucion'   THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NULL
+          WHEN 'transferencia' THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NOT NULL
+          WHEN 'custodia'     THEN ubicacion_origen_id IS NOT NULL AND ubicacion_destino_id IS NOT NULL
+          WHEN 'compensacion' THEN compensa_movimiento_id IS NOT NULL
+         END),
+  CHECK (ubicacion_origen_id IS DISTINCT FROM ubicacion_destino_id),           -- 166
+  CHECK (clave_idempotente ~* '^[a-z0-9_-]+:[0-9a-f-]{36}:[0-9]{1,6}$' AND split_part(clave_idempotente, ':', 2) = documento_id::text),   -- 299
+  CHECK (compensa_movimiento_id IS NULL OR compensa_movimiento_id <> id)
+);
+ALTER TABLE movimiento_costo ADD FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id);
+
+CREATE TABLE existencia (
+  empresa_id uuid NOT NULL,
+  lote_id uuid NOT NULL,
+  ubicacion_id uuid NOT NULL,
+  cantidad_base numeric(20,6) NOT NULL CHECK (cantidad_base >= 0),
+  costo_total numeric(18,2) NOT NULL CHECK (costo_total >= 0),
+  PRIMARY KEY (empresa_id, lote_id, ubicacion_id),
+  FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id),
+  FOREIGN KEY (empresa_id, ubicacion_id) REFERENCES ubicacion(empresa_id, id),
+  CHECK (cantidad_base > 0 OR costo_total = 0)                                -- 170
+);
+
+-- Costo promedio ponderado móvil por ítem y almacén (312): unidad del promedio para los rubros 'promedio'.
+-- El lote físico sigue en `existencia` (trazabilidad, cantidades); su valor vive aquí. En rubros de identificación
+-- específica el valor sigue en `existencia`.
+CREATE TABLE item_promedio (
+  empresa_id uuid NOT NULL,
+  item_id uuid NOT NULL,
+  almacen_id uuid NOT NULL,
+  cantidad_base numeric(20,6) NOT NULL CHECK (cantidad_base >= 0),
+  costo_total numeric(18,2) NOT NULL CHECK (costo_total >= 0),
+  PRIMARY KEY (empresa_id, item_id, almacen_id),
+  FOREIGN KEY (empresa_id, item_id) REFERENCES item(empresa_id, id),
+  FOREIGN KEY (empresa_id, almacen_id) REFERENCES almacen(empresa_id, id),
+  CHECK (cantidad_base > 0 OR costo_total = 0)
+);
+
+-- Transformación (173)
+CREATE TABLE transformacion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  documento_id uuid NOT NULL,
+  proceso text NOT NULL CHECK (proceso IN ('tejido','tenido','lavado','acabado_textil','otro')),
+  objeto_costo_id uuid NOT NULL,
+  merma_estandar_pct numeric(7,4) NOT NULL CHECK (merma_estandar_pct BETWEEN 0 AND 100),
+  UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id)
+);
+CREATE TABLE transformacion_entrada (
+  empresa_id uuid NOT NULL,
+  transformacion_id uuid NOT NULL,
+  movimiento_inventario_id uuid NOT NULL,
+  PRIMARY KEY (empresa_id, transformacion_id, movimiento_inventario_id),
+  FOREIGN KEY (empresa_id, transformacion_id) REFERENCES transformacion(empresa_id, id),
+  FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id)
+);
+CREATE TABLE transformacion_salida (
+  empresa_id uuid NOT NULL,
+  transformacion_id uuid NOT NULL,
+  movimiento_inventario_id uuid NOT NULL,
+  PRIMARY KEY (empresa_id, transformacion_id, movimiento_inventario_id),
+  FOREIGN KEY (empresa_id, transformacion_id) REFERENCES transformacion(empresa_id, id),
+  FOREIGN KEY (empresa_id, movimiento_inventario_id) REFERENCES movimiento_inventario(empresa_id, id)
+);
+
+-- Conteo físico (174)
+CREATE TABLE conteo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  documento_id uuid NOT NULL,
+  almacen_id uuid NOT NULL,
+  estado text NOT NULL CHECK (estado IN ('abierto','contado','aprobado','anulado')),
+  UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, almacen_id) REFERENCES almacen(empresa_id, id)
+);
+CREATE TABLE conteo_linea (
+  empresa_id uuid NOT NULL,
+  conteo_id uuid NOT NULL,
+  lote_id uuid NOT NULL,
+  ubicacion_id uuid NOT NULL,
+  cantidad_sistema numeric(20,6) NOT NULL CHECK (cantidad_sistema >= 0),
+  cantidad_contada numeric(20,6) NOT NULL CHECK (cantidad_contada >= 0),
+  cantidad_reconteo numeric(20,6) CHECK (cantidad_reconteo >= 0),
+  movimiento_ajuste_id uuid,
+  PRIMARY KEY (empresa_id, conteo_id, lote_id, ubicacion_id),
+  FOREIGN KEY (empresa_id, conteo_id) REFERENCES conteo(empresa_id, id),
+  FOREIGN KEY (empresa_id, lote_id) REFERENCES lote(empresa_id, id),
+  FOREIGN KEY (empresa_id, ubicacion_id) REFERENCES ubicacion(empresa_id, id),
+  FOREIGN KEY (empresa_id, movimiento_ajuste_id) REFERENCES movimiento_inventario(empresa_id, id)
+);
+
+-- Evidencia solo-anexar (174, 103)
+-- Aprobaciones independientes (192, 277): el autorizador emite la aprobación en SU propia sesión, ligada a la
+-- acción, al objeto y a la huella del contenido; el ejecutor la consume una sola vez. Nadie usa credenciales ajenas.
+CREATE TABLE aprobacion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  permiso text NOT NULL REFERENCES permiso(codigo),
+  objeto_id uuid NOT NULL,
+  huella bytea NOT NULL CHECK (length(huella) = 32),
+  motivo text NOT NULL CHECK (length(motivo) >= 5),
+  autorizado_por uuid NOT NULL REFERENCES usuario(id),
+  emitida_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  expira_en timestamptz NOT NULL,
+  usada_en timestamptz,
+  usada_por uuid REFERENCES usuario(id),
+  UNIQUE (empresa_id, id),
+  CHECK (usada_por IS NULL OR usada_por <> autorizado_por),
+  CHECK ((usada_en IS NULL) = (usada_por IS NULL))
+);
+
+CREATE TABLE evidencia (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  expediente_ref uuid NOT NULL,
+  tipo text NOT NULL,
+  origen text NOT NULL CHECK (origen IN ('sistema','manual')),
+  documento_id uuid,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id)
+);
+CREATE TABLE evidencia_archivo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  evidencia_id uuid NOT NULL,
+  version integer NOT NULL CHECK (version >= 1),
+  nombre text NOT NULL,
+  mime text NOT NULL,
+  bytes bigint NOT NULL CHECK (bytes > 0),
+  sha256 char(64) NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  uri text NOT NULL,
+  UNIQUE (empresa_id, evidencia_id, version),
+  FOREIGN KEY (empresa_id, evidencia_id) REFERENCES evidencia(empresa_id, id)
+);
+
+CREATE TABLE periodo_operativo (
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  modulo text NOT NULL REFERENCES modulo(codigo),
+  periodo char(7) NOT NULL CHECK (periodo ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  estado text NOT NULL CHECK (estado IN ('abierto','en_cierre','cerrado')),
+  PRIMARY KEY (empresa_id, modulo, periodo)
+);
+
+-- Auditoría (187, 188): solo anexar, con origen, transacción y reloj real
+CREATE TABLE auditoria (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,   -- orden de inserción, no de commit (188)
+  empresa_id uuid REFERENCES empresa(id),
+  origen text NOT NULL CHECK (origen IN ('usuario','sistema','migracion','tarea')),
+  usuario_id uuid REFERENCES usuario(id),
+  tabla text NOT NULL,
+  registro_id text NOT NULL,
+  operacion text NOT NULL CHECK (operacion IN ('INSERT','UPDATE','DELETE')),
+  antes jsonb,
+  despues jsonb,
+  transaccion xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CHECK (origen <> 'usuario' OR (usuario_id IS NOT NULL AND empresa_id IS NOT NULL))   -- 187
+);
+
+-- -------------------------------------------------------------------------------------
+-- 7. Contabilidad (195–220)
+-- -------------------------------------------------------------------------------------
+CREATE TABLE cuenta (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  codigo varchar(6) NOT NULL CHECK (codigo ~ '^[0-9]{2,6}$'),
+  nombre text NOT NULL,
+  naturaleza text NOT NULL CHECK (naturaleza IN ('deudora','acreedora')),
+  nivel smallint GENERATED ALWAYS AS (length(codigo)) STORED,             -- 197: nivel = dígitos
+  padre_codigo varchar(6),
+  activa boolean NOT NULL DEFAULT true,
+  imputable boolean GENERATED ALWAYS AS (length(codigo) = 6) STORED,     -- 198
+  pide_anexo text CHECK (pide_anexo IN ('tercero','objeto_costo','trabajador','documento')),
+  pide_centro_costo boolean NOT NULL DEFAULT false,
+  UNIQUE (empresa_id, codigo), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, padre_codigo) REFERENCES cuenta(empresa_id, codigo),   -- 196
+  CHECK ((length(codigo) = 2) = (padre_codigo IS NULL)),
+  CHECK (padre_codigo IS NULL OR (left(codigo, length(padre_codigo)) = padre_codigo AND length(padre_codigo) < length(codigo)))
+);
+
+CREATE TABLE rubro_cuenta (
+  empresa_id uuid NOT NULL,
+  rubro_id uuid NOT NULL,
+  cuenta_existencia varchar(6),
+  cuenta_consumo varchar(6),
+  PRIMARY KEY (empresa_id, rubro_id),
+  FOREIGN KEY (empresa_id, rubro_id) REFERENCES rubro(empresa_id, id),
+  FOREIGN KEY (empresa_id, cuenta_existencia) REFERENCES cuenta(empresa_id, codigo),     -- 201
+  FOREIGN KEY (empresa_id, cuenta_consumo) REFERENCES cuenta(empresa_id, codigo)
+);
+
+CREATE TABLE plantilla_asiento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  tipo_evento text NOT NULL CHECK (tipo_evento ~ '^[a-z_]+\.[a-z_]+$'),
+  condicion_clave text NOT NULL DEFAULT 'general',     -- p. ej. origen_lote=partida
+  UNIQUE (empresa_id, tipo_evento, condicion_clave), UNIQUE (empresa_id, id)
+);
+-- Versión inmutable una vez publicada (207); vigencias sin superposición (203); prioridad (268)
+CREATE TABLE plantilla_version (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  plantilla_id uuid NOT NULL,
+  version integer NOT NULL CHECK (version >= 1),                               -- 204
+  vigencia daterange NOT NULL CHECK (NOT isempty(vigencia) AND lower(vigencia) IS NOT NULL),
+  prioridad smallint NOT NULL DEFAULT 100 CHECK (prioridad > 0),
+  publicada boolean NOT NULL DEFAULT false,
+  UNIQUE (empresa_id, plantilla_id, version), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, plantilla_id) REFERENCES plantilla_asiento(empresa_id, id),
+  EXCLUDE USING gist (empresa_id WITH =, plantilla_id WITH =, vigencia WITH &&)
+);
+CREATE TABLE plantilla_linea (
+  empresa_id uuid NOT NULL,
+  plantilla_version_id uuid NOT NULL,
+  orden smallint NOT NULL CHECK (orden >= 1),
+  lado text NOT NULL CHECK (lado IN ('cargo','abono')),
+  regla_cuenta text NOT NULL CHECK (regla_cuenta IN ('fija','rubro_existencia','rubro_consumo','centro_costo_destino','proceso_objeto')),
+  cuenta_fija varchar(6),
+  regla_importe text NOT NULL CHECK (regla_importe IN ('base','igv','total','costo','diferencia','costo_unidades','tc_diferencia')),   -- 205: DSL cerrado
+  regla_anexo text CHECK (regla_anexo IN ('tercero','objeto_costo','objeto_costo_destino','trabajador','documento')),
+  regla_centro_costo text CHECK (regla_centro_costo IN ('documento','objeto_costo','fijo')),
+  PRIMARY KEY (empresa_id, plantilla_version_id, orden),
+  FOREIGN KEY (empresa_id, plantilla_version_id) REFERENCES plantilla_version(empresa_id, id),
+  FOREIGN KEY (empresa_id, cuenta_fija) REFERENCES cuenta(empresa_id, codigo),
+  CHECK ((regla_cuenta = 'fija') = (cuenta_fija IS NOT NULL))                  -- 202
+);
+
+CREATE TABLE periodo_contable (
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  periodo char(7) NOT NULL CHECK (periodo ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),      -- 218
+  estado text NOT NULL CHECK (estado IN ('abierto','en_cierre','cerrado')),
+  PRIMARY KEY (empresa_id, periodo)
+);
+
+CREATE TABLE asiento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL,
+  clave_idempotente text NOT NULL,                                             -- 206
+  huella bytea NOT NULL CHECK (length(huella) = 32),                           -- 317
+  documento_id uuid NOT NULL,
+  evento_id uuid,
+  plantilla_version_id uuid,
+  periodo char(7) NOT NULL,
+  fecha date NOT NULL,
+  origen text NOT NULL CHECK (origen IN ('automatico','manual','importado','saldo_inicial','extorno','cierre')),
+  estado text NOT NULL DEFAULT 'borrador' CHECK (estado IN ('borrador','contabilizado','extornado')),
+  extorna_asiento_id uuid,
+  glosa text NOT NULL CHECK (length(glosa) BETWEEN 3 AND 300),
+  UNIQUE (empresa_id, clave_idempotente), UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, documento_id) REFERENCES documento(empresa_id, id),
+  FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id),
+  FOREIGN KEY (empresa_id, plantilla_version_id) REFERENCES plantilla_version(empresa_id, id),   -- 207
+  FOREIGN KEY (empresa_id, periodo) REFERENCES periodo_contable(empresa_id, periodo),
+  FOREIGN KEY (empresa_id, extorna_asiento_id) REFERENCES asiento(empresa_id, id),
+  CHECK (origen <> 'automatico' OR (evento_id IS NOT NULL AND plantilla_version_id IS NOT NULL)),   -- 208
+  CHECK ((origen = 'extorno') = (extorna_asiento_id IS NOT NULL)),
+  CHECK (extorna_asiento_id IS NULL OR extorna_asiento_id <> id),            -- 216
+  CHECK (to_char(fecha, 'YYYY-MM') = periodo OR origen IN ('cierre','extorno'))   -- 219
+);
+-- Un evento se proyecta una sola vez por plantilla aunque llegue con otra clave (R3, duplicidad económica)
+CREATE UNIQUE INDEX asiento_evento_plantilla_uq ON asiento (empresa_id, evento_id, plantilla_version_id) WHERE evento_id IS NOT NULL AND origen = 'automatico';
+CREATE UNIQUE INDEX asiento_un_solo_extorno_uq ON asiento (empresa_id, extorna_asiento_id) WHERE extorna_asiento_id IS NOT NULL;  -- 216
+
+CREATE TABLE asiento_linea (
+  empresa_id uuid NOT NULL,
+  asiento_id uuid NOT NULL,
+  orden smallint NOT NULL CHECK (orden >= 1),
+  cuenta_id uuid NOT NULL,
+  cargo numeric(18,2) NOT NULL DEFAULT 0 CHECK (cargo >= 0),
+  abono numeric(18,2) NOT NULL DEFAULT 0 CHECK (abono >= 0),
+  moneda char(3) NOT NULL CHECK (moneda ~ '^[A-Z]{3}$'),
+  importe_me numeric(18,2) CHECK (importe_me > 0),                            -- 213: por lado
+  tipo_cambio numeric(12,6) CHECK (tipo_cambio > 0),                          -- 214
+  anexo_tipo text CHECK (anexo_tipo IN ('tercero','objeto_costo','trabajador','documento')),   -- 195
+  anexo_subtipo text,                                                          -- código del tipo de objeto
+  anexo_id uuid,
+  centro_costo_id uuid,
+  PRIMARY KEY (empresa_id, asiento_id, orden),
+  FOREIGN KEY (empresa_id, asiento_id) REFERENCES asiento(empresa_id, id),
+  FOREIGN KEY (empresa_id, cuenta_id) REFERENCES cuenta(empresa_id, id),
+  FOREIGN KEY (empresa_id, centro_costo_id) REFERENCES centro_costo(empresa_id, id),   -- 200
+  CHECK ((cargo > 0) <> (abono > 0)),
+  CHECK ((anexo_tipo IS NULL) = (anexo_id IS NULL)),
+  CHECK ((importe_me IS NULL) = (tipo_cambio IS NULL))
+);  -- la exigencia de ME y TC cuando la moneda no es la funcional se valida al contabilizar (213–215)
+
+-- =====================================================================================
+-- 8. Funciones y triggers
+-- =====================================================================================
+
+-- Sesiones y contexto (184, R3): abrir sesión exige credenciales; fijar contexto exige el token de la sesión
+CREATE FUNCTION sesion_abrir(p_correo text, p_clave text, p_ruc_empresa text, p_horas int DEFAULT 12) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE u usuario%ROWTYPE; v_emp uuid; v_token text;
+BEGIN
+  -- 369: la duración de la sesión la fija la política (1 a 12 horas), no quien la pide
+  IF p_horas IS NULL OR p_horas < 1 OR p_horas > 12 THEN
+    RAISE EXCEPTION 'NX009 duración de sesión fuera de política: entre 1 y 12 horas (369)';
+  END IF;
+  -- 368: credenciales nulas o vacías nunca autentican (NULL <> x es NULL, no verdadero: se compara con IS DISTINCT FROM)
+  IF p_correo IS NULL OR p_clave IS NULL OR length(p_clave) < 8 OR p_ruc_empresa IS NULL THEN
+    PERFORM pg_sleep(0.2);
+    RAISE EXCEPTION 'NX004 credenciales inválidas';
+  END IF;
+  SELECT * INTO u FROM usuario WHERE correo = p_correo AND activo;
+  IF NOT FOUND OR u.clave_hash IS NULL OR length(u.clave_hash) < 20
+     OR u.clave_hash IS DISTINCT FROM crypt(p_clave, u.clave_hash) THEN
+    PERFORM pg_sleep(0.2);                                    -- atenúa fuerza bruta; el límite de intentos es de la API
+    RAISE EXCEPTION 'NX004 credenciales inválidas';
+  END IF;
+  SELECT id INTO v_emp FROM empresa WHERE ruc = p_ruc_empresa AND activa;
+  IF v_emp IS NULL OR NOT EXISTS (SELECT 1 FROM usuario_empresa_rol WHERE empresa_id = v_emp AND usuario_id = u.id) THEN
+    RAISE EXCEPTION 'NX001 el usuario no pertenece a la empresa';
+  END IF;
+  v_token := encode(gen_random_bytes(32), 'hex');
+  INSERT INTO sesion (usuario_id, empresa_id, token_hash, expira_en)
+  VALUES (u.id, v_emp, digest(v_token, 'sha256'), clock_timestamp() + make_interval(hours => p_horas));
+  RETURN v_token;
+END $$;
+
+-- Fase 2 (selector de empresa): abre la sesión en la primera empresa del usuario y luego permite cambiarla
+-- sin volver a pedir la clave. Mismas reglas de credenciales que sesion_abrir (368).
+CREATE FUNCTION sesion_abrir_predeterminada(p_correo text, p_clave text, p_horas int DEFAULT 12) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_ruc text;
+BEGIN
+  SELECT e.ruc INTO v_ruc FROM usuario u JOIN usuario_empresa_rol r ON r.usuario_id = u.id JOIN empresa e ON e.id = r.empresa_id AND e.activa
+  WHERE u.correo = p_correo ORDER BY e.razon_social, e.ruc LIMIT 1;
+  RETURN sesion_abrir(p_correo, p_clave, coalesce(v_ruc, '00000000000'), p_horas);
+END $$;
+
+CREATE FUNCTION sesion_empresas(p_token text) RETURNS TABLE (empresa_id uuid, ruc text, razon_social text, actual boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE s sesion%ROWTYPE;
+BEGIN
+  s := _sesion_valida(p_token);
+  RETURN QUERY SELECT DISTINCT e.id, e.ruc::text, e.razon_social::text, e.id = s.empresa_id
+               FROM usuario_empresa_rol r JOIN empresa e ON e.id = r.empresa_id AND e.activa
+               WHERE r.usuario_id = s.usuario_id ORDER BY 3, 2;
+END $$;
+
+CREATE FUNCTION sesion_cambiar_empresa(p_token text, p_ruc text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE s sesion%ROWTYPE; v_emp uuid; v_token text;
+BEGIN
+  s := _sesion_valida(p_token);
+  SELECT id INTO v_emp FROM empresa WHERE ruc = p_ruc AND activa;
+  IF v_emp IS NULL OR NOT EXISTS (SELECT 1 FROM usuario_empresa_rol WHERE empresa_id = v_emp AND usuario_id = s.usuario_id) THEN
+    RAISE EXCEPTION 'NX001 el usuario no pertenece a la empresa';
+  END IF;
+  UPDATE sesion SET revocada = true WHERE id = s.id;
+  v_token := encode(gen_random_bytes(32), 'hex');
+  INSERT INTO sesion (usuario_id, empresa_id, token_hash, expira_en)
+  VALUES (s.usuario_id, v_emp, digest(v_token, 'sha256'), s.expira_en);
+  RETURN v_token;
+END $$;
+
+CREATE FUNCTION sesion_cerrar(p_token text) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  UPDATE sesion SET revocada = true WHERE token_hash = digest(p_token, 'sha256') $$;
+
+-- Valida un token y devuelve su sesión vigente, verificando que la membresía siga activa
+CREATE FUNCTION _sesion_valida(p_token text) RETURNS sesion
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r sesion%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM sesion WHERE token_hash = digest(coalesce(p_token, ''), 'sha256') AND NOT revocada AND expira_en > clock_timestamp();
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX005 sesión inválida, vencida o revocada'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM usuario_empresa_rol WHERE empresa_id = r.empresa_id AND usuario_id = r.usuario_id)
+     OR NOT EXISTS (SELECT 1 FROM usuario WHERE id = r.usuario_id AND activo) THEN
+    RAISE EXCEPTION 'NX006 el usuario ya no tiene acceso a la empresa';
+  END IF;
+  RETURN r;
+END $$;
+
+CREATE FUNCTION set_contexto(p_token text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r sesion%ROWTYPE; c contexto_transaccion%ROWTYPE; v_x xid8 := pg_current_xact_id();
+BEGIN
+  r := _sesion_valida(p_token);
+  SELECT * INTO c FROM contexto_transaccion WHERE pid = pg_backend_pid();
+  IF FOUND AND c.xact = v_x AND (c.empresa_id <> r.empresa_id OR c.usuario_id <> r.usuario_id) THEN
+    RAISE EXCEPTION 'NX007 una transacción no cambia de empresa ni de usuario';
+  END IF;
+  INSERT INTO contexto_transaccion VALUES (pg_backend_pid(), v_x, r.empresa_id, r.usuario_id, r.id,
+                                           CASE r.tipo WHEN 'servicio' THEN 'sistema' ELSE 'usuario' END)
+  ON CONFLICT (pid) DO UPDATE SET xact = EXCLUDED.xact, empresa_id = EXCLUDED.empresa_id, usuario_id = EXCLUDED.usuario_id,
+                                  sesion_id = EXCLUDED.sesion_id, origen = EXCLUDED.origen;
+END $$;
+
+CREATE FUNCTION aprobacion_emitir(p_permiso text, p_objeto uuid, p_contenido text, p_motivo text, p_horas int DEFAULT 4) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v uuid;
+BEGIN
+  IF app_empresa_id() IS NULL THEN RAISE EXCEPTION 'NX008 sin contexto de seguridad'; END IF;
+  IF NOT (SELECT sensible FROM permiso WHERE codigo = p_permiso) THEN RAISE EXCEPTION 'NX035 % no requiere aprobación', p_permiso; END IF;
+  IF NOT usuario_tiene_permiso(app_empresa_id(), app_usuario_id(), p_permiso) THEN
+    RAISE EXCEPTION 'NX035 el autorizador no tiene el permiso %', p_permiso;
+  END IF;
+  INSERT INTO aprobacion (empresa_id, permiso, objeto_id, huella, motivo, autorizado_por, expira_en)
+  VALUES (app_empresa_id(), p_permiso, p_objeto, digest(p_contenido, 'sha256'), p_motivo, app_usuario_id(),
+          clock_timestamp() + make_interval(hours => p_horas))
+  RETURNING id INTO v;
+  RETURN v;
+END $$;
+
+-- Consume una aprobación: una sola vez, vigente, de otro usuario que conserva el permiso, para ese objeto y ese contenido
+CREATE FUNCTION _aprobacion_consumir(p_aprobacion uuid, p_permiso text, p_objeto uuid, p_contenido text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE a aprobacion%ROWTYPE;
+BEGIN
+  SELECT * INTO a FROM aprobacion WHERE empresa_id = app_empresa_id() AND id = p_aprobacion FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX035 falta la aprobación'; END IF;
+  IF a.permiso <> p_permiso OR a.objeto_id <> p_objeto THEN RAISE EXCEPTION 'NX035 la aprobación es para otra acción u otro objeto'; END IF;
+  IF a.huella <> digest(p_contenido, 'sha256') THEN RAISE EXCEPTION 'NX035 el contenido cambió después de aprobarse'; END IF;
+  IF a.usada_en IS NOT NULL THEN RAISE EXCEPTION 'NX035 la aprobación ya se usó'; END IF;
+  IF a.expira_en < clock_timestamp() THEN RAISE EXCEPTION 'NX035 la aprobación venció'; END IF;
+  IF a.autorizado_por = app_usuario_id() THEN RAISE EXCEPTION 'NX035 nadie aprueba su propia operación'; END IF;
+  IF NOT usuario_tiene_permiso(a.empresa_id, a.autorizado_por, p_permiso) THEN RAISE EXCEPTION 'NX035 el autorizador ya no tiene el permiso'; END IF;
+  UPDATE aprobacion SET usada_en = clock_timestamp(), usada_por = app_usuario_id() WHERE empresa_id = a.empresa_id AND id = a.id;
+  RETURN a.autorizado_por;
+END $$;
+
+-- "Solo por función": las tablas del motor solo se escriben desde funciones SECURITY DEFINER cuyo dueño es
+-- nexia_motor. Una bandera en una variable de sesión no sirve (cualquiera puede fijarla con set_config);
+-- current_user sí: dentro de la función es el dueño, fuera es la aplicación.
+CREATE FUNCTION _via(p text) RETURNS void LANGUAGE sql AS $$ SELECT set_config('app.via', p, true) $$;   -- marca informativa
+CREATE FUNCTION _exigir_via(p text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_user NOT IN ('nexia_motor', 'postgres') THEN
+    RAISE EXCEPTION 'NX002 escritura directa no permitida: use la función de %', p;
+  END IF;
+END $$;
+
+CREATE FUNCTION tg_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'NX003 % es inmutable: corrija con una operación compensatoria', TG_TABLE_NAME;
+END $$;
+
+-- Auditoría genérica (187)
+CREATE FUNCTION tg_auditar() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r jsonb := to_jsonb(coalesce(NEW, OLD));
+BEGIN
+  INSERT INTO auditoria (empresa_id, origen, usuario_id, tabla, registro_id, operacion, antes, despues)
+  VALUES ((r->>'empresa_id')::uuid, coalesce(app_origen(), 'migracion'),
+          app_usuario_id(), TG_TABLE_NAME, coalesce(r->>'id', r->>'rol_id', r->>'usuario_id', '?'), TG_OP,
+          CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);
+  RETURN coalesce(NEW, OLD);
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- Permisos efectivos e incompatibilidades (193)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION usuario_tiene_permiso(p_empresa uuid, p_usuario uuid, p_permiso text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM usuario_empresa_rol u JOIN rol_permiso r ON r.empresa_id = u.empresa_id AND r.rol_id = u.rol_id
+                 WHERE u.empresa_id = p_empresa AND u.usuario_id = p_usuario AND r.permiso = p_permiso) $$;
+
+CREATE FUNCTION tg_permisos_incompatibles() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v record;
+BEGIN
+  -- Serializa asignaciones concurrentes por empresa: la segunda ve lo que la primera confirmó (276)
+  PERFORM pg_advisory_xact_lock(hashtextextended('permisos:' || NEW.empresa_id::text, 0));
+  SELECT u.usuario_id, i.permiso_a, i.permiso_b INTO v
+  FROM usuario_empresa_rol u
+  JOIN permiso_incompatible i ON true
+  WHERE u.empresa_id = NEW.empresa_id
+    AND usuario_tiene_permiso(NEW.empresa_id, u.usuario_id, i.permiso_a)
+    AND usuario_tiene_permiso(NEW.empresa_id, u.usuario_id, i.permiso_b)
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'NX010 el usuario % tendría permisos incompatibles % y %', v.usuario_id, v.permiso_a, v.permiso_b;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER permisos_incompatibles_uer AFTER INSERT OR UPDATE ON usuario_empresa_rol
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_permisos_incompatibles();
+CREATE CONSTRAINT TRIGGER permisos_incompatibles_rp AFTER INSERT OR UPDATE ON rol_permiso
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_permisos_incompatibles();
+
+-- -------------------------------------------------------------------------------------
+-- Módulos: derechos efectivos (261) y suspensión con documentos abiertos (263)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION modulo_habilitado(p_modulo text, p_fecha date DEFAULT current_date) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM modulo m WHERE m.codigo = p_modulo AND m.capa IN ('nucleo','plataforma'))
+      OR EXISTS (SELECT 1 FROM modulo_empresa e WHERE e.empresa_id = app_empresa_id() AND e.modulo = p_modulo
+                 AND e.estado IN ('activo','en_cierre') AND e.vigencia @> p_fecha) $$;
+
+-- 371: única regla de obligación contable de un documento. La usan la verificación de efectos al confirmar
+-- y la guarda del asiento automático: exigible = Contabilidad habilitada a la fecha que corresponde, y el documento
+-- no está ya en los saldos iniciales (anterior al corte y confirmado antes de activar). fecha_minima: fecha contable
+-- mínima del asiento (el corte, para documentos históricos confirmados después de activar).
+CREATE FUNCTION contabilidad_regla(p_empresa uuid, p_documento uuid, OUT exigible boolean, OUT fecha_minima date, OUT motivo text)
+LANGUAGE plpgsql STABLE AS $$
+DECLARE d documento%ROWTYPE; m modulo_empresa%ROWTYPE; v_conf timestamptz;
+BEGIN
+  exigible := false;
+  SELECT * INTO d FROM documento WHERE empresa_id = p_empresa AND id = p_documento;
+  IF NOT FOUND THEN motivo := 'documento inexistente'; RETURN; END IF;
+  SELECT * INTO m FROM modulo_empresa
+  WHERE empresa_id = p_empresa AND modulo = 'contabilidad' AND estado IN ('activo','en_cierre')
+    AND vigencia @> greatest(d.fecha_operativa, coalesce(fecha_corte, d.fecha_operativa))
+  ORDER BY lower(vigencia) DESC LIMIT 1;
+  IF NOT FOUND THEN motivo := 'Contabilidad no habilitada'; RETURN; END IF;
+  IF m.fecha_corte IS NULL OR d.fecha_operativa >= m.fecha_corte THEN
+    exigible := true; motivo := 'documento posterior al corte'; RETURN;
+  END IF;
+  SELECT min(ocurrido_en) INTO v_conf FROM documento_transicion
+  WHERE empresa_id = p_empresa AND documento_id = p_documento AND estado_nuevo = 'confirmado';
+  -- v0.7 (371): solo lo confirmado antes de activar está en los saldos iniciales. Un documento histórico aún sin
+  -- confirmar se confirmará después de activar: es exigible ya, aunque su asiento se registre antes de la confirmación.
+  IF v_conf IS NOT NULL AND v_conf <= m.activado_en THEN
+    motivo := 'anterior al corte y en saldos iniciales'; RETURN;
+  END IF;
+  exigible := true; fecha_minima := m.fecha_corte; motivo := 'histórico confirmado después de activar';
+END $$;
+
+-- Activación con dependencias y configuración mínima (279, 291, 298)
+-- 371 (v0.7): llave de bloqueo de la obligación contable de una empresa. La confirmación de documentos con efecto
+-- asiento la toma compartida; activar y suspender Contabilidad, exclusiva. Así la regla que evalúa la confirmación
+-- no cambia entre la verificación y el commit.
+CREATE FUNCTION _contabilidad_llave(p_empresa uuid) RETURNS bigint LANGUAGE sql IMMUTABLE AS $$
+  SELECT hashtextextended('nexia:contabilidad:' || p_empresa, 0) $$;
+
+CREATE FUNCTION modulo_activar(p_modulo text, p_edicion text, p_desde date, p_fecha_corte date DEFAULT NULL) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE v_falta text; v_n int;
+BEGIN
+  PERFORM _exigir_permiso('plataforma.licencia.administrar');                              -- 367
+  IF p_modulo = 'contabilidad' THEN PERFORM pg_advisory_xact_lock(_contabilidad_llave(app_empresa_id())); END IF;   -- 371
+  IF (SELECT capa FROM modulo WHERE codigo = p_modulo) IS DISTINCT FROM 'modulo' THEN RAISE EXCEPTION 'NX023 % no es un módulo licenciable', p_modulo; END IF;
+  SELECT string_agg(d.requiere, ', ') INTO v_falta FROM modulo_dependencia d
+  WHERE d.modulo = p_modulo AND d.obligatoria AND NOT modulo_habilitado(d.requiere, p_desde);
+  IF v_falta IS NOT NULL THEN RAISE EXCEPTION 'NX024 % requiere activar antes: %', p_modulo, v_falta; END IF;
+  IF p_modulo = 'contabilidad' THEN
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE empresa_id = app_empresa_id() AND imputable AND activa) THEN RAISE EXCEPTION 'NX025 falta el plan de cuentas'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM periodo_contable WHERE empresa_id = app_empresa_id() AND estado = 'abierto') THEN RAISE EXCEPTION 'NX025 falta un periodo contable abierto'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM plantilla_version WHERE empresa_id = app_empresa_id() AND publicada) THEN RAISE EXCEPTION 'NX025 faltan plantillas publicadas'; END IF;
+    IF p_fecha_corte IS NULL AND EXISTS (SELECT 1 FROM documento WHERE empresa_id = app_empresa_id() AND fecha_operativa < p_desde) THEN
+      RAISE EXCEPTION 'NX026 hay documentos anteriores: la activación exige fecha de corte y saldos iniciales (291)';
+    END IF;
+    -- 371 (v0.7): un documento confirmado antes de activar, con fecha igual o posterior al corte, quedaría exigible sin
+    -- asiento. La activación se rechaza: se elige un corte posterior o esos documentos entran en los saldos iniciales.
+    SELECT count(*) INTO v_n FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+    WHERE d.empresa_id = app_empresa_id() AND 'asiento' = ANY (t.efectos) AND d.estado IN ('confirmado','cerrado')
+      AND d.fecha_operativa >= coalesce(p_fecha_corte, p_desde)
+      AND NOT EXISTS (SELECT 1 FROM asiento a WHERE a.empresa_id = d.empresa_id AND a.documento_id = d.id AND a.estado = 'contabilizado');
+    IF v_n > 0 THEN
+      RAISE EXCEPTION 'NX028 hay % documentos confirmados sin asiento con fecha igual o posterior a %: elija un corte posterior (371)', v_n, coalesce(p_fecha_corte, p_desde);
+    END IF;
+  END IF;
+  INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
+  VALUES (app_empresa_id(), p_modulo, p_edicion, 'activo', p_fecha_corte, daterange(p_desde, NULL));
+END $$;
+
+CREATE FUNCTION modulo_suspender(p_modulo text, p_motivo text, p_forzar boolean DEFAULT false) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE n int; v_dep text;
+BEGIN
+  PERFORM _exigir_permiso('plataforma.licencia.administrar');                              -- 367
+  IF p_modulo = 'contabilidad' THEN PERFORM pg_advisory_xact_lock(_contabilidad_llave(app_empresa_id())); END IF;   -- 371
+  SELECT string_agg(d.modulo, ', ') INTO v_dep FROM modulo_dependencia d
+  WHERE d.requiere = p_modulo AND d.obligatoria AND modulo_habilitado(d.modulo);
+  IF v_dep IS NOT NULL THEN RAISE EXCEPTION 'NX022 % es requerido por % activos (279)', p_modulo, v_dep; END IF;
+  SELECT count(*) INTO n FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+  WHERE d.empresa_id = app_empresa_id() AND t.modulo = p_modulo AND d.estado NOT IN ('confirmado','cerrado','anulado','anulado_borrador');
+  IF n > 0 AND NOT p_forzar THEN
+    RAISE EXCEPTION 'NX020 el módulo % tiene % documentos abiertos: liquídelos o extórnelos antes de suspender', p_modulo, n;
+  END IF;
+  IF p_forzar AND coalesce(length(p_motivo), 0) < 10 THEN
+    RAISE EXCEPTION 'NX021 la suspensión forzada exige motivo';
+  END IF;
+  UPDATE modulo_empresa SET estado = 'suspendido'
+  WHERE empresa_id = app_empresa_id() AND modulo = p_modulo AND vigencia @> current_date;
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- Documentos: validación, numeración y transición (189–194)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION tg_documento_validar() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_func char(3); t tipo_documento%ROWTYPE;
+BEGIN
+  SELECT moneda_funcional INTO v_func FROM empresa WHERE id = NEW.empresa_id;
+  SELECT * INTO t FROM tipo_documento WHERE empresa_id = NEW.empresa_id AND id = NEW.tipo_documento_id;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.estado <> 'borrador' THEN RAISE EXCEPTION 'NX037 un documento nace en borrador (294)'; END IF;
+    IF t.maquina_publicada = 0 THEN RAISE EXCEPTION 'NX039 el tipo % no tiene máquina de estados publicada', t.codigo; END IF;
+    NEW.maquina_version := t.maquina_publicada;                                   -- 296: versión vigente al crearse
+  ELSIF NEW.maquina_version <> OLD.maquina_version THEN
+    RAISE EXCEPTION 'NX039 la versión de la máquina de un documento no cambia';
+  END IF;
+  IF NEW.estado <> 'borrador' AND t.requiere_numero AND NEW.numero IS NULL THEN
+    RAISE EXCEPTION 'NX038 el tipo % exige serie y número fuera de borrador (189, 295)', t.codigo;
+  END IF;
+  IF NEW.moneda <> v_func AND NEW.tipo_cambio IS NULL THEN
+    RAISE EXCEPTION 'NX030 documento en % sin tipo de cambio', NEW.moneda;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.estado <> OLD.estado THEN
+    PERFORM _exigir_via('documento');
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD.estado <> 'borrador' AND (NEW.serie, NEW.numero, NEW.fecha_operativa, NEW.moneda, NEW.tipo_cambio, NEW.tercero_id)
+       IS DISTINCT FROM (OLD.serie, OLD.numero, OLD.fecha_operativa, OLD.moneda, OLD.tipo_cambio, OLD.tercero_id) THEN
+    RAISE EXCEPTION 'NX031 un documento confirmado no se edita';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER documento_validar BEFORE INSERT OR UPDATE ON documento FOR EACH ROW EXECUTE FUNCTION tg_documento_validar();
+
+CREATE FUNCTION documento_transicionar(p_documento uuid, p_estado text, p_serie text DEFAULT NULL,
+                                       p_aprobacion uuid DEFAULT NULL, p_motivo text DEFAULT NULL) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE d documento%ROWTYPE; t tipo_documento_transicion%ROWTYPE; v_num bigint; v_req boolean; p_autorizado_por uuid;
+BEGIN
+  SELECT * INTO d FROM documento WHERE empresa_id = app_empresa_id() AND id = p_documento FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX032 documento inexistente'; END IF;
+  SELECT * INTO t FROM tipo_documento_transicion
+  WHERE empresa_id = d.empresa_id AND tipo_documento_id = d.tipo_documento_id AND maquina_version = d.maquina_version
+    AND estado_origen = d.estado AND estado_destino = p_estado;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX033 transición % → % no permitida', d.estado, p_estado; END IF;
+  IF NOT usuario_tiene_permiso(d.empresa_id, app_usuario_id(), t.permiso) THEN
+    RAISE EXCEPTION 'NX034 sin permiso %', t.permiso;
+  END IF;
+  IF t.requiere_autorizacion THEN                                                  -- 192
+    p_autorizado_por := _aprobacion_consumir(p_aprobacion, t.permiso, d.id, 'documento:' || d.id || ':' || p_estado || ':' || coalesce(p_motivo, ''));
+  END IF;
+  PERFORM _via('documento');
+  SELECT requiere_numero INTO v_req FROM tipo_documento WHERE empresa_id = d.empresa_id AND id = d.tipo_documento_id;
+  IF d.estado = 'borrador' AND d.numero IS NULL AND v_req THEN                       -- 128, 189
+    IF p_serie IS NULL THEN RAISE EXCEPTION 'NX036 falta la serie'; END IF;
+    INSERT INTO correlativo (empresa_id, tipo_documento_id, serie, ultimo_numero) VALUES (d.empresa_id, d.tipo_documento_id, p_serie, 1)
+    ON CONFLICT (empresa_id, tipo_documento_id, serie) DO UPDATE SET ultimo_numero = correlativo.ultimo_numero + 1
+    RETURNING ultimo_numero INTO v_num;
+    UPDATE documento SET serie = p_serie, numero = v_num, estado = p_estado WHERE empresa_id = d.empresa_id AND id = d.id;
+  ELSE
+    UPDATE documento SET estado = p_estado WHERE empresa_id = d.empresa_id AND id = d.id;
+  END IF;
+  INSERT INTO documento_transicion (empresa_id, documento_id, estado_anterior, estado_nuevo, usuario_id, autorizado_por, motivo)
+  VALUES (d.empresa_id, d.id, d.estado, p_estado, app_usuario_id(), p_autorizado_por, p_motivo);
+  PERFORM _via('');
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- Eventos (179–181)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION evento_publicar(p_tipo text, p_version int, p_agregado_tipo text, p_agregado_id uuid, p_documento uuid,
+                                p_datos jsonb, p_suscriptores text[], p_compensa uuid DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_seq bigint; v_id uuid; s text;
+BEGIN
+  INSERT INTO secuencia_agregado (empresa_id, agregado_tipo, agregado_id, ultima) VALUES (app_empresa_id(), p_agregado_tipo, p_agregado_id, 1)
+  ON CONFLICT (empresa_id, agregado_tipo, agregado_id) DO UPDATE SET ultima = secuencia_agregado.ultima + 1
+  RETURNING ultima INTO v_seq;                                                   -- asignación transaccional (181)
+  IF p_compensa IS NOT NULL THEN                                                 -- 290: compensa a un evento del mismo agregado y módulo
+    IF NOT EXISTS (SELECT 1 FROM evento WHERE empresa_id = app_empresa_id() AND id = p_compensa AND agregado_tipo = p_agregado_tipo
+                   AND agregado_id = p_agregado_id AND split_part(tipo, '.', 1) = split_part(p_tipo, '.', 1)) THEN
+      RAISE EXCEPTION 'NX043 el evento compensatorio no corresponde al original (agregado o módulo distinto)';
+    END IF;
+    IF split_part(p_tipo, '.', 2) NOT LIKE '%anulad%' AND split_part(p_tipo, '.', 2) NOT LIKE '%ajust%' THEN
+      RAISE EXCEPTION 'NX043 un evento compensatorio es de anulación o ajuste';
+    END IF;
+  END IF;
+  INSERT INTO evento (empresa_id, tipo, version_esquema, agregado_tipo, agregado_id, secuencia, documento_id, datos, compensa_evento_id, ocurrido_en, usuario_id)
+  VALUES (app_empresa_id(), p_tipo, p_version, p_agregado_tipo, p_agregado_id, v_seq, p_documento, p_datos, p_compensa, clock_timestamp(), app_usuario_id())
+  RETURNING id INTO v_id;
+  FOREACH s IN ARRAY coalesce(p_suscriptores, '{}') LOOP
+    INSERT INTO evento_entrega (empresa_id, evento_id, suscriptor, estado) VALUES (app_empresa_id(), v_id, s, 'pendiente');
+  END LOOP;
+  RETURN v_id;
+END $$;
+
+-- Entrega por suscriptor (286–288). El orden se exige solo entre los eventos que ese suscriptor recibe; los demás
+-- del agregado no lo bloquean. Reclamar bloquea la entrega sin esperar: si otro trabajador la tiene, devuelve false.
+-- Reclamo, efecto y marca van en la misma transacción.
+CREATE FUNCTION evento_reclamar(p_evento uuid, p_suscriptor text) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE e evento%ROWTYPE; v_estado text;
+BEGIN
+  SELECT * INTO e FROM evento WHERE empresa_id = app_empresa_id() AND id = p_evento;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX041 evento inexistente'; END IF;
+  SELECT estado INTO v_estado FROM evento_entrega WHERE empresa_id = e.empresa_id AND suscriptor = p_suscriptor AND evento_id = e.id
+  FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND OR v_estado IN ('procesado','descartado') THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM evento_entrega x JOIN evento p ON p.empresa_id = x.empresa_id AND p.id = x.evento_id
+             WHERE x.empresa_id = e.empresa_id AND x.suscriptor = p_suscriptor AND p.agregado_tipo = e.agregado_tipo
+               AND p.agregado_id = e.agregado_id AND p.secuencia < e.secuencia AND x.estado NOT IN ('procesado','descartado')) THEN
+    RAISE EXCEPTION 'NX040 hay eventos anteriores del agregado %/% pendientes para %', e.agregado_tipo, e.agregado_id, p_suscriptor;
+  END IF;
+  RETURN true;
+END $$;
+
+CREATE FUNCTION evento_marcar_procesado(p_evento uuid, p_suscriptor text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE e evento%ROWTYPE;
+BEGIN
+  IF NOT evento_reclamar(p_evento, p_suscriptor) THEN RETURN; END IF;             -- ya procesado u ocupado: sin efecto
+  SELECT * INTO e FROM evento WHERE empresa_id = app_empresa_id() AND id = p_evento;
+  UPDATE evento_entrega SET estado = 'procesado', procesado_en = clock_timestamp(), intentos = intentos + 1, ultimo_error = NULL
+  WHERE empresa_id = e.empresa_id AND evento_id = e.id AND suscriptor = p_suscriptor;
+  INSERT INTO suscriptor_cursor (empresa_id, suscriptor, agregado_tipo, agregado_id, ultima_secuencia)
+  VALUES (e.empresa_id, p_suscriptor, e.agregado_tipo, e.agregado_id, e.secuencia)
+  ON CONFLICT (empresa_id, suscriptor, agregado_tipo, agregado_id) DO UPDATE SET ultima_secuencia = greatest(suscriptor_cursor.ultima_secuencia, EXCLUDED.ultima_secuencia);
+END $$;
+
+CREATE FUNCTION evento_marcar_error(p_evento uuid, p_suscriptor text, p_error text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE evento_entrega SET estado = 'error', intentos = intentos + 1, ultimo_error = left(p_error, 2000),
+         siguiente_intento = clock_timestamp() + make_interval(mins => least(power(2, intentos)::int, 1440))
+  WHERE empresa_id = app_empresa_id() AND evento_id = p_evento AND suscriptor = p_suscriptor AND estado IN ('pendiente','error');
+END $$;
+
+-- Descarte autorizado (287): exige aprobación de otro usuario; libera a los eventos posteriores
+CREATE FUNCTION evento_descartar(p_evento uuid, p_suscriptor text, p_aprobacion uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _aprobacion_consumir(p_aprobacion, 'documentos.evento.descartar', p_evento, 'descartar:' || p_evento || ':' || p_suscriptor || ':' || coalesce(p_motivo, ''));
+  UPDATE evento_entrega SET estado = 'descartado', ultimo_error = 'descartado: ' || p_motivo
+  WHERE empresa_id = app_empresa_id() AND evento_id = p_evento AND suscriptor = p_suscriptor AND estado IN ('pendiente','error');
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX044 la entrega no está pendiente ni en error'; END IF;
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- Objetos de costo: tipo válido (154), indicadores (153), estado (160), jerarquía (151, 152)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION tg_objeto_costo_validar() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE t tipo_objeto_costo%ROWTYPE; v_saldo numeric;
+BEGIN
+  SELECT * INTO t FROM tipo_objeto_costo WHERE id = NEW.tipo_id;
+  IF NOT FOUND OR (t.empresa_id IS NOT NULL AND t.empresa_id <> NEW.empresa_id) THEN
+    RAISE EXCEPTION 'NX050 el tipo de objeto de costo no es global ni de la empresa';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.estado <> OLD.estado THEN
+    IF OLD.estado <> 'abierto' AND current_user <> 'nexia_motor' THEN
+      RAISE EXCEPTION 'NX051 un objeto % solo se reabre con autorización (objeto_costo_reabrir)', OLD.estado;
+    END IF;
+    IF NEW.estado = 'cerrado' AND t.transitorio THEN                             -- I13
+      SELECT coalesce(sum(importe), 0) INTO v_saldo FROM movimiento_costo WHERE empresa_id = NEW.empresa_id AND objeto_costo_id = NEW.id;
+      IF v_saldo <> 0 THEN
+        RAISE EXCEPTION 'NX052 el objeto transitorio % no puede cerrarse con saldo % (I13)', NEW.codigo, v_saldo;
+      END IF;
+    END IF;
+    IF NEW.estado = 'cerrado' THEN
+      UPDATE objeto_costo_pertenencia SET congelada = true WHERE empresa_id = NEW.empresa_id AND padre_id = NEW.id;
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER objeto_costo_validar BEFORE INSERT OR UPDATE ON objeto_costo FOR EACH ROW EXECUTE FUNCTION tg_objeto_costo_validar();
+
+CREATE FUNCTION objeto_costo_reabrir(p_objeto uuid, p_aprobacion uuid, p_motivo text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE v_aut uuid;
+BEGIN
+  BEGIN
+    v_aut := _aprobacion_consumir(p_aprobacion, 'costos.objeto.reabrir', p_objeto, 'reabrir:' || p_objeto || ':' || coalesce(p_motivo, ''));
+  EXCEPTION WHEN raise_exception THEN
+    RAISE EXCEPTION 'NX053 la reapertura exige un autorizador distinto con permiso costos.objeto.reabrir (%)', SQLERRM;
+  END;
+  IF coalesce(length(p_motivo), 0) < 5 THEN RAISE EXCEPTION 'NX053 la reapertura exige motivo'; END IF;
+  PERFORM _via('reapertura');
+  UPDATE objeto_costo SET estado = 'abierto' WHERE empresa_id = app_empresa_id() AND id = p_objeto;
+  PERFORM _via('');
+END $$;
+
+CREATE FUNCTION tg_pertenencia_validar() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE th tipo_objeto_costo%ROWTYPE; tp tipo_objeto_costo%ROWTYPE; v_actual uuid; n int := 0;
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.congelada THEN RAISE EXCEPTION 'NX054 pertenencia congelada por cierre del padre'; END IF;
+  SELECT t.* INTO th FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id WHERE o.empresa_id = NEW.empresa_id AND o.id = NEW.hijo_id;
+  SELECT t.* INTO tp FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id WHERE o.empresa_id = NEW.empresa_id AND o.id = NEW.padre_id;
+  IF NOT th.puede_tener_padre THEN RAISE EXCEPTION 'NX055 el tipo % no admite padre', th.codigo; END IF;
+  IF NOT tp.puede_ser_padre THEN RAISE EXCEPTION 'NX056 el tipo % no puede ser padre', tp.codigo; END IF;
+  IF TG_OP = 'INSERT' AND (SELECT estado FROM objeto_costo WHERE empresa_id = NEW.empresa_id AND id = NEW.padre_id FOR SHARE) <> 'abierto' THEN
+    RAISE EXCEPTION 'NX059 el padre está cerrado: su composición histórica no cambia (307)';
+  END IF;
+  -- Serializa cambios de jerarquía por empresa: evita ciclos creados por dos transacciones concurrentes (152)
+  PERFORM pg_advisory_xact_lock(hashtextextended('jerarquia:' || NEW.empresa_id::text, 0));
+  v_actual := NEW.padre_id;
+  WHILE v_actual IS NOT NULL LOOP
+    IF v_actual = NEW.hijo_id THEN RAISE EXCEPTION 'NX057 la pertenencia crearía un ciclo'; END IF;
+    n := n + 1; IF n > 50 THEN RAISE EXCEPTION 'NX058 jerarquía demasiado profunda'; END IF;
+    SELECT padre_id INTO v_actual FROM objeto_costo_pertenencia
+    WHERE empresa_id = NEW.empresa_id AND hijo_id = v_actual AND vigencia && NEW.vigencia LIMIT 1;
+  END LOOP;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER pertenencia_validar BEFORE INSERT OR UPDATE ON objeto_costo_pertenencia FOR EACH ROW EXECUTE FUNCTION tg_pertenencia_validar();
+
+-- Consolidación calculada (I3, I4): nunca escribe movimientos
+CREATE FUNCTION costo_consolidado(p_objeto uuid, p_fecha date DEFAULT current_date) RETURNS numeric
+LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE arbol(id) AS (
+    SELECT p_objeto
+    UNION ALL
+    SELECT p.hijo_id FROM objeto_costo_pertenencia p JOIN arbol a ON p.padre_id = a.id
+    WHERE p.empresa_id = app_empresa_id() AND p.vigencia @> p_fecha)
+  SELECT coalesce(sum(m.importe), 0) FROM movimiento_costo m JOIN arbol a ON a.id = m.objeto_costo_id
+  WHERE m.empresa_id = app_empresa_id() $$;
+
+-- -------------------------------------------------------------------------------------
+-- Libro de costos: operaciones (141–160, I1, I7, I8, I10, I14)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION costo_saldo(p_objeto uuid, p_componente uuid DEFAULT NULL) RETURNS numeric
+LANGUAGE sql STABLE AS $$
+  SELECT coalesce(sum(importe), 0) FROM movimiento_costo
+  WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto AND (p_componente IS NULL OR componente_id = p_componente) $$;
+
+-- Clave canónica: 'concepto' o 'concepto:línea' → concepto:documento:línea (299)
+-- 373 (v0.7): huella canónica. Objeto JSON con el nombre de cada campo, nulos explícitos y tipos JSON; los números
+-- van sin escala de presentación (trim_scale). jsonb ordena las claves: el mismo contenido da siempre el mismo texto.
+CREATE FUNCTION _huella(p jsonb) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT digest(p::text, 'sha256') $$;
+
+-- 384 (v0.8): las líneas económicas solo se declaran por esta función. Exige que el módulo que declara sea el dueño
+-- del tipo de documento y esté habilitado, que el tipo declare el efecto, que el usuario tenga el permiso de confirmar
+-- el documento y que la operación fuente pertenezca al espacio de nombres del módulo. La fuente es única por efecto:
+-- la misma operación no se declara en dos documentos ni dos veces en uno.
+CREATE FUNCTION documento_linea_declarar(p_modulo text, p_documento uuid, p_efecto text, p_concepto text, p_linea integer,
+                                         p_valorizacion text, p_cantidad numeric, p_importe numeric,
+                                         p_fuente_tipo text, p_fuente_id uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE d documento%ROWTYPE; t tipo_documento%ROWTYPE; v_perm text; f operacion_fuente%ROWTYPE;
+BEGIN
+  SELECT * INTO d FROM documento WHERE empresa_id = app_empresa_id() AND id = p_documento;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX127 documento inexistente'; END IF;
+  SELECT * INTO t FROM tipo_documento WHERE empresa_id = d.empresa_id AND id = d.tipo_documento_id;
+  IF p_modulo IS DISTINCT FROM t.modulo THEN
+    RAISE EXCEPTION 'NX125 el módulo % no es dueño del documento tipo % (módulo %): no declara sus líneas (384)', coalesce(p_modulo, '-'), t.codigo, t.modulo;
+  END IF;
+  IF NOT modulo_habilitado(t.modulo, d.fecha_operativa) THEN
+    RAISE EXCEPTION 'NX125 el módulo % no está habilitado al %: no declara líneas (384)', t.modulo, d.fecha_operativa;
+  END IF;
+  IF NOT p_efecto = ANY (t.efectos) THEN
+    RAISE EXCEPTION 'NX125 el tipo % no declara el efecto %: no hay línea económica que declarar (384)', t.codigo, p_efecto;
+  END IF;
+  IF p_fuente_tipo IS NULL OR left(p_fuente_tipo, length(t.modulo) + 1) <> t.modulo || '.' THEN
+    RAISE EXCEPTION 'NX125 la operación fuente % no pertenece al módulo % (384)', coalesce(p_fuente_tipo, '-'), t.modulo;
+  END IF;
+  -- 385 (v0.9): la fuente existe, es de esta empresa (RLS), de este documento, del módulo dueño y del tipo declarado
+  SELECT * INTO f FROM operacion_fuente WHERE empresa_id = d.empresa_id AND id = p_fuente_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NX129 la operación fuente % no está registrada por el módulo en esta empresa (385)', coalesce(p_fuente_id::text, '-');
+  END IF;
+  IF f.documento_id <> d.id OR f.modulo <> t.modulo OR f.modulo || '.' || f.tipo IS DISTINCT FROM p_fuente_tipo THEN
+    RAISE EXCEPTION 'NX129 la operación fuente % es %.% del documento %, no % del documento % (385)', f.id, f.modulo, f.tipo, f.documento_id, coalesce(p_fuente_tipo, '-'), d.id;
+  END IF;
+  SELECT x.permiso INTO v_perm FROM tipo_documento_transicion x
+  WHERE x.empresa_id = d.empresa_id AND x.tipo_documento_id = t.id AND x.maquina_version = t.maquina_publicada
+    AND x.estado_origen = 'borrador' AND x.estado_destino = 'confirmado';
+  IF v_perm IS NULL OR NOT usuario_tiene_permiso(d.empresa_id, app_usuario_id(), v_perm) THEN
+    RAISE EXCEPTION 'NX011 declarar líneas económicas exige el permiso de confirmar el documento (%) (384)', coalesce(v_perm, 'sin transición publicada');
+  END IF;
+  BEGIN
+    INSERT INTO documento_linea (empresa_id, documento_id, efecto, concepto, linea, valorizacion, cantidad, importe, fuente_tipo, fuente_id, registrado_por)
+    VALUES (d.empresa_id, d.id, p_efecto, p_concepto, p_linea, p_valorizacion, p_cantidad, p_importe, p_fuente_tipo, p_fuente_id, app_usuario_id());
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'NX128 la línea %:% o la operación fuente %:% ya está declarada para el efecto % (384)', p_concepto, p_linea, p_fuente_tipo, p_fuente_id, p_efecto;
+  END;
+END $$;
+
+-- 374 (v0.7): si el tipo del documento declara obligatorio el efecto, la clave debe nombrar una línea económica declarada
+CREATE FUNCTION _efecto_linea(p_documento uuid, p_efecto text, p_clave text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+             WHERE d.empresa_id = app_empresa_id() AND d.id = p_documento AND p_efecto = ANY (t.efectos))
+     AND NOT EXISTS (SELECT 1 FROM documento_linea l WHERE l.empresa_id = app_empresa_id() AND l.documento_id = p_documento AND l.efecto = p_efecto
+                     AND l.concepto || ':' || l.documento_id || ':' || l.linea = p_clave) THEN
+    RAISE EXCEPTION 'NX123 la clave % no corresponde a una línea económica % declarada del documento (374)', p_clave, p_efecto;
+  END IF;
+END $$;
+
+CREATE FUNCTION clave_economica(p_clave text, p_documento uuid) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN p_clave ~* '^[a-z0-9_-]+:[0-9a-f-]{36}:[0-9]{1,6}$' THEN p_clave
+              WHEN p_clave ~* '^[a-z0-9_-]+:[0-9]{1,6}$' THEN split_part(p_clave, ':', 1) || ':' || p_documento || ':' || split_part(p_clave, ':', 2)
+              ELSE p_clave || ':' || p_documento || ':1' END $$;
+
+CREATE FUNCTION _costo_cabecera(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text,
+                                p_base text, p_fuente_tipo text, p_fuente_id uuid, p_compensa uuid,
+                                p_autorizado uuid, p_motivo text, p_referencia uuid DEFAULT NULL, p_contenido text DEFAULT '',
+                                OUT o_id uuid, OUT o_nueva boolean)
+LANGUAGE plpgsql AS $$
+DECLARE v_estado text; v_clave text; v_huella bytea; v_prev bytea;
+BEGIN
+  IF app_empresa_id() IS NULL THEN RAISE EXCEPTION 'NX008 sin contexto de seguridad'; END IF;
+  v_clave := clave_economica(p_clave, p_documento);
+  v_huella := _huella(jsonb_build_object('tipo', p_tipo, 'documento', p_documento, 'evento', p_evento, 'periodo', p_periodo, 'base', p_base,
+                                         'fuente_tipo', p_fuente_tipo, 'fuente_id', p_fuente_id, 'compensa', p_compensa,
+                                         'referencia', p_referencia, 'contenido', p_contenido));          -- 373
+  SELECT id, huella INTO o_id, v_prev FROM operacion_costo WHERE empresa_id = app_empresa_id() AND clave_idempotente = v_clave;
+  IF FOUND THEN
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave % ya se usó con otro contenido (289)', v_clave; END IF;
+    o_nueva := false; RETURN;                                                   -- 142, 248: sin segundo efecto
+  END IF;
+  IF p_compensa IS NULL THEN PERFORM _efecto_linea(p_documento, 'costo', v_clave); END IF;   -- 374
+  -- El periodo de costos debe existir y estar abierto; FOR SHARE impide que se cierre mientras esta operación sigue en curso (R3)
+  SELECT estado INTO v_estado FROM periodo_operativo WHERE empresa_id = app_empresa_id() AND modulo = 'costos' AND periodo = p_periodo FOR SHARE;
+  IF v_estado IS DISTINCT FROM 'abierto' THEN
+    RAISE EXCEPTION 'NX060 el periodo de costos % no está abierto (%)', p_periodo, coalesce(v_estado, 'inexistente');   -- 160
+  END IF;
+  INSERT INTO operacion_costo (empresa_id, clave_idempotente, huella, tipo, evento_id, documento_id, periodo, base_reparto,
+                               fuente_tipo, fuente_id, compensa_operacion_id, referencia_operacion_id, autorizado_por, motivo, registrado_por)
+  VALUES (app_empresa_id(), v_clave, v_huella, p_tipo, p_evento, p_documento, p_periodo, p_base, p_fuente_tipo, p_fuente_id,
+          p_compensa, p_referencia, p_autorizado, p_motivo, app_usuario_id())
+  ON CONFLICT (empresa_id, clave_idempotente) DO NOTHING
+  RETURNING id INTO o_id;
+  IF o_id IS NULL THEN                         -- 376: otra transacción registró la misma clave mientras tanto
+    SELECT id, huella INTO o_id, v_prev FROM operacion_costo WHERE empresa_id = app_empresa_id() AND clave_idempotente = v_clave;
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave % ya se usó con otro contenido (289, 376)', v_clave; END IF;
+    o_nueva := false; RETURN;
+  END IF;
+  o_nueva := true;
+END $$;
+
+CREATE FUNCTION _costo_linea(p_operacion uuid, p_linea int, p_objeto uuid, p_componente uuid, p_importe numeric,
+                             p_cantidad numeric, p_mov uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE o objeto_costo%ROWTYPE; t tipo_objeto_costo%ROWTYPE; c componente_costo%ROWTYPE;
+BEGIN
+  -- FOR SHARE: un cierre concurrente del objeto espera a esta operación, y esta no escribe sobre un objeto ya cerrado (R3)
+  SELECT * INTO o FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id = p_objeto FOR SHARE;
+  SELECT * INTO t FROM tipo_objeto_costo WHERE id = o.tipo_id;
+  SELECT * INTO c FROM componente_costo WHERE empresa_id = app_empresa_id() AND id = p_componente;
+  IF o.estado <> 'abierto' THEN RAISE EXCEPTION 'NX061 el objeto % está %', o.codigo, o.estado; END IF;       -- 160
+  IF NOT c.capitalizable THEN RAISE EXCEPTION 'NX062 el componente % no es capitalizable (I14)', c.codigo; END IF;
+  IF p_importe > 0 AND NOT t.recibe_transferencias
+     AND (SELECT tipo FROM operacion_costo WHERE empresa_id = app_empresa_id() AND id = p_operacion) IN ('transferencia','distribucion') THEN
+    RAISE EXCEPTION 'NX063 el tipo % no recibe transferencias', t.codigo;                                   -- 153
+  END IF;
+  PERFORM _via('costos');
+  INSERT INTO movimiento_costo (empresa_id, operacion_id, linea, objeto_costo_id, componente_id, importe, cantidad, movimiento_inventario_id)
+  VALUES (app_empresa_id(), p_operacion, p_linea, p_objeto, p_componente, round(p_importe, 2), p_cantidad, p_mov);
+  PERFORM _via('');
+END $$;
+
+-- Acumulación: costo nuevo desde una fuente independiente (143, 155)
+CREATE FUNCTION costo_acumular(p_clave text, p_documento uuid, p_evento uuid, p_periodo text, p_fuente_tipo text, p_fuente_id uuid,
+                               p_objeto uuid, p_componente uuid, p_importe numeric, p_cantidad numeric DEFAULT NULL,
+                               p_mov uuid DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_op uuid; v_nueva boolean;
+BEGIN
+  IF p_importe <= 0 THEN RAISE EXCEPTION 'NX064 la acumulación exige importe positivo'; END IF;
+  IF (SELECT fuentes_permitidas <> '{}' AND NOT (p_fuente_tipo = ANY (fuentes_permitidas)) FROM componente_costo
+      WHERE empresa_id = app_empresa_id() AND id = p_componente) THEN
+    RAISE EXCEPTION 'NX062 la fuente % no puede alimentar ese componente (309)', p_fuente_tipo;
+  END IF;
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, 'acumulacion', p_documento, p_evento, p_periodo, NULL,
+                                                             p_fuente_tipo, p_fuente_id, NULL, NULL, NULL, NULL,
+                                                             jsonb_build_object('objeto', p_objeto, 'componente', p_componente, 'importe', trim_scale(p_importe), 'cantidad', trim_scale(p_cantidad), 'movimiento', p_mov)::text);
+  IF v_nueva THEN PERFORM _costo_linea(v_op, 1, p_objeto, p_componente, p_importe, p_cantidad, p_mov); END IF;
+  RETURN v_op;
+END $$;
+
+-- Transferencia o distribución con bloqueo del saldo de origen (141, I8). Destinos: [{objeto, importe, cantidad}]
+CREATE FUNCTION costo_transferir(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text,
+                                 p_origen uuid, p_componente uuid, p_destinos jsonb, p_base text DEFAULT NULL,
+                                 p_mov uuid DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_op uuid; v_nueva boolean; v_total numeric := 0; v_saldo numeric; d jsonb; i int := 1; v_bases numeric := 0; v_acum numeric := 0; v_k int := 0; v_n int; v_esp numeric;
+BEGIN
+  IF p_tipo NOT IN ('transferencia','distribucion') THEN RAISE EXCEPTION 'NX065 tipo inválido %', p_tipo; END IF;
+  -- Bloqueo de origen y destinos en orden de UUID: dos operaciones cruzadas no se bloquean mutuamente (141, 306)
+  PERFORM 1 FROM objeto_costo WHERE empresa_id = app_empresa_id()
+    AND id IN (SELECT p_origen UNION SELECT (x->>'objeto')::uuid FROM jsonb_array_elements(p_destinos) x) ORDER BY id FOR UPDATE;
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, p_tipo, p_documento, p_evento, p_periodo, p_base,
+                                                             NULL, NULL, NULL, NULL, NULL, NULL,
+                                                             jsonb_build_object('origen', p_origen, 'componente', p_componente, 'destinos', p_destinos, 'movimiento', p_mov)::text);
+  IF NOT v_nueva THEN RETURN v_op; END IF;
+  FOR d IN SELECT * FROM jsonb_array_elements(p_destinos) LOOP
+    IF (d->>'importe')::numeric <= 0 THEN RAISE EXCEPTION 'NX066 importe de destino no positivo'; END IF;
+    IF p_tipo = 'distribucion' AND coalesce((d->>'base')::numeric, 0) <= 0 THEN
+      RAISE EXCEPTION 'NX067 la distribución exige base positiva por destino (269)';
+    END IF;
+    v_total := v_total + round((d->>'importe')::numeric, 2);
+    v_bases := v_bases + coalesce((d->>'base')::numeric, 0);
+  END LOOP;
+  IF p_tipo = 'distribucion' THEN                                                -- 308: importes = reparto exacto de la base
+    v_n := jsonb_array_length(p_destinos);
+    FOR d IN SELECT * FROM jsonb_array_elements(p_destinos) LOOP
+      v_k := v_k + 1;
+      v_esp := CASE WHEN v_k = v_n THEN v_total - v_acum ELSE round(v_total * (d->>'base')::numeric / v_bases, 2) END;
+      v_acum := v_acum + v_esp;
+      IF round((d->>'importe')::numeric, 2) <> v_esp THEN
+        RAISE EXCEPTION 'NX067 la distribución no respeta la base: % en lugar de % (308)', d->>'importe', v_esp;
+      END IF;
+    END LOOP;
+  END IF;
+  v_saldo := costo_saldo(p_origen, p_componente);
+  IF v_total > v_saldo THEN
+    RAISE EXCEPTION 'NX068 saldo insuficiente en el origen: disponible %, solicitado % (I8)', v_saldo, v_total;
+  END IF;
+  PERFORM _costo_linea(v_op, i, p_origen, p_componente, -v_total, NULL, p_mov);
+  FOR d IN SELECT * FROM jsonb_array_elements(p_destinos) LOOP
+    i := i + 1;
+    PERFORM _costo_linea(v_op, i, (d->>'objeto')::uuid, p_componente, (d->>'importe')::numeric, (d->>'cantidad')::numeric, p_mov);
+  END LOOP;
+  RETURN v_op;
+END $$;
+
+-- Transferencia de la composición completa por componente según fracción del origen (158, 170)
+CREATE FUNCTION costo_transferir_fraccion(p_clave text, p_documento uuid, p_evento uuid, p_periodo text, p_origen uuid,
+                                          p_destino uuid, p_fraccion numeric, p_cantidad numeric DEFAULT NULL,
+                                          p_mov uuid DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_op uuid; v_nueva boolean; r record; i int := 0; v_imp numeric;
+BEGIN
+  IF p_fraccion <= 0 OR p_fraccion > 1 THEN RAISE EXCEPTION 'NX069 fracción fuera de rango'; END IF;
+  PERFORM 1 FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id IN (p_origen, p_destino) ORDER BY id FOR UPDATE;   -- 306
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, 'transferencia', p_documento, p_evento, p_periodo,
+                                                             NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                                                             jsonb_build_object('origen', p_origen, 'destino', p_destino, 'fraccion', trim_scale(p_fraccion), 'cantidad', trim_scale(p_cantidad), 'movimiento', p_mov)::text);
+  IF NOT v_nueva THEN RETURN v_op; END IF;
+  FOR r IN SELECT componente_id, sum(importe) AS saldo FROM movimiento_costo
+           WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_origen GROUP BY componente_id HAVING sum(importe) > 0
+           ORDER BY componente_id LOOP
+    v_imp := CASE WHEN p_fraccion = 1 THEN r.saldo ELSE round(r.saldo * p_fraccion, 2) END;   -- sin residuos (170)
+    IF v_imp > 0 THEN
+      i := i + 1; PERFORM _costo_linea(v_op, i, p_origen, r.componente_id, -v_imp, -p_cantidad, p_mov);
+      i := i + 1; PERFORM _costo_linea(v_op, i, p_destino, r.componente_id, v_imp, p_cantidad, p_mov);
+    END IF;
+  END LOOP;
+  RETURN v_op;
+END $$;
+
+-- Salida del sistema de costos: venta (a costo de ventas) o baja (pérdida) (150)
+CREATE FUNCTION costo_salida(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text, p_objeto uuid,
+                             p_fraccion numeric, p_cantidad numeric DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_op uuid; v_nueva boolean; r record; i int := 0; v_imp numeric;
+BEGIN
+  IF p_tipo NOT IN ('venta','baja') THEN RAISE EXCEPTION 'NX070 tipo inválido %', p_tipo; END IF;
+  IF p_fraccion <= 0 OR p_fraccion > 1 THEN RAISE EXCEPTION 'NX069 fracción fuera de rango'; END IF;
+  PERFORM 1 FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id = p_objeto FOR UPDATE;
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, p_tipo, p_documento, p_evento, p_periodo,
+                                                             NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                                                             jsonb_build_object('objeto', p_objeto, 'fraccion', trim_scale(p_fraccion), 'cantidad', trim_scale(p_cantidad))::text);
+  IF NOT v_nueva THEN RETURN v_op; END IF;
+  FOR r IN SELECT componente_id, sum(importe) AS saldo FROM movimiento_costo
+           WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto GROUP BY componente_id HAVING sum(importe) > 0
+           ORDER BY componente_id LOOP
+    v_imp := CASE WHEN p_fraccion = 1 THEN r.saldo ELSE round(r.saldo * p_fraccion, 2) END;
+    IF v_imp > 0 THEN i := i + 1; PERFORM _costo_linea(v_op, i, p_objeto, r.componente_id, -v_imp, -p_cantidad, NULL); END IF;
+  END LOOP;
+  RETURN v_op;
+END $$;
+
+-- Salida por importe referenciada a una venta: ajuste de costo vendido (237) o baja parcial; reparte por componente
+CREATE FUNCTION costo_salida_importe(p_clave text, p_tipo text, p_documento uuid, p_evento uuid, p_periodo text, p_objeto uuid,
+                                     p_importe numeric, p_referencia uuid) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_op uuid; v_nueva boolean; r record; i int := 0; v_tot numeric; v_acum numeric := 0; v_imp numeric; v_n int; v_k int := 0;
+BEGIN
+  IF p_tipo NOT IN ('venta','baja') OR p_importe <= 0 THEN RAISE EXCEPTION 'NX070 salida inválida'; END IF;
+  IF p_tipo = 'venta' AND p_referencia IS NULL THEN RAISE EXCEPTION 'NX070 el ajuste de costo vendido referencia su venta'; END IF;
+  PERFORM 1 FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id = p_objeto FOR UPDATE;
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, p_tipo, p_documento, p_evento, p_periodo,
+                                                             NULL, NULL, NULL, NULL, NULL, NULL, p_referencia,
+                                                             jsonb_build_object('objeto', p_objeto, 'importe', trim_scale(p_importe))::text);
+  IF NOT v_nueva THEN RETURN v_op; END IF;
+  SELECT sum(importe), count(DISTINCT componente_id) INTO v_tot, v_n FROM (SELECT componente_id, sum(importe) importe FROM movimiento_costo
+    WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto GROUP BY 1 HAVING sum(importe) > 0) x;
+  IF coalesce(v_tot, 0) < p_importe THEN RAISE EXCEPTION 'NX068 saldo insuficiente: disponible %, solicitado % (I8)', coalesce(v_tot, 0), p_importe; END IF;
+  FOR r IN SELECT componente_id, sum(importe) AS saldo FROM movimiento_costo WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto
+           GROUP BY componente_id HAVING sum(importe) > 0 ORDER BY componente_id LOOP
+    v_k := v_k + 1;
+    v_imp := CASE WHEN v_k = v_n THEN p_importe - v_acum ELSE round(p_importe * r.saldo / v_tot, 2) END;
+    v_acum := v_acum + v_imp;
+    IF v_imp > 0 THEN i := i + 1; PERFORM _costo_linea(v_op, i, p_objeto, r.componente_id, -v_imp, NULL, NULL); END IF;
+  END LOOP;
+  RETURN v_op;
+END $$;
+
+-- Cierre del periodo de costos: espera a las operaciones en curso y exige O.S. transitorias en cero (I13, R3)
+CREATE FUNCTION costo_periodo_cerrar(p_periodo text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE v_n int;
+BEGIN
+  PERFORM _exigir_permiso('costos.periodo.cerrar');                                         -- 367
+  PERFORM 1 FROM periodo_operativo WHERE empresa_id = app_empresa_id() AND modulo = 'costos' AND periodo = p_periodo FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX117 periodo de costos inexistente'; END IF;
+  SELECT count(*) INTO v_n FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id
+  WHERE o.empresa_id = app_empresa_id() AND t.transitorio
+    AND (SELECT coalesce(sum(m.importe), 0) FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+         WHERE m.empresa_id = o.empresa_id AND m.objeto_costo_id = o.id AND oc.periodo <= p_periodo) <> 0;
+  IF v_n > 0 THEN RAISE EXCEPTION 'NX118 % órdenes de servicio con saldo al cierre del periodo (I13)', v_n; END IF;
+  UPDATE periodo_operativo SET estado = 'cerrado' WHERE empresa_id = app_empresa_id() AND modulo = 'costos' AND periodo = p_periodo;
+END $$;
+
+-- Compensación referenciada, autorizada y limitada al original (149, I10)
+CREATE FUNCTION costo_compensar(p_clave text, p_operacion uuid, p_aprobacion uuid, p_motivo text, p_periodo text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE o operacion_costo%ROWTYPE; v_op uuid; v_nueva boolean; r record; p_autorizado uuid;
+BEGIN
+  SELECT * INTO o FROM operacion_costo WHERE empresa_id = app_empresa_id() AND id = p_operacion FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX071 operación original inexistente'; END IF;
+  IF EXISTS (SELECT 1 FROM operacion_costo WHERE empresa_id = o.empresa_id AND compensa_operacion_id = o.id) THEN
+    RAISE EXCEPTION 'NX072 la operación ya fue compensada (I10)';
+  END IF;
+  IF o.tipo = 'compensacion' THEN RAISE EXCEPTION 'NX072 no se compensa una compensación'; END IF;
+  BEGIN
+    p_autorizado := _aprobacion_consumir(p_aprobacion, 'costos.operacion.compensar', p_operacion, 'compensar:' || p_operacion || ':' || coalesce(p_motivo, ''));
+  EXCEPTION WHEN raise_exception THEN
+    RAISE EXCEPTION 'NX073 la compensación exige autorizador distinto con permiso costos.operacion.compensar (%)', SQLERRM;
+  END;
+  SELECT o_id, o_nueva INTO v_op, v_nueva FROM _costo_cabecera(p_clave, 'compensacion', o.documento_id, o.evento_id, p_periodo,
+                                                             o.base_reparto, NULL, NULL, o.id, p_autorizado, p_motivo, NULL, o.id::text);
+  IF NOT v_nueva THEN RETURN v_op; END IF;
+  -- Revertir una entrada exige que el destino conserve el saldo (I8)
+  FOR r IN SELECT objeto_costo_id, componente_id, sum(importe) AS imp FROM movimiento_costo
+           WHERE empresa_id = app_empresa_id() AND operacion_id = o.id GROUP BY 1, 2 LOOP
+    IF r.imp > 0 AND costo_saldo(r.objeto_costo_id, r.componente_id) < r.imp THEN
+      RAISE EXCEPTION 'NX074 el objeto ya no tiene saldo para compensar % (I8)', r.imp;
+    END IF;
+  END LOOP;
+  FOR r IN SELECT * FROM movimiento_costo WHERE empresa_id = app_empresa_id() AND operacion_id = o.id ORDER BY linea LOOP
+    PERFORM _via('costos');
+    INSERT INTO movimiento_costo (empresa_id, operacion_id, linea, objeto_costo_id, componente_id, importe, cantidad, movimiento_inventario_id)
+    VALUES (app_empresa_id(), v_op, r.linea, r.objeto_costo_id, r.componente_id, -r.importe, -r.cantidad, r.movimiento_inventario_id);
+    PERFORM _via('');
+  END LOOP;
+  RETURN v_op;
+END $$;
+
+CREATE FUNCTION tg_movimiento_costo_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM _exigir_via('costos'); RETURN NEW; END $$;
+CREATE TRIGGER movimiento_costo_insert BEFORE INSERT ON movimiento_costo FOR EACH ROW EXECUTE FUNCTION tg_movimiento_costo_insert();
+CREATE TRIGGER movimiento_costo_inmutable BEFORE UPDATE OR DELETE ON movimiento_costo FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+CREATE TRIGGER operacion_costo_inmutable BEFORE UPDATE OR DELETE ON operacion_costo FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+
+-- Cuadre diferido por operación (I1, I10) — ejecutable, sin subconsultas en CHECK (266)
+CREATE FUNCTION tg_operacion_cuadre() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE o operacion_costo%ROWTYPE; v_bad int;
+BEGIN
+  SELECT * INTO o FROM operacion_costo WHERE empresa_id = NEW.empresa_id AND id = NEW.operacion_id;
+  IF o.tipo IN ('transferencia','distribucion') THEN
+    SELECT count(*) INTO v_bad FROM (SELECT componente_id FROM movimiento_costo WHERE empresa_id = o.empresa_id AND operacion_id = o.id
+                                     GROUP BY componente_id HAVING sum(importe) <> 0) x;
+    IF v_bad > 0 THEN RAISE EXCEPTION 'NX075 la operación % no suma cero por componente (I1)', o.clave_idempotente; END IF;
+  ELSIF o.tipo = 'acumulacion' THEN
+    IF EXISTS (SELECT 1 FROM movimiento_costo WHERE empresa_id = o.empresa_id AND operacion_id = o.id AND importe < 0) THEN
+      RAISE EXCEPTION 'NX076 una acumulación no tiene líneas negativas';
+    END IF;
+  ELSIF o.tipo IN ('venta','baja') THEN
+    IF EXISTS (SELECT 1 FROM movimiento_costo WHERE empresa_id = o.empresa_id AND operacion_id = o.id AND importe > 0) THEN
+      RAISE EXCEPTION 'NX077 una salida no tiene líneas positivas';
+    END IF;
+  ELSIF o.tipo = 'compensacion' THEN
+    SELECT count(*) INTO v_bad FROM (
+      SELECT objeto_costo_id, componente_id, sum(importe) s FROM movimiento_costo
+      WHERE empresa_id = o.empresa_id AND operacion_id IN (o.id, o.compensa_operacion_id) GROUP BY 1, 2 HAVING sum(importe) <> 0) x;
+    IF v_bad > 0 THEN RAISE EXCEPTION 'NX078 la compensación no revierte exactamente al original (I10)'; END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER operacion_cuadre AFTER INSERT ON movimiento_costo
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_operacion_cuadre();
+
+-- Saldo nunca negativo por objeto y componente (I8), verificado al commit
+CREATE FUNCTION tg_saldo_no_negativo() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT coalesce(sum(importe), 0) FROM movimiento_costo WHERE empresa_id = NEW.empresa_id
+        AND objeto_costo_id = NEW.objeto_costo_id AND componente_id = NEW.componente_id) < 0 THEN
+    RAISE EXCEPTION 'NX079 saldo negativo en objeto de costo (I8)';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER saldo_no_negativo AFTER INSERT ON movimiento_costo
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_saldo_no_negativo();
+
+-- -------------------------------------------------------------------------------------
+-- Kárdex: registro atómico, idempotente y con bloqueo (161–172)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION inv_registrar(p_clave text, p_documento uuid, p_evento uuid, p_tipo text, p_lote uuid,
+                              p_origen uuid, p_destino uuid, p_objeto uuid, p_cantidad numeric, p_unidad text,
+                              p_costo_total numeric, p_fecha date) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_id uuid; l lote%ROWTYPE; v_item item%ROWTYPE; v_factor numeric; v_base numeric; v_costo numeric;
+        e existencia%ROWTYPE; v_prom boolean; v_alm_o uuid; v_alm_d uuid; b item_promedio%ROWTYPE;
+        v_clave text; v_huella bytea; v_prev bytea;
+BEGIN
+  IF app_empresa_id() IS NULL THEN RAISE EXCEPTION 'NX008 sin contexto de seguridad'; END IF;
+  v_clave := clave_economica(p_clave, p_documento);
+  v_huella := _huella(jsonb_build_object('documento', p_documento, 'evento', p_evento, 'tipo', p_tipo, 'lote', p_lote, 'origen', p_origen,
+                                         'destino', p_destino, 'objeto', p_objeto, 'cantidad', trim_scale(p_cantidad), 'unidad', p_unidad,
+                                         'costo_total', trim_scale(p_costo_total), 'fecha', p_fecha));      -- 373
+  SELECT * INTO l FROM lote WHERE empresa_id = app_empresa_id() AND id = p_lote;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX083 lote inexistente'; END IF;
+  -- 375: primero se bloquea el ámbito de valoración (el ítem, que cubre sus lotes y su promedio); recién después se
+  -- verifican idempotencia y cronología, con una lectura posterior al bloqueo
+  PERFORM pg_advisory_xact_lock(hashtextextended('nexia:valoracion:' || app_empresa_id() || ':' || l.item_id, 0));
+  SELECT id, huella INTO v_id, v_prev FROM movimiento_inventario WHERE empresa_id = app_empresa_id() AND clave_idempotente = v_clave;
+  IF FOUND THEN
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave % ya se usó con otro contenido (289)', v_clave; END IF;
+    RETURN v_id;
+  END IF;
+  PERFORM _efecto_linea(p_documento, 'kardex', v_clave);                                     -- 374
+  SELECT * INTO v_item FROM item WHERE empresa_id = app_empresa_id() AND id = l.item_id;
+  v_prom := l.valoracion = 'kardex' AND (SELECT metodo_valuacion FROM rubro WHERE empresa_id = app_empresa_id() AND id = v_item.rubro_id) = 'promedio';
+  -- Sin retroactividad (315): no se registra antes del último movimiento del lote (o del ítem, si es promedio)
+  IF EXISTS (SELECT 1 FROM movimiento_inventario m JOIN lote x ON x.empresa_id = m.empresa_id AND x.id = m.lote_id
+             WHERE m.empresa_id = app_empresa_id() AND m.fecha > p_fecha AND (m.lote_id = p_lote OR (v_prom AND x.item_id = l.item_id))) THEN
+    RAISE EXCEPTION 'NX094 hay movimientos posteriores al %: no se registra con fecha anterior (315)', p_fecha;
+  END IF;
+  IF p_unidad = v_item.unidad_base THEN v_factor := 1;                                   -- 167
+  ELSE
+    SELECT factor_a_base INTO v_factor FROM item_unidad
+    WHERE empresa_id = app_empresa_id() AND item_id = l.item_id AND unidad = p_unidad AND vigencia @> p_fecha;
+    IF NOT FOUND THEN RAISE EXCEPTION 'NX080 sin conversión vigente de % a % al %', p_unidad, v_item.unidad_base, p_fecha; END IF;
+  END IF;
+  v_base := round(p_cantidad * v_factor, 6);
+  SELECT almacen_id INTO v_alm_o FROM ubicacion WHERE empresa_id = app_empresa_id() AND id = p_origen;
+  SELECT almacen_id INTO v_alm_d FROM ubicacion WHERE empresa_id = app_empresa_id() AND id = p_destino;
+  IF p_tipo IN ('ingreso','ajuste_mas') THEN
+    v_costo := coalesce(p_costo_total, 0);
+    IF l.propietario_tercero_id IS NOT NULL AND v_costo <> 0 THEN
+      RAISE EXCEPTION 'NX081 material ajeno no se valoriza (I5)';                         -- 163
+    END IF;
+    IF l.valoracion = 'libro_costos' AND v_costo <> 0 THEN
+      RAISE EXCEPTION 'NX087 el lote % se valoriza en el libro de costos: su kárdex es físico (I9)', l.codigo;
+    END IF;
+  ELSE
+    SELECT * INTO e FROM existencia WHERE empresa_id = app_empresa_id() AND lote_id = p_lote AND ubicacion_id = p_origen FOR UPDATE;
+    IF NOT FOUND OR e.cantidad_base < v_base THEN
+      RAISE EXCEPTION 'NX082 existencia insuficiente: hay %, se pide %', coalesce(e.cantidad_base, 0), v_base;
+    END IF;
+    IF v_prom THEN
+      SELECT * INTO b FROM item_promedio WHERE empresa_id = app_empresa_id() AND item_id = l.item_id AND almacen_id = v_alm_o FOR UPDATE;
+      v_costo := CASE WHEN b.cantidad_base = v_base THEN b.costo_total ELSE round(b.costo_total * v_base / b.cantidad_base, 2) END;   -- 312
+    ELSE
+      v_costo := CASE WHEN e.cantidad_base = v_base THEN e.costo_total ELSE round(e.costo_total * v_base / e.cantidad_base, 2) END;  -- 162, 170
+    END IF;
+  END IF;
+  INSERT INTO movimiento_inventario (empresa_id, clave_idempotente, huella, documento_id, evento_id, tipo, lote_id, ubicacion_origen_id,
+                                     ubicacion_destino_id, objeto_costo_id, cantidad, unidad, factor_aplicado, cantidad_base, costo_total, fecha)
+  VALUES (app_empresa_id(), v_clave, v_huella, p_documento, p_evento, p_tipo, p_lote, p_origen, p_destino, p_objeto, p_cantidad, p_unidad,
+          v_factor, v_base, v_costo, p_fecha)
+  ON CONFLICT (empresa_id, clave_idempotente) DO NOTHING
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN                                                                          -- 376
+    SELECT id, huella INTO v_id, v_prev FROM movimiento_inventario WHERE empresa_id = app_empresa_id() AND clave_idempotente = v_clave;
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave % ya se usó con otro contenido (289, 376)', v_clave; END IF;
+    RETURN v_id;
+  END IF;
+  IF p_origen IS NOT NULL THEN
+    UPDATE existencia SET cantidad_base = cantidad_base - v_base, costo_total = CASE WHEN v_prom THEN 0 ELSE costo_total - v_costo END
+    WHERE empresa_id = app_empresa_id() AND lote_id = p_lote AND ubicacion_id = p_origen;
+    IF v_prom THEN
+      UPDATE item_promedio SET cantidad_base = cantidad_base - v_base, costo_total = costo_total - v_costo
+      WHERE empresa_id = app_empresa_id() AND item_id = l.item_id AND almacen_id = v_alm_o;
+    END IF;
+  END IF;
+  IF p_destino IS NOT NULL THEN                                                                 -- 169
+    INSERT INTO existencia (empresa_id, lote_id, ubicacion_id, cantidad_base, costo_total)
+    VALUES (app_empresa_id(), p_lote, p_destino, v_base, CASE WHEN v_prom THEN 0 ELSE v_costo END)
+    ON CONFLICT (empresa_id, lote_id, ubicacion_id)
+    DO UPDATE SET cantidad_base = existencia.cantidad_base + EXCLUDED.cantidad_base, costo_total = existencia.costo_total + EXCLUDED.costo_total;
+    IF v_prom THEN
+      INSERT INTO item_promedio VALUES (app_empresa_id(), l.item_id, v_alm_d, v_base, v_costo)
+      ON CONFLICT (empresa_id, item_id, almacen_id)
+      DO UPDATE SET cantidad_base = item_promedio.cantidad_base + EXCLUDED.cantidad_base, costo_total = item_promedio.costo_total + EXCLUDED.costo_total;
+    END IF;
+  END IF;
+  RETURN v_id;
+END $$;
+
+-- Compensación de un movimiento, limitada a lo no compensado (172)
+CREATE FUNCTION inv_compensar(p_clave text, p_movimiento uuid, p_cantidad numeric) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE m movimiento_inventario%ROWTYPE; v_ya numeric; v_ya_costo numeric; v_id uuid; v_costo numeric; e existencia%ROWTYPE; l lote%ROWTYPE;
+        v_prom boolean; v_alm uuid; v_clave text; b item_promedio%ROWTYPE;
+BEGIN
+  SELECT * INTO m FROM movimiento_inventario WHERE empresa_id = app_empresa_id() AND id = p_movimiento FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX083 movimiento inexistente'; END IF;
+  v_clave := clave_economica(p_clave, m.documento_id);
+  SELECT id INTO v_id FROM movimiento_inventario WHERE empresa_id = app_empresa_id() AND clave_idempotente = v_clave;
+  IF FOUND THEN RETURN v_id; END IF;
+  IF m.tipo NOT IN ('ingreso','consumo') THEN RAISE EXCEPTION 'NX083 solo se compensan ingresos y consumos'; END IF;
+  SELECT * INTO l FROM lote WHERE empresa_id = app_empresa_id() AND id = m.lote_id;
+  v_prom := l.valoracion = 'kardex' AND (SELECT r.metodo_valuacion FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                                         WHERE i.empresa_id = app_empresa_id() AND i.id = l.item_id) = 'promedio';
+  SELECT coalesce(sum(cantidad_base), 0), coalesce(sum(costo_total), 0) INTO v_ya, v_ya_costo FROM movimiento_inventario
+  WHERE empresa_id = app_empresa_id() AND compensa_movimiento_id = m.id;
+  IF v_ya + p_cantidad > m.cantidad_base THEN
+    RAISE EXCEPTION 'NX084 se compensaría % de %: excede lo registrado', v_ya + p_cantidad, m.cantidad_base;
+  END IF;
+  -- Se revierte al costo histórico del movimiento original (162), no al promedio vigente
+  v_costo := CASE WHEN v_ya + p_cantidad = m.cantidad_base THEN m.costo_total - v_ya_costo ELSE round(m.costo_total * p_cantidad / m.cantidad_base, 2) END;
+  INSERT INTO movimiento_inventario (empresa_id, clave_idempotente, huella, documento_id, tipo, lote_id, ubicacion_origen_id, ubicacion_destino_id,
+                                     cantidad, unidad, factor_aplicado, cantidad_base, costo_total, compensa_movimiento_id, fecha)
+  VALUES (app_empresa_id(), v_clave, _huella(jsonb_build_object('compensa', m.id, 'cantidad', trim_scale(p_cantidad))), m.documento_id, 'compensacion', m.lote_id,
+          m.ubicacion_destino_id, m.ubicacion_origen_id, p_cantidad,
+          (SELECT unidad_base FROM item WHERE empresa_id = app_empresa_id() AND id = l.item_id), 1, p_cantidad, v_costo, m.id, greatest(current_date, m.fecha))
+  RETURNING id INTO v_id;
+  IF m.tipo = 'ingreso' THEN
+    SELECT * INTO e FROM existencia WHERE empresa_id = app_empresa_id() AND lote_id = m.lote_id AND ubicacion_id = m.ubicacion_destino_id FOR UPDATE;
+    IF e.cantidad_base < p_cantidad THEN RAISE EXCEPTION 'NX085 la existencia ya se consumió'; END IF;
+    UPDATE existencia SET cantidad_base = cantidad_base - p_cantidad, costo_total = CASE WHEN v_prom THEN 0 ELSE costo_total - v_costo END
+    WHERE empresa_id = app_empresa_id() AND lote_id = m.lote_id AND ubicacion_id = m.ubicacion_destino_id;
+    IF v_prom THEN
+      SELECT almacen_id INTO v_alm FROM ubicacion WHERE empresa_id = app_empresa_id() AND id = m.ubicacion_destino_id;
+      SELECT * INTO b FROM item_promedio WHERE empresa_id = app_empresa_id() AND item_id = l.item_id AND almacen_id = v_alm FOR UPDATE;
+      IF b.costo_total < v_costo OR b.cantidad_base < p_cantidad THEN RAISE EXCEPTION 'NX085 el promedio ya no contiene ese costo'; END IF;
+      UPDATE item_promedio SET cantidad_base = cantidad_base - p_cantidad,
+             costo_total = CASE WHEN cantidad_base - p_cantidad = 0 THEN 0 ELSE costo_total - v_costo END
+      WHERE empresa_id = app_empresa_id() AND item_id = l.item_id AND almacen_id = v_alm;
+    END IF;
+  ELSE
+    INSERT INTO existencia VALUES (app_empresa_id(), m.lote_id, m.ubicacion_origen_id, p_cantidad, CASE WHEN v_prom THEN 0 ELSE v_costo END)
+    ON CONFLICT (empresa_id, lote_id, ubicacion_id) DO UPDATE SET cantidad_base = existencia.cantidad_base + EXCLUDED.cantidad_base,
+                                                                 costo_total = existencia.costo_total + EXCLUDED.costo_total;
+    IF v_prom THEN
+      SELECT almacen_id INTO v_alm FROM ubicacion WHERE empresa_id = app_empresa_id() AND id = m.ubicacion_origen_id;
+      INSERT INTO item_promedio VALUES (app_empresa_id(), l.item_id, v_alm, p_cantidad, v_costo)
+      ON CONFLICT (empresa_id, item_id, almacen_id) DO UPDATE SET cantidad_base = item_promedio.cantidad_base + EXCLUDED.cantidad_base,
+                                                                  costo_total = item_promedio.costo_total + EXCLUDED.costo_total;
+    END IF;
+  END IF;
+  RETURN v_id;
+END $$;
+
+CREATE FUNCTION tg_inventario_via() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN PERFORM _exigir_via('inventario'); RETURN coalesce(NEW, OLD); END $$;
+CREATE TRIGGER movimiento_inventario_via BEFORE INSERT ON movimiento_inventario FOR EACH ROW EXECUTE FUNCTION tg_inventario_via();
+CREATE TRIGGER movimiento_inventario_inmutable BEFORE UPDATE OR DELETE ON movimiento_inventario FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+CREATE TRIGGER existencia_via BEFORE INSERT OR UPDATE OR DELETE ON existencia FOR EACH ROW EXECUTE FUNCTION tg_inventario_via();
+CREATE TRIGGER item_promedio_via BEFORE INSERT OR UPDATE OR DELETE ON item_promedio FOR EACH ROW EXECUTE FUNCTION tg_inventario_via();
+
+-- Transformación físicamente posible (311): lo que sale no supera lo que entra (misma magnitud)
+CREATE FUNCTION tg_transformacion_balance() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_in numeric; v_out numeric;
+BEGIN
+  SELECT coalesce(sum(m.cantidad_base), 0) INTO v_in FROM transformacion_entrada t JOIN movimiento_inventario m ON m.empresa_id = t.empresa_id AND m.id = t.movimiento_inventario_id
+  WHERE t.empresa_id = NEW.empresa_id AND t.transformacion_id = NEW.transformacion_id;
+  SELECT coalesce(sum(m.cantidad_base), 0) INTO v_out FROM transformacion_salida t JOIN movimiento_inventario m ON m.empresa_id = t.empresa_id AND m.id = t.movimiento_inventario_id
+  WHERE t.empresa_id = NEW.empresa_id AND t.transformacion_id = NEW.transformacion_id;
+  IF v_out > v_in THEN RAISE EXCEPTION 'NX089 la transformación produce % y solo recibió % (311)', v_out, v_in; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER transformacion_balance AFTER INSERT ON transformacion_salida
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_transformacion_balance();
+
+-- Kárdex y libro de costos atómicos (171, I9): todo consumo valorizado tiene su movimiento de costo por el mismo importe
+CREATE FUNCTION tg_consumo_con_costo() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v numeric;
+BEGIN
+  IF NEW.tipo = 'consumo' AND NEW.costo_total > 0 THEN
+    IF EXISTS (SELECT 1 FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+               JOIN componente_costo c ON c.empresa_id = m.empresa_id AND c.id = m.componente_id
+               WHERE m.empresa_id = NEW.empresa_id AND m.movimiento_inventario_id = NEW.id AND m.importe > 0
+                 AND (c.naturaleza <> 'material' OR oc.periodo <> to_char(NEW.fecha, 'YYYY-MM') OR oc.tipo <> 'acumulacion')) THEN
+      RAISE EXCEPTION 'NX088 el costo del consumo % debe ser material, acumulación y del periodo de su fecha (300, 314)', NEW.clave_idempotente;
+    END IF;
+    SELECT coalesce(sum(importe), 0) INTO v FROM movimiento_costo
+    WHERE empresa_id = NEW.empresa_id AND movimiento_inventario_id = NEW.id AND objeto_costo_id = NEW.objeto_costo_id AND importe > 0;
+    IF v <> NEW.costo_total THEN
+      RAISE EXCEPTION 'NX086 consumo % de % sin su movimiento de costo equivalente (I9/171): costo %', NEW.clave_idempotente, NEW.costo_total, v;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER consumo_con_costo AFTER INSERT ON movimiento_inventario
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_consumo_con_costo();
+
+-- Evidencia y auditoría: solo anexar
+CREATE TRIGGER evidencia_inmutable BEFORE UPDATE OR DELETE ON evidencia FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+CREATE TRIGGER evidencia_archivo_inmutable BEFORE UPDATE OR DELETE ON evidencia_archivo FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+CREATE TRIGGER auditoria_inmutable BEFORE UPDATE OR DELETE ON auditoria FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+CREATE TRIGGER evento_inmutable BEFORE UPDATE OR DELETE ON evento FOR EACH ROW EXECUTE FUNCTION tg_inmutable();
+
+-- -------------------------------------------------------------------------------------
+-- Contabilidad: plantillas inmutables, asientos idempotentes, cuadre, inmutabilidad, periodos (203–220, 262)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION tg_plantilla_version_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.publicada THEN RAISE EXCEPTION 'NX090 versión de plantilla publicada: cree una versión nueva (207)'; END IF;
+  RETURN coalesce(NEW, OLD);
+END $$;
+CREATE TRIGGER plantilla_version_inmutable BEFORE UPDATE OR DELETE ON plantilla_version FOR EACH ROW EXECUTE FUNCTION tg_plantilla_version_inmutable();
+CREATE FUNCTION tg_plantilla_linea_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (SELECT publicada FROM plantilla_version
+      WHERE empresa_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.empresa_id ELSE NEW.empresa_id END
+        AND id = CASE WHEN TG_OP = 'DELETE' THEN OLD.plantilla_version_id ELSE NEW.plantilla_version_id END) THEN
+    RAISE EXCEPTION 'NX091 las líneas de una versión publicada no se modifican';
+  END IF;
+  RETURN coalesce(NEW, OLD);
+END $$;
+CREATE TRIGGER plantilla_linea_inmutable BEFORE INSERT OR UPDATE OR DELETE ON plantilla_linea FOR EACH ROW EXECUTE FUNCTION tg_plantilla_linea_inmutable();
+
+-- Selección determinista: rechaza ambigüedad de prioridad (268)
+CREATE FUNCTION plantilla_seleccionar(p_tipo_evento text, p_condiciones text[], p_fecha date) RETURNS uuid
+LANGUAGE plpgsql STABLE AS $$
+DECLARE v_id uuid; v_n int;
+BEGIN
+  WITH c AS (SELECT v.id, v.prioridad FROM plantilla_version v JOIN plantilla_asiento p ON p.empresa_id = v.empresa_id AND p.id = v.plantilla_id
+             WHERE v.empresa_id = app_empresa_id() AND p.tipo_evento = p_tipo_evento AND v.publicada AND v.vigencia @> p_fecha
+               AND (p.condicion_clave = 'general' OR p.condicion_clave = ANY (p_condiciones))),
+       m AS (SELECT min(prioridad) AS pr FROM c)
+  SELECT min(c.id::text)::uuid, count(*) INTO v_id, v_n FROM c, m WHERE c.prioridad = m.pr;
+  IF v_n = 0 THEN RAISE EXCEPTION 'NX092 sin plantilla vigente para %', p_tipo_evento; END IF;
+  IF v_n > 1 THEN RAISE EXCEPTION 'NX093 plantillas ambiguas para % con la misma prioridad', p_tipo_evento; END IF;
+  RETURN v_id;
+END $$;
+
+CREATE FUNCTION tg_asiento_linea_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_estado text;
+BEGIN
+  -- FOR SHARE: choca con el UPDATE que contabiliza; ninguna línea entra ni cambia mientras se contabiliza (210, R3)
+  SELECT estado INTO v_estado FROM asiento
+  WHERE empresa_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.empresa_id ELSE NEW.empresa_id END
+    AND id = CASE WHEN TG_OP = 'DELETE' THEN OLD.asiento_id ELSE NEW.asiento_id END
+  FOR SHARE;
+  IF v_estado <> 'borrador' THEN RAISE EXCEPTION 'NX100 líneas de un asiento % no se modifican (217)', v_estado; END IF;
+  RETURN coalesce(NEW, OLD);
+END $$;
+CREATE TRIGGER asiento_linea_guard BEFORE INSERT OR UPDATE OR DELETE ON asiento_linea FOR EACH ROW EXECUTE FUNCTION tg_asiento_linea_guard();
+
+-- Toma el periodo contable con FOR SHARE (el cierre toma FOR UPDATE y espera). Dueño nexia_motor (367).
+CREATE FUNCTION _periodo_contable_tomar(p_empresa uuid, p_periodo text) RETURNS text LANGUAGE sql AS $$
+  SELECT estado FROM periodo_contable WHERE empresa_id = p_empresa AND periodo = p_periodo FOR SHARE $$;
+
+CREATE FUNCTION _asiento_validar(a asiento) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE v_estado text; v_func char(3); v_n int; v_c numeric; v_a numeric; r record; v_monedas int; v_me_c numeric; v_me_a numeric;
+BEGIN
+  v_estado := _periodo_contable_tomar(a.empresa_id, a.periodo);   -- 220: FOR SHARE dentro de una función del motor (la aplicación ya no tiene UPDATE, 367)
+  IF v_estado IS DISTINCT FROM 'abierto' THEN RAISE EXCEPTION 'NX101 periodo % no abierto (%)', a.periodo, v_estado; END IF;
+  SELECT count(*), coalesce(sum(cargo), 0), coalesce(sum(abono), 0) INTO v_n, v_c, v_a FROM asiento_linea WHERE empresa_id = a.empresa_id AND asiento_id = a.id;
+  IF v_n < 2 OR v_c = 0 OR v_a = 0 THEN RAISE EXCEPTION 'NX102 el asiento exige al menos dos líneas con cargo y abono (209)'; END IF;
+  IF v_c <> v_a THEN RAISE EXCEPTION 'NX103 asiento descuadrado: cargo % abono % (212)', v_c, v_a; END IF;
+  SELECT moneda_funcional INTO v_func FROM empresa WHERE id = a.empresa_id;
+  FOR r IN SELECT l.*, c.codigo, c.activa, c.imputable, c.pide_anexo, c.pide_centro_costo FROM asiento_linea l
+           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id WHERE l.empresa_id = a.empresa_id AND l.asiento_id = a.id LOOP
+    IF NOT r.activa OR NOT r.imputable THEN RAISE EXCEPTION 'NX104 cuenta % inactiva o no imputable (198)', r.codigo; END IF;
+    IF r.pide_anexo IS NOT NULL AND r.anexo_tipo IS DISTINCT FROM r.pide_anexo THEN
+      RAISE EXCEPTION 'NX105 la cuenta % exige anexo % (199)', r.codigo, r.pide_anexo; END IF;
+    IF r.pide_centro_costo AND r.centro_costo_id IS NULL THEN RAISE EXCEPTION 'NX106 la cuenta % exige centro de costo (199)', r.codigo; END IF;
+    IF r.anexo_tipo = 'tercero' AND NOT EXISTS (SELECT 1 FROM tercero WHERE empresa_id = a.empresa_id AND id = r.anexo_id)
+       OR r.anexo_tipo = 'objeto_costo' AND NOT EXISTS (SELECT 1 FROM objeto_costo WHERE empresa_id = a.empresa_id AND id = r.anexo_id)
+       OR r.anexo_tipo = 'documento' AND NOT EXISTS (SELECT 1 FROM documento WHERE empresa_id = a.empresa_id AND id = r.anexo_id) THEN
+      RAISE EXCEPTION 'NX107 anexo inexistente en la empresa (200)'; END IF;
+    IF r.moneda <> v_func AND r.importe_me IS NULL THEN RAISE EXCEPTION 'NX108 línea en % sin importe ME y TC (213)', r.moneda; END IF;
+    IF r.importe_me IS NOT NULL AND abs((r.cargo + r.abono) - round(r.importe_me * r.tipo_cambio, 2)) > 0.01 THEN
+      RAISE EXCEPTION 'NX119 línea %: % × % no es % (319)', r.orden, r.importe_me, r.tipo_cambio, r.cargo + r.abono;
+    END IF;
+  END LOOP;
+  -- Cuadre en moneda original cuando todas las líneas están en la misma moneda extranjera (215)
+  SELECT count(DISTINCT moneda) INTO v_monedas FROM asiento_linea WHERE empresa_id = a.empresa_id AND asiento_id = a.id;
+  IF v_monedas = 1 AND (SELECT min(moneda) FROM asiento_linea WHERE empresa_id = a.empresa_id AND asiento_id = a.id) <> v_func THEN
+    SELECT sum(CASE WHEN cargo > 0 THEN importe_me ELSE 0 END), sum(CASE WHEN abono > 0 THEN importe_me ELSE 0 END) INTO v_me_c, v_me_a
+    FROM asiento_linea WHERE empresa_id = a.empresa_id AND asiento_id = a.id;
+    IF v_me_c <> v_me_a THEN RAISE EXCEPTION 'NX109 descuadre en moneda original (215)'; END IF;
+  END IF;
+END $$;
+
+CREATE FUNCTION tg_asiento_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.estado <> 'borrador' THEN RAISE EXCEPTION 'NX110 el asiento nace en borrador (211)'; END IF;
+    -- Fase 2: registrar a mano y extornar exigen su permiso, por función o por INSERT directo (el automático lo cubre
+    -- el permiso de la transición del documento que lo origina)
+    IF app_empresa_id() IS NOT NULL AND NEW.origen <> 'automatico'
+       AND NOT usuario_tiene_permiso(NEW.empresa_id, app_usuario_id(),
+                                     CASE WHEN NEW.origen = 'extorno' THEN 'contabilidad.asiento.extornar' ELSE 'contabilidad.asiento.registrar' END) THEN
+      RAISE EXCEPTION 'NX011 registrar un asiento % exige el permiso %', NEW.origen,
+        CASE WHEN NEW.origen = 'extorno' THEN 'contabilidad.asiento.extornar' ELSE 'contabilidad.asiento.registrar' END;
+    END IF;
+    IF NEW.origen = 'automatico' THEN                                                     -- 262, 291, 292, 371
+      r := contabilidad_regla(NEW.empresa_id, NEW.documento_id);
+      IF NOT r.exigible THEN
+        IF r.motivo = 'Contabilidad no habilitada' THEN RAISE EXCEPTION 'NX130 Contabilidad no está habilitada para el documento (371)'; END IF;
+        RAISE EXCEPTION 'NX111 el documento no se contabiliza: % (262, 292, 371)', r.motivo;
+      END IF;
+      IF r.fecha_minima IS NOT NULL AND NEW.fecha < r.fecha_minima THEN
+        RAISE EXCEPTION 'NX111 un documento histórico abierto se contabiliza con fecha igual o posterior al corte % (291)', r.fecha_minima;
+      END IF;
+    END IF;
+    RETURN NEW;
+  ELSIF TG_OP = 'DELETE' THEN
+    IF OLD.estado <> 'borrador' THEN RAISE EXCEPTION 'NX112 un asiento % no se elimina (217)', OLD.estado; END IF;
+    RETURN OLD;
+  END IF;
+  IF OLD.estado = 'borrador' AND NEW.estado = 'contabilizado' THEN
+    -- 377 (v0.7): contabilizar un borrador no automático exige el permiso de registrarlo, por función o por UPDATE directo
+    IF app_empresa_id() IS NOT NULL AND NEW.origen <> 'automatico'
+       AND NOT usuario_tiene_permiso(NEW.empresa_id, app_usuario_id(),
+                                     CASE WHEN NEW.origen = 'extorno' THEN 'contabilidad.asiento.extornar' ELSE 'contabilidad.asiento.registrar' END) THEN
+      RAISE EXCEPTION 'NX011 contabilizar un asiento % exige su permiso (377)', NEW.origen;
+    END IF;
+    PERFORM _asiento_validar(NEW);
+  ELSIF OLD.estado = 'contabilizado' AND NEW.estado = 'extornado' AND current_user = 'nexia_motor' THEN
+    NULL;
+  ELSIF OLD.estado <> 'borrador' THEN
+    RAISE EXCEPTION 'NX113 asiento % inmutable (217)', OLD.estado;
+  ELSIF NEW.estado <> 'borrador' THEN
+    RAISE EXCEPTION 'NX114 transición de asiento no permitida';
+  END IF;
+  IF OLD.estado <> 'borrador' AND (to_jsonb(NEW) - 'estado') <> (to_jsonb(OLD) - 'estado') THEN
+    RAISE EXCEPTION 'NX113 asiento % inmutable (217)', OLD.estado;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER asiento_guard BEFORE INSERT OR UPDATE OR DELETE ON asiento FOR EACH ROW EXECUTE FUNCTION tg_asiento_guard();
+
+-- Registro idempotente (206): misma clave devuelve el asiento existente
+CREATE FUNCTION asiento_registrar(p_clave text, p_documento uuid, p_evento uuid, p_plantilla_version uuid, p_fecha date,
+                                  p_origen text, p_glosa text, p_lineas jsonb) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_id uuid; l jsonb; i int := 0; v_huella bytea; v_prev bytea;
+BEGIN
+  IF NOT modulo_habilitado('contabilidad', p_fecha) THEN RAISE EXCEPTION 'NX130 Contabilidad no está habilitada para la empresa (278)'; END IF;
+  v_huella := _huella(jsonb_build_object('documento', p_documento, 'evento', p_evento, 'plantilla_version', p_plantilla_version,
+                                         'fecha', p_fecha, 'origen', p_origen, 'glosa', p_glosa, 'lineas', p_lineas));   -- 373
+  SELECT id, huella INTO v_id, v_prev FROM asiento WHERE empresa_id = app_empresa_id() AND clave_idempotente = p_clave;
+  IF FOUND THEN
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave de asiento % ya se usó con otro contenido (317)', p_clave; END IF;
+    RETURN v_id;
+  END IF;
+  INSERT INTO asiento (empresa_id, clave_idempotente, huella, documento_id, evento_id, plantilla_version_id, periodo, fecha, origen, glosa)
+  VALUES (app_empresa_id(), p_clave, v_huella, p_documento, p_evento, p_plantilla_version, to_char(p_fecha, 'YYYY-MM'), p_fecha, p_origen, p_glosa)
+  ON CONFLICT (empresa_id, clave_idempotente) DO NOTHING
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN                         -- 376: la misma clave entró en otra transacción mientras tanto
+    SELECT id, huella INTO v_id, v_prev FROM asiento WHERE empresa_id = app_empresa_id() AND clave_idempotente = p_clave;
+    IF v_prev <> v_huella THEN RAISE EXCEPTION 'NX042 la clave de asiento % ya se usó con otro contenido (317, 376)', p_clave; END IF;
+    RETURN v_id;
+  END IF;
+  FOR l IN SELECT * FROM jsonb_array_elements(p_lineas) LOOP
+    i := i + 1;
+    INSERT INTO asiento_linea (empresa_id, asiento_id, orden, cuenta_id, cargo, abono, moneda, importe_me, tipo_cambio,
+                               anexo_tipo, anexo_subtipo, anexo_id, centro_costo_id)
+    SELECT app_empresa_id(), v_id, i, c.id, coalesce((l->>'cargo')::numeric, 0), coalesce((l->>'abono')::numeric, 0),
+           coalesce(l->>'moneda', (SELECT moneda_funcional FROM empresa WHERE id = app_empresa_id())),
+           (l->>'importe_me')::numeric, (l->>'tc')::numeric, l->>'anexo_tipo', l->>'anexo_subtipo', (l->>'anexo_id')::uuid,
+           (SELECT id FROM centro_costo WHERE empresa_id = app_empresa_id() AND codigo = l->>'cc')
+    FROM cuenta c WHERE c.empresa_id = app_empresa_id() AND c.codigo = l->>'cuenta';
+    IF NOT FOUND THEN RAISE EXCEPTION 'NX115 cuenta % inexistente', l->>'cuenta'; END IF;
+  END LOOP;
+  UPDATE asiento SET estado = 'contabilizado' WHERE empresa_id = app_empresa_id() AND id = v_id;
+  RETURN v_id;
+END $$;
+
+-- Extorno: uno por asiento, nunca de sí mismo (216)
+CREATE FUNCTION asiento_extornar(p_asiento uuid, p_clave text, p_fecha date, p_glosa text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE a asiento%ROWTYPE; v_id uuid;
+BEGIN
+  IF NOT modulo_habilitado('contabilidad', p_fecha) THEN RAISE EXCEPTION 'NX130 Contabilidad no está habilitada (278)'; END IF;
+  SELECT * INTO a FROM asiento WHERE empresa_id = app_empresa_id() AND id = p_asiento FOR UPDATE;   -- dos extornos simultáneos se serializan (318)
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX132 asiento inexistente'; END IF;          -- fase 2: antes un id ajeno caía en un INSERT con nulos
+  IF a.estado <> 'contabilizado' THEN RAISE EXCEPTION 'NX116 solo se extorna un asiento contabilizado'; END IF;
+  INSERT INTO asiento (empresa_id, clave_idempotente, huella, documento_id, evento_id, periodo, fecha, origen, extorna_asiento_id, glosa)
+  VALUES (a.empresa_id, p_clave, digest('extorno|' || a.id, 'sha256'), a.documento_id, a.evento_id, to_char(p_fecha, 'YYYY-MM'), p_fecha, 'extorno', a.id, p_glosa)
+  RETURNING id INTO v_id;
+  INSERT INTO asiento_linea (empresa_id, asiento_id, orden, cuenta_id, cargo, abono, moneda, importe_me, tipo_cambio, anexo_tipo, anexo_subtipo, anexo_id, centro_costo_id)
+  SELECT empresa_id, v_id, orden, cuenta_id, abono, cargo, moneda, importe_me, tipo_cambio, anexo_tipo, anexo_subtipo, anexo_id, centro_costo_id
+  FROM asiento_linea WHERE empresa_id = a.empresa_id AND asiento_id = a.id;
+  UPDATE asiento SET estado = 'contabilizado' WHERE empresa_id = a.empresa_id AND id = v_id;
+  PERFORM _via('extorno');
+  UPDATE asiento SET estado = 'extornado' WHERE empresa_id = a.empresa_id AND id = a.id;
+  PERFORM _via('');
+  RETURN v_id;
+END $$;
+
+-- Cierre de periodo: toma el bloqueo exclusivo que espera a las contabilizaciones en curso (220)
+CREATE FUNCTION periodo_cerrar(p_periodo text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT modulo_habilitado('contabilidad') THEN RAISE EXCEPTION 'NX130 Contabilidad no está habilitada (278)'; END IF;
+  PERFORM _exigir_permiso('contabilidad.periodo.cerrar');                                   -- 367
+  UPDATE periodo_contable SET estado = 'cerrado' WHERE empresa_id = app_empresa_id() AND periodo = p_periodo;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX117 periodo inexistente'; END IF;
+END $$;
+
+-- 377: con Contabilidad suspendida (o sin licencia) ninguna transacción de la aplicación escribe en sus tablas.
+-- SECURITY DEFINER para tomar la fila de licencia con FOR SHARE: una suspensión concurrente (UPDATE) espera a la
+-- escritura en curso o la escritura ve la suspensión ya confirmada. Las migraciones (sin contexto) no pasan por aquí.
+CREATE FUNCTION tg_contabilidad_activa() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_emp uuid := app_empresa_id(); v_estado text;
+BEGIN
+  IF v_emp IS NOT NULL THEN
+    SELECT estado INTO v_estado FROM modulo_empresa
+    WHERE empresa_id = v_emp AND modulo = 'contabilidad' AND vigencia @> current_date FOR SHARE;
+    IF v_estado IS NULL OR v_estado NOT IN ('activo','en_cierre') THEN
+      RAISE EXCEPTION 'NX130 Contabilidad % para la empresa: no se escribe en % (377)', coalesce(v_estado, 'no contratada'), TG_TABLE_NAME;
+    END IF;
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+
+-- 367: la configuración sensible solo la cambia quien tiene el permiso que declara cada tabla (argumento del trigger)
+CREATE FUNCTION tg_config_sensible() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF app_empresa_id() IS NOT NULL AND NOT usuario_tiene_permiso(app_empresa_id(), app_usuario_id(), TG_ARGV[0]) THEN
+    RAISE EXCEPTION 'NX011 cambiar % exige el permiso % (367)', TG_TABLE_NAME, TG_ARGV[0];
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+
+-- 367: administración de seguridad, licencias y periodos solo por estas funciones (dueño nexia_motor)
+CREATE FUNCTION _exigir_permiso(p_permiso text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF app_empresa_id() IS NULL THEN RAISE EXCEPTION 'NX008 sin contexto de seguridad'; END IF;
+  IF NOT usuario_tiene_permiso(app_empresa_id(), app_usuario_id(), p_permiso) THEN
+    RAISE EXCEPTION 'NX011 se requiere el permiso % (367)', p_permiso;
+  END IF;
+END $$;
+
+CREATE FUNCTION rol_crear(p_codigo text) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v uuid;
+BEGIN
+  PERFORM _exigir_permiso('seguridad.rol.administrar');
+  INSERT INTO rol (empresa_id, codigo) VALUES (app_empresa_id(), p_codigo) RETURNING id INTO v;
+  RETURN v;
+END $$;
+
+-- Otorgar un permiso: nadie modifica un rol que él mismo tiene; un permiso sensible exige aprobación de otro usuario
+CREATE FUNCTION rol_permiso_otorgar(p_rol uuid, p_permiso text, p_aprobacion uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('seguridad.rol.administrar');
+  IF EXISTS (SELECT 1 FROM usuario_empresa_rol WHERE empresa_id = app_empresa_id() AND usuario_id = app_usuario_id() AND rol_id = p_rol) THEN
+    RAISE EXCEPTION 'NX012 nadie amplía un rol que tiene asignado (367)';
+  END IF;
+  IF (SELECT sensible FROM permiso WHERE codigo = p_permiso) THEN
+    PERFORM _aprobacion_consumir(p_aprobacion, 'seguridad.rol.administrar', p_rol, 'otorgar:' || p_rol || ':' || p_permiso);
+  END IF;
+  INSERT INTO rol_permiso (empresa_id, rol_id, permiso) VALUES (app_empresa_id(), p_rol, p_permiso);
+END $$;
+
+CREATE FUNCTION rol_permiso_revocar(p_rol uuid, p_permiso text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('seguridad.rol.administrar');
+  DELETE FROM rol_permiso WHERE empresa_id = app_empresa_id() AND rol_id = p_rol AND permiso = p_permiso;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX013 el rol no tiene ese permiso'; END IF;
+END $$;
+
+-- Asignar un rol: nunca a uno mismo; un rol con permisos sensibles exige aprobación de otro usuario
+CREATE FUNCTION usuario_rol_asignar(p_usuario uuid, p_rol uuid, p_aprobacion uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('seguridad.rol.administrar');
+  IF p_usuario = app_usuario_id() THEN RAISE EXCEPTION 'NX012 nadie se asigna roles a sí mismo (367)'; END IF;
+  IF EXISTS (SELECT 1 FROM rol_permiso r JOIN permiso p ON p.codigo = r.permiso WHERE r.empresa_id = app_empresa_id() AND r.rol_id = p_rol AND p.sensible) THEN
+    PERFORM _aprobacion_consumir(p_aprobacion, 'seguridad.rol.administrar', p_rol, 'asignar:' || p_usuario || ':' || p_rol);
+  END IF;
+  INSERT INTO usuario_empresa_rol (empresa_id, usuario_id, rol_id) VALUES (app_empresa_id(), p_usuario, p_rol);
+END $$;
+
+CREATE FUNCTION usuario_rol_quitar(p_usuario uuid, p_rol uuid) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('seguridad.rol.administrar');
+  DELETE FROM usuario_empresa_rol WHERE empresa_id = app_empresa_id() AND usuario_id = p_usuario AND rol_id = p_rol;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX013 el usuario no tiene ese rol'; END IF;
+END $$;
+
+-- Periodos: se crean con permiso; un periodo cerrado se reabre solo con aprobación de otro usuario
+CREATE FUNCTION periodo_crear(p_modulo text, p_periodo text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('configuracion.periodo.administrar');
+  IF p_modulo = 'contabilidad' THEN
+    INSERT INTO periodo_contable (empresa_id, periodo, estado) VALUES (app_empresa_id(), p_periodo, 'abierto');
+  ELSE
+    INSERT INTO periodo_operativo (empresa_id, modulo, periodo, estado) VALUES (app_empresa_id(), p_modulo, p_periodo, 'abierto');
+  END IF;
+END $$;
+
+CREATE FUNCTION periodo_reabrir(p_modulo text, p_periodo text, p_aprobacion uuid, p_motivo text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM _exigir_permiso('configuracion.periodo.reabrir');
+  IF coalesce(length(p_motivo), 0) < 10 THEN RAISE EXCEPTION 'NX014 la reapertura exige motivo'; END IF;
+  PERFORM _aprobacion_consumir(p_aprobacion, 'configuracion.periodo.reabrir', app_empresa_id(), 'reabrir-periodo:' || p_modulo || ':' || p_periodo || ':' || p_motivo);
+  IF p_modulo = 'contabilidad' THEN
+    UPDATE periodo_contable SET estado = 'abierto' WHERE empresa_id = app_empresa_id() AND periodo = p_periodo AND estado = 'cerrado';
+  ELSE
+    UPDATE periodo_operativo SET estado = 'abierto' WHERE empresa_id = app_empresa_id() AND modulo = p_modulo AND periodo = p_periodo AND estado = 'cerrado';
+  END IF;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX117 periodo inexistente o no cerrado'; END IF;
+END $$;
+
+-- Verificación del archivo contra su huella sobre los bytes reales (283)
+CREATE FUNCTION evidencia_verificar(p_archivo uuid, p_bytes bytea) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT a.sha256 = encode(digest(p_bytes, 'sha256'), 'hex') AND a.bytes = length(p_bytes)
+  FROM evidencia_archivo a WHERE a.empresa_id = app_empresa_id() AND a.id = p_archivo $$;
+
+-- Tasa de CIF fijos con capacidad normal (D-048, NIC 2.13, 344): nunca sobreabsorbe; con producción cero todo es ocioso
+CREATE FUNCTION cif_tasa(p_fijos numeric, p_real numeric, p_normal numeric, OUT tasa numeric, OUT absorbido numeric, OUT no_absorbido numeric)
+LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+  IF p_normal IS NULL OR p_normal <= 0 THEN RAISE EXCEPTION 'NX131 falta la capacidad normal (P-26)'; END IF;
+  IF p_fijos < 0 OR p_real < 0 THEN RAISE EXCEPTION 'NX131 importes o minutos negativos'; END IF;
+  tasa := p_fijos / greatest(p_real, p_normal);
+  absorbido := round(tasa * p_real, 2);
+  no_absorbido := p_fijos - absorbido;
+END $$;
+
+-- Auditoría de maestros y configuración sensible
+CREATE TRIGGER auditar_tercero AFTER INSERT OR UPDATE OR DELETE ON tercero FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_item AFTER INSERT OR UPDATE OR DELETE ON item FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_cuenta AFTER INSERT OR UPDATE OR DELETE ON cuenta FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_objeto_costo AFTER INSERT OR UPDATE OR DELETE ON objeto_costo FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_modulo_empresa AFTER INSERT OR UPDATE OR DELETE ON modulo_empresa FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+-- Fase 2: maestros del núcleo con permiso (terceros, ítems, rubros, centros, almacenes, ubicaciones, conversiones)
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON tercero FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON item FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON item_unidad FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON rubro FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON centro_costo FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON almacen FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON ubicacion FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('nucleo.maestro.administrar');
+CREATE TRIGGER auditar_rol_permiso AFTER INSERT OR UPDATE OR DELETE ON rol_permiso FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_usuario_empresa_rol AFTER INSERT OR UPDATE OR DELETE ON usuario_empresa_rol FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_plantilla_version AFTER INSERT OR UPDATE OR DELETE ON plantilla_version FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+-- 377: tablas de Contabilidad
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON asiento FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON asiento_linea FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON cuenta FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON rubro_cuenta FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON plantilla_asiento FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON plantilla_version FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON plantilla_linea FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+CREATE TRIGGER contabilidad_activa BEFORE INSERT OR UPDATE OR DELETE ON periodo_contable FOR EACH ROW EXECUTE FUNCTION tg_contabilidad_activa();
+-- 367: configuración sensible por permiso
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON tipo_documento FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('configuracion.documento.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON tipo_documento_transicion FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('configuracion.documento.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON cuenta FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('contabilidad.plan.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON rubro_cuenta FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('contabilidad.plan.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON plantilla_asiento FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('contabilidad.plantilla.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON plantilla_version FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('contabilidad.plantilla.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON plantilla_linea FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('contabilidad.plantilla.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON componente_costo FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('costos.configuracion.administrar');
+CREATE TRIGGER config_sensible BEFORE INSERT OR UPDATE OR DELETE ON tipo_objeto_costo FOR EACH ROW EXECUTE FUNCTION tg_config_sensible('costos.configuracion.administrar');
+-- Operaciones sensibles (282)
+CREATE TRIGGER auditar_aprobacion AFTER INSERT OR UPDATE ON aprobacion FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_compensacion AFTER INSERT ON operacion_costo FOR EACH ROW WHEN (NEW.tipo = 'compensacion') EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_asiento_estado AFTER UPDATE ON asiento FOR EACH ROW WHEN (OLD.estado IS DISTINCT FROM NEW.estado) EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_periodo_contable AFTER UPDATE ON periodo_contable FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_periodo_operativo AFTER UPDATE ON periodo_operativo FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+CREATE TRIGGER auditar_transicion AFTER INSERT ON documento_transicion FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+
+-- -------------------------------------------------------------------------------------
+-- Efectos obligatorios del documento (R3, atomicidad): al commit, un documento confirmado tiene todos sus efectos
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION tg_documento_efectos() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE t tipo_documento%ROWTYPE; d documento%ROWTYPE; e text; v_falta text[] := '{}'; v_exige boolean; x record; v_func char(3); v_cant numeric; v_imp numeric;
+        v_tipo text; v_valorizable boolean; v_fuente uuid; v_fuente_tipo text;
+BEGIN
+  IF NEW.estado_nuevo <> 'confirmado' THEN RETURN NULL; END IF;
+  SELECT * INTO d FROM documento WHERE empresa_id = NEW.empresa_id AND id = NEW.documento_id;
+  SELECT * INTO t FROM tipo_documento WHERE empresa_id = d.empresa_id AND id = d.tipo_documento_id;
+  IF cardinality(t.efectos) = 0 THEN RETURN NULL; END IF;
+  IF 'asiento' = ANY (t.efectos) THEN
+    PERFORM pg_advisory_xact_lock_shared(_contabilidad_llave(d.empresa_id));     -- 371 (v0.7): la regla no cambia hasta el commit
+  END IF;
+  v_exige := (contabilidad_regla(d.empresa_id, d.id)).exigible;                   -- 371: la misma regla que el asiento
+  FOREACH e IN ARRAY t.efectos LOOP
+    IF e = 'evento' AND NOT EXISTS (SELECT 1 FROM evento WHERE empresa_id = d.empresa_id AND documento_id = d.id AND tipo = ANY (t.eventos_confirmacion))
+       OR e IN ('kardex','costo') AND NOT EXISTS (SELECT 1 FROM documento_linea WHERE empresa_id = d.empresa_id AND documento_id = d.id AND efecto = e)
+       OR e = 'asiento' AND v_exige
+                       AND (NOT EXISTS (SELECT 1 FROM asiento WHERE empresa_id = d.empresa_id AND documento_id = d.id AND estado = 'contabilizado')
+                            OR NOT EXISTS (SELECT 1 FROM documento_linea WHERE empresa_id = d.empresa_id AND documento_id = d.id AND efecto = 'asiento')) THEN
+      v_falta := v_falta || e;
+    END IF;
+  END LOOP;
+  IF cardinality(v_falta) > 0 THEN
+    RAISE EXCEPTION 'NX120 documento confirmado sin sus efectos obligatorios: % (atomicidad)', v_falta;
+  END IF;
+  -- 370 · integridad semántica: todo efecto del documento nace de un evento de ese mismo documento
+  --   (obligatorio si el tipo exige evento; si no, el evento que traiga debe ser del documento)
+  IF EXISTS (SELECT 1 FROM (SELECT evento_id FROM movimiento_inventario WHERE empresa_id = d.empresa_id AND documento_id = d.id
+                            UNION ALL SELECT evento_id FROM operacion_costo WHERE empresa_id = d.empresa_id AND documento_id = d.id
+                            UNION ALL SELECT evento_id FROM asiento WHERE empresa_id = d.empresa_id AND documento_id = d.id AND origen = 'automatico') f
+             LEFT JOIN evento v ON v.empresa_id = d.empresa_id AND v.id = f.evento_id
+             WHERE (f.evento_id IS NULL AND 'evento' = ANY (t.efectos)) OR (f.evento_id IS NOT NULL AND v.documento_id IS DISTINCT FROM d.id)) THEN
+    RAISE EXCEPTION 'NX121 el documento % tiene efectos sin evento propio o con evento de otro documento (370)', d.id;
+  END IF;
+  -- 370 (v0.7) · integridad respecto del documento fuente: cada línea económica declarada tiene su efecto con la
+  -- cantidad y el importe declarados, y ningún efecto de kárdex o costo queda fuera de las líneas (374)
+  FOR x IN SELECT l.efecto, l.linea, l.cantidad, l.importe, l.valorizacion, l.fuente_id, l.concepto || ':' || l.documento_id || ':' || l.linea AS clave,
+                  (SELECT f.tipo FROM operacion_fuente f WHERE f.empresa_id = l.empresa_id AND f.id = l.fuente_id) AS fuente_tipo
+           FROM documento_linea l WHERE l.empresa_id = d.empresa_id AND l.documento_id = d.id AND l.efecto IN ('kardex','costo')
+             AND l.efecto = ANY (t.efectos) ORDER BY 1, 2 LOOP
+    IF x.efecto = 'kardex' THEN
+      SELECT m.cantidad, m.costo_total, m.tipo, (lt.propietario_tercero_id IS NULL AND lt.valoracion = 'kardex'), NULL::uuid, NULL::text
+      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente, v_fuente_tipo
+      FROM movimiento_inventario m JOIN lote lt ON lt.empresa_id = m.empresa_id AND lt.id = m.lote_id
+      WHERE m.empresa_id = d.empresa_id AND m.documento_id = d.id AND m.clave_idempotente = x.clave;
+    ELSE
+      SELECT NULL::numeric, coalesce((SELECT sum(m.importe) FROM movimiento_costo m WHERE m.empresa_id = oc.empresa_id AND m.operacion_id = oc.id AND m.importe > 0), 0),
+             oc.tipo, true, oc.fuente_id, oc.fuente_tipo
+      INTO v_cant, v_imp, v_tipo, v_valorizable, v_fuente, v_fuente_tipo FROM operacion_costo oc
+      WHERE oc.empresa_id = d.empresa_id AND oc.documento_id = d.id AND oc.clave_idempotente = x.clave;
+    END IF;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'NX120 la línea % declarada (%) no tiene su efecto % (370)', x.linea, x.clave, x.efecto;
+    END IF;
+    -- 383 (v0.8): la forma de valorizar corresponde a la operación. Sin capitalización indebida de lo ajeno o del libro de costos
+    IF x.efecto = 'kardex' AND x.valorizacion = 'sin_valor' AND (v_valorizable OR v_imp IS DISTINCT FROM 0)
+       OR x.efecto = 'kardex' AND x.valorizacion IN ('declarada','motor') AND NOT v_valorizable
+       OR x.efecto = 'kardex' AND x.valorizacion = 'motor' AND v_tipo IN ('ingreso','ajuste_mas')
+       OR x.efecto = 'costo' AND x.valorizacion = 'motor' AND v_tipo IN ('acumulacion') THEN
+      RAISE EXCEPTION 'NX126 la línea % (%) se declaró % y el efecto es % sobre % (383)', x.linea, x.efecto, x.valorizacion, v_tipo,
+        CASE WHEN v_valorizable THEN 'lote propio valorizado' ELSE 'lote sin valor en kárdex (ajeno o del libro de costos)' END;
+    END IF;
+    -- 384, 386 (v0.9): una acumulación de costo nace de la operación fuente de su línea: tipo e identificador a la vez,
+    -- con IS DISTINCT FROM (un NULL en cualquiera de los dos lados también es diferencia)
+    IF x.efecto = 'costo' AND v_tipo = 'acumulacion' AND (v_fuente_tipo, v_fuente) IS DISTINCT FROM (x.fuente_tipo, x.fuente_id) THEN
+      RAISE EXCEPTION 'NX128 la línea % declara la fuente %:% y la acumulación registra %:% (384, 386)', x.linea,
+        coalesce(x.fuente_tipo, '-'), x.fuente_id, coalesce(v_fuente_tipo, '-'), coalesce(v_fuente::text, '-');
+    END IF;
+    IF x.cantidad IS NOT NULL AND v_cant IS DISTINCT FROM x.cantidad OR x.importe IS NOT NULL AND v_imp IS DISTINCT FROM x.importe
+       OR x.valorizacion = 'motor' AND v_imp IS NULL THEN
+      RAISE EXCEPTION 'NX122 la línea % declara cantidad % e importe %, y el % registra % y % (370)',
+        x.linea, coalesce(x.cantidad::text, '-'), coalesce(x.importe::text, '-'), x.efecto, coalesce(v_cant::text, '-'), v_imp;
+    END IF;
+  END LOOP;
+  IF 'kardex' = ANY (t.efectos) AND EXISTS (
+       SELECT 1 FROM movimiento_inventario m WHERE m.empresa_id = d.empresa_id AND m.documento_id = d.id AND m.compensa_movimiento_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM documento_linea l WHERE l.empresa_id = d.empresa_id AND l.documento_id = d.id AND l.efecto = 'kardex'
+                         AND l.concepto || ':' || l.documento_id || ':' || l.linea = m.clave_idempotente))
+     OR 'costo' = ANY (t.efectos) AND EXISTS (
+       SELECT 1 FROM operacion_costo o WHERE o.empresa_id = d.empresa_id AND o.documento_id = d.id AND o.compensa_operacion_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM documento_linea l WHERE l.empresa_id = d.empresa_id AND l.documento_id = d.id AND l.efecto = 'costo'
+                         AND l.concepto || ':' || l.documento_id || ':' || l.linea = o.clave_idempotente)) THEN
+    RAISE EXCEPTION 'NX123 el documento % tiene efectos de kárdex o costo sin línea económica declarada (374)', d.id;
+  END IF;
+  -- el total contabilizado del documento es el declarado en sus líneas de asiento
+  IF v_exige AND 'asiento' = ANY (t.efectos) THEN
+    SELECT coalesce(sum(importe), 0) INTO v_imp FROM documento_linea WHERE empresa_id = d.empresa_id AND documento_id = d.id AND efecto = 'asiento';
+    SELECT coalesce(sum(l.cargo), 0) INTO v_cant FROM asiento_linea l JOIN asiento s ON s.empresa_id = l.empresa_id AND s.id = l.asiento_id
+    WHERE s.empresa_id = d.empresa_id AND s.documento_id = d.id AND s.estado = 'contabilizado' AND s.origen <> 'extorno';
+    IF v_cant <> v_imp THEN
+      RAISE EXCEPTION 'NX122 el documento declara % en sus líneas de asiento y contabiliza % (370)', v_imp, v_cant;
+    END IF;
+  END IF;
+  -- 370 · integridad monetaria, solo si la contabilidad es exigible
+  IF v_exige AND 'asiento' = ANY (t.efectos) THEN
+    -- (a) libro de costos = cuentas 2x con anexo, por evento y objeto
+    IF 'costo' = ANY (t.efectos) THEN
+      FOR x IN SELECT coalesce(a.ev, b.ev) ev, coalesce(a.oid, b.oid) oid, coalesce(a.s, 0) lib, coalesce(b.s, 0) con FROM
+                 (SELECT oc.evento_id ev, m.objeto_costo_id oid, sum(m.importe) s FROM movimiento_costo m
+                  JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+                  WHERE oc.empresa_id = d.empresa_id AND oc.documento_id = d.id GROUP BY 1, 2) a
+               FULL JOIN
+                 (SELECT s.evento_id ev, l.anexo_id oid, sum(l.cargo - l.abono) s FROM asiento_linea l
+                  JOIN asiento s ON s.empresa_id = l.empresa_id AND s.id = l.asiento_id
+                  JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                  WHERE s.empresa_id = d.empresa_id AND s.documento_id = d.id AND s.estado = 'contabilizado'
+                    AND l.anexo_tipo = 'objeto_costo' AND c.codigo LIKE '2%' GROUP BY 1, 2) b
+               ON a.ev IS NOT DISTINCT FROM b.ev AND a.oid = b.oid LOOP
+        IF x.lib <> x.con THEN
+          RAISE EXCEPTION 'NX122 el documento mueve % en el libro de costos y % en contabilidad para el objeto % (370)', x.lib, x.con, x.oid;
+        END IF;
+      END LOOP;
+    END IF;
+    -- (b) kárdex valorizado = cuenta de existencia de su rubro
+    IF 'kardex' = ANY (t.efectos) THEN
+      FOR x IN SELECT rc.cuenta_existencia cta,
+                      coalesce((SELECT sum(CASE WHEN mi.tipo IN ('ingreso','ajuste_mas') THEN mi.costo_total
+                                                WHEN mi.tipo IN ('consumo','venta','perdida','ajuste_menos','devolucion') THEN -mi.costo_total
+                                                WHEN mi.tipo = 'compensacion' THEN CASE WHEN mi.ubicacion_destino_id IS NULL THEN -mi.costo_total ELSE mi.costo_total END
+                                                ELSE 0 END)
+                                FROM movimiento_inventario mi JOIN lote lo ON lo.empresa_id = mi.empresa_id AND lo.id = mi.lote_id
+                                JOIN item i ON i.empresa_id = lo.empresa_id AND i.id = lo.item_id
+                                WHERE mi.empresa_id = d.empresa_id AND mi.documento_id = d.id AND lo.valoracion = 'kardex' AND i.rubro_id = rc.rubro_id), 0) kar,
+                      coalesce((SELECT sum(l.cargo - l.abono) FROM asiento_linea l JOIN asiento s ON s.empresa_id = l.empresa_id AND s.id = l.asiento_id
+                                JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                                WHERE s.empresa_id = d.empresa_id AND s.documento_id = d.id AND s.estado = 'contabilizado'
+                                  AND c.codigo = rc.cuenta_existencia), 0) con
+               FROM rubro_cuenta rc WHERE rc.empresa_id = d.empresa_id AND rc.cuenta_existencia IS NOT NULL LOOP
+        IF x.kar <> x.con THEN
+          RAISE EXCEPTION 'NX122 el kárdex del documento vale % y la cuenta % registra % (370)', x.kar, x.cta, x.con;
+        END IF;
+      END LOOP;
+    END IF;
+    -- (c) líneas en la moneda del documento usan su tipo de cambio
+    SELECT moneda_funcional INTO v_func FROM empresa WHERE id = d.empresa_id;
+    IF d.moneda <> v_func AND EXISTS (SELECT 1 FROM asiento_linea l JOIN asiento s ON s.empresa_id = l.empresa_id AND s.id = l.asiento_id
+                                      WHERE s.empresa_id = d.empresa_id AND s.documento_id = d.id AND l.moneda = d.moneda
+                                        AND l.tipo_cambio IS DISTINCT FROM d.tipo_cambio) THEN
+      RAISE EXCEPTION 'NX122 hay líneas en % con un tipo de cambio distinto al del documento (370)', d.moneda;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER documento_efectos AFTER INSERT ON documento_transicion
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_documento_efectos();
+
+-- 370 (v0.7): las líneas económicas se declaran con el documento en borrador o en la transacción que lo confirma, y
+-- no cambian después. FOR SHARE espera a una confirmación concurrente y relee el estado ya confirmado.
+CREATE FUNCTION tg_documento_linea() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_estado text; v_xmin xid;
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    RAISE EXCEPTION 'NX124 las líneas económicas de un documento no se modifican ni se eliminan (370)';
+  END IF;
+  SELECT estado, xmin INTO v_estado, v_xmin FROM documento WHERE empresa_id = NEW.empresa_id AND id = NEW.documento_id FOR SHARE;
+  IF v_estado IS DISTINCT FROM 'borrador' AND v_xmin IS DISTINCT FROM pg_current_xact_id()::xid THEN
+    RAISE EXCEPTION 'NX124 el documento % está % y no admite líneas nuevas (370)', NEW.documento_id, coalesce(v_estado, 'inexistente');
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER documento_linea_guard BEFORE INSERT OR UPDATE OR DELETE ON documento_linea FOR EACH ROW EXECUTE FUNCTION tg_documento_linea();
+
+-- 385 (v0.9): solo el rol del módulo dueño inserta su operación fuente (su función autorizada se ejecuta con ese rol);
+-- el documento es de ese módulo y está en borrador o en la transacción que lo confirma; identificador, usuario y fecha
+-- los pone la base; nada se modifica ni se borra después.
+CREATE FUNCTION tg_operacion_fuente() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_modulo text; v_estado text; v_xmin xid;
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    RAISE EXCEPTION 'NX129 una operación fuente no se modifica ni se elimina (385)';
+  END IF;
+  IF current_user <> 'nexia_mod_' || NEW.modulo THEN
+    RAISE EXCEPTION 'NX129 solo el módulo % registra sus operaciones fuente, por sus funciones autorizadas (385)', NEW.modulo;
+  END IF;
+  SELECT t.modulo, d.estado, d.xmin INTO v_modulo, v_estado, v_xmin
+  FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+  WHERE d.empresa_id = app_empresa_id() AND d.id = NEW.documento_id FOR SHARE OF d;
+  IF v_modulo IS DISTINCT FROM NEW.modulo THEN
+    RAISE EXCEPTION 'NX129 el documento % no es del módulo % (385)', NEW.documento_id, NEW.modulo;
+  END IF;
+  IF v_estado <> 'borrador' AND v_xmin IS DISTINCT FROM pg_current_xact_id()::xid THEN
+    RAISE EXCEPTION 'NX124 el documento % está % y no admite operaciones fuente nuevas (385)', NEW.documento_id, v_estado;
+  END IF;
+  NEW.id := gen_random_uuid(); NEW.empresa_id := app_empresa_id(); NEW.registrado_por := app_usuario_id(); NEW.registrado_en := clock_timestamp();
+  IF NEW.registrado_por IS NULL THEN RAISE EXCEPTION 'NX129 una operación fuente exige una sesión de usuario (385)'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER operacion_fuente_guard BEFORE INSERT OR UPDATE OR DELETE ON operacion_fuente FOR EACH ROW EXECUTE FUNCTION tg_operacion_fuente();
+CREATE TRIGGER auditar_operacion_fuente AFTER INSERT ON operacion_fuente FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+
+-- 385 (v0.9): función autorizada del módulo Contabilidad. Su operación es el propio asiento manual (documento AS):
+-- verifica el permiso de registrarlo y que el documento sea un AS en borrador, y registra la fuente con su rol.
+CREATE FUNCTION contabilidad_fuente_asiento_manual(p_documento uuid) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v uuid;
+BEGIN
+  IF NOT usuario_tiene_permiso(app_empresa_id(), app_usuario_id(), 'contabilidad.asiento.registrar') THEN
+    RAISE EXCEPTION 'NX011 registrar un asiento manual exige el permiso contabilidad.asiento.registrar';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id
+                 WHERE d.empresa_id = app_empresa_id() AND d.id = p_documento AND t.codigo = 'AS' AND t.modulo = 'contabilidad') THEN
+    RAISE EXCEPTION 'NX129 % no es un asiento manual de Contabilidad (385)', p_documento;
+  END IF;
+  BEGIN
+    INSERT INTO operacion_fuente (empresa_id, modulo, tipo, referencia, documento_id, registrado_por)
+    VALUES (app_empresa_id(), 'contabilidad', 'asiento_manual', p_documento::text, p_documento, app_usuario_id())
+    RETURNING id INTO v;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'NX128 el asiento manual % ya tiene su operación fuente (385)', p_documento;
+  END;
+  RETURN v;
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- Conciliación exacta por fuente (evento), objeto de costo, cuenta y periodo (I9, R3)
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION conciliacion(p_periodo text)
+RETURNS TABLE (control text, clave text, libro numeric, contabilidad numeric, kardex numeric, diferencia numeric)
+LANGUAGE sql STABLE AS $$
+  -- 1. Por objeto: saldo del libro de costos = saldo de las cuentas de existencias (2x) con su anexo
+  WITH lib AS (SELECT m.objeto_costo_id oid, sum(m.importe) s FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+               WHERE m.empresa_id = app_empresa_id() AND oc.periodo <= p_periodo GROUP BY 1),
+       con AS (SELECT l.anexo_id oid, sum(l.cargo - l.abono) s FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+               JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+               WHERE l.empresa_id = app_empresa_id() AND a.estado IN ('contabilizado','extornado') AND a.periodo <= p_periodo
+                 AND l.anexo_tipo = 'objeto_costo' AND c.codigo LIKE '2%' GROUP BY 1)
+  SELECT 'objeto', o.codigo, coalesce(lib.s, 0), coalesce(con.s, 0), NULL::numeric, coalesce(lib.s, 0) - coalesce(con.s, 0)
+  FROM objeto_costo o LEFT JOIN lib ON lib.oid = o.id LEFT JOIN con ON con.oid = o.id
+  WHERE o.empresa_id = app_empresa_id() AND (lib.s IS NOT NULL OR con.s IS NOT NULL)
+  UNION ALL
+  -- 2. Por fuente: cada evento mueve en el libro lo mismo que en las cuentas de existencias, objeto por objeto
+  SELECT 'fuente', e.tipo || ' ' || left(e.id::text, 8) || ' ' || o.codigo, coalesce(x.lib, 0), coalesce(x.con, 0), NULL, coalesce(x.lib, 0) - coalesce(x.con, 0)
+  FROM (SELECT coalesce(a.ev, b.ev) ev, coalesce(a.oid, b.oid) oid, a.s lib, b.s con FROM
+          (SELECT oc.evento_id ev, m.objeto_costo_id oid, sum(m.importe) s FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+           WHERE m.empresa_id = app_empresa_id() AND oc.periodo <= p_periodo AND oc.evento_id IS NOT NULL GROUP BY 1, 2) a
+        FULL JOIN
+          (SELECT a.evento_id ev, l.anexo_id oid, sum(l.cargo - l.abono) s FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+           WHERE l.empresa_id = app_empresa_id() AND a.estado IN ('contabilizado','extornado') AND a.periodo <= p_periodo AND a.evento_id IS NOT NULL
+             AND l.anexo_tipo = 'objeto_costo' AND c.codigo LIKE '2%' GROUP BY 1, 2) b
+        ON a.ev = b.ev AND a.oid = b.oid) x
+  JOIN evento e ON e.empresa_id = app_empresa_id() AND e.id = x.ev JOIN objeto_costo o ON o.empresa_id = app_empresa_id() AND o.id = x.oid
+  UNION ALL
+  -- 3. Por cuenta de material: kárdex valorizado a la fecha de cierre = saldo de la cuenta de existencia del rubro
+  SELECT 'cuenta', rc.cuenta_existencia, NULL, coalesce((SELECT sum(l.cargo - l.abono) FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                     JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                     WHERE l.empresa_id = app_empresa_id() AND a.estado IN ('contabilizado','extornado') AND a.periodo <= p_periodo AND c.codigo = rc.cuenta_existencia), 0),
+         k.v, k.v - coalesce((SELECT sum(l.cargo - l.abono) FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                     JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                     WHERE l.empresa_id = app_empresa_id() AND a.estado IN ('contabilizado','extornado') AND a.periodo <= p_periodo AND c.codigo = rc.cuenta_existencia), 0)
+  FROM rubro_cuenta rc
+  CROSS JOIN LATERAL (SELECT coalesce(sum(CASE WHEN mi.tipo IN ('ingreso','ajuste_mas') THEN mi.costo_total
+                                              WHEN mi.tipo IN ('consumo','venta','perdida','ajuste_menos','devolucion') THEN -mi.costo_total
+                                              WHEN mi.tipo = 'compensacion' THEN CASE WHEN mi.ubicacion_destino_id IS NULL THEN -mi.costo_total ELSE mi.costo_total END
+                                              ELSE 0 END), 0) v
+                      FROM movimiento_inventario mi JOIN lote l ON l.empresa_id = mi.empresa_id AND l.id = mi.lote_id
+                      JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                      WHERE mi.empresa_id = app_empresa_id() AND l.valoracion = 'kardex' AND i.rubro_id = rc.rubro_id
+                        AND to_char(mi.fecha, 'YYYY-MM') <= p_periodo) k
+  WHERE rc.empresa_id = app_empresa_id() AND rc.cuenta_existencia IS NOT NULL $$;
+
+-- -------------------------------------------------------------------------------------
+-- Balances (144, 150, 161, R1-74): calculados, nunca almacenados
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION costo_balance_periodo(p_periodo text)
+RETURNS TABLE (objeto text, tipo text, saldo_inicial numeric, acumulado numeric, recibido numeric, transferido numeric,
+               vendido numeric, bajas numeric, compensado numeric, saldo_final numeric)
+LANGUAGE sql STABLE AS $$
+  SELECT o.codigo, t.codigo,
+         coalesce(sum(m.importe) FILTER (WHERE oc.periodo < p_periodo), 0),
+         coalesce(sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo = 'acumulacion'), 0),
+         coalesce(sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo IN ('transferencia','distribucion') AND m.importe > 0), 0),
+         coalesce(-sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo IN ('transferencia','distribucion') AND m.importe < 0), 0),
+         coalesce(-sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo = 'venta'), 0),
+         coalesce(-sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo = 'baja'), 0),
+         coalesce(sum(m.importe) FILTER (WHERE oc.periodo = p_periodo AND oc.tipo = 'compensacion'), 0),
+         coalesce(sum(m.importe) FILTER (WHERE oc.periodo <= p_periodo), 0)
+  FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id
+  LEFT JOIN movimiento_costo m ON m.empresa_id = o.empresa_id AND m.objeto_costo_id = o.id
+  LEFT JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+  WHERE o.empresa_id = app_empresa_id()
+  GROUP BY o.codigo, t.codigo $$;
+
+CREATE VIEW inv_balance_lote WITH (security_invoker = true) AS
+  SELECT l.empresa_id, l.codigo AS lote, l.valoracion,
+         coalesce(sum(m.cantidad_base) FILTER (WHERE m.tipo IN ('ingreso','ajuste_mas')), 0) AS ingresos,
+         coalesce(sum(m.cantidad_base) FILTER (WHERE m.tipo = 'consumo'), 0) AS consumos,
+         coalesce(sum(m.cantidad_base) FILTER (WHERE m.tipo IN ('venta','devolucion')), 0) AS ventas_y_devoluciones,
+         coalesce(sum(m.cantidad_base) FILTER (WHERE m.tipo IN ('perdida','ajuste_menos')), 0) AS perdidas,
+         coalesce(sum(m.cantidad_base) FILTER (WHERE m.tipo = 'compensacion'), 0) AS compensaciones,
+         (SELECT coalesce(sum(e.cantidad_base), 0) FROM existencia e WHERE e.empresa_id = l.empresa_id AND e.lote_id = l.id) AS existencia
+  FROM lote l LEFT JOIN movimiento_inventario m ON m.empresa_id = l.empresa_id AND m.lote_id = l.id
+  GROUP BY l.empresa_id, l.id, l.codigo, l.valoracion;
+GRANT SELECT ON inv_balance_lote TO nexia_app;
+
+-- =====================================================================================
+-- 9. Seguridad: RLS completa y forzada (182, 185, 186)
+-- =====================================================================================
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables x
+             ON x.table_name = c.table_name AND x.table_schema = c.table_schema AND x.table_type = 'BASE TABLE'
+           WHERE c.table_schema = 'public' AND c.column_name = 'empresa_id'
+             AND c.table_name NOT IN ('tipo_objeto_costo','auditoria','sesion','contexto_transaccion') LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY aislamiento ON %I USING (empresa_id = (SELECT app_empresa_id())) WITH CHECK (empresa_id = (SELECT app_empresa_id()))', t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %I TO nexia_app', t);
+  END LOOP;
+END $$;
+ALTER TABLE empresa ENABLE ROW LEVEL SECURITY;
+ALTER TABLE empresa FORCE ROW LEVEL SECURITY;
+CREATE POLICY aislamiento ON empresa USING (id = (SELECT app_empresa_id()));
+-- nexia_seguridad lee empresa, membresías y permisos para abrir sesiones y validar autorizadores (sin BYPASSRLS)
+CREATE POLICY seguridad ON empresa FOR SELECT TO nexia_seguridad USING (true);
+CREATE POLICY seguridad ON usuario_empresa_rol FOR SELECT TO nexia_seguridad USING (true);
+CREATE POLICY seguridad ON rol_permiso FOR SELECT TO nexia_seguridad USING (true);
+GRANT SELECT ON empresa TO nexia_app;
+
+ALTER TABLE tipo_objeto_costo ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tipo_objeto_costo FORCE ROW LEVEL SECURITY;
+CREATE POLICY lectura ON tipo_objeto_costo FOR SELECT USING (empresa_id IS NULL OR empresa_id = app_empresa_id());    -- 186
+CREATE POLICY escritura ON tipo_objeto_costo FOR INSERT WITH CHECK (empresa_id = app_empresa_id());
+CREATE POLICY cambio ON tipo_objeto_costo FOR UPDATE USING (empresa_id = (SELECT app_empresa_id())) WITH CHECK (empresa_id = (SELECT app_empresa_id()));
+GRANT SELECT, INSERT, UPDATE ON tipo_objeto_costo TO nexia_app;
+
+ALTER TABLE auditoria ENABLE ROW LEVEL SECURITY;
+ALTER TABLE auditoria FORCE ROW LEVEL SECURITY;
+CREATE POLICY lectura ON auditoria FOR SELECT USING (empresa_id = app_empresa_id());
+-- 372 (v0.7): solo inserta el trigger (motor). Con contexto, en su empresa; sin contexto (migración o administración), como no usuario
+CREATE POLICY anexar ON auditoria FOR INSERT WITH CHECK (empresa_id = app_empresa_id() OR (app_empresa_id() IS NULL AND origen <> 'usuario'));
+GRANT SELECT ON auditoria TO nexia_app;          -- 372 (v0.7): sin INSERT directo; tg_auditar es SECURITY DEFINER del motor
+
+GRANT DELETE ON asiento_linea, asiento TO nexia_app;           -- solo borradores (trigger)
+GRANT SELECT ON permiso, permiso_incompatible, unidad, modulo, modulo_dependencia, edicion, edicion_modulo TO nexia_app, nexia_motor;
+-- 273: la aplicación y el motor leen usuarios sin el hash de la clave
+GRANT SELECT (id, correo, nombre, activo) ON usuario TO nexia_app, nexia_motor;
+
+-- Privilegios mínimos (R3): nadie ejecuta funciones propias salvo concesión explícita
+DO $$
+DECLARE f record;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f.sig);
+  END LOOP;
+END $$;
+
+-- Tablas de seguridad: solo nexia_seguridad
+REVOKE ALL ON sesion, contexto_transaccion FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON sesion, contexto_transaccion TO nexia_seguridad;
+GRANT SELECT ON usuario, empresa, usuario_empresa_rol, rol_permiso TO nexia_seguridad;
+GRANT EXECUTE ON FUNCTION digest(text, text), crypt(text, text), gen_random_bytes(integer) TO nexia_seguridad;
+
+-- El motor escribe kárdex, libro de costos, secuencias y transiciones; la aplicación no (185)
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO nexia_motor;
+REVOKE ALL ON sesion, contexto_transaccion FROM nexia_motor;
+REVOKE INSERT, UPDATE ON movimiento_costo, operacion_costo, movimiento_inventario, existencia, item_promedio, secuencia_agregado,
+                         suscriptor_cursor, correlativo, documento_transicion, aprobacion, evento_entrega FROM nexia_app;
+-- 367: roles, permisos, asignaciones, licencias y periodos solo por funciones con permiso
+REVOKE INSERT, UPDATE, DELETE ON rol, rol_permiso, usuario_empresa_rol, modulo_empresa, periodo_contable, periodo_operativo FROM nexia_app;
+-- 384 (v0.8): las líneas económicas solo por documento_linea_declarar
+REVOKE INSERT, UPDATE, DELETE ON documento_linea FROM nexia_app;
+-- 385 (v0.9): un rol por módulo, sin login, dueño de las funciones con que el módulo registra sus operaciones fuente.
+-- Hereda lo que puede la aplicación (lectura de la plataforma) y suma solo el INSERT de operacion_fuente.
+REVOKE INSERT, UPDATE, DELETE ON operacion_fuente FROM nexia_app;
+DO $$
+DECLARE m text;
+BEGIN
+  -- la lista es la de los módulos funcionales del catálogo (capa 'modulo'), que se carga más abajo
+  FOREACH m IN ARRAY ARRAY['almacenes','comercial','compras','confeccion','contabilidad','control','exportacion','manufactura','planillas','tesoreria','textil','ventas'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nexia_mod_' || m) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE', 'nexia_mod_' || m);
+    END IF;
+    EXECUTE format('GRANT nexia_app TO %I', 'nexia_mod_' || m);
+    EXECUTE format('GRANT INSERT ON operacion_fuente TO %I', 'nexia_mod_' || m);
+  END LOOP;
+END $$;
+ALTER FUNCTION contabilidad_fuente_asiento_manual(uuid) OWNER TO nexia_mod_contabilidad;
+ALTER FUNCTION contabilidad_fuente_asiento_manual(uuid) SECURITY DEFINER SET search_path = public, pg_temp;
+REVOKE ALL ON FUNCTION contabilidad_fuente_asiento_manual(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION contabilidad_fuente_asiento_manual(uuid) TO nexia_app;
+GRANT DELETE ON rol_permiso, usuario_empresa_rol TO nexia_motor;
+
+DO $$
+DECLARE f text;
+BEGIN
+  -- Funciones de seguridad
+  FOREACH f IN ARRAY ARRAY['app_empresa_id()','app_usuario_id()','app_origen()','sesion_abrir(text,text,text,integer)','sesion_cerrar(text)',
+                           'sesion_abrir_predeterminada(text,text,integer)','sesion_empresas(text)','sesion_cambiar_empresa(text,text)',
+                           '_sesion_valida(text)','set_contexto(text)'] LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO nexia_seguridad', f);
+  END LOOP;
+  -- Funciones del motor
+  FOREACH f IN ARRAY ARRAY[
+    'inv_registrar(text,uuid,uuid,text,uuid,uuid,uuid,uuid,numeric,text,numeric,date)',
+    'inv_compensar(text,uuid,numeric)',
+    '_costo_cabecera(text,text,uuid,uuid,text,text,text,uuid,uuid,uuid,text,uuid,text)',
+    'aprobacion_emitir(text,uuid,text,text,integer)',
+    '_aprobacion_consumir(uuid,text,uuid,text)',
+    'evento_marcar_error(uuid,text,text)',
+    'evento_descartar(uuid,text,uuid,text)',
+    '_costo_linea(uuid,integer,uuid,uuid,numeric,numeric,uuid)',
+    'costo_acumular(text,uuid,uuid,text,text,uuid,uuid,uuid,numeric,numeric,uuid)',
+    'costo_transferir(text,text,uuid,uuid,text,uuid,uuid,jsonb,text,uuid)',
+    'costo_transferir_fraccion(text,uuid,uuid,text,uuid,uuid,numeric,numeric,uuid)',
+    'costo_salida(text,text,uuid,uuid,text,uuid,numeric,numeric)',
+    'costo_salida_importe(text,text,uuid,uuid,text,uuid,numeric,uuid)',
+    'costo_compensar(text,uuid,uuid,text,text)',
+    'documento_transicionar(uuid,text,text,uuid,text)',
+    'evento_publicar(text,integer,text,uuid,uuid,jsonb,text[],uuid)',
+    'evento_reclamar(uuid,text)',
+    'evento_marcar_procesado(uuid,text)',
+    'objeto_costo_reabrir(uuid,uuid,text)',
+    'asiento_extornar(uuid,text,date,text)',
+    'rol_crear(text)', 'rol_permiso_otorgar(uuid,text,uuid)', 'rol_permiso_revocar(uuid,text)',
+    'usuario_rol_asignar(uuid,uuid,uuid)', 'usuario_rol_quitar(uuid,uuid)', 'periodo_crear(text,text)',
+    'periodo_reabrir(text,text,uuid,text)', 'periodo_cerrar(text)', 'costo_periodo_cerrar(text)',
+    'modulo_activar(text,text,date,date)', 'modulo_suspender(text,text,boolean)', 'tg_contabilidad_activa()', '_periodo_contable_tomar(uuid,text)',
+    'tg_auditar()', 'documento_linea_declarar(text,uuid,text,text,integer,text,numeric,numeric,text,uuid)'] LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO nexia_motor', f);
+    EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = public, pg_temp', f);
+  END LOOP;
+END $$;
+
+-- API de la aplicación: solo estas funciones
+GRANT EXECUTE ON FUNCTION app_empresa_id(), app_usuario_id(), app_origen(), sesion_abrir(text,text,text,integer), sesion_cerrar(text), set_contexto(text),
+  documento_linea_declarar(text,uuid,text,text,integer,text,numeric,numeric,text,uuid),
+  sesion_abrir_predeterminada(text,text,integer), sesion_empresas(text), sesion_cambiar_empresa(text,text),
+  usuario_tiene_permiso(uuid,uuid,text), modulo_habilitado(text,date), modulo_suspender(text,text,boolean),
+  documento_transicionar(uuid,text,text,uuid,text), evento_publicar(text,integer,text,uuid,uuid,jsonb,text[],uuid), evento_reclamar(uuid,text),
+  evento_marcar_procesado(uuid,text), evento_marcar_error(uuid,text,text), evento_descartar(uuid,text,uuid,text), objeto_costo_reabrir(uuid,uuid,text),
+  aprobacion_emitir(text,uuid,text,text,integer), modulo_activar(text,text,date,date), clave_economica(text,uuid), evidencia_verificar(uuid,bytea),
+  cif_tasa(numeric,numeric,numeric), costo_consolidado(uuid,date), costo_saldo(uuid,uuid),
+  costo_acumular(text,uuid,uuid,text,text,uuid,uuid,uuid,numeric,numeric,uuid), costo_transferir(text,text,uuid,uuid,text,uuid,uuid,jsonb,text,uuid),
+  costo_transferir_fraccion(text,uuid,uuid,text,uuid,uuid,numeric,numeric,uuid), costo_salida(text,text,uuid,uuid,text,uuid,numeric,numeric),
+  costo_salida_importe(text,text,uuid,uuid,text,uuid,numeric,uuid), costo_compensar(text,uuid,uuid,text,text), costo_periodo_cerrar(text),
+  costo_balance_periodo(text), conciliacion(text), inv_registrar(text,uuid,uuid,text,uuid,uuid,uuid,uuid,numeric,text,numeric,date),
+  inv_compensar(text,uuid,numeric), plantilla_seleccionar(text,text[],date), asiento_registrar(text,uuid,uuid,uuid,date,text,text,jsonb),
+  asiento_extornar(uuid,text,date,text), periodo_cerrar(text),
+  rol_crear(text), rol_permiso_otorgar(uuid,text,uuid), rol_permiso_revocar(uuid,text), usuario_rol_asignar(uuid,uuid,uuid),
+  usuario_rol_quitar(uuid,uuid), periodo_crear(text,text), periodo_reabrir(text,text,uuid,text),
+  _periodo_contable_tomar(uuid,text) TO nexia_app;   -- solo lee el estado con FOR SHARE (valida al contabilizar)
+-- Funciones de invocador (validaciones, lecturas, triggers auxiliares): corren con los privilegios de quien llama,
+-- así que concederlas no amplía nada. Las SECURITY DEFINER internas (_costo_cabecera, _costo_linea,
+-- _aprobacion_consumir, _sesion_valida) quedan fuera: solo las alcanzan las funciones del motor (271, 274)
+DO $$
+DECLARE f record;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'public' AND NOT p.prosecdef AND p.prorettype <> 'trigger'::regtype
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e') LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO nexia_app', f.sig);
+  END LOOP;
+END $$;
+-- El motor y seguridad necesitan las funciones internas y de lectura que invocan
+DO $$
+DECLARE f record;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+             AND p.proname NOT IN ('sesion_abrir','set_contexto','sesion_abrir_predeterminada','sesion_cambiar_empresa','sesion_empresas') LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO nexia_motor', f.sig);
+  END LOOP;
+END $$;
+GRANT EXECUTE ON FUNCTION _sesion_valida(text), app_empresa_id(), app_usuario_id() TO nexia_seguridad;
+
+-- Capa y módulo dueño de cada tabla (ARQ §2): la prueba de arquitectura de la fase 2 los lee
+COMMENT ON TABLE usuario IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE sesion IS 'capa=nucleo;modulo=seguridad';
+COMMENT ON TABLE contexto_transaccion IS 'capa=nucleo;modulo=seguridad';
+COMMENT ON TABLE aprobacion IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE item_promedio IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE permiso IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE permiso_incompatible IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE unidad IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE modulo IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE modulo_dependencia IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE edicion IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE edicion_modulo IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE empresa IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE rol IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE rol_permiso IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE usuario_empresa_rol IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE modulo_empresa IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE tercero IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE rubro IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE item IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE item_unidad IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE centro_costo IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE almacen IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE ubicacion IS 'capa=nucleo;modulo=nucleo';
+COMMENT ON TABLE tipo_documento IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE tipo_documento_transicion IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE correlativo IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE documento IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE documento_transicion IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE documento_linea IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE operacion_fuente IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE secuencia_agregado IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE evento IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE evento_entrega IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE suscriptor_cursor IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE componente_costo IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE tipo_objeto_costo IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE objeto_costo IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE objeto_costo_pertenencia IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE operacion_costo IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE movimiento_costo IS 'capa=plataforma;modulo=costos';
+COMMENT ON TABLE lote IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE movimiento_inventario IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE existencia IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE transformacion IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE transformacion_entrada IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE transformacion_salida IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE conteo IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE conteo_linea IS 'capa=plataforma;modulo=inventario';
+COMMENT ON TABLE evidencia IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE evidencia_archivo IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE periodo_operativo IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE auditoria IS 'capa=plataforma;modulo=documentos';
+COMMENT ON TABLE cuenta IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE rubro_cuenta IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE plantilla_asiento IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE plantilla_version IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE plantilla_linea IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE periodo_contable IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE asiento IS 'capa=modulo;modulo=contabilidad';
+COMMENT ON TABLE asiento_linea IS 'capa=modulo;modulo=contabilidad';
+
+-- =====================================================================================
+-- 10. Semillas globales
+-- =====================================================================================
+INSERT INTO modulo (codigo, nombre, capa) VALUES
+ ('nucleo','Núcleo','nucleo'), ('documentos','Documentos y eventos','plataforma'), ('inventario','Kárdex único','plataforma'),
+ ('costos','Motor de costos','plataforma'), ('contabilidad','Contabilidad','modulo'), ('compras','Compras','modulo'),
+ ('almacenes','Almacenes','modulo'), ('ventas','Ventas','modulo'), ('tesoreria','Tesorería','modulo'), ('planillas','Planillas','modulo'),
+ ('comercial','Comercial','modulo'), ('textil','Textil','modulo'), ('manufactura','Manufactura','modulo'),
+ ('confeccion','Confección','modulo'), ('exportacion','Exportación','modulo'), ('control','Control tributario e interno','modulo');
+
+-- Dependencias: solo Exportación exige Ventas; el resto se integra por contrato opcional (autonomía, D-013)
+INSERT INTO modulo_dependencia VALUES
+ ('exportacion','ventas',true), ('manufactura','compras',false), ('manufactura','contabilidad',false), ('manufactura','textil',false),
+ ('confeccion','contabilidad',false), ('textil','contabilidad',false), ('comercial','manufactura',false), ('planillas','contabilidad',false),
+ ('tesoreria','contabilidad',false), ('control','contabilidad',false);
+
+INSERT INTO edicion VALUES ('confeccion','NEXIA Confección'), ('textil','NEXIA Textil'), ('manufactura','NEXIA Manufactura'),
+ ('comercial','NEXIA Comercial'), ('contable','NEXIA Contable'), ('export','NEXIA Export'), ('enterprise','NEXIA Enterprise');
+
+-- Composición propuesta (P-36): incluido = true; adicional contratable = false
+INSERT INTO edicion_modulo
+SELECT e.codigo, m.codigo,
+       CASE WHEN e.codigo = 'enterprise' THEN true
+            WHEN (e.codigo, m.codigo) IN (('confeccion','confeccion'),('textil','textil'),('manufactura','manufactura'),('comercial','comercial'),
+                                         ('contable','contabilidad'),('contable','tesoreria'),('export','exportacion'),('export','ventas')) THEN true
+            ELSE false END
+FROM edicion e CROSS JOIN modulo m WHERE m.capa = 'modulo';
+
+INSERT INTO permiso VALUES
+ ('costos.objeto.reabrir','costos','Reabrir un objeto de costo cerrado',true),
+ ('costos.operacion.compensar','costos','Autorizar compensación de una operación de costo',true),
+ ('contabilidad.asiento.extornar','contabilidad','Extornar asientos',true),
+ ('contabilidad.periodo.cerrar','contabilidad','Cerrar periodos',true),
+ ('documentos.documento.confirmar','documentos','Confirmar documentos',false),
+ ('documentos.documento.anular','documentos','Anular documentos',true),
+ ('inventario.ajuste.registrar','inventario','Registrar ajustes de inventario',false),
+ ('inventario.ajuste.aprobar','inventario','Aprobar ajustes de inventario',true),
+ ('documentos.evento.descartar','documentos','Descartar la entrega de un evento',true),
+ ('seguridad.rol.administrar','nucleo','Administrar roles, permisos y asignaciones',true),
+ ('plataforma.licencia.administrar','nucleo','Activar y suspender módulos licenciados',true),
+ ('configuracion.documento.administrar','documentos','Configurar tipos de documento y máquinas de estado',false),
+ ('configuracion.periodo.administrar','nucleo','Crear periodos',false),
+ ('configuracion.periodo.reabrir','nucleo','Reabrir un periodo cerrado',true),
+ ('contabilidad.plan.administrar','contabilidad','Administrar el plan de cuentas y las cuentas por rubro',false),
+ ('contabilidad.plantilla.administrar','contabilidad','Administrar plantillas de asiento',false),
+ ('costos.configuracion.administrar','costos','Configurar componentes y tipos de objeto de costo',false),
+ ('costos.periodo.cerrar','costos','Cerrar periodos de costos',true),
+ ('contabilidad.asiento.registrar','contabilidad','Registrar asientos manuales, importados y de saldo inicial',false),
+ ('nucleo.maestro.administrar','nucleo','Registrar y cambiar terceros, ítems, rubros, centros de costo y almacenes',false);
+INSERT INTO permiso_incompatible VALUES ('inventario.ajuste.aprobar','inventario.ajuste.registrar');
+
+INSERT INTO unidad VALUES ('KGM','Kilogramo','masa'), ('MTR','Metro','longitud'), ('NIU','Unidad','unidad'),
+ ('DZN','Docena','unidad'), ('ZZ','Servicio','servicio'), ('MIN','Minuto','tiempo');
+
+-- Tipos de objeto de costo globales (D-044)
+INSERT INTO tipo_objeto_costo (empresa_id, codigo, modulo, puede_tener_padre, puede_ser_padre, recibe_transferencias, controla_inventario, transitorio) VALUES
+ (NULL,'grupo_produccion','manufactura', false, true,  false, false, false),
+ (NULL,'op',             'manufactura', true,  false, true,  true,  false),
+ (NULL,'terminado',      'manufactura', true,  false, true,  true,  false),
+ (NULL,'subproducto',    'manufactura', false, false, true,  true,  false),
+ (NULL,'partida',        'textil',      false, false, true,  true,  false),
+ (NULL,'orden_servicio', 'costos',      false, false, true,  false, true),
+ (NULL,'orden_recibida', 'confeccion',  false, false, true,  false, false),
+ (NULL,'proyecto',       'costos',      true,  true,  true,  false, false);
+
+
+-- =====================================================================================
+-- NEX.IA v2 · DDL v0.10 · Migración 0002 · Motor de plantillas (observación 382)
+--
+-- El asiento automático ya no se escribe línea por línea: lo genera asiento_proyectar a partir de los hechos que el
+-- evento dejó en el sistema y de la plantilla vigente para su tipo.
+--   · dato            importes del documento publicados por el módulo dueño en evento.datos (base, IGV, planilla…)
+--   · kardex          movimientos de kárdex valorizado del evento (lote propio con valoración en kárdex)
+--   · costo           movimientos del libro de costos del evento (acumulación, transferencia, venta, baja…)
+--   · reclasificacion cambios de cuenta contable de un objeto de costo hechos por el evento (tela cruda → acabada…)
+--   · reexpresion     saldos en moneda extranjera de las cuentas 1x y 4x revaluados al tipo de cambio del documento
+--   · calculo         gastos (cargos a la clase 6 sin la 69) y diferencia (cuadre), calculados sobre lo ya generado
+-- Cada línea de la plantilla elige su cuenta, importe, anexo y centro de costo con reglas de un DSL cerrado (205).
+-- =====================================================================================
+
+-- -------------------------------------------------------------------------------------
+-- 1. Configuración contable de la operación
+-- -------------------------------------------------------------------------------------
+ALTER TABLE rubro_cuenta
+  ADD COLUMN cuenta_compra varchar(6),
+  ADD COLUMN cuenta_variacion varchar(6),
+  ADD FOREIGN KEY (empresa_id, cuenta_compra) REFERENCES cuenta(empresa_id, codigo),
+  ADD FOREIGN KEY (empresa_id, cuenta_variacion) REFERENCES cuenta(empresa_id, codigo);
+COMMENT ON COLUMN rubro_cuenta.cuenta_compra IS 'Cuenta 60 de la compra del rubro (602101, 603101…)';
+COMMENT ON COLUMN rubro_cuenta.cuenta_variacion IS 'Cuenta 61 de variación de existencias del rubro (612101, 613101…)';
+
+-- Destino de la clase 9 por centro de costo (amarre 9x / 79)
+ALTER TABLE centro_costo
+  ADD COLUMN cuenta_destino varchar(6),
+  ADD FOREIGN KEY (empresa_id, cuenta_destino) REFERENCES cuenta(empresa_id, codigo);
+
+-- Variación de la producción de una cuenta de existencias producidas (21 → 711, 22 → 712, 23 → 713)
+ALTER TABLE cuenta
+  ADD COLUMN cuenta_variacion varchar(6),
+  ADD FOREIGN KEY (empresa_id, cuenta_variacion) REFERENCES cuenta(empresa_id, codigo),
+  ADD CHECK (cuenta_variacion IS NULL OR cuenta_variacion <> codigo);
+
+-- Centro de costo al que se imputa el gasto que entra al objeto (servicio de tejido → TEJ)
+ALTER TABLE objeto_costo
+  ADD COLUMN centro_costo_id uuid,
+  ADD FOREIGN KEY (empresa_id, centro_costo_id) REFERENCES centro_costo(empresa_id, id);
+
+-- -------------------------------------------------------------------------------------
+-- 2. Cuenta contable de un objeto de costo: historia inmutable; un cambio con saldo es una reclasificación del evento
+-- -------------------------------------------------------------------------------------
+CREATE TABLE objeto_costo_cuenta (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  empresa_id uuid NOT NULL REFERENCES empresa(id),
+  objeto_costo_id uuid NOT NULL,
+  cuenta varchar(6) NOT NULL,
+  cuenta_anterior varchar(6),
+  saldo numeric(18,2) NOT NULL DEFAULT 0,          -- saldo del libro de costos que pasa de una cuenta a la otra
+  evento_id uuid,
+  registrado_por uuid NOT NULL REFERENCES usuario(id),
+  registrado_en timestamptz NOT NULL DEFAULT clock_timestamp(),
+  UNIQUE (empresa_id, id),
+  FOREIGN KEY (empresa_id, objeto_costo_id) REFERENCES objeto_costo(empresa_id, id),
+  FOREIGN KEY (empresa_id, cuenta) REFERENCES cuenta(empresa_id, codigo),
+  FOREIGN KEY (empresa_id, cuenta_anterior) REFERENCES cuenta(empresa_id, codigo),
+  FOREIGN KEY (empresa_id, evento_id) REFERENCES evento(empresa_id, id),
+  CHECK (cuenta_anterior IS NULL OR (cuenta_anterior <> cuenta AND evento_id IS NOT NULL)),
+  CHECK (cuenta_anterior IS NOT NULL OR saldo = 0)
+);
+CREATE INDEX objeto_costo_cuenta_ix ON objeto_costo_cuenta (empresa_id, objeto_costo_id, registrado_en);
+COMMENT ON TABLE objeto_costo_cuenta IS 'capa=plataforma;modulo=costos';
+
+CREATE FUNCTION tg_objeto_costo_cuenta_inmutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'NX133 la cuenta contable de un objeto no se modifica ni se elimina: se reclasifica con un evento';
+END $$;
+CREATE TRIGGER objeto_costo_cuenta_inmutable BEFORE UPDATE OR DELETE ON objeto_costo_cuenta
+  FOR EACH ROW EXECUTE FUNCTION tg_objeto_costo_cuenta_inmutable();
+CREATE TRIGGER auditar_objeto_costo_cuenta AFTER INSERT OR UPDATE OR DELETE ON objeto_costo_cuenta
+  FOR EACH ROW EXECUTE FUNCTION tg_auditar();
+
+-- Asigna la cuenta del objeto. La primera asignación no mueve nada; un cambio posterior reclasifica el saldo del
+-- libro de costos y exige el evento que lo origina, para que el motor lo contabilice en ese evento.
+CREATE FUNCTION objeto_costo_cuenta_asignar(p_objeto uuid, p_cuenta text, p_evento uuid) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE v_prev text; v_id uuid;
+BEGIN
+  PERFORM 1 FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id = p_objeto FOR UPDATE;   -- serializa los cambios del objeto
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX134 objeto de costo inexistente'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM cuenta WHERE empresa_id = app_empresa_id() AND codigo = p_cuenta AND activa AND imputable
+                 AND pide_anexo = 'objeto_costo') THEN
+    RAISE EXCEPTION 'NX135 la cuenta % no es imputable con anexo de objeto de costo', p_cuenta;
+  END IF;
+  SELECT cuenta, id INTO v_prev, v_id FROM objeto_costo_cuenta WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto
+  ORDER BY registrado_en DESC LIMIT 1;
+  IF v_prev = p_cuenta THEN RETURN v_id; END IF;                                   -- idempotente
+  IF v_prev IS NOT NULL AND p_evento IS NULL THEN
+    RAISE EXCEPTION 'NX136 la reclasificación de % a % exige el evento que la origina', v_prev, p_cuenta;
+  END IF;
+  IF p_evento IS NOT NULL AND NOT EXISTS (SELECT 1 FROM evento WHERE empresa_id = app_empresa_id() AND id = p_evento) THEN
+    RAISE EXCEPTION 'NX137 evento inexistente';
+  END IF;
+  INSERT INTO objeto_costo_cuenta (empresa_id, objeto_costo_id, cuenta, cuenta_anterior, saldo, evento_id, registrado_por)
+  VALUES (app_empresa_id(), p_objeto, p_cuenta, v_prev,
+          CASE WHEN v_prev IS NULL THEN 0 ELSE costo_saldo(p_objeto) END, p_evento,
+          app_usuario_id())
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END $$;
+
+-- Cuenta del objeto a un instante (la vigente cuando ocurrió el hecho)
+CREATE FUNCTION _objeto_cuenta(p_objeto uuid, p_momento timestamptz) RETURNS text
+LANGUAGE plpgsql STABLE AS $$
+DECLARE v text;
+BEGIN
+  SELECT cuenta INTO v FROM objeto_costo_cuenta WHERE empresa_id = app_empresa_id() AND objeto_costo_id = p_objeto
+    AND registrado_en <= p_momento ORDER BY registrado_en DESC LIMIT 1;
+  IF v IS NULL THEN
+    RAISE EXCEPTION 'NX138 el objeto de costo % no tiene cuenta contable asignada', (SELECT codigo FROM objeto_costo WHERE empresa_id = app_empresa_id() AND id = p_objeto);
+  END IF;
+  RETURN v;
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- 3. DSL de plantillas por hechos (205: cerrado; las listas solo crecen)
+-- -------------------------------------------------------------------------------------
+ALTER TABLE plantilla_linea
+  ADD COLUMN hecho text NOT NULL DEFAULT 'dato' CHECK (hecho IN ('dato','kardex','costo','reclasificacion','reexpresion','calculo')),
+  ADD COLUMN dato text CHECK (dato ~ '^[a-z_]{1,40}$'),                  -- clave de evento.datos
+  ADD COLUMN filtro_tipo text[],                                         -- tipo de movimiento de kárdex o de operación de costo
+  ADD COLUMN filtro_naturaleza text[],                                   -- naturaleza del componente de costo
+  ADD COLUMN filtro_fuente text[],                                       -- fuente de la acumulación
+  ADD COLUMN filtro_signo text CHECK (filtro_signo IN ('positivo','negativo')),
+  ADD COLUMN filtro_entre_clases boolean,                                -- la operación mueve costo entre clases (23 → 21, 23 → 22)
+  ADD COLUMN centro_costo_codigo text;                                   -- para regla_centro_costo = 'fijo'
+ALTER TABLE plantilla_linea
+  DROP CONSTRAINT plantilla_linea_regla_cuenta_check,
+  ADD CONSTRAINT plantilla_linea_regla_cuenta_check CHECK (regla_cuenta IN ('fija','rubro_existencia','rubro_consumo','rubro_compra',
+    'rubro_variacion','centro_costo_destino','proceso_objeto','objeto_variacion','cuenta_anterior','cuenta_hecho')),
+  DROP CONSTRAINT plantilla_linea_regla_importe_check,
+  ADD CONSTRAINT plantilla_linea_regla_importe_check CHECK (regla_importe IN ('base','igv','total','costo','diferencia','costo_unidades',
+    'tc_diferencia','dato','gastos','valor_libros')),
+  DROP CONSTRAINT plantilla_linea_regla_anexo_check,
+  ADD CONSTRAINT plantilla_linea_regla_anexo_check CHECK (regla_anexo IN ('tercero','objeto_costo','objeto_costo_destino','trabajador',
+    'documento','hecho')),
+  ADD CHECK (regla_importe NOT IN ('dato','valor_libros') OR (hecho = 'dato' AND dato IS NOT NULL)),
+  ADD CHECK ((hecho = 'calculo') = (regla_importe IN ('gastos','diferencia'))),
+  ADD CHECK (regla_importe <> 'tc_diferencia' OR hecho = 'reexpresion'),
+  ADD CHECK (regla_cuenta NOT IN ('rubro_existencia','rubro_consumo','rubro_compra','rubro_variacion') OR hecho = 'kardex'),
+  ADD CHECK (regla_cuenta NOT IN ('proceso_objeto','objeto_variacion') OR hecho IN ('kardex','costo','reclasificacion')),
+  ADD CHECK (regla_cuenta <> 'cuenta_anterior' OR hecho = 'reclasificacion'),
+  ADD CHECK (regla_cuenta <> 'cuenta_hecho' OR hecho = 'reexpresion'),
+  ADD CHECK (regla_importe <> 'valor_libros' OR regla_cuenta = 'fija'),
+  ADD CHECK ((regla_centro_costo = 'fijo') = (centro_costo_codigo IS NOT NULL));
+
+-- Libro en moneda extranjera de una cuenta y anexo: el importe ME se cancela por orden de antigüedad (FIFO) al valor
+-- en libros de cada partida, que es su tipo de cambio de origen o el de la última reexpresión posterior a ella.
+CREATE FUNCTION _valor_libros_me(p_cuenta text, p_anexo uuid, p_moneda text, p_me numeric, p_fecha date) RETURNS numeric
+LANGUAGE plpgsql STABLE AS $$
+DECLARE r record; v_cancelado numeric; v_toma numeric; v_resta numeric := p_me; v_pen numeric := 0; v_tasa numeric;
+BEGIN
+  SELECT coalesce(sum(l.importe_me), 0) INTO v_cancelado FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+  JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+  WHERE l.empresa_id = app_empresa_id() AND c.codigo = p_cuenta AND l.anexo_id IS NOT DISTINCT FROM p_anexo AND l.moneda = p_moneda
+    AND l.abono > 0 AND a.estado IN ('contabilizado','extornado') AND a.fecha <= p_fecha;
+  FOR r IN SELECT l.importe_me me, l.tipo_cambio tc, a.fecha FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+           WHERE l.empresa_id = app_empresa_id() AND c.codigo = p_cuenta AND l.anexo_id IS NOT DISTINCT FROM p_anexo AND l.moneda = p_moneda
+             AND l.cargo > 0 AND a.estado IN ('contabilizado','extornado') AND a.fecha <= p_fecha
+           ORDER BY a.fecha, a.id, l.orden LOOP
+    v_toma := least(r.me, greatest(v_cancelado, 0));
+    v_cancelado := v_cancelado - v_toma;
+    v_toma := least(r.me - v_toma, v_resta);
+    CONTINUE WHEN v_toma <= 0;
+    -- última reexpresión (ajuste en moneda funcional de esa cuenta y anexo, con documento en la moneda) posterior a la partida
+    SELECT d.tipo_cambio INTO v_tasa FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+    JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id
+    WHERE l.empresa_id = app_empresa_id() AND c.codigo = p_cuenta AND l.anexo_id IS NOT DISTINCT FROM p_anexo AND l.importe_me IS NULL
+      AND d.moneda = p_moneda AND d.tipo_cambio IS NOT NULL AND a.estado IN ('contabilizado','extornado') AND a.fecha >= r.fecha AND a.fecha <= p_fecha
+    ORDER BY a.fecha DESC LIMIT 1;
+    v_pen := v_pen + v_toma * coalesce(v_tasa, r.tc);
+    v_resta := v_resta - v_toma;
+    EXIT WHEN v_resta = 0;
+  END LOOP;
+  IF v_resta > 0 THEN
+    RAISE EXCEPTION 'NX139 la cuenta % no tiene % % pendientes para cancelar', p_cuenta, p_me, p_moneda;
+  END IF;
+  RETURN round(v_pen, 2);
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- 4. Motor: proyecta el evento con la plantilla vigente y registra el asiento automático
+-- -------------------------------------------------------------------------------------
+CREATE FUNCTION asiento_proyectar(p_evento uuid, p_glosa text DEFAULT NULL) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  e evento%ROWTYPE; d documento%ROWTYPE; v_func char(3); v_pv uuid; v_cond text[]; pl record; f record;
+  v_cta text; v_imp numeric; v_me numeric; v_tc numeric; v_mon char(3); v_anexo uuid; v_anexo_tipo text; v_sub text;
+  v_cc uuid; v_cc_cuenta uuid; cta record; v_ext boolean; v_n int; v_lineas jsonb;
+BEGIN
+  SELECT * INTO e FROM evento WHERE empresa_id = app_empresa_id() AND id = p_evento;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX137 evento inexistente'; END IF;
+  SELECT * INTO d FROM documento WHERE empresa_id = e.empresa_id AND id = e.documento_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NX137 el evento % no pertenece a un documento', e.tipo; END IF;
+  SELECT moneda_funcional INTO v_func FROM empresa WHERE id = e.empresa_id;
+  v_ext := d.moneda <> v_func;
+  -- Sin plantilla publicada y vigente para el tipo, el evento no genera asiento (p. ej. una custodia)
+  IF NOT EXISTS (SELECT 1 FROM plantilla_version v JOIN plantilla_asiento p ON p.empresa_id = v.empresa_id AND p.id = v.plantilla_id
+                 WHERE v.empresa_id = e.empresa_id AND p.tipo_evento = e.tipo AND v.publicada AND v.vigencia @> d.fecha_operativa) THEN
+    RETURN NULL;
+  END IF;
+  v_cond := coalesce(ARRAY(SELECT jsonb_array_elements_text(e.datos -> 'condiciones')), '{}');
+  v_pv := plantilla_seleccionar(e.tipo, v_cond, d.fecha_operativa);
+
+  CREATE TEMP TABLE IF NOT EXISTS _proyeccion (orden int, n int, cuenta text, lado text, importe numeric, me numeric, tc numeric,
+    moneda char(3), anexo_tipo text, anexo_subtipo text, anexo_id uuid, cc uuid) ON COMMIT DROP;
+  TRUNCATE _proyeccion;
+  v_n := 0;
+
+  FOR pl IN SELECT * FROM plantilla_linea WHERE empresa_id = e.empresa_id AND plantilla_version_id = v_pv ORDER BY orden LOOP
+    FOR f IN
+      -- dato: importe publicado por el módulo en el evento
+      SELECT 'dato'::text h, (e.datos ->> pl.dato)::numeric imp, NULL::uuid obj, NULL::uuid rubro, NULL::text cta_f, NULL::text cta_ant,
+             NULL::uuid anexo, clock_timestamp() ts
+      WHERE pl.hecho = 'dato' AND coalesce((e.datos ->> pl.dato)::numeric, 0) <> 0
+      UNION ALL
+      -- kárdex valorizado del evento
+      SELECT 'kardex', mi.costo_total, mi.objeto_costo_id, i.rubro_id, NULL, NULL, NULL,
+             coalesce((SELECT min(oc.registrado_en) FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+                       WHERE m.empresa_id = mi.empresa_id AND m.movimiento_inventario_id = mi.id), clock_timestamp())
+      FROM movimiento_inventario mi JOIN lote lo ON lo.empresa_id = mi.empresa_id AND lo.id = mi.lote_id
+      JOIN item i ON i.empresa_id = lo.empresa_id AND i.id = lo.item_id
+      WHERE pl.hecho = 'kardex' AND mi.empresa_id = e.empresa_id AND mi.evento_id = e.id AND lo.valoracion = 'kardex'
+        AND lo.propietario_tercero_id IS NULL AND mi.compensa_movimiento_id IS NULL AND mi.costo_total > 0
+        AND (pl.filtro_tipo IS NULL OR mi.tipo = ANY (pl.filtro_tipo))
+      UNION ALL
+      -- libro de costos del evento
+      SELECT 'costo', m.importe, m.objeto_costo_id, NULL, NULL, NULL, NULL, oc.registrado_en
+      FROM movimiento_costo m JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+      JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+      WHERE pl.hecho = 'costo' AND m.empresa_id = e.empresa_id AND oc.evento_id = e.id
+        AND (pl.filtro_tipo IS NULL OR oc.tipo = ANY (pl.filtro_tipo))
+        AND (pl.filtro_naturaleza IS NULL OR k.naturaleza = ANY (pl.filtro_naturaleza))
+        AND (pl.filtro_fuente IS NULL OR oc.fuente_tipo = ANY (pl.filtro_fuente))
+        AND (pl.filtro_signo IS NULL OR (pl.filtro_signo = 'positivo') = (m.importe > 0))
+        AND (pl.filtro_entre_clases IS NULL OR pl.filtro_entre_clases =
+             ((SELECT count(DISTINCT left(_objeto_cuenta(m2.objeto_costo_id, oc.registrado_en), 2)) FROM movimiento_costo m2
+               WHERE m2.empresa_id = m.empresa_id AND m2.operacion_id = oc.id) > 1))
+      UNION ALL
+      -- reclasificaciones del evento
+      SELECT 'reclasificacion', r.saldo, r.objeto_costo_id, NULL, r.cuenta, r.cuenta_anterior, NULL, r.registrado_en
+      FROM objeto_costo_cuenta r
+      WHERE pl.hecho = 'reclasificacion' AND r.empresa_id = e.empresa_id AND r.evento_id = e.id AND r.cuenta_anterior IS NOT NULL AND r.saldo <> 0
+      UNION ALL
+      -- reexpresión: saldo ME de las cuentas monetarias (1x, 4x) al tipo de cambio del documento
+      SELECT 'reexpresion', x.dif, NULL, NULL, x.codigo, NULL, x.anexo_id, clock_timestamp() FROM (
+        SELECT c.codigo, l.anexo_id,
+               round(sum(CASE WHEN l.moneda = d.moneda THEN CASE WHEN l.cargo > 0 THEN l.importe_me ELSE -l.importe_me END ELSE 0 END) * d.tipo_cambio, 2)
+               - sum(l.cargo - l.abono) dif
+        FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+        JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+        WHERE pl.hecho = 'reexpresion' AND l.empresa_id = e.empresa_id AND a.estado IN ('contabilizado','extornado') AND a.fecha <= d.fecha_operativa
+          AND (c.codigo LIKE '1%' OR c.codigo LIKE '4%')
+          AND EXISTS (SELECT 1 FROM asiento_linea l2 WHERE l2.empresa_id = l.empresa_id AND l2.cuenta_id = l.cuenta_id
+                        AND l2.anexo_id IS NOT DISTINCT FROM l.anexo_id AND l2.moneda = d.moneda)
+        GROUP BY c.codigo, l.anexo_id) x
+      WHERE x.dif <> 0 AND (pl.filtro_signo IS NULL OR (pl.filtro_signo = 'positivo') = (x.dif > 0))
+      UNION ALL
+      -- cálculo sobre lo ya generado
+      SELECT 'calculo', CASE pl.regla_importe
+               WHEN 'gastos' THEN (SELECT coalesce(sum(importe), 0) FROM _proyeccion WHERE lado = 'cargo' AND cuenta LIKE '6%' AND cuenta NOT LIKE '69%')
+               ELSE (SELECT coalesce(sum(CASE WHEN lado = 'abono' THEN importe ELSE -importe END), 0) FROM _proyeccion)
+                    * CASE WHEN pl.lado = 'cargo' THEN 1 ELSE -1 END END,
+             NULL, NULL, NULL, NULL, NULL, clock_timestamp()
+      WHERE pl.hecho = 'calculo'
+    LOOP
+      IF f.h = 'reexpresion' AND (d.tipo_cambio IS NULL OR NOT v_ext) THEN
+        RAISE EXCEPTION 'NX140 la reexpresión exige un documento en moneda extranjera con tipo de cambio';
+      END IF;
+      CONTINUE WHEN f.imp IS NULL OR f.imp = 0 OR (f.h = 'calculo' AND f.imp < 0);
+      -- centro de costo (también para elegir la cuenta de destino 9x)
+      v_cc := CASE pl.regla_centro_costo
+                WHEN 'objeto_costo' THEN (SELECT centro_costo_id FROM objeto_costo WHERE empresa_id = e.empresa_id AND id = f.obj)
+                WHEN 'fijo' THEN (SELECT id FROM centro_costo WHERE empresa_id = e.empresa_id AND codigo = pl.centro_costo_codigo) END;
+      -- cuenta
+      v_cta := CASE pl.regla_cuenta
+                 WHEN 'fija' THEN pl.cuenta_fija
+                 WHEN 'rubro_existencia' THEN (SELECT cuenta_existencia FROM rubro_cuenta WHERE empresa_id = e.empresa_id AND rubro_id = f.rubro)
+                 WHEN 'rubro_consumo' THEN (SELECT cuenta_consumo FROM rubro_cuenta WHERE empresa_id = e.empresa_id AND rubro_id = f.rubro)
+                 WHEN 'rubro_compra' THEN (SELECT cuenta_compra FROM rubro_cuenta WHERE empresa_id = e.empresa_id AND rubro_id = f.rubro)
+                 WHEN 'rubro_variacion' THEN (SELECT cuenta_variacion FROM rubro_cuenta WHERE empresa_id = e.empresa_id AND rubro_id = f.rubro)
+                 WHEN 'centro_costo_destino' THEN (SELECT cuenta_destino FROM centro_costo WHERE empresa_id = e.empresa_id AND id = v_cc)
+                 WHEN 'proceso_objeto' THEN coalesce(f.cta_f, _objeto_cuenta(f.obj, f.ts))
+                 WHEN 'objeto_variacion' THEN (SELECT cuenta_variacion FROM cuenta WHERE empresa_id = e.empresa_id
+                                                 AND codigo = coalesce(f.cta_f, _objeto_cuenta(f.obj, f.ts)))
+                 WHEN 'cuenta_anterior' THEN f.cta_ant
+                 WHEN 'cuenta_hecho' THEN f.cta_f END;
+      IF v_cta IS NULL THEN
+        RAISE EXCEPTION 'NX141 la línea % de la plantilla de % no resuelve su cuenta (%)', pl.orden, e.tipo, pl.regla_cuenta;
+      END IF;
+      SELECT * INTO cta FROM cuenta WHERE empresa_id = e.empresa_id AND codigo = v_cta;
+      -- importe y moneda: los datos del documento van en su moneda; lo demás, en la funcional
+      v_imp := abs(f.imp); v_me := NULL; v_tc := NULL; v_mon := v_func;
+      IF f.h = 'dato' AND v_ext THEN
+        v_me := v_imp; v_mon := d.moneda;
+        IF pl.regla_importe = 'valor_libros' THEN
+          v_imp := _valor_libros_me(v_cta, d.tercero_id, d.moneda, v_me, d.fecha_operativa);
+          v_tc := round(v_imp / v_me, 6);
+        ELSE
+          v_tc := d.tipo_cambio; v_imp := round(v_me * v_tc, 2);
+        END IF;
+      END IF;
+      -- anexo según lo que pide la cuenta
+      v_anexo_tipo := cta.pide_anexo; v_sub := NULL;
+      v_anexo := CASE cta.pide_anexo
+                   WHEN 'tercero' THEN coalesce(f.anexo, d.tercero_id)
+                   WHEN 'objeto_costo' THEN f.obj
+                   WHEN 'documento' THEN d.id END;
+      IF cta.pide_anexo = 'objeto_costo' THEN
+        SELECT t.codigo INTO v_sub FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id WHERE o.empresa_id = e.empresa_id AND o.id = f.obj;
+      END IF;
+      v_cc_cuenta := CASE WHEN cta.pide_centro_costo THEN v_cc END;
+      -- se acumula por línea de plantilla y llave contable
+      UPDATE _proyeccion SET importe = importe + v_imp, me = CASE WHEN me IS NULL THEN NULL ELSE me + v_me END
+      WHERE orden = pl.orden AND cuenta = v_cta AND lado = pl.lado AND anexo_id IS NOT DISTINCT FROM v_anexo
+        AND cc IS NOT DISTINCT FROM v_cc_cuenta AND moneda = v_mon AND tc IS NOT DISTINCT FROM v_tc;
+      IF NOT FOUND THEN
+        v_n := v_n + 1;
+        INSERT INTO _proyeccion VALUES (pl.orden, v_n, v_cta, pl.lado, v_imp, v_me, v_tc, v_mon,
+                                        CASE WHEN v_anexo IS NOT NULL THEN v_anexo_tipo END, v_sub, v_anexo, v_cc_cuenta);
+      END IF;
+    END LOOP;
+  END LOOP;
+
+  SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'cuenta', p.cuenta,
+           'cargo', CASE WHEN p.lado = 'cargo' THEN p.importe ELSE 0 END,
+           'abono', CASE WHEN p.lado = 'abono' THEN p.importe ELSE 0 END,
+           'moneda', p.moneda, 'importe_me', p.me, 'tc', p.tc,
+           'anexo_tipo', p.anexo_tipo, 'anexo_subtipo', p.anexo_subtipo, 'anexo_id', p.anexo_id,
+           'cc', (SELECT codigo FROM centro_costo WHERE empresa_id = e.empresa_id AND id = p.cc))) ORDER BY p.orden, p.n)
+  INTO v_lineas FROM _proyeccion p WHERE p.importe <> 0;
+  IF v_lineas IS NULL THEN RETURN NULL; END IF;
+  RETURN asiento_registrar('proyeccion:' || e.id || ':' || v_pv, d.id, e.id, v_pv, d.fecha_operativa, 'automatico',
+                           coalesce(p_glosa, 'Asiento de ' || replace(e.tipo, '_', ' ')), v_lineas);
+END $$;
+
+-- -------------------------------------------------------------------------------------
+-- 5. Seguridad: la cuenta del objeto se escribe solo por su función (dueño nexia_motor), con RLS como el resto
+-- -------------------------------------------------------------------------------------
+ALTER TABLE objeto_costo_cuenta ENABLE ROW LEVEL SECURITY;
+ALTER TABLE objeto_costo_cuenta FORCE ROW LEVEL SECURITY;
+CREATE POLICY aislamiento ON objeto_costo_cuenta USING (empresa_id = (SELECT app_empresa_id())) WITH CHECK (empresa_id = (SELECT app_empresa_id()));
+GRANT SELECT ON objeto_costo_cuenta TO nexia_app;
+GRANT SELECT, INSERT ON objeto_costo_cuenta TO nexia_motor;
+ALTER FUNCTION objeto_costo_cuenta_asignar(uuid,text,uuid) OWNER TO nexia_motor;
+ALTER FUNCTION objeto_costo_cuenta_asignar(uuid,text,uuid) SECURITY DEFINER SET search_path = public, pg_temp;
+ALTER FUNCTION tg_objeto_costo_cuenta_inmutable() OWNER TO nexia_motor;
+REVOKE ALL ON FUNCTION objeto_costo_cuenta_asignar(uuid,text,uuid), _objeto_cuenta(uuid,timestamptz), tg_objeto_costo_cuenta_inmutable(),
+  _valor_libros_me(text,uuid,text,numeric,date), asiento_proyectar(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION objeto_costo_cuenta_asignar(uuid,text,uuid), _objeto_cuenta(uuid,timestamptz),
+  _valor_libros_me(text,uuid,text,numeric,date), asiento_proyectar(uuid,text) TO nexia_app;
+GRANT EXECUTE ON FUNCTION objeto_costo_cuenta_asignar(uuid,text,uuid), _objeto_cuenta(uuid,timestamptz), tg_objeto_costo_cuenta_inmutable(),
+  _valor_libros_me(text,uuid,text,numeric,date), asiento_proyectar(uuid,text) TO nexia_motor;
