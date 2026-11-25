@@ -79,7 +79,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
-| P-48 | Criterios contables del motor de plantillas. Validados el 25/11: reexpresión solo de cuentas monetarias, a TC de compra (saldo deudor) o de venta (acreedor); cancelación del documento que señala el voucher a su valor reexpresado; diferencia de cambio a 776101 / 676101 (D-091). Queda por confirmar: el costo adicional de una factura tardía de un servicio (S/ 50 de la tejeduría en el caso, 633101) se imputa al centro de costo de la partida (tejido) | Pablo | Aceptación funcional de Contabilidad (2.4) | Abierto (1 punto) |
 | P-49 | El control NX122 (DDL v0.7) exige que el total declarado en las líneas de asiento del documento sea el total contabilizado; con asientos compuestos que genera el motor (comercial + costo), el módulo no conoce ese total de antemano. Rediseñarlo (por concepto o por hecho) junto con los contratos de fase 3 | Claude | Contratos de fase 3 (§8) | Abierto |
 
 ## Resueltos
@@ -98,4 +97,5 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-29 | ¿Objeto de costo OP o grupo? | 23/11/2026 | Decisión de negocio aprobada por Pablo: objeto de costo genérico; grupo, OP, partida y O.S. (D-044) |
 | P-42 | Reparto de la diferencia tardía de OP-001 | 23/11/2026 | Autorización de la fase 2: sobre las 1,500 prendas, incluidas segundas y saldos, y luego VNR (D-061, D-063) |
 | P-44 | Texto de las observaciones 369–382 de R4 | 24/11/2026 | Recibido en el informe de verificación (`revisiones/R4_2026-11-24_…`); respondidas en `fase-2/RESPUESTA_VERIFICACION_R4.md` |
+| P-48 | Criterios contables del motor de plantillas | 25/11/2026 | Pablo: reexpresión solo de cuentas monetarias de activo y pasivo, TC compra para activos y venta para pasivos (RLIR art. 34 inc. d, cierre SBS); cancelación del documento del voucher a su valor reexpresado; diferencia de cambio a gasto o ingreso financiero; el costo adicional de una factura tardía de servicio va al costo o al inventario (633101 en el centro de costo de la partida, con destino a la 23 y luego a 21 o costo de ventas). D-091 |
 | P-47 | Instrucción cortada en §4.4 | 24/11/2026 | Superada por la instrucción de cierre y fusión del 24/11, que cubre §4.4 (comparación contra el oráculo) |

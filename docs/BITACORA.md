@@ -252,3 +252,4 @@
 - Interpretación aplicada: «saldos deudores o acreedores, respectivamente» se leyó como TC de compra para saldos deudores y TC de venta para acreedores. Se confirma con Pablo.
 - Verificado: diseño v0.10 127/127 en dos corridas (T127 rehecha: deuda en US$ a TC de venta, cuenta no monetaria con US$ sin reexpresar, cobro parcial y excesivo, sin documento); caso v10 sin diferencias y la factura del embarque 1 queda en cero en soles y en dólares; backend 146/146.
 - 25/11: las cuentas monetarias solo pueden ser de activo o pasivo (clases 1 a 4): CHECK `cuenta_monetaria_balance`, probado en T127 (Pablo).
+- 25/11: Pablo confirma TC compra para activos y venta para pasivos (RLIR art. 34 inc. d; cierre SBS) y que el costo adicional de la factura tardía va al costo o inventario. P-48 resuelto; D-091 con la base normativa.
