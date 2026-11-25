@@ -6,12 +6,12 @@ Ejecución real del 2026-11-25 14:59:43 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
-| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic 0001 + 0002 = DDL v0.10) e integración por endpoint contra una base creada con Alembic | 146 de 146 pasan |
+| Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic 0001 + 0002 = DDL v0.10) e integración por endpoint contra una base creada con Alembic | 171 de 171 pasan |
 | DDL v0.10 `pruebas_ddl_v10.py` | Regresión T01–T122 y motor de plantillas de la observación 382 (T123–T128), como `nexia_app`, con sesiones concurrentes | 127 de 127 pasan (35.2 s) |
 | DDL v0.9, v0.8, v0.7 y v0.6 | Las suites ya verificadas, sobre su propio DDL, sin cambios | 121/121, 119/119, 117/117 y 105/105 |
 | Caso integral `caso_integral_v10.py` | 26 pasos hilo → FOB; los 21 asientos los genera el motor de plantillas desde los hechos de cada evento y se comparan automáticamente con el oráculo contable; conciliación por objeto, fuente y cuenta en cada paso; oráculo de cifras independiente | 0 diferencias con el oráculo contable; conciliación sin diferencias; oráculo de cifras coincide |
 | Caso integral `caso_integral_v09.py` (regresión) | El mismo circuito con asientos escritos, sobre el DDL v0.9 | Sin diferencias |
-| Interfaz | Compilación de producción y prueba funcional `frontend/pruebas_funcionales/recorrido.py` con Chrome sin interfaz | Compila; 21 pantallas sin error; alta de rol y rechazo de permiso sensible desde la pantalla |
+| Interfaz | Compilación de producción y prueba funcional `frontend/pruebas_funcionales/recorrido.py` con Chrome sin interfaz | Compila; 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento y diferencia de cambio desde la pantalla |
 
 ## R4, su verificación, su cierre, 385–386 y el motor de plantillas 382 (T97–T128, detalle completo)
 
@@ -178,6 +178,14 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_get_contabilidad_mayor.py` | test_no_incluye_otra_empresa | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_cuenta_con_inyeccion_sql_responde_422 | PASA |
 | `integration/test_get_contabilidad_mayor.py` | test_sin_token_responde_401 | PASA |
+| `integration/test_get_contabilidad_plantilla.py` | test_detalle_con_sus_reglas | PASA |
+| `integration/test_get_contabilidad_plantilla.py` | test_plantilla_de_otra_empresa_responde_404 | PASA |
+| `integration/test_get_contabilidad_plantilla.py` | test_inexistente_responde_404 | PASA |
+| `integration/test_get_contabilidad_plantilla.py` | test_identificador_mal_formado_responde_422 | PASA |
+| `integration/test_get_contabilidad_plantilla.py` | test_token_invalido_responde_401 | PASA |
+| `integration/test_get_contabilidad_plantillas.py` | test_lista_las_plantillas_iniciales_de_la_empresa | PASA |
+| `integration/test_get_contabilidad_plantillas.py` | test_cada_empresa_ve_solo_sus_plantillas | PASA |
+| `integration/test_get_contabilidad_plantillas.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_seguridad_permisos.py` | test_catalogo_completo_de_permisos_con_su_sensibilidad | PASA |
 | `integration/test_get_seguridad_permisos.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_get_seguridad_roles.py` | test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios | PASA |
@@ -236,6 +244,17 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_contabilidad_cuentas.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_contabilidad_cuentas.py` | test_usuario_sin_permiso_del_plan_responde_403_y_no_persiste | PASA |
 | `integration/test_post_contabilidad_cuentas.py` | test_la_cuenta_queda_en_la_empresa_de_la_sesion | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_registra_confirma_y_genera_el_asiento_con_la_plantilla | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_misma_clave_de_idempotencia_devuelve_el_mismo_asiento | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_reexpresion_de_cuentas_monetarias_a_tc_de_compra | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_datos_que_no_generan_asiento_responden_409_sin_dejar_documento | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_reexpresion_sin_tc_de_venta_responde_409 | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_tipo_de_evento_sin_plantilla_responde_404 | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_sin_permiso_de_registrar_asientos_responde_403 | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_tercero_de_otra_empresa_se_rechaza | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_datos_invalidos_responden_422 | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_glosa_con_html_se_guarda_como_texto | PASA |
+| `integration/test_post_contabilidad_documentos.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_periodo | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_sin_permiso_responde_403 | PASA |
 | `integration/test_post_contabilidad_periodo_cierre.py` | test_cerrar_periodo_inexistente_responde_404 | PASA |
@@ -247,6 +266,12 @@ Adaptaciones justificadas: T07, T40, T45, T56 y T64 (v0.6, permisos de 367); T69
 | `integration/test_post_contabilidad_periodos.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_contabilidad_periodos.py` | test_usuario_sin_permiso_responde_403_y_no_persiste | PASA |
 | `integration/test_post_contabilidad_periodos.py` | test_el_periodo_se_crea_solo_en_la_empresa_de_la_sesion | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_crea_y_publica_la_plantilla | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_tipo_de_evento_que_ya_tiene_plantilla_responde_409 | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_sin_permiso_de_plantillas_responde_403_y_no_crea_nada | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_regla_que_el_dsl_cerrado_no_admite_responde_422 | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_datos_invalidos_responden_422 | PASA |
+| `integration/test_post_contabilidad_plantillas.py` | test_sin_token_responde_401 | PASA |
 | `integration/test_post_seguridad_rol_permisos.py` | test_otorgar_un_permiso_a_un_rol_ajeno | PASA |
 | `integration/test_post_seguridad_rol_permisos.py` | test_nadie_amplia_un_rol_que_tiene_asignado | PASA |
 | `integration/test_post_seguridad_rol_permisos.py` | test_permiso_sensible_sin_aprobacion_responde_403 | PASA |

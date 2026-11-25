@@ -22,9 +22,9 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.10 =
 | Diseño, DDL v0.6 (entregado a R4) | 105 de 105 |
 | Caso integral v0.10 | 26 pasos; los 21 asientos los genera el motor; 0 diferencias con el oráculo contable; conciliación y oráculo de cifras sin diferencias |
 | Caso integral v0.9 (regresión) | 26 pasos, sin diferencias, igual al oráculo |
-| Interfaz (prueba funcional) | 21 pantallas sin error; alta y rechazo desde la pantalla |
-| Backend | 146 de 146 |
-| Endpoints con prueba de integración | 23 de 35 |
+| Interfaz (prueba funcional) | 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento y diferencia de cambio |
+| Backend | 171 de 171 |
+| Endpoints con prueba de integración | 27 de 39 |
 
 ## Errores pendientes
 
@@ -56,6 +56,6 @@ Nada tiene aceptación funcional todavía.
 | Documentos, numeración, estados, eventos, líneas y fuentes | Hecho | En la base | Solo consulta y trazabilidad | Diseño | — | API de registro y confirmación de documentos |
 | Kárdex, lotes, motor de costos, conciliación | Hecho | En la base | Solo consulta | Diseño y caso integral | — | API de escritura |
 | Contabilidad manual: asientos, extorno, periodos, diario, mayor, balance | Hecho | Hecho | Hecho | Hecho | — | ME y TC, exportación a Excel y PDF, saldos por anexo |
-| Motor de plantillas (obs. 382) | Hecho (DSL por hechos, v0.10) | Hecho (`asiento_proyectar`, cuenta del objeto, reclasificación, ME por partidas) | Parcial: lo invoca el caso integral; la API todavía no confirma documentos | Hecho (T123–T128; caso v10 con 0 diferencias) | — | Invocarlo desde la API al confirmar documentos; API y pantalla de plantillas; validación contable de las plantillas por Pablo (P-48) |
+| Motor de plantillas (obs. 382) | Hecho (DSL por hechos, v0.10) | Hecho (`asiento_proyectar`, cuenta del objeto, reclasificación, ME por documento) | Hecho para Contabilidad: documento por plantilla y diferencia de cambio desde la pantalla; los documentos de los módulos operativos lo invocarán en la fase 3 | Hecho (T123–T128; caso v10 con 0 diferencias; 4 archivos de integración; recorrido) | — | Versionado de plantillas y editor en la pantalla |
 | Interfaz | — | 21 pantallas | Hecho | Recorrido automatizado | — | Filtros, paginación, exportación, tablero ejecutivo |
 | Infraestructura: CI, migraciones, respaldo, instalación Windows | Hecho | Hecho | Windows ejecutado por Pablo (PostgreSQL 16.16, Python 3.14.5) | Hecho | — | Docker ejecutado |

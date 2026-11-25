@@ -253,3 +253,12 @@
 - Verificado: diseño v0.10 127/127 en dos corridas (T127 rehecha: deuda en US$ a TC de venta, cuenta no monetaria con US$ sin reexpresar, cobro parcial y excesivo, sin documento); caso v10 sin diferencias y la factura del embarque 1 queda en cero en soles y en dólares; backend 146/146.
 - 25/11: las cuentas monetarias solo pueden ser de activo o pasivo (clases 1 a 4): CHECK `cuenta_monetaria_balance`, probado en T127 (Pablo).
 - 25/11: Pablo confirma TC compra para activos y venta para pasivos (RLIR art. 34 inc. d; cierre SBS) y que el costo adicional de la factura tardía va al costo o inventario. P-48 resuelto; D-091 con la base normativa.
+
+## 2026-11-25 · Contabilidad: documento por plantilla, diferencia de cambio y plantillas (API y pantallas)
+
+- Hecho:
+  - API: `GET/POST /api/contabilidad/plantillas`, `GET /plantillas/{id}`, `POST /api/contabilidad/documentos` (registra, confirma y genera el asiento con el motor; idempotente por `Idempotency-Key`). NX134 y NX137 → 404.
+  - Configuración: tipo DP, plantillas iniciales (`contabilidad.reexpresion`, `contabilidad.servicio_por_pagar`) y cuentas monetarias del plan de referencia; `completar()` es idempotente y el lanzador la aplica a las empresas ya creadas.
+  - Pantallas: «Documento por plantilla», «Diferencia de cambio», «Plantillas de asiento» (consulta y detalle con las reglas en lenguaje contable).
+- Verificado: backend 171/171 (25 nuevas en 4 archivos de integración); recorrido funcional 24 pantallas sin fallas, con el documento por plantilla y la diferencia de cambio desde la pantalla, sobre una instalación de prueba creada con la versión anterior y actualizada por el lanzador (migración 0002 y configuración completada sin perder datos).
+- Pendiente: versionado de plantillas (cerrar la vigencia de la versión publicada) y editor de plantillas en la pantalla; reporte de saldos en ME por documento.

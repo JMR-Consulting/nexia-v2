@@ -47,9 +47,9 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 33 | 2.4 | Extorno | H | test_post_contabilidad_asiento_extorno |
 | 34 | 2.4 | Diario, mayor y balance de comprobación | H | Endpoints, pantallas y pruebas de integración de los tres libros |
 | 35 | 2.4 | Cierre de periodo contable | H | test_post_contabilidad_periodo_cierre |
-| 36 | 2.4 | Plantillas automáticas y motor por eventos | P | Motor `asiento_proyectar` y DSL por hechos en la base (DDL v0.10, migración 0002, T123–T128); falta la API y la UI de plantillas |
+| 36 | 2.4 | Plantillas automáticas y motor por eventos | P | Motor y DSL en la base (DDL v0.10, T123–T128); API de plantillas (listar, ver, crear y publicar) con 3 archivos de integración; pantalla de consulta de plantillas; documento contable por plantilla desde la pantalla. Falta: nueva versión de una plantilla existente (cierre de vigencia) y editor de plantillas en la pantalla |
 | 37 | 2.4 | Caso integral regenerado por el motor de plantillas desde la aplicación (obs. 382) | P | `caso_integral_v10.py`: los 21 asientos los genera el motor desde operaciones y eventos reales y se comparan con el oráculo (0 diferencias); falta que la API de documentos invoque el motor al confirmar |
-| 38 | 2.4 | ME y TC | N | Solo la validación NX122 en la base |
+| 38 | 2.4 | ME y TC | P | Reexpresión de cuentas monetarias por documento a TC compra/venta y cancelación por documento en el motor (T127, D-091); pantalla «Diferencia de cambio» y API con prueba de integración. Falta la cancelación desde Tesorería (fase 3) y el reporte de saldos en ME por documento |
 | 39 | 2.5 | Login y selector de empresa | H | Capturas 01 y 02 |
 | 40 | 2.5 | Menú dinámico por módulos contratados | H | main.jsx; /auth/sesion entrega los módulos |
 | 41 | 2.5 | Tablero | H | Captura 02 |
@@ -59,6 +59,6 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |
 | 46 | Transversal | Pruebas de integración para todos los endpoints | P | 23 de 35 endpoints tienen archivo |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |
-| 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 21 pantallas, alta de rol y rechazo de permiso sensible |
+| 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 24 pantallas, alta de rol, rechazo de permiso sensible, documento por plantilla con asiento generado y diferencia de cambio sin saldos |
 | 49 | 2.1 | Instalación en Windows | H | Ejecutada por Pablo el 24/11 (PostgreSQL 16.16, Python 3.14.5, `INICIAR_NEXIA.bat`): base creada, migraciones aplicadas, empresa de prueba e ingreso a la pantalla. Corregidos en el lanzador: detección de Python, claves con teclas especiales, mensaje de clave rechazada |
 | 50 | 0 · R4 | Fusión a main con etiqueta estable | P | Fusión 25cd964 en main (CI en verde); etiqueta v0.9 creada, pero su envío a GitHub lo rechazó la política del entorno (403) |

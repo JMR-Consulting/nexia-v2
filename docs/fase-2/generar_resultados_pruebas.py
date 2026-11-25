@@ -26,7 +26,7 @@ def main(junit):
            '| DDL v0.9, v0.8, v0.7 y v0.6 | Las suites ya verificadas, sobre su propio DDL, sin cambios | 121/121, 119/119, 117/117 y 105/105 |',
            '| Caso integral `caso_integral_v10.py` | 26 pasos hilo → FOB; los 21 asientos los genera el motor de plantillas desde los hechos de cada evento y se comparan automáticamente con el oráculo contable; conciliación por objeto, fuente y cuenta en cada paso; oráculo de cifras independiente | 0 diferencias con el oráculo contable; conciliación sin diferencias; oráculo de cifras coincide |',
            '| Caso integral `caso_integral_v09.py` (regresión) | El mismo circuito con asientos escritos, sobre el DDL v0.9 | Sin diferencias |',
-           '| Interfaz | Compilación de producción y prueba funcional `frontend/pruebas_funcionales/recorrido.py` con Chrome sin interfaz | Compila; 21 pantallas sin error; alta de rol y rechazo de permiso sensible desde la pantalla |',
+           '| Interfaz | Compilación de producción y prueba funcional `frontend/pruebas_funcionales/recorrido.py` con Chrome sin interfaz | Compila; 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento y diferencia de cambio desde la pantalla |',
            '', '## R4, su verificación, su cierre, 385–386 y el motor de plantillas 382 (T97–T128, detalle completo)', '', '| Prueba | Obs. | Descripción | Resultado | Detalle |', '|---|---|---|---|---|']
     for x in res:
         if int(x['id'][1:]) >= 97:
