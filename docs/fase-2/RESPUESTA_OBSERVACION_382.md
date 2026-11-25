@@ -20,7 +20,7 @@ Rama `fase2-culminacion`, commits a516f1f, bb4a051 y a533236. DDL v0.10 = DDL v0
 | DSL cerrado (205) | `plantilla_linea` gana hecho, dato, filtros (tipo, naturaleza, fuente, signo, entre clases) y centro de costo fijo; las listas de reglas de cuenta, importe y anexo solo crecen; CHECK de coherencia entre hecho y regla |
 | Cuenta del objeto | `objeto_costo_cuenta`: historia inmutable; el cambio de etapa es una reclasificación del saldo ligada a un evento; cada hecho usa la cuenta vigente cuando ocurrió |
 | Configuración | Cuenta de compra y de variación por rubro; destino 9x por centro de costo; variación de la producción por cuenta (21 → 711, 22 → 712, 23 → 713); centro de costo del objeto |
-| Moneda extranjera | Reexpresión de cuentas 1x y 4x al TC del documento de cierre; cancelación por partidas FIFO al TC de origen o de la última reexpresión |
+| Moneda extranjera | Reexpresión solo de cuentas monetarias, por anexo y documento, a TC de compra (saldo deudor) o de venta (acreedor); la cancelación va al documento que señala el voucher, a su valor reexpresado (proporcional si es parcial); criterios validados por Pablo (D-091) |
 | Seguridad | `objeto_costo_cuenta` con RLS forzada; la aplicación solo la lee; se escribe por `objeto_costo_cuenta_asignar` (SECURITY DEFINER del motor, search_path fijo) |
 
 ## Pruebas
@@ -32,7 +32,7 @@ Rama `fase2-culminacion`, commits a516f1f, bb4a051 y a533236. DDL v0.10 = DDL v0
 | Caso integral v0.9 (regresión) | Sin diferencias |
 | Backend (Alembic 0001 + 0002, equivalencia con el DDL v0.10) | 146 de 146; CI en verde |
 
-T123 cuenta del objeto (asignación, reclasificación solo con evento, idempotencia, inmutabilidad, sin escritura directa, aislamiento); T124 proyección (sin plantilla y sin hechos no hay asiento, anexo y centro según la cuenta, idempotencia); T125 cuenta vigente por hecho dentro del mismo evento; T126 DSL cerrado y regla sin cuenta resoluble; T127 ME (reexpresión, FIFO, cancelación excesiva); T128 aislamiento entre empresas.
+T123 cuenta del objeto (asignación, reclasificación solo con evento, idempotencia, inmutabilidad, sin escritura directa, aislamiento); T124 proyección (sin plantilla y sin hechos no hay asiento, anexo y centro según la cuenta, idempotencia); T125 cuenta vigente por hecho dentro del mismo evento; T126 DSL cerrado y regla sin cuenta resoluble; T127 ME (reexpresión por documento a TC compra y venta, solo cuentas monetarias; cancelación del documento del voucher, parcial y excesiva; sin documento); T128 aislamiento entre empresas.
 
 ## Lo que falta y se dice
 
@@ -40,5 +40,5 @@ T123 cuenta del objeto (asignación, reclasificación solo con evento, idempoten
 |---|---|
 | Que la API de documentos invoque el motor al confirmar | Pendiente: la API de registro y confirmación de documentos es de la etapa 2.3; hoy invoca el motor el caso integral |
 | API y pantalla de plantillas | Pendiente (2.4) |
-| Criterios contables del motor | P-48: los valida Pablo (reexpresión de 1x y 4x, FIFO, 776101 / 676101, centro de costo de la partida para la diferencia de factura) |
+| Criterios contables del motor | P-48: validados por Pablo el 25/11 (D-091) salvo el centro de costo del costo adicional de una factura tardía de servicio |
 | Control NX122 de total declarado con asientos compuestos | P-49: en el caso el total lo declara el oráculo; se rediseña con los contratos de fase 3 |

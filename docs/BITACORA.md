@@ -244,3 +244,10 @@
   - La reexpresión con documento en moneda funcional no se detectaba si no había hechos: se valida antes de proyectar (NX140).
 - Pendiente: P-48 (criterios contables del motor, Pablo) y P-49 (control NX122 con asientos compuestos, fase 3).
 - Sigue: invocar el motor desde la API al confirmar documentos (2.3) y API y pantalla de plantillas.
+
+## 2026-11-25 · Criterios de moneda extranjera validados por Pablo (P-48)
+
+- Recibido: reexpresión solo de cuentas monetarias según su saldo deudor o acreedor; la cancelación va al documento que señala el voucher y a su valor reexpresado (no FIFO); diferencia de cambio a gasto o ingreso financiero; en una nota de débito por pago fuera de fecha, intereses a gasto financiero y mora por penalidad a la cuenta de penalidades.
+- Hecho (en la migración 0002, aún no fusionada a main): `cuenta.monetaria`; `asiento_linea.documento_referencia_id` (registro y extorno lo copian); reexpresión por anexo y documento a TC de compra (deudoras) o de venta (acreedoras) publicados en el evento de cierre; cancelación del `documento_cancelado` a su valor en libros, proporcional si es parcial (NX139, NX142). D-091 reescrita; D-093 para Compras.
+- Interpretación aplicada: «saldos deudores o acreedores, respectivamente» se leyó como TC de compra para saldos deudores y TC de venta para acreedores. Se confirma con Pablo.
+- Verificado: diseño v0.10 127/127 en dos corridas (T127 rehecha: deuda en US$ a TC de venta, cuenta no monetaria con US$ sin reexpresar, cobro parcial y excesivo, sin documento); caso v10 sin diferencias y la factura del embarque 1 queda en cero en soles y en dólares; backend 146/146.
