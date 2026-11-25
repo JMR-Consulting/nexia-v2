@@ -31,6 +31,17 @@ def preguntar(texto, defecto):
     return r or defecto
 
 
+
+def ip_local():
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x:
+            x.connect(('192.0.2.1', 9))   # no envía datos: solo elige la interfaz de la red local
+            return x.getsockname()[0]
+    except OSError:
+        return 'IP-DE-ESTA-PC'
+
+
 NUMPAD = {'R': '0', 'O': '1', 'P': '2', 'Q': '3', 'K': '4', 'L': '5', 'M': '6', 'G': '7', 'H': '8', 'I': '9'}
 
 
@@ -134,10 +145,16 @@ def main():
     c.close()
     entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
                    NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')
-    print(f'\nNEX.IA v2 en http://localhost:{PUERTO_WEB}  (cierre esta ventana o pulse Ctrl+C para detenerlo)\n')
+    celular = preguntar('\n¿Permitir entrar desde el celular conectado a la misma red Wi-Fi? (s/n)', 'n').lower().startswith('s')
+    escucha = '0.0.0.0' if celular else '127.0.0.1'
+    print(f'\nNEX.IA v2 en http://localhost:{PUERTO_WEB}  (cierre esta ventana o pulse Ctrl+C para detenerlo)')
+    if celular:
+        print(f'Desde el celular (misma red Wi-Fi): http://{ip_local()}:{PUERTO_WEB}')
+        print('Si Windows pregunta por el Firewall, marque "Redes privadas" y pulse Permitir. No lo use en redes públicas.')
+    print()
     threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PUERTO_WEB}')).start()
     try:
-        r = subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
+        r = subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', escucha, '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
         if r.returncode:
             print(f'\nEl servidor se detuvo con error (código {r.returncode}). Copie el texto de arriba o envíe una captura de esta ventana.')
     except KeyboardInterrupt:
