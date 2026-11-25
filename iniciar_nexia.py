@@ -42,6 +42,21 @@ def ip_local():
         return 'IP-DE-ESTA-PC'
 
 
+def mostrar_qr(texto):
+    try:
+        import qrcode
+    except ImportError:
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--disable-pip-version-check', 'qrcode'], capture_output=True)
+        try:
+            import qrcode
+        except ImportError:
+            return
+    q = qrcode.QRCode(border=2)
+    q.add_data(texto)
+    q.make(fit=True)
+    q.print_ascii(out=sys.stdout, invert=True)
+
+
 NUMPAD = {'R': '0', 'O': '1', 'P': '2', 'Q': '3', 'K': '4', 'L': '5', 'M': '6', 'G': '7', 'H': '8', 'I': '9'}
 
 
@@ -145,13 +160,12 @@ def main():
     c.close()
     entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
                    NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')
-    celular = preguntar('\n¿Permitir entrar desde el celular conectado a la misma red Wi-Fi? (s/n)', 'n').lower().startswith('s')
-    escucha = '0.0.0.0' if celular else '127.0.0.1'
+    escucha = '0.0.0.0'
+    direccion = f'http://{ip_local()}:{PUERTO_WEB}'
     print(f'\nNEX.IA v2 en http://localhost:{PUERTO_WEB}  (cierre esta ventana o pulse Ctrl+C para detenerlo)')
-    if celular:
-        print(f'Desde el celular (misma red Wi-Fi): http://{ip_local()}:{PUERTO_WEB}')
-        print('Si Windows pregunta por el Firewall, marque "Redes privadas" y pulse Permitir. No lo use en redes públicas.')
-    print()
+    print(f'\nDesde el celular (mismo Wi-Fi que esta PC): escanee el código o abra {direccion}\n')
+    mostrar_qr(direccion)
+    print('Si Windows pregunta por el Firewall, marque solo "Redes privadas" y pulse Permitir.\n')
     threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PUERTO_WEB}')).start()
     try:
         r = subprocess.run([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', escucha, '--port', str(PUERTO_WEB)], cwd=BACKEND, env=entorno)
