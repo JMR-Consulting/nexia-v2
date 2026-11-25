@@ -97,3 +97,6 @@ AGRUPADORES = {
     '92': 'Costos de producción', '921': 'Costo de tejido', '922': 'Costo de teñido', '923': 'Costo de costura', '924': 'Costos indirectos de fabricación',
     '94': 'Gastos administrativos', '941': 'Gastos administrativos', '95': 'Gastos de ventas', '951': 'Gastos de ventas',
 }
+
+# Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
+MONETARIAS = ('101101', '104101', '104102', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101', '421201')

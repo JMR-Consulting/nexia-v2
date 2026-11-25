@@ -1,4 +1,5 @@
 """Contabilidad: plan de cuentas, periodos, asientos manuales, extorno y libros (diario, mayor, balance de comprobación)."""
+import re
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -169,3 +170,113 @@ def libro_mayor(cuenta: str = Query(pattern=r'^[0-9]{2,6}$'), periodo: str = Que
 def balance_comprobacion(periodo: str = Query(pattern=PERIODO_RE), nivel: int = Query(default=6, ge=2, le=6), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return repo.balance(conn, periodo, nivel)
+
+
+# ---------------------------------------------------------------- Plantillas y documentos por plantilla (v0.10, obs. 382)
+EVENTO_CONTABLE_RE = r'^contabilidad\.[a-z_]{3,40}$'
+CLAVE_DATO_RE = r'^[a-z_]{1,40}$'
+CODIGO_RE = r'^[a-z_]{2,40}$'
+
+
+class LineaPlantilla(Estricto):
+    lado: Literal['cargo', 'abono']
+    hecho: Literal['dato', 'kardex', 'costo', 'reclasificacion', 'reexpresion', 'calculo']
+    regla_cuenta: Literal['fija', 'rubro_existencia', 'rubro_consumo', 'rubro_compra', 'rubro_variacion', 'centro_costo_destino',
+                          'proceso_objeto', 'objeto_variacion', 'cuenta_anterior', 'cuenta_hecho']
+    cuenta_fija: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
+    regla_importe: Literal['costo', 'diferencia', 'tc_diferencia', 'dato', 'gastos', 'valor_libros']
+    dato: str | None = Field(default=None, pattern=CLAVE_DATO_RE)
+    filtro_tipo: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    filtro_naturaleza: list[Literal['material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo']] | None = Field(default=None, min_length=1)
+    filtro_fuente: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    filtro_signo: Literal['positivo', 'negativo'] | None = None
+    filtro_entre_clases: bool | None = None
+    regla_centro_costo: Literal['objeto_costo', 'fijo'] | None = None
+    centro_costo_codigo: str | None = Field(default=None, min_length=1, max_length=20)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        for lista in (self.filtro_tipo or []) + (self.filtro_fuente or []):
+            if not re.fullmatch(CODIGO_RE, lista):
+                raise ValueError('los filtros son códigos en minúsculas')
+        if (self.regla_cuenta == 'fija') != (self.cuenta_fija is not None):
+            raise ValueError('cuenta_fija va solo con regla_cuenta fija')
+        if (self.regla_centro_costo == 'fijo') != (self.centro_costo_codigo is not None):
+            raise ValueError('centro_costo_codigo va solo con regla_centro_costo fijo')
+        return self
+
+
+class PlantillaNueva(Estricto):
+    tipo_evento: str = Field(pattern=EVENTO_CONTABLE_RE)
+    vigente_desde: date
+    lineas: list[LineaPlantilla] = Field(min_length=2, max_length=60)
+
+
+class DocumentoPlantilla(Estricto):
+    tipo_evento: str = Field(pattern=EVENTO_CONTABLE_RE)
+    fecha: date
+    glosa: str = Field(min_length=3, max_length=300)
+    moneda: str = Field(default='PEN', pattern=r'^[A-Z]{3}$')
+    tipo_cambio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=6)
+    tercero_id: str | None = Field(default=None, pattern=UUID_RE)
+    datos: dict[str, Decimal] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode='after')
+    def claves(self):
+        for k, v in self.datos.items():
+            if not re.fullmatch(CLAVE_DATO_RE, k) or k == 'clave_idempotente':
+                raise ValueError(f'clave de dato inválida: {k}')
+            if v <= 0 or v.as_tuple().exponent < -6 or abs(v) >= Decimal('1e16'):
+                raise ValueError(f'el dato {k} debe ser positivo con hasta 6 decimales')
+        return self
+
+
+@router.get('/plantillas')
+def listar_plantillas(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.plantillas(conn)
+
+
+@router.get('/plantillas/{version_id}')
+def ver_plantilla(version_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        p = repo.plantilla(conn, version_id)
+    if not p:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'plantilla inexistente')
+    return p
+
+
+@router.post('/plantillas', status_code=201)
+def crear_plantilla(datos: PlantillaNueva, token: str = Depends(token_actual)):
+    """Primera versión publicada de la plantilla de un evento contable. Una versión nueva de una plantilla existente queda
+    para el versionado con cierre de vigencia (pendiente)."""
+    with transaccion(token) as conn:
+        if repo.plantilla_existe(conn, datos.tipo_evento):
+            raise ErrorNegocio(409, 'EXISTE', 'ya hay una plantilla para ese tipo de evento')
+        v = repo.crear_plantilla(conn, datos.tipo_evento, datos.vigente_desde.isoformat(), [x.model_dump() for x in datos.lineas])
+        return repo.plantilla(conn, v)
+
+
+@router.post('/documentos', status_code=201)
+def registrar_documento(datos: DocumentoPlantilla, token: str = Depends(token_actual), idempotency_key: str | None = Header(default=None, max_length=80)):
+    """Documento contable por plantilla: se registra, se confirma y el motor genera su asiento desde los datos (DSL de la
+    plantilla vigente del tipo de evento). La reexpresión de cierre es el evento contabilidad.reexpresion con tc_compra y tc_venta."""
+    if datos.moneda != 'PEN' and datos.tipo_cambio is None:
+        raise ErrorNegocio(422, 'DATOS', 'un documento en moneda extranjera exige tipo de cambio')
+    valores = {k: str(v) for k, v in datos.datos.items()}
+    if idempotency_key:
+        valores['clave_idempotente'] = idempotency_key
+    with transaccion(token) as conn:
+        if idempotency_key:
+            previo = repo.asiento_por_clave(conn, datos.tipo_evento, idempotency_key)
+            if previo:
+                return repo.asiento(conn, previo)
+        if not repo.plantilla_existe(conn, datos.tipo_evento):
+            raise ErrorNegocio(404, 'NO_EXISTE', 'no hay plantilla para ese tipo de evento')
+        a = repo.documento_por_plantilla(conn, datos.tipo_evento, datos.fecha.isoformat(), datos.moneda, datos.tipo_cambio, datos.tercero_id,
+                                         valores, datos.glosa)
+        if a is None:
+            raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento DP (documento contable por plantilla) configurado')
+        if a == '':
+            raise ErrorNegocio(409, 'SIN_ASIENTO', 'los datos no generan asiento con la plantilla vigente')
+        return repo.asiento(conn, a)

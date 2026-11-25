@@ -157,6 +157,14 @@ def main():
         configurar(c, '20555555551', 'Confecciones Demo S.A.C.', correo, clave_admin, 'Administrador', correo_sup, clave_sup, 'contable')
         c.commit()
         print('Empresa creada.')
+    # v0.10: completa la configuración contable de las empresas ya creadas (tipo DP, plantillas iniciales, cuentas monetarias)
+    sys.path.insert(0, os.path.join(BACKEND, 'scripts'))
+    from configurar_empresa import completar
+    c.autocommit = False
+    k = c.cursor(); k.execute('SELECT id FROM empresa')
+    for (eid,) in k.fetchall():
+        completar(c, eid)
+    c.commit()
     c.close()
     entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
                    NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')

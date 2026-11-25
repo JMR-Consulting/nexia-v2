@@ -15,7 +15,7 @@ from datetime import date
 import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
-from plan_pcge_referencia import AGRUPADORES, CUENTAS  # noqa: E402
+from plan_pcge_referencia import AGRUPADORES, CUENTAS, MONETARIAS  # noqa: E402
 
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
@@ -71,7 +71,52 @@ def configurar(conn, ruc, razon, admin, clave_admin, nombre_admin='Administrador
     k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','documentos.documento.confirmar',false)", (e, t))
     k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
     k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
+    completar(conn, e)
     return e
+
+
+# Plantillas iniciales de Contabilidad (configuración de referencia; el contador las revisa, P-23). Cada línea:
+# (lado, regla_cuenta, cuenta_fija, regla_importe, hecho, dato, filtro_signo, regla_centro_costo, centro_costo_codigo)
+PLANTILLAS = {
+    'contabilidad.reexpresion': [('cargo', 'cuenta_hecho', None, 'tc_diferencia', 'reexpresion', None, 'positivo', None, None),
+                                 ('abono', 'fija', '776101', 'tc_diferencia', 'reexpresion', None, 'positivo', None, None),
+                                 ('abono', 'cuenta_hecho', None, 'tc_diferencia', 'reexpresion', None, 'negativo', None, None),
+                                 ('cargo', 'fija', '676101', 'tc_diferencia', 'reexpresion', None, 'negativo', None, None)],
+    'contabilidad.servicio_por_pagar': [('cargo', 'fija', '639101', 'dato', 'dato', 'base', None, 'fijo', 'ADM'),
+                                        ('cargo', 'fija', '401111', 'dato', 'dato', 'igv', None, None, None),
+                                        ('abono', 'fija', '421201', 'dato', 'dato', 'total', None, None, None)],
+}
+
+
+def completar(conn, e):
+    """Configuración de la v0.10 (motor de plantillas), idempotente: también completa empresas creadas antes.
+    Tipo DP (documento contable por plantilla, confirmado con el permiso de registrar asientos), cuentas monetarias y
+    plantillas iniciales de Contabilidad si la empresa aún no las tiene."""
+    k = conn.cursor()
+    k.execute("SELECT id FROM tipo_documento WHERE empresa_id = %s AND codigo = 'DP'", (e,))
+    if not k.fetchone():
+        k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,'DP','contabilidad','{}') RETURNING id", (e,)); t = k.fetchone()[0]
+        k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
+        k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
+    k.execute("UPDATE cuenta SET monetaria = true WHERE empresa_id = %s AND codigo = ANY(%s) AND NOT monetaria", (e, list(MONETARIAS)))
+    for tipo, lineas in PLANTILLAS.items():
+        k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
+        if k.fetchone():
+            continue
+        if any(f and not _existe(k, e, f) for _, _, f, *_ in lineas):
+            continue                                                   # plan sin esas cuentas: no se instala
+        k.execute("INSERT INTO plantilla_asiento (empresa_id, tipo_evento) VALUES (%s,%s) RETURNING id", (e, tipo)); p = k.fetchone()[0]
+        k.execute("INSERT INTO plantilla_version (empresa_id, plantilla_id, version, vigencia) VALUES (%s,%s,1,'[2000-01-01,)') RETURNING id", (e, p)); v = k.fetchone()[0]
+        for i, (lado, rc, fija, ri, hecho, dato, signo, rcc, cc) in enumerate(lineas, 1):
+            k.execute("""INSERT INTO plantilla_linea (empresa_id, plantilla_version_id, orden, lado, regla_cuenta, cuenta_fija, regla_importe, hecho, dato,
+                         filtro_signo, regla_centro_costo, centro_costo_codigo) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      (e, v, i, lado, rc, fija, ri, hecho, dato, signo, rcc, cc))
+        k.execute("UPDATE plantilla_version SET publicada = true WHERE id = %s", (v,))
+
+
+def _existe(k, e, cuenta):
+    k.execute("SELECT 1 FROM cuenta WHERE empresa_id = %s AND codigo = %s", (e, cuenta))
+    return k.fetchone() is not None
 
 
 def main():

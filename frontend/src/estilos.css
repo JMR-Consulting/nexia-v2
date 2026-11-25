@@ -42,7 +42,7 @@ tr.clic { cursor: pointer; } tr.clic:hover { background: #f0f4fb; }
 .error { background: #fdecea; color: var(--rojo); border: 1px solid #f5c2bd; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
 .ok { background: #e7f5ee; color: var(--verde); border: 1px solid #b7e1c9; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
 .etiqueta { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #eef2f8; color: var(--marino-2); }
-.etiqueta.contabilizado, .etiqueta.confirmado, .etiqueta.abierto, .etiqueta.procesado { background: #e7f5ee; color: var(--verde); }
+.etiqueta.contabilizado, .etiqueta.confirmado, .etiqueta.abierto, .etiqueta.procesado, .etiqueta.publicada { background: #e7f5ee; color: var(--verde); }
 .etiqueta.extornado, .etiqueta.cerrado, .etiqueta.anulado { background: #fdecea; color: var(--rojo); }
 .vacio { color: var(--tenue); padding: 18px; text-align: center; background: #fff; border: 1px dashed var(--borde); border-radius: 8px; }
 .seccion { margin-top: 18px; }

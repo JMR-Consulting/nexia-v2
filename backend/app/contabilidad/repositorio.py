@@ -4,6 +4,8 @@ import json
 
 from sqlalchemy.engine import Connection
 
+from sqlalchemy import text
+
 from app.db import fila, filas, valor
 
 
@@ -115,3 +117,64 @@ def balance(conn: Connection, periodo: str, nivel: int) -> list[dict]:
                                      WHERE a.periodo <= :p AND a.estado IN ('contabilizado','extornado') GROUP BY 1)
                           SELECT m.cuenta, k.nombre, m.saldo_inicial, m.cargos, m.abonos, m.saldo_final
                           FROM m LEFT JOIN cuenta k ON k.empresa_id = app_empresa_id() AND k.codigo = m.cuenta ORDER BY m.cuenta""", p=periodo, n=nivel)
+
+
+# ---------------------------------------------------------------- Plantillas y documentos por plantilla (v0.10, obs. 382)
+SELECT_PLANTILLA = """SELECT v.id::text AS id, p.tipo_evento, v.version, lower(v.vigencia)::text AS vigente_desde, v.publicada,
+                             (SELECT coalesce(array_agg(DISTINCT l.dato ORDER BY l.dato) FILTER (WHERE l.dato IS NOT NULL), '{}')
+                              FROM plantilla_linea l WHERE l.empresa_id = v.empresa_id AND l.plantilla_version_id = v.id) AS datos,
+                             (SELECT count(*) FROM plantilla_linea l WHERE l.empresa_id = v.empresa_id AND l.plantilla_version_id = v.id) AS n_lineas
+                      FROM plantilla_version v JOIN plantilla_asiento p ON p.empresa_id = v.empresa_id AND p.id = v.plantilla_id"""
+CAMPOS_LINEA = ('lado', 'hecho', 'regla_cuenta', 'cuenta_fija', 'regla_importe', 'dato', 'filtro_tipo', 'filtro_naturaleza', 'filtro_fuente',
+                'filtro_signo', 'filtro_entre_clases', 'regla_centro_costo', 'centro_costo_codigo')
+
+
+def plantillas(conn: Connection) -> list[dict]:
+    return filas(conn, SELECT_PLANTILLA + ' ORDER BY p.tipo_evento, v.version')
+
+
+def plantilla(conn: Connection, version_id: str) -> dict | None:
+    p = fila(conn, SELECT_PLANTILLA + ' WHERE v.id = CAST(:i AS uuid)', i=version_id)
+    if p:
+        p['lineas'] = filas(conn, f"""SELECT orden, {', '.join(CAMPOS_LINEA)} FROM plantilla_linea
+                                       WHERE plantilla_version_id = CAST(:i AS uuid) ORDER BY orden""", i=version_id)
+    return p
+
+
+def plantilla_existe(conn: Connection, tipo_evento: str) -> bool:
+    return bool(valor(conn, 'SELECT count(*) FROM plantilla_asiento WHERE tipo_evento = :t', t=tipo_evento))
+
+
+def crear_plantilla(conn: Connection, tipo_evento: str, desde: str, lineas: list[dict]) -> str:
+    """Primera versión publicada de la plantilla del tipo de evento. Las reglas las valida el DSL cerrado del DDL."""
+    p = valor(conn, 'INSERT INTO plantilla_asiento (empresa_id, tipo_evento) VALUES (app_empresa_id(), :t) RETURNING id::text', t=tipo_evento)
+    v = valor(conn, """INSERT INTO plantilla_version (empresa_id, plantilla_id, version, vigencia)
+                       VALUES (app_empresa_id(), CAST(:p AS uuid), 1, daterange(CAST(:d AS date), NULL)) RETURNING id::text""", p=p, d=desde)
+    for i, ln in enumerate(lineas, 1):
+        conn.execute(text(f"""INSERT INTO plantilla_linea (empresa_id, plantilla_version_id, orden, {', '.join(CAMPOS_LINEA)})
+                              VALUES (app_empresa_id(), CAST(:v AS uuid), :orden, {', '.join(':' + c for c in CAMPOS_LINEA)})"""),
+                     {'v': v, 'orden': i, **{c: ln.get(c) for c in CAMPOS_LINEA}})
+    conn.execute(text('UPDATE plantilla_version SET publicada = true WHERE id = CAST(:v AS uuid)'), {'v': v})
+    return v
+
+
+def documento_por_plantilla(conn: Connection, tipo_evento: str, fecha: str, moneda: str, tc, tercero: str | None, datos: dict, glosa: str) -> str | None:
+    """Documento contable (tipo DP): se crea, se confirma con su numeración, publica su evento con los datos y el motor
+    genera el asiento con la plantilla vigente. Todo en la transacción de la petición: si no hay asiento, no queda nada."""
+    d = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tipo_cambio, tercero_id)
+                       SELECT app_empresa_id(), id, CAST(:f AS date), :m, :tc, CAST(:t AS uuid) FROM tipo_documento WHERE codigo = 'DP'
+                       RETURNING id::text""", f=fecha, m=moneda, tc=tc, t=tercero)
+    if d is None:
+        return None
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'DP')", d=d)
+    ev = valor(conn, """SELECT evento_publicar(:t, 1, 'documento', CAST(:d AS uuid), CAST(:d AS uuid), CAST(:x AS jsonb), ARRAY['contabilidad'])::text""",
+               t=tipo_evento, d=d, x=json.dumps(datos))
+    a = valor(conn, 'SELECT asiento_proyectar(CAST(:e AS uuid), :g)::text', e=ev, g=glosa)
+    if a is not None:
+        valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'contabilidad')", e=ev)
+    return a or ''
+
+
+def asiento_por_clave(conn: Connection, tipo_evento: str, clave: str) -> str | None:
+    return valor(conn, """SELECT a.id::text FROM asiento a JOIN evento e ON e.empresa_id = a.empresa_id AND e.id = a.evento_id
+                          WHERE e.tipo = :t AND e.datos ->> 'clave_idempotente' = :c AND a.origen = 'automatico'""", t=tipo_evento, c=clave)
