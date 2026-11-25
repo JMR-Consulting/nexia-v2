@@ -204,6 +204,10 @@ BEGIN
   END IF;
   v_cond := coalesce(ARRAY(SELECT jsonb_array_elements_text(e.datos -> 'condiciones')), '{}');
   v_pv := plantilla_seleccionar(e.tipo, v_cond, d.fecha_operativa);
+  IF v_ext AND d.tipo_cambio IS NULL OR NOT v_ext AND EXISTS (SELECT 1 FROM plantilla_linea WHERE empresa_id = e.empresa_id
+                                                               AND plantilla_version_id = v_pv AND hecho = 'reexpresion') THEN
+    RAISE EXCEPTION 'NX140 el documento debe estar en moneda extranjera y con tipo de cambio (reexpresión y datos en ME)';
+  END IF;
 
   CREATE TEMP TABLE IF NOT EXISTS _proyeccion (orden int, n int, cuenta text, lado text, importe numeric, me numeric, tc numeric,
     moneda char(3), anexo_tipo text, anexo_subtipo text, anexo_id uuid, cc uuid) ON COMMIT DROP;
@@ -211,7 +215,7 @@ BEGIN
   v_n := 0;
 
   FOR pl IN SELECT * FROM plantilla_linea WHERE empresa_id = e.empresa_id AND plantilla_version_id = v_pv ORDER BY orden LOOP
-    FOR f IN
+    FOR f IN SELECT * FROM (
       -- dato: importe publicado por el módulo en el evento
       SELECT 'dato'::text h, (e.datos ->> pl.dato)::numeric imp, NULL::uuid obj, NULL::uuid rubro, NULL::text cta_f, NULL::text cta_ant,
              NULL::uuid anexo, clock_timestamp() ts
@@ -265,11 +269,9 @@ BEGIN
                ELSE (SELECT coalesce(sum(CASE WHEN lado = 'abono' THEN importe ELSE -importe END), 0) FROM _proyeccion)
                     * CASE WHEN pl.lado = 'cargo' THEN 1 ELSE -1 END END,
              NULL, NULL, NULL, NULL, NULL, clock_timestamp()
-      WHERE pl.hecho = 'calculo'
+      WHERE pl.hecho = 'calculo') hechos
+      ORDER BY ts, imp                                  -- orden cronológico de los hechos: líneas estables
     LOOP
-      IF f.h = 'reexpresion' AND (d.tipo_cambio IS NULL OR NOT v_ext) THEN
-        RAISE EXCEPTION 'NX140 la reexpresión exige un documento en moneda extranjera con tipo de cambio';
-      END IF;
       CONTINUE WHEN f.imp IS NULL OR f.imp = 0 OR (f.h = 'calculo' AND f.imp < 0);
       -- centro de costo (también para elegir la cuenta de destino 9x)
       v_cc := CASE pl.regla_centro_costo

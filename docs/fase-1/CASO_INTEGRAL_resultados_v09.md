@@ -142,40 +142,40 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 |---|---|---|---|---|---|
 | cuenta | 241101 |  | 0.00 | 0.00 | 0.00 |
 | cuenta | 251101 |  | 500.00 | 500.00 | 0.00 |
-| fuente | cif.devengado 61cb5eb3 OP-001 | 660.00 | 660.00 |  | 0.00 |
-| fuente | cif.devengado 61cb5eb3 OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b P-001 | 6.84 | 6.84 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b PT-OP001 | 9.47 | 9.47 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b PT-OP002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
-| fuente | compra.comprobante 397f9d4b SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
-| fuente | corte.cerrado c3bea099 OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.cerrado c3bea099 OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.salida_tela 5db15d96 OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
-| fuente | corte.salida_tela 5db15d96 OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
-| fuente | corte.salida_tela 5db15d96 P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
-| fuente | corte.salida_tela 5db15d96 RET-OP001 | 15.00 | 15.00 |  | 0.00 |
-| fuente | inventario.perdida 17e53343 P-001 | -183.58 | -183.58 |  | 0.00 |
-| fuente | partida.servicio_conforme c536ddbf OS-D1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme c536ddbf P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
-| fuente | partida.servicio_conforme e45f053d OS-T1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme e45f053d P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
-| fuente | planilla.devengada a7c4967e OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
-| fuente | planilla.devengada a7c4967e OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
-| fuente | servicio.conformidad 0e320e5e OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
-| fuente | servicio.conformidad 0e320e5e OS-C1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
-| fuente | terminado.ingresado 4c104f51 SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
-| fuente | textil.consumo_hilo 2b59fd99 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
-| fuente | venta.reconocida 2026228c PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
-| fuente | venta.reconocida 8bf152a0 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
-| fuente | venta.reconocida 8bf152a0 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | cif.devengado 44dc5b42 OP-001 | 660.00 | 660.00 |  | 0.00 |
+| fuente | cif.devengado 44dc5b42 OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 P-001 | 6.84 | 6.84 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 PT-OP001 | 9.47 | 9.47 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 PT-OP002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
+| fuente | compra.comprobante ee9e6d63 SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
+| fuente | corte.cerrado 94aa7a2d OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.cerrado 94aa7a2d OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.salida_tela 042bfa29 OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
+| fuente | corte.salida_tela 042bfa29 OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
+| fuente | corte.salida_tela 042bfa29 P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
+| fuente | corte.salida_tela 042bfa29 RET-OP001 | 15.00 | 15.00 |  | 0.00 |
+| fuente | inventario.perdida 4573be62 P-001 | -183.58 | -183.58 |  | 0.00 |
+| fuente | partida.servicio_conforme dfcacb1b OS-T1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme dfcacb1b P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
+| fuente | partida.servicio_conforme ed733051 OS-D1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme ed733051 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
+| fuente | planilla.devengada 4ea6ed24 OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
+| fuente | planilla.devengada 4ea6ed24 OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
+| fuente | servicio.conformidad d06e3df3 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
+| fuente | servicio.conformidad d06e3df3 OS-C1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
+| fuente | terminado.ingresado ec7c197a SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
+| fuente | textil.consumo_hilo d24c7ae1 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
+| fuente | venta.reconocida 50f6e0fc PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
+| fuente | venta.reconocida 969f2724 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
+| fuente | venta.reconocida 969f2724 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
 | objeto | OP-001 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OP-002 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OS-C1 | 0.00 | 0.00 |  | 0.00 |

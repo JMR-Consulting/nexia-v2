@@ -175,40 +175,40 @@ La diferencia con R3 (0.73 + 0.32) es consecuencia de la D-049 reformulada aprob
 |---|---|---|---|---|---|
 | cuenta | 241101 |  | 0.00 | 0.00 | 0.00 |
 | cuenta | 251101 |  | 500.00 | 500.00 | 0.00 |
-| fuente | cif.devengado ff79abaf OP-001 | 660.00 | 660.00 |  | 0.00 |
-| fuente | cif.devengado ff79abaf OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d P-001 | 6.84 | 6.84 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d PT-OP001 | 9.47 | 9.47 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d PT-OP002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
-| fuente | compra.comprobante c0fbeb1d SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
-| fuente | corte.cerrado 5cf30157 OP-001 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.cerrado 5cf30157 OP-002 | 0.00 | 0.00 |  | 0.00 |
-| fuente | corte.salida_tela 770c998a OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
-| fuente | corte.salida_tela 770c998a OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
-| fuente | corte.salida_tela 770c998a P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
-| fuente | corte.salida_tela 770c998a RET-OP001 | 15.00 | 15.00 |  | 0.00 |
-| fuente | inventario.perdida d02f8a8d P-001 | -183.58 | -183.58 |  | 0.00 |
-| fuente | partida.servicio_conforme 673fe950 OS-T1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme 673fe950 P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
-| fuente | partida.servicio_conforme aebafda0 OS-D1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | partida.servicio_conforme aebafda0 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
-| fuente | planilla.devengada 9260c096 OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
-| fuente | planilla.devengada 9260c096 OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
-| fuente | servicio.conformidad 9913c27d OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
-| fuente | servicio.conformidad 9913c27d OS-C1 | 0.00 | 0.00 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
-| fuente | terminado.ingresado 6be81b52 SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
-| fuente | textil.consumo_hilo 32d25d52 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
-| fuente | venta.reconocida 6fa66ae0 PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
-| fuente | venta.reconocida 6fa66ae0 PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
-| fuente | venta.reconocida 88ceafa9 PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
+| fuente | cif.devengado 09368674 OP-001 | 660.00 | 660.00 |  | 0.00 |
+| fuente | cif.devengado 09368674 OP-002 | 1,100.00 | 1,100.00 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e P-001 | 6.84 | 6.84 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e PT-OP001 | 9.47 | 9.47 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e PT-OP002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e SAL-OP001 | 0.42 | 0.42 |  | 0.00 |
+| fuente | compra.comprobante 1916d74e SEG-OP001 | 0.63 | 0.63 |  | 0.00 |
+| fuente | corte.cerrado 86aaeab0 OP-001 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.cerrado 86aaeab0 OP-002 | 0.00 | 0.00 |  | 0.00 |
+| fuente | corte.salida_tela fe3be9d1 OP-001 | 11,718.16 | 11,718.16 |  | 0.00 |
+| fuente | corte.salida_tela fe3be9d1 OP-002 | 4,277.16 | 4,277.16 |  | 0.00 |
+| fuente | corte.salida_tela fe3be9d1 P-001 | -15,010.32 | -15,010.32 |  | 0.00 |
+| fuente | corte.salida_tela fe3be9d1 RET-OP001 | 15.00 | 15.00 |  | 0.00 |
+| fuente | inventario.perdida b194b310 P-001 | -183.58 | -183.58 |  | 0.00 |
+| fuente | partida.servicio_conforme 1232628d OS-T1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme 1232628d P-001 | 2,450.00 | 2,450.00 |  | 0.00 |
+| fuente | partida.servicio_conforme eff5ce58 OS-D1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | partida.servicio_conforme eff5ce58 P-001 | 2,940.00 | 2,940.00 |  | 0.00 |
+| fuente | planilla.devengada 6866e1c3 OP-001 | 1,612.50 | 1,612.50 |  | 0.00 |
+| fuente | planilla.devengada 6866e1c3 OP-002 | 2,687.50 | 2,687.50 |  | 0.00 |
+| fuente | servicio.conformidad 9333d806 OP-001 | 4,440.00 | 4,440.00 |  | 0.00 |
+| fuente | servicio.conformidad 9333d806 OS-C1 | 0.00 | 0.00 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 OP-001 | -18,430.66 | -18,430.66 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 OP-002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 PT-OP001 | 17,816.30 | 17,816.30 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 PT-OP002 | 8,064.66 | 8,064.66 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 SAL-OP001 | 245.74 | 245.74 |  | 0.00 |
+| fuente | terminado.ingresado 21972346 SEG-OP001 | 368.62 | 368.62 |  | 0.00 |
+| fuente | textil.consumo_hilo 6ff569a3 P-001 | 12,000.00 | 12,000.00 |  | 0.00 |
+| fuente | venta.reconocida 96e8a13f PT-OP001 | -12,287.10 | -12,287.10 |  | 0.00 |
+| fuente | venta.reconocida 96e8a13f PT-OP002 | -8,064.66 | -8,064.66 |  | 0.00 |
+| fuente | venta.reconocida e7f8c2c7 PT-OP001 | -5,538.67 | -5,538.67 |  | 0.00 |
 | objeto | OP-001 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OP-002 | 0.00 | 0.00 |  | 0.00 |
 | objeto | OS-C1 | 0.00 | 0.00 |  | 0.00 |
@@ -260,8 +260,8 @@ Cada fuente económica entra una sola vez al libro (índice único de fuente); m
 | Lote | Fecha | Tipo | Cantidad | Costo |
 |---|---|---|---|---|
 | AV-001 | 2026-11-03 | ingreso | 3,000.00 | 1,500.00 |
-| AV-001 | 2026-11-16 | consumo | 1,500.00 | 750.00 |
 | AV-001 | 2026-11-16 | consumo | 500.00 | 250.00 |
+| AV-001 | 2026-11-16 | consumo | 1,500.00 | 750.00 |
 | HIL-001 | 2026-11-02 | ingreso | 1,000.00 | 12,000.00 |
 | HIL-001 | 2026-11-03 | custodia | 1,000.00 | 12,000.00 |
 | HIL-001 | 2026-11-08 | consumo | 1,000.00 | 12,000.00 |
