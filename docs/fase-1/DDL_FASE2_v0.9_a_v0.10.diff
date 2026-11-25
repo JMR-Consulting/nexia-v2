@@ -1,5 +1,5 @@
 --- DDL_FASE2_v0.9.sql	2026-11-24 16:36:25.603256710 -0500
-+++ DDL_FASE2_v0.10.sql	2026-11-25 14:48:06.364718565 -0500
++++ DDL_FASE2_v0.10.sql	2026-11-25 14:58:12.449633067 -0500
 @@ -1,5 +1,7 @@
  -- =====================================================================================
 --- NEX.IA v2 · DDL · Fase 2 (núcleo, plataforma y contabilidad) · v0.9
@@ -9,7 +9,7 @@
  -- v0.9 (observaciones 385 y 386): la fuente de una línea económica es una operación registrada por el propio módulo
  -- dueño (operacion_fuente): identificador generado por la base, registro solo por las funciones del módulo, que se
  -- ejecutan con su rol (nexia_mod_<módulo>), única por registro del módulo e inmutable. La acumulación de costo debe
-@@ -2977,3 +2979,430 @@
+@@ -2977,3 +2979,431 @@
   (NULL,'orden_servicio', 'costos',      false, false, true,  false, true),
   (NULL,'orden_recibida', 'confeccion',  false, false, true,  false, false),
   (NULL,'proyecto',       'costos',      true,  true,  true,  false, false);
@@ -52,9 +52,10 @@
 +  ADD FOREIGN KEY (empresa_id, cuenta_variacion) REFERENCES cuenta(empresa_id, codigo),
 +  ADD CHECK (cuenta_variacion IS NULL OR cuenta_variacion <> codigo);
 +
-+-- Cuenta monetaria (efectivo, cuentas por cobrar y por pagar): solo estas se reexpresan en moneda extranjera; su
++-- Cuenta monetaria (efectivo, cuentas por cobrar y por pagar; solo de activo o pasivo): solo estas se reexpresan en moneda extranjera; su
 +-- naturaleza (deudora o acreedora) elige el tipo de cambio de compra o de venta
-+ALTER TABLE cuenta ADD COLUMN monetaria boolean NOT NULL DEFAULT false;
++ALTER TABLE cuenta ADD COLUMN monetaria boolean NOT NULL DEFAULT false,
++  ADD CONSTRAINT cuenta_monetaria_balance CHECK (NOT monetaria OR left(codigo, 1) IN ('1','2','3','4'));   -- solo activo y pasivo
 +
 +-- Documento al que pertenece una línea de cuenta corriente (la factura en la cuenta por cobrar): la reexpresión y la
 +-- cancelación se llevan por documento

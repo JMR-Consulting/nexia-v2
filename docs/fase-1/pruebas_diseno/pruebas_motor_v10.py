@@ -227,13 +227,20 @@ def registrar_motor(g):
         ca = lineas(cobrar('2026-11-21', 40, 'A'))           # A reexpresado a 375.00: parcial 40/100 = 150.00
         res.append(espera_error(c, "SELECT asiento_proyectar(%s)", (cobrar('2026-11-22', 70, 'A'),), 'NX139', setup=lambda y: ctx(y)))
         res.append(espera_error(c, "SELECT asiento_proyectar(%s)", (cobrar('2026-11-22', 10, None),), 'NX142', setup=lambda y: ctx(y)))
+        a = conn_admin(); x = a.cursor()                     # solo cuentas de activo y pasivo pueden ser monetarias
+        try:
+            x.execute("UPDATE cuenta SET monetaria=true WHERE empresa_id=%s AND codigo='702111'", (u(EA),)); a.commit(); res.append('ACEPTÓ 702111 monetaria')
+        except Exception as ex:  # noqa: BLE001
+            a.rollback(); res.append('702111 monetaria: ' + ('rechazado' if 'cuenta_monetaria_balance' in str(ex) else str(ex)[:80]))
+        a.close()
+        assert res[-1] == '702111 monetaria: rechazado', res
         # A (saldo deudor) a TC compra 3.75: +5.00; la deuda P (saldo acreedor) a TC venta 3.76: 37.60 − 37.00 = 0.60 de pérdida;
         # 702111 tiene líneas en US$ pero no es monetaria: no se reexpresa
         assert reexp == [('121201', '5.00', '0.00', 'A'), ('421201', '0.00', '0.60', 'P'), ('676101', '0.60', '0.00', None), ('776101', '0.00', '5.00', None)], reexp
         assert cb == [('104101', '195.00', '0.00', '50.00', None), ('121201', '0.00', '190.00', '50.00', 'B'), ('776101', '0.00', '5.00', 'None', None)], cb
         assert ca == [('104101', '156.00', '0.00', '40.00', None), ('121201', '0.00', '150.00', '40.00', 'A'), ('776101', '0.00', '6.00', 'None', None)], ca
         return (f"PEN: {res[0]}; reexpresión al 10/11 (compra 3.75 / venta 3.76): {reexp}; cobro de 50 que señala B: {cb}; "
-                f"cobro parcial de 40 que señala A (reexpresado): {ca}; 70 más de A (quedan 60): {res[1]}; sin documento: {res[2]}")
+                f"cobro parcial de 40 que señala A (reexpresado): {ca}; 70 más de A (quedan 60): {res[1]}; sin documento: {res[2]}; {res[3]} (solo activo y pasivo)")
 
     # ------------------------------------------------------------------ T128
     @prueba('T128', '382, 182', 'Otra empresa no proyecta ni ve los eventos, asientos y cuentas de objeto de la primera')

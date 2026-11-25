@@ -125,6 +125,7 @@ Restricciones:
 - `cuenta_check1`: `CHECK (((padre_codigo IS NULL) OR (("left"((codigo)::text, length((padre_codigo)::text)) = (padre_codigo)::text) AND (length((padre_codigo)::text) < length((codigo)::text)))))`
 - `cuenta_check2`: `CHECK (((cuenta_variacion IS NULL) OR ((cuenta_variacion)::text <> (codigo)::text)))`
 - `cuenta_codigo_check`: `CHECK (((codigo)::text ~ '^[0-9]{2,6}$'::text))`
+- `cuenta_monetaria_balance`: `CHECK (((NOT monetaria) OR ("left"((codigo)::text, 1) = ANY (ARRAY['1'::text, '2'::text, '3'::text, '4'::text]))))`
 - `cuenta_naturaleza_check`: `CHECK ((naturaleza = ANY (ARRAY['deudora'::text, 'acreedora'::text])))`
 - `cuenta_pide_anexo_check`: `CHECK ((pide_anexo = ANY (ARRAY['tercero'::text, 'objeto_costo'::text, 'trabajador'::text, 'documento'::text])))`
 - `cuenta_empresa_id_cuenta_variacion_fkey`: `FOREIGN KEY (empresa_id, cuenta_variacion) REFERENCES cuenta(empresa_id, codigo)`

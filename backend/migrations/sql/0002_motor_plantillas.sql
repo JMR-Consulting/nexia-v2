@@ -35,9 +35,10 @@ ALTER TABLE cuenta
   ADD FOREIGN KEY (empresa_id, cuenta_variacion) REFERENCES cuenta(empresa_id, codigo),
   ADD CHECK (cuenta_variacion IS NULL OR cuenta_variacion <> codigo);
 
--- Cuenta monetaria (efectivo, cuentas por cobrar y por pagar): solo estas se reexpresan en moneda extranjera; su
+-- Cuenta monetaria (efectivo, cuentas por cobrar y por pagar; solo de activo o pasivo): solo estas se reexpresan en moneda extranjera; su
 -- naturaleza (deudora o acreedora) elige el tipo de cambio de compra o de venta
-ALTER TABLE cuenta ADD COLUMN monetaria boolean NOT NULL DEFAULT false;
+ALTER TABLE cuenta ADD COLUMN monetaria boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT cuenta_monetaria_balance CHECK (NOT monetaria OR left(codigo, 1) IN ('1','2','3','4'));   -- solo activo y pasivo
 
 -- Documento al que pertenece una línea de cuenta corriente (la factura en la cuenta por cobrar): la reexpresión y la
 -- cancelación se llevan por documento
