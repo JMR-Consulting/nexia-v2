@@ -40,5 +40,5 @@ T123 cuenta del objeto (asignación, reclasificación solo con evento, idempoten
 |---|---|
 | Que la API de documentos invoque el motor al confirmar | Pendiente: la API de registro y confirmación de documentos es de la etapa 2.3; hoy invoca el motor el caso integral |
 | API y pantalla de plantillas | Pendiente (2.4) |
-| Criterios contables del motor | P-48: validados por Pablo el 25/11 (D-091) salvo el centro de costo del costo adicional de una factura tardía de servicio |
+| Criterios contables del motor | P-48 resuelto el 25/11: validados por Pablo (D-091): cuentas monetarias de activo y pasivo, TC compra / venta (RLIR art. 34 inc. d; cierre SBS), cancelación por documento, costo adicional de factura tardía al costo o inventario |
 | Control NX122 de total declarado con asientos compuestos | P-49: en el caso el total lo declara el oráculo; se rediseña con los contratos de fase 3 |
