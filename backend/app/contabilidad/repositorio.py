@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 
 from sqlalchemy import text
 
+from app.comun.sunat import aviso_sunat
 from app.db import fila, filas, valor
 
 
@@ -173,6 +174,16 @@ def documento_por_plantilla(conn: Connection, tipo_evento: str, fecha: str, mone
     if a is not None:
         valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'contabilidad')", e=ev)
     return a or ''
+
+
+def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
+    """P-50: avisos del padrón de SUNAT del tercero del documento (RUC no activo o domicilio no habido)."""
+    if not tercero:
+        return []
+    t = fila(conn, """SELECT t.numero_documento, p.estado, p.condicion FROM tercero t
+                      LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento WHERE t.id = CAST(:t AS uuid)""", t=tercero)
+    aviso = aviso_sunat(t['numero_documento'], t['estado'], t['condicion']) if t else None
+    return [aviso] if aviso else []
 
 
 def asiento_por_clave(conn: Connection, tipo_evento: str, clave: str) -> str | None:

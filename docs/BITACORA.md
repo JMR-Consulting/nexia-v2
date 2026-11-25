@@ -275,3 +275,9 @@
 - Verificado: backend 195 de 195 (24 nuevas: integración, unitarias del dígito verificador y del lector del padrón, módulo de la carga); equivalencia Alembic ≡ DDL v0.11; recorrido funcional 24 pantallas sin fallas con el alta de tercero desde el padrón y el rechazo de un RUC inválido.
 - No verificado aquí: la descarga real desde www2.sunat.gob.pe (el entorno no llega a SUNAT); se verifica en la PC de Pablo al arrancar el lanzador.
 - Sigue: P-50 y P-51 con Pablo; pendientes de §3.1.
+
+## 2026-11-25 · P-50 resuelto y P-51 reformulado (Pablo)
+
+- P-50: un RUC de baja o no habido se avisa siempre, sin bloquear. Hecho: `aviso_sunat` en cada tercero (lista, consulta, alta y cambio); `avisos` en la respuesta del documento por plantilla; aviso en rojo al elegir el tercero en «Documento por plantilla» y en el asiento generado; marca ⚠ en la lista desplegable.
+- P-51: la consulta de RUC y DNI en línea la dan sin costo los proveedores de facturación electrónica. Falta saber cuál usará NEX.IA; se integra con Ventas (fase 3).
+- Pruebas adaptadas: los cuerpos de terceros y del documento por plantilla incluyen los campos nuevos (`aviso_sunat`, `avisos`). Nuevas: 5 unitarias del mensaje y 1 de integración (documento con proveedor no habido). Backend 201 de 201; recorrido 24 pantallas sin fallas, con el aviso del proveedor no habido.

@@ -270,7 +270,7 @@ def registrar_documento(datos: DocumentoPlantilla, token: str = Depends(token_ac
         if idempotency_key:
             previo = repo.asiento_por_clave(conn, datos.tipo_evento, idempotency_key)
             if previo:
-                return repo.asiento(conn, previo)
+                return {**repo.asiento(conn, previo), 'avisos': repo.avisos_tercero(conn, datos.tercero_id)}
         if not repo.plantilla_existe(conn, datos.tipo_evento):
             raise ErrorNegocio(404, 'NO_EXISTE', 'no hay plantilla para ese tipo de evento')
         a = repo.documento_por_plantilla(conn, datos.tipo_evento, datos.fecha.isoformat(), datos.moneda, datos.tipo_cambio, datos.tercero_id,
@@ -279,4 +279,5 @@ def registrar_documento(datos: DocumentoPlantilla, token: str = Depends(token_ac
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento DP (documento contable por plantilla) configurado')
         if a == '':
             raise ErrorNegocio(409, 'SIN_ASIENTO', 'los datos no generan asiento con la plantilla vigente')
-        return repo.asiento(conn, a)
+        # P-50: con un proveedor o cliente de RUC no activo o no habido se registra, pero la respuesta lleva el aviso
+        return {**repo.asiento(conn, a), 'avisos': repo.avisos_tercero(conn, datos.tercero_id)}

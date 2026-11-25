@@ -1,6 +1,7 @@
 """SQL del núcleo: terceros y maestros. RLS limita todo a la empresa del contexto."""
 from sqlalchemy.engine import Connection
 
+from app.comun.sunat import aviso_sunat
 from app.db import fila, filas
 
 COLS_TERCERO = ("t.id::text AS id, t.tipo_documento, t.numero_documento, t.nombre, t.es_cliente, t.es_proveedor, t.es_trabajador, t.es_taller, "
@@ -9,14 +10,21 @@ COLS_TERCERO = ("t.id::text AS id, t.tipo_documento, t.numero_documento, t.nombr
 PADRON = "LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento"
 
 
+def _con_aviso(t: dict | None) -> dict | None:
+    """P-50: el tercero con RUC no activo o no habido lleva siempre su aviso."""
+    if t is not None:
+        t['aviso_sunat'] = aviso_sunat(t['numero_documento'], t['sunat_estado'], t['sunat_condicion'])
+    return t
+
+
 def terceros(conn: Connection, buscar: str | None, limite: int, desde: int) -> list[dict]:
-    return filas(conn, f"""SELECT {COLS_TERCERO} FROM tercero t {PADRON}
+    return [_con_aviso(t) for t in filas(conn, f"""SELECT {COLS_TERCERO} FROM tercero t {PADRON}
                            WHERE (CAST(:b AS text) IS NULL OR t.nombre ILIKE '%' || CAST(:b AS text) || '%' OR t.numero_documento LIKE CAST(:b AS text) || '%')
-                           ORDER BY t.nombre, t.numero_documento LIMIT :l OFFSET :d""", b=buscar, l=limite, d=desde)
+                           ORDER BY t.nombre, t.numero_documento LIMIT :l OFFSET :d""", b=buscar, l=limite, d=desde)]
 
 
 def tercero(conn: Connection, tercero_id: str) -> dict | None:
-    return fila(conn, f'SELECT {COLS_TERCERO} FROM tercero t {PADRON} WHERE t.id = CAST(:i AS uuid)', i=tercero_id)
+    return _con_aviso(fila(conn, f'SELECT {COLS_TERCERO} FROM tercero t {PADRON} WHERE t.id = CAST(:i AS uuid)', i=tercero_id))
 
 
 def crear_tercero(conn: Connection, d: dict) -> dict:

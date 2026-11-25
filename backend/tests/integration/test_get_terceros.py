@@ -44,4 +44,5 @@ def test_lista_el_estado_y_la_condicion_vigentes_del_padron_sunat(cliente, url_a
     ejecutar(url_admin_bd, "INSERT INTO padron_sunat (ruc, razon_social, estado, condicion) VALUES (%s, 'HILOS DEL SUR S.A.C.', 'ACTIVO', 'NO HABIDO')", (ruc,))
     r = cliente.get('/api/terceros', headers=cabecera(t))
     assert r.status_code == 200
-    assert r.json() == [{**x, 'sunat_estado': 'ACTIVO', 'sunat_condicion': 'NO HABIDO'}]
+    assert r.json() == [{**x, 'sunat_estado': 'ACTIVO', 'sunat_condicion': 'NO HABIDO',
+                         'aviso_sunat': f'RUC {ruc} con domicilio NO HABIDO según el padrón de SUNAT: verifique antes de registrar operaciones con este contribuyente'}]

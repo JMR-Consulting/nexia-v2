@@ -47,6 +47,7 @@ function Resultado({ asiento, ir }) {
   return (
     <div style={{ marginTop: 16 }}>
       <h3>Asiento generado: {asiento.serie}-{asiento.numero} · {asiento.fecha} <Etiqueta valor={asiento.estado} /></h3>
+      {(asiento.avisos || []).map((a) => <div key={a} className="aviso grave">{a}</div>)}
       <Tabla filas={asiento.lineas} columnas={[{ campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'centro_costo', titulo: 'C. costo' },
         { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
         total={{ nombre: 'Totales', cargo: soles(asiento.lineas.reduce((s, l) => s + Number(l.cargo), 0)), abono: soles(asiento.lineas.reduce((s, l) => s + Number(l.abono), 0)) }} />
@@ -64,6 +65,7 @@ export function DocumentoPlantilla({ ir }) {
   const [error, setError] = useState(null)
   const [asiento, setAsiento] = useState(null)
   const elegida = plantillas.find((p) => p.tipo_evento === f.tipo_evento)
+  const aviso = terceros.find((t) => t.id === f.tercero_id)?.aviso_sunat
   const registrar = async () => {
     setError(null); setAsiento(null)
     const datos = Object.fromEntries(Object.entries(importes).filter(([k, v]) => elegida?.datos.includes(k) && Number(v) > 0).map(([k, v]) => [k, Number(v).toFixed(2)]))
@@ -81,10 +83,11 @@ export function DocumentoPlantilla({ ir }) {
           <option value="">— elegir —</option>{plantillas.map((p) => <option key={p.id} value={p.tipo_evento}>{nombreEvento(p.tipo_evento)}</option>)}</select></label>
         <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
         <label>Tercero<select value={f.tercero_id} onChange={(e) => setF({ ...f, tercero_id: e.target.value })}>
-          <option value="">— ninguno —</option>{terceros.map((t) => <option key={t.id} value={t.id}>{t.nombre} ({t.numero_documento})</option>)}</select></label>
+          <option value="">— ninguno —</option>{terceros.map((t) => <option key={t.id} value={t.id}>{t.aviso_sunat ? '⚠ ' : ''}{t.nombre} ({t.numero_documento})</option>)}</select></label>
         <label>Moneda<select value={f.moneda} onChange={(e) => setF({ ...f, moneda: e.target.value })}><option>PEN</option><option>USD</option></select></label>
         {f.moneda !== 'PEN' && <label>Tipo de cambio<input type="number" step="0.001" min="0" value={f.tipo_cambio} onChange={(e) => setF({ ...f, tipo_cambio: e.target.value })} style={{ width: 90 }} /></label>}
       </div>
+      {aviso && <div className="aviso grave">{aviso}</div>}
       <div className="fila"><label style={{ flex: 1 }}>Glosa<input value={f.glosa} onChange={(e) => setF({ ...f, glosa: e.target.value })} /></label></div>
       {elegida && <div className="fila">{elegida.datos.map((k) => <label key={k}>{etiqueta(k)}<input type="number" step="0.01" min="0" value={importes[k] || ''} onChange={(e) => setImportes({ ...importes, [k]: e.target.value })} style={{ width: 120 }} /></label>)}</div>}
       <div className="fila" style={{ marginTop: 12 }}>

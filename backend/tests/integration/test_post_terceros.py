@@ -9,7 +9,7 @@ def test_crear_tercero_persiste_en_la_empresa_de_la_sesion(cliente, url_admin_bd
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'tipo_documento': '6', 'numero_documento': '20601234565', 'nombre': 'Tejeduría Lima S.A.C.',
                       'es_cliente': False, 'es_proveedor': True, 'es_trabajador': False, 'es_taller': False,
-                      'sunat_estado': None, 'sunat_condicion': None}
+                      'sunat_estado': None, 'sunat_condicion': None, 'aviso_sunat': None}
     assert ejecutar(url_admin_bd, 'SELECT empresa_id::text, nombre FROM tercero WHERE id = %s', (cuerpo['id'],)) == [(e['id'], 'Tejeduría Lima S.A.C.')]
 
 
@@ -89,7 +89,7 @@ def test_ruc_con_digito_verificador_invalido_responde_422_y_no_persiste(cliente,
 
 
 def test_proveedor_de_baja_y_no_habido_se_registra_con_su_estado_sunat(cliente, url_admin_bd):
-    # D-095: en la fase 2 el estado del padrón solo se informa; el bloqueo de compras se decide con Compras (P-50)
+    # P-50 (Pablo, 25/11): no se bloquea; el tercero lleva siempre el aviso
     e = empresa(url_admin_bd)
     ruc = ruc_padron()
     ejecutar(url_admin_bd, "INSERT INTO padron_sunat (ruc, razon_social, estado, condicion) VALUES (%s, 'TEXTILES CERRADOS S.A.C.', 'BAJA DE OFICIO', 'NO HABIDO')", (ruc,))
@@ -99,5 +99,7 @@ def test_proveedor_de_baja_y_no_habido_se_registra_con_su_estado_sunat(cliente, 
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'tipo_documento': '6', 'numero_documento': ruc, 'nombre': 'TEXTILES CERRADOS S.A.C.',
                       'es_cliente': False, 'es_proveedor': True, 'es_trabajador': False, 'es_taller': False,
-                      'sunat_estado': 'BAJA DE OFICIO', 'sunat_condicion': 'NO HABIDO'}
+                      'sunat_estado': 'BAJA DE OFICIO', 'sunat_condicion': 'NO HABIDO',
+                      'aviso_sunat': f'RUC {ruc} con estado BAJA DE OFICIO y con domicilio NO HABIDO según el padrón de SUNAT: '
+                                     'verifique antes de registrar operaciones con este contribuyente'}
     assert ejecutar(url_admin_bd, 'SELECT estado, condicion FROM padron_sunat WHERE ruc = %s', (ruc,)) == [('BAJA DE OFICIO', 'NO HABIDO')]

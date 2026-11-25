@@ -37,7 +37,7 @@ const fechaPe = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
 function EstadoSunat({ t }) {
   if (t.tipo_documento !== '6') return null
   if (!t.sunat_estado) return <span className="etiqueta">No figura en el padrón</span>
-  return <span className={`etiqueta ${observado(t.sunat_estado, t.sunat_condicion) ? 'observado' : 'habido'}`}>{t.sunat_estado} · {t.sunat_condicion}</span>
+  return <span title={t.aviso_sunat || ''} className={`etiqueta ${t.aviso_sunat ? 'observado' : 'habido'}`}>{t.sunat_estado} · {t.sunat_condicion}</span>
 }
 
 function ConsultaSunat({ form, setForm }) {
@@ -85,7 +85,7 @@ export function Terceros() {
         const { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } = form
         await api(`/terceros/${form.id}`, { metodo: 'PUT', cuerpo: { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } })
       } else {
-        const { id, sunat_estado, sunat_condicion, ...cuerpo } = form
+        const { id, sunat_estado, sunat_condicion, aviso_sunat, ...cuerpo } = form
         await api('/terceros', { metodo: 'POST', cuerpo })
       }
       setForm(null); cargar()

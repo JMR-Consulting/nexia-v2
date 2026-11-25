@@ -89,6 +89,16 @@ def main(url, correo, clave, capturas=None):
         pg.click('text=Guardar'); pg.wait_for_timeout(800)
         if 'dígito verificador' not in ' '.join(pg.locator('.error').all_inner_texts()):
             fallas.append(('terceros', 'no se rechazó un RUC con dígito verificador inválido', []))
+        # P-50: un proveedor con RUC de baja y no habido (20100000009 debe estar en el padrón de prueba como BAJA DE OFICIO / NO HABIDO)
+        pg.evaluate("""async () => { const t = sessionStorage.getItem('nexia_token');
+            await fetch('/api/terceros', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + t},
+              body: JSON.stringify({tipo_documento: '6', numero_documento: '20100000009', nombre: 'Proveedor no habido', es_proveedor: true})}) }""")
+        pg.goto(f'{url}/#/documento-contable'); pg.wait_for_timeout(900)
+        pg.locator('select').nth(1).select_option(label='⚠ Proveedor no habido (20100000009)'); pg.wait_for_timeout(300)
+        if 'NO HABIDO' not in ' '.join(pg.locator('.aviso.grave').all_inner_texts()):
+            fallas.append(('documento-contable', 'no se avisó el proveedor no habido al elegirlo', []))
+        elif capturas:
+            pg.screenshot(path=f'{capturas}/recorrido_aviso_no_habido.png')
         # diferencia de cambio sin saldos en ME: no registra nada y lo dice
         pg.goto(f'{url}/#/diferencia-cambio'); pg.wait_for_timeout(700)
         pg.fill('label:has-text("TC compra") input', '3.8'); pg.fill('label:has-text("TC venta") input', '3.81')
@@ -97,7 +107,7 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
     print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; '
-          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT y RUC inválido rechazado; fallas: {fallas or "ninguna"}')
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

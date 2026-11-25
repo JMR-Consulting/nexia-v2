@@ -1,4 +1,4 @@
-from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, ruc_padron, token, usuario_con_rol
 
 SERVICIO = {'tipo_evento': 'contabilidad.servicio_por_pagar', 'fecha': '2026-11-20', 'glosa': 'Servicio de limpieza noviembre',
             'datos': {'base': '1000.00', 'igv': '180.00', 'total': '1180.00'}}
@@ -24,7 +24,7 @@ def test_registra_confirma_y_genera_el_asiento_con_la_plantilla(cliente, url_adm
                       'glosa': 'Servicio de limpieza noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '1180.00',
                       'lineas': [_linea(1, '639101', 'Otros servicios prestados por terceros', '1000.00', '0.00', cc='ADM'),
                                  _linea(2, '401111', 'IGV - cuenta propia', '180.00', '0.00'),
-                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter)]}
+                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter)], 'avisos': []}
     assert ejecutar(url_admin_bd, """SELECT d.estado, t.codigo, e.tipo, x.estado, a.plantilla_version_id IS NOT NULL
                                      FROM asiento a JOIN documento d ON d.id = a.documento_id JOIN tipo_documento t ON t.id = d.tipo_documento_id
                                      JOIN evento e ON e.id = a.evento_id JOIN evento_entrega x ON x.evento_id = e.id AND x.suscriptor = 'contabilidad'
@@ -60,7 +60,27 @@ def test_reexpresion_de_cuentas_monetarias_a_tc_de_compra(cliente, url_admin_bd)
     assert cuerpo == {'id': cuerpo['id'], 'fecha': '2026-11-30', 'periodo': '2026-11', 'origen': 'automatico', 'estado': 'contabilizado',
                       'glosa': 'Diferencia de cambio al cierre de noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '5.00',
                       'lineas': [_linea(1, '121201', 'Facturas por cobrar emitidas en cartera', '5.00', '0.00', anexo=ter),
-                                 _linea(2, '776101', 'Diferencia en cambio - ganancia', '0.00', '5.00')]}
+                                 _linea(2, '776101', 'Diferencia en cambio - ganancia', '0.00', '5.00')], 'avisos': []}
+
+
+def test_proveedor_no_habido_se_registra_y_la_respuesta_lleva_el_aviso_sunat(cliente, url_admin_bd):
+    # P-50 (Pablo, 25/11): no se bloquea; toda operación con un RUC de baja o no habido va acompañada del aviso
+    e = empresa(url_admin_bd)
+    ruc = ruc_padron()
+    ejecutar(url_admin_bd, "INSERT INTO padron_sunat (ruc, razon_social, estado, condicion) VALUES (%s, 'LIMPIEZAS FANTASMA S.A.C.', 'BAJA DE OFICIO', 'NO HABIDO')", (ruc,))
+    ter = str(ejecutar(url_admin_bd, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_proveedor)
+                                        VALUES (%s,'6',%s,'Limpiezas Fantasma S.A.C.',true) RETURNING id""", (e['id'], ruc))[0][0])
+    r = cliente.post('/api/contabilidad/documentos', headers=cabecera(token(cliente, e['admin'])), json={**SERVICIO, 'tercero_id': ter})
+    cuerpo = r.json()
+    assert r.status_code == 201
+    assert cuerpo == {'id': cuerpo['id'], 'fecha': '2026-11-20', 'periodo': '2026-11', 'origen': 'automatico', 'estado': 'contabilizado',
+                      'glosa': 'Servicio de limpieza noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '1180.00',
+                      'lineas': [_linea(1, '639101', 'Otros servicios prestados por terceros', '1000.00', '0.00', cc='ADM'),
+                                 _linea(2, '401111', 'IGV - cuenta propia', '180.00', '0.00'),
+                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter)],
+                      'avisos': [f'RUC {ruc} con estado BAJA DE OFICIO y con domicilio NO HABIDO según el padrón de SUNAT: '
+                                 'verifique antes de registrar operaciones con este contribuyente']}
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE id = %s', (cuerpo['id'],)) == [(1,)]
 
 
 def test_datos_que_no_generan_asiento_responden_409_sin_dejar_documento(cliente, url_admin_bd):
