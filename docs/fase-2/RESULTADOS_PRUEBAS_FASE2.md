@@ -1,13 +1,13 @@
 # Resultados de pruebas · Fase 2
 
-Ejecución real del 2026-11-25 14:29:19 en PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5 (diseño: `pruebas_ddl_v10.py`). El detalle de cada prueba va completo, sin recortar.
+Ejecución real del 2026-11-25 14:49:16 en PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Se reproducen con los comandos de `MANUAL_INSTALACION.md` §5 (diseño: `pruebas_ddl_v10.py`). El detalle de cada prueba va completo, sin recortar.
 
 ## Resumen
 
 | Suite | Qué prueba | Resultado |
 |---|---|---|
 | Backend `backend/tests` (pytest) | Unitarias, de módulo (Alembic 0001 + 0002 = DDL v0.10) e integración por endpoint contra una base creada con Alembic | 146 de 146 pasan |
-| DDL v0.10 `pruebas_ddl_v10.py` | Regresión T01–T122 y motor de plantillas de la observación 382 (T123–T128), como `nexia_app`, con sesiones concurrentes | 127 de 127 pasan (34.7 s) |
+| DDL v0.10 `pruebas_ddl_v10.py` | Regresión T01–T122 y motor de plantillas de la observación 382 (T123–T128), como `nexia_app`, con sesiones concurrentes | 127 de 127 pasan (35.0 s) |
 | DDL v0.9, v0.8, v0.7 y v0.6 | Las suites ya verificadas, sobre su propio DDL, sin cambios | 121/121, 119/119, 117/117 y 105/105 |
 | Caso integral `caso_integral_v10.py` | 26 pasos hilo → FOB; los 21 asientos los genera el motor de plantillas desde los hechos de cada evento y se comparan automáticamente con el oráculo contable; conciliación por objeto, fuente y cuenta en cada paso; oráculo de cifras independiente | 0 diferencias con el oráculo contable; conciliación sin diferencias; oráculo de cifras coincide |
 | Caso integral `caso_integral_v09.py` (regresión) | El mismo circuito con asientos escritos, sobre el DDL v0.9 | Sin diferencias |
@@ -47,7 +47,7 @@ Ejecución real del 2026-11-25 14:29:19 en PostgreSQL 16.15 (Ubuntu 16.15-0ubunt
 | T124 | 382 | asiento_proyectar: sin plantilla o sin hechos no hay asiento; con datos del evento genera un asiento cuadrado con anexo y centro de costo; idempotente | PASA | sin plantilla: NULL; sin hechos: NULL; con datos: [('633301', '118.50', '0.00', None, 'COS'), ('421201', '0.00', '118.50', 'tercero', None)] (contabilizado/automatico/true); segunda proyección: el mismo asiento; asientos del evento: 1 |
 | T125 | 382 | La cuenta del objeto es la vigente cuando ocurrió cada hecho: acumulación antes y después de reclasificar en el mismo evento | PASA | líneas [('231101', '100.00', '0.00'), ('231102', '30.00', '0.00'), ('713101', '0.00', '130.00'), ('231102', '100.00', '0.00'), ('231101', '0.00', '100.00')]; la acumulación previa va a 231101 y la posterior a 231102; el saldo reclasificado (100) pasa de 231101 a 231102; conciliación del objeto sin diferencias |
 | T126 | 382, 205 | DSL cerrado: combinaciones inválidas de hecho, cuenta e importe se rechazan; una regla sin cuenta resoluble detiene la proyección sin asiento | PASA | 7 combinaciones inválidas rechazadas por CHECK; centro de costo sin cuenta de destino: rechazado: NX141 y 0 asientos |
-| T127 | 382, 213–215 | ME: la reexpresión exige documento en ME con TC; cancelar más ME que el pendiente se rechaza; valor en libros FIFO al TC de origen o de la última reexpresión | PASA | rechazado: NX140; reexpresión 100 US$ de 3.70 a 3.75: +5.00; cobro 120 US$ a 3.90: [('104101', '468.00', '0.00', '120.00'), ('121201', '0.00', '451.00', '120.00'), ('776101', '0.00', '17.00', 'None')]; cobrar 40 más (quedan 30): rechazado: NX139 |
+| T127 | 382, 213–215 | ME: reexpresión de cuentas monetarias por documento a TC compra/venta; cancelación del documento del voucher a su valor reexpresado, parcial proporcional; sin documento o por más de lo pendiente se rechaza | PASA | PEN: rechazado: NX140; reexpresión al 10/11 (compra 3.75 / venta 3.76): [('121201', '5.00', '0.00', 'A'), ('421201', '0.00', '0.60', 'P'), ('676101', '0.60', '0.00', None), ('776101', '0.00', '5.00', None)]; cobro de 50 que señala B: [('104101', '195.00', '0.00', '50.00', None), ('121201', '0.00', '190.00', '50.00', 'B'), ('776101', '0.00', '5.00', 'None', None)]; cobro parcial de 40 que señala A (reexpresado): [('104101', '156.00', '0.00', '40.00', None), ('121201', '0.00', '150.00', '40.00', 'A'), ('776101', '0.00', '6.00', 'None', None)]; 70 más de A (quedan 60): rechazado: NX139; sin documento: rechazado: NX142 |
 | T128 | 382, 182 | Otra empresa no proyecta ni ve los eventos, asientos y cuentas de objeto de la primera | PASA | empresa B sobre el evento de A: rechazado: NX137; filas de A visibles para B: 0 |
 
 ## Regresión de diseño T01–T96

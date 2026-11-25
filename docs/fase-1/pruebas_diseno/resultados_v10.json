@@ -1,6 +1,6 @@
 {
- "ejecutado": "2026-11-25 14:29:19",
- "segundos": 34.7,
+ "ejecutado": "2026-11-25 14:49:16",
+ "segundos": 35.0,
  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
  "resultados": [
   {
@@ -881,9 +881,9 @@
   {
    "id": "T127",
    "obs": "382, 213–215",
-   "descripcion": "ME: la reexpresión exige documento en ME con TC; cancelar más ME que el pendiente se rechaza; valor en libros FIFO al TC de origen o de la última reexpresión",
+   "descripcion": "ME: reexpresión de cuentas monetarias por documento a TC compra/venta; cancelación del documento del voucher a su valor reexpresado, parcial proporcional; sin documento o por más de lo pendiente se rechaza",
    "resultado": "PASA",
-   "detalle": "rechazado: NX140; reexpresión 100 US$ de 3.70 a 3.75: +5.00; cobro 120 US$ a 3.90: [('104101', '468.00', '0.00', '120.00'), ('121201', '0.00', '451.00', '120.00'), ('776101', '0.00', '17.00', 'None')]; cobrar 40 más (quedan 30): rechazado: NX139"
+   "detalle": "PEN: rechazado: NX140; reexpresión al 10/11 (compra 3.75 / venta 3.76): [('121201', '5.00', '0.00', 'A'), ('421201', '0.00', '0.60', 'P'), ('676101', '0.60', '0.00', None), ('776101', '0.00', '5.00', None)]; cobro de 50 que señala B: [('104101', '195.00', '0.00', '50.00', None), ('121201', '0.00', '190.00', '50.00', 'B'), ('776101', '0.00', '5.00', 'None', None)]; cobro parcial de 40 que señala A (reexpresado): [('104101', '156.00', '0.00', '40.00', None), ('121201', '0.00', '150.00', '40.00', 'A'), ('776101', '0.00', '6.00', 'None', None)]; 70 más de A (quedan 60): rechazado: NX139; sin documento: rechazado: NX142"
   },
   {
    "id": "T128",

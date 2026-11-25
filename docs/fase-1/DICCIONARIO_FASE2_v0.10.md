@@ -78,6 +78,7 @@ Capa: modulo · módulo: contabilidad · RLS: forzada
 | `anexo_subtipo` | text | sí |  |
 | `anexo_id` | uuid | sí |  |
 | `centro_costo_id` | uuid | sí |  |
+| `documento_referencia_id` | uuid | sí |  |
 
 Restricciones:
 
@@ -94,6 +95,7 @@ Restricciones:
 - `asiento_linea_empresa_id_asiento_id_fkey`: `FOREIGN KEY (empresa_id, asiento_id) REFERENCES asiento(empresa_id, id)`
 - `asiento_linea_empresa_id_centro_costo_id_fkey`: `FOREIGN KEY (empresa_id, centro_costo_id) REFERENCES centro_costo(empresa_id, id)`
 - `asiento_linea_empresa_id_cuenta_id_fkey`: `FOREIGN KEY (empresa_id, cuenta_id) REFERENCES cuenta(empresa_id, id)`
+- `asiento_linea_empresa_id_documento_referencia_id_fkey`: `FOREIGN KEY (empresa_id, documento_referencia_id) REFERENCES documento(empresa_id, id)`
 - `asiento_linea_pkey`: `PRIMARY KEY (empresa_id, asiento_id, orden)`
 - triggers: `asiento_linea_guard`, `contabilidad_activa`
 
@@ -115,6 +117,7 @@ Capa: modulo · módulo: contabilidad · RLS: forzada
 | `pide_anexo` | text | sí |  |
 | `pide_centro_costo` | boolean | no | `false` |
 | `cuenta_variacion` | character varying(6) | sí |  |
+| `monetaria` | boolean | no | `false` |
 
 Restricciones:
 
@@ -1593,7 +1596,7 @@ Restricciones:
 | `_objeto_cuenta(p_objeto uuid, p_momento timestamp with time zone)` | invoker | postgres | — | sí |
 | `_periodo_contable_tomar(p_empresa uuid, p_periodo text)` | SECURITY DEFINER | nexia_motor | sí | sí |
 | `_sesion_valida(p_token text)` | SECURITY DEFINER | nexia_seguridad | sí | no |
-| `_valor_libros_me(p_cuenta text, p_anexo uuid, p_moneda text, p_me numeric, p_fecha date)` | invoker | postgres | — | sí |
+| `_valor_libros_me(p_cuenta text, p_anexo uuid, p_moneda text, p_me numeric, p_fecha date, p_documento uuid)` | invoker | postgres | — | sí |
 | `_via(p text)` | invoker | postgres | — | sí |
 | `app_empresa_id()` | SECURITY DEFINER | nexia_seguridad | sí | sí |
 | `app_origen()` | SECURITY DEFINER | nexia_seguridad | sí | sí |

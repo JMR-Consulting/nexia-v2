@@ -169,6 +169,7 @@ class Caso:
         # v0.10: destino 9x por centro de costo y variación de la producción por cuenta de existencias producidas
         for cc, cta in (('TEJ', '921101'), ('TIN', '922101'), ('COS', '923101'), ('PLA', '924101')):
             k.execute("UPDATE centro_costo SET cuenta_destino=%s WHERE empresa_id=%s AND codigo=%s", (cta, e, cc))
+        k.execute("UPDATE cuenta SET monetaria=true WHERE empresa_id=%s AND codigo IN ('104101','121201','401111','403101','403201','411101','411401','411501','415101','421101','421201')", (e,))
         for cta, var in (('211101', '711101'), ('211102', '711101'), ('211103', '711101'), ('222101', '712101'),
                          ('231101', '713101'), ('231102', '713101'), ('231103', '713101'), ('231201', '713101'), ('231202', '713101')):
             k.execute("UPDATE cuenta SET cuenta_variacion=%s WHERE empresa_id=%s AND codigo=%s", (var, e, cta))
@@ -667,7 +668,7 @@ def correr():
 
     # ================================ Diciembre 2026 ================================
     # 12. Embarque 1 (FOB, 03/12, TC 3.75)
-    d = k.documento('FE', '2026-12-03', 'venta.reconocida', 'USD', D('3.75'), tercero='CLI', datos={'total': 7000})
+    d = k.documento('FE', '2026-12-03', 'venta.reconocida', 'USD', D('3.75'), tercero='CLI', datos={'total': 7000}); k.ids['FE1'] = d
     k.inv('venta:1', d, 'venta', 'PT-001', origen='PT', cant=1000, und='NIU', fecha='2026-12-03')
     k.inv('venta:2', d, 'venta', 'PT-002', origen='PT', cant=500, und='NIU', fecha='2026-12-03')
     cv1 = k.salida('costo-venta:1', d, 'PT-OP001', D(1000) / D(1450)); cv2 = k.salida('costo-venta:2', d, 'PT-OP002', 1)
@@ -717,7 +718,7 @@ def correr():
     k.fin_paso(21, f'Pérdida anormal: 10 kg de P-001, S/ {baja:,.2f} a 6925 con abono a 23 (una sola vez)')
 
     # 15. Cierre de diciembre: reexpresión (TC 3.77) y actualización del VNR (segundas suben a 4.50)
-    d = k.documento('AJ', '2026-12-31', 'cierre.reexpresion', 'USD', D('3.77'), serie='0003')   # v0.10: el TC de cierre es el del documento
+    d = k.documento('AJ', '2026-12-31', 'cierre.reexpresion', 'USD', D('3.77'), serie='0003', datos={'tc_compra': '3.77', 'tc_venta': '3.78'})   # v0.10: TC de cierre de compra (saldos deudores) y de venta (acreedores)
     k.asiento('as-reexp-dic', d, 'cierre.reexpresion', '2026-12-31', 'Reexpresión de cuentas por cobrar US$ 7,000 al TC 3.77', [('121201', 140, 0, {'ter': 'CLI'}), ('776101', 0, 140)])
     k.fin_paso(22, 'Reexpresión al cierre de diciembre (TC 3.77): ganancia S/ 140')
     seg, sal = k.saldo('SEG-OP001'), k.saldo('SAL-OP001')
@@ -746,10 +747,15 @@ def correr():
         ('692111', cv3, 0, {'obj': 'PT-OP001'}), ('211101', 0, cv3, {'obj': 'PT-OP001'})])
     assert cv3 == o['Costo de ventas embarque 2 OP-001'], (cv3, o['Costo de ventas embarque 2 OP-001'])
     k.fin_paso(25, f'Embarque FOB 2 (10/01): US$ 2,025 = S/ 7,695; costo OP-001 {cv3:,.2f} (saldo completo, incluye 9.47 de la diferencia)')
-    d = k.documento('CB', '2027-01-15', 'pago.registrado', 'USD', D('3.80'), tercero='CLI', datos={'cobro': 7000})
+    d = k.documento('CB', '2027-01-15', 'pago.registrado', 'USD', D('3.80'), tercero='CLI', datos={'cobro': 7000, 'documento_cancelado': str(k.ids['FE1'])})   # v0.10: el voucher señala la factura del embarque 1
     k.asiento('as-cobro-1', d, 'pago.registrado', '2027-01-15', 'Cobro embarque 1 al TC 3.80', [
         ('104101', 26600, 0, {'me': 7000, 'tc': '3.80'}), ('121201', 0, 26390, {'ter': 'CLI', 'me': 7000, 'tc': '3.77'}), ('776101', 0, 210)])
     k.fin_paso(26, 'Cobro del embarque 1 (TC 3.80): diferencia de cambio S/ 210')
+    # v0.10: la cuenta por cobrar se lleva por documento: la factura del embarque 1 queda en cero en PEN y en US$; la del 2, pendiente
+    k.cur.execute("""SELECT l.documento_referencia_id, sum(l.cargo - l.abono), sum(CASE WHEN l.cargo > 0 THEN coalesce(l.importe_me, 0) ELSE -coalesce(l.importe_me, 0) END)
+                     FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id WHERE c.codigo = '121201' GROUP BY 1""")
+    porfac = {r[0]: (r[1], r[2]) for r in k.cur.fetchall()}; k.c.commit(); k.ctx()
+    assert porfac.get(k.ids['FE1']) == (D('0.00'), D('0.00')) and None not in porfac and len(porfac) == 2, porfac
     return k, o
 
 
