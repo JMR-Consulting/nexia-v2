@@ -47,8 +47,8 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 33 | 2.4 | Extorno | H | test_post_contabilidad_asiento_extorno |
 | 34 | 2.4 | Diario, mayor y balance de comprobación | H | Endpoints, pantallas y pruebas de integración de los tres libros |
 | 35 | 2.4 | Cierre de periodo contable | H | test_post_contabilidad_periodo_cierre |
-| 36 | 2.4 | Plantillas automáticas y motor por eventos | P | En la base y en el caso integral; falta la API y la UI de plantillas |
-| 37 | 2.4 | Caso integral regenerado por el motor de plantillas desde la aplicación (obs. 382) | N | Hoy lo regenera el script de diseño, no la aplicación |
+| 36 | 2.4 | Plantillas automáticas y motor por eventos | P | Motor `asiento_proyectar` y DSL por hechos en la base (DDL v0.10, migración 0002, T123–T128); falta la API y la UI de plantillas |
+| 37 | 2.4 | Caso integral regenerado por el motor de plantillas desde la aplicación (obs. 382) | P | `caso_integral_v10.py`: los 21 asientos los genera el motor desde operaciones y eventos reales y se comparan con el oráculo (0 diferencias); falta que la API de documentos invoque el motor al confirmar |
 | 38 | 2.4 | ME y TC | N | Solo la validación NX122 en la base |
 | 39 | 2.5 | Login y selector de empresa | H | Capturas 01 y 02 |
 | 40 | 2.5 | Menú dinámico por módulos contratados | H | main.jsx; /auth/sesion entrega los módulos |
@@ -60,5 +60,5 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 46 | Transversal | Pruebas de integración para todos los endpoints | P | 23 de 35 endpoints tienen archivo |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |
 | 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 21 pantallas, alta de rol y rechazo de permiso sensible |
-| 49 | 2.1 | Instalación en Windows | P | MANUAL_INSTALACION §6 y scripts/preparar_bd.ps1; no ejecutado en un equipo Windows |
+| 49 | 2.1 | Instalación en Windows | H | Ejecutada por Pablo el 24/11 (PostgreSQL 16.16, Python 3.14.5, `INICIAR_NEXIA.bat`): base creada, migraciones aplicadas, empresa de prueba e ingreso a la pantalla. Corregidos en el lanzador: detección de Python, claves con teclas especiales, mensaje de clave rechazada |
 | 50 | 0 · R4 | Fusión a main con etiqueta estable | P | Fusión 25cd964 en main (CI en verde); etiqueta v0.9 creada, pero su envío a GitHub lo rechazó la política del entorno (403) |

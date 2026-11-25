@@ -1,25 +1,27 @@
-# Avance · Fase 2 · corte 24/11/2026
+# Avance · Fase 2 · corte 25/11/2026
 
-Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada, DDL v0.9). CI en GitHub Actions en verde. El porcentaje es el número de ítems de `CHECKLIST_FASE2.md` con evidencia verificable dividido entre el total de ítems de la etapa. Los ítems no pesan lo mismo, así que el porcentaje es indicativo; lo que vale es la lista de faltantes.
+Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.10 = v0.9 + migración 0002 (motor de plantillas, obs. 382). CI en GitHub Actions en verde. El porcentaje es el número de ítems de `CHECKLIST_FASE2.md` con evidencia verificable dividido entre el total de ítems de la etapa. Los ítems no pesan lo mismo, así que el porcentaje es indicativo; lo que vale es la lista de faltantes.
 
 | Etapa | Terminado | En desarrollo o parcial | No iniciado | % con evidencia |
 |---|---|---|---|---|
 | 0 · R4 | Cerrada definitivamente; fusionada a main (25cd964) | Etiqueta v0.9 sin publicar en GitHub (403 del entorno) | — | 94 % (15/16) |
-| 2.1 Infraestructura | Estructura, stack, Alembic ≡ DDL, credenciales fuera del repositorio, pruebas, CI, respaldo y restauración probados | Docker escrito y no ejecutado; Windows documentado y no ejecutado | — | 80 % (8/10) |
+| 2.1 Infraestructura | Estructura, stack, Alembic ≡ DDL (0001 + 0002), credenciales fuera del repositorio, pruebas, CI, respaldo y restauración probados, instalación en Windows ejecutada por Pablo | Docker escrito y no ejecutado | — | 90 % (9/10) |
 | 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros | Seguridad (roles, permisos, usuarios y asignación con API y pantallas; faltan quitar, revocar y altas de usuarios), licencias (sin pantalla), maestros (solo consulta) | Configuración general | 50 % (4/8) |
 | 2.3 Plataforma | Documentos, eventos, auditoría, kárdex y costos en la base, con el caso integral | Conciliación (sin prueba de API); periodos operativos | API de escritura de documentos, kárdex y costos | 50 % (3/6) |
-| 2.4 Contabilidad | Asiento manual idempotente, contabilización inmutable, extorno, cierre de periodo, diario, mayor y balance con pruebas | Plan (falta validarlo, P-23), plantillas (sin API) | Caso integral desde la aplicación (obs. 382); ME y TC | 56 % (5/9) |
+| 2.4 Contabilidad | Asiento manual idempotente, contabilización inmutable, extorno, cierre de periodo, diario, mayor y balance con pruebas | Plan (falta validarlo, P-23); motor de plantillas en la base con el caso integral regenerado por él (falta que la API de documentos lo invoque al confirmar, y la API y UI de plantillas); ME y TC en el motor (reexpresión y cancelación por partidas; falta API y UI) | — | 56 % (5/9) |
 | 2.5 Interfaz | Login, selector, menú por módulos, tablero, contabilidad, trazabilidad | Mantenimiento (terceros y cuentas) | Exportación a Excel y PDF | 71 % (5/7) |
 
 ## Pruebas
 
 | Suite | Resultado |
 |---|---|
-| Diseño, DDL v0.9 | 121 de 121 (dos corridas) |
+| Diseño, DDL v0.10 | 127 de 127 (T123–T128 del motor; dos corridas) |
+| Diseño, DDL v0.9 (verificado) | 121 de 121 |
 | Diseño, DDL v0.8 (verificado) | 119 de 119 |
 | Diseño, DDL v0.7 (verificado) | 117 de 117 |
 | Diseño, DDL v0.6 (entregado a R4) | 105 de 105 |
-| Caso integral v0.9 | 26 pasos, sin diferencias, igual al oráculo |
+| Caso integral v0.10 | 26 pasos; los 21 asientos los genera el motor; 0 diferencias con el oráculo contable; conciliación y oráculo de cifras sin diferencias |
+| Caso integral v0.9 (regresión) | 26 pasos, sin diferencias, igual al oráculo |
 | Interfaz (prueba funcional) | 21 pantallas sin error; alta y rechazo desde la pantalla |
 | Backend | 146 de 146 |
 | Endpoints con prueba de integración | 23 de 35 |
@@ -31,10 +33,11 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada, DDL v0.9). C
 | 12 endpoints sin prueba de integración (consultas de plataforma, listados de cuentas, periodos y asientos) | Media: funcionan en el recorrido con capturas, pero sin prueba que lo fije | Siguiente paso del plan |
 | El límite de intentos de login vive en la memoria del proceso | Baja con un solo proceso | Pasarlo a la base antes de producción |
 | Docker no se ha ejecutado | Media | Probarlo en una máquina con Docker |
+| El control NX122 «total declarado = total contabilizado» obliga al módulo a declarar el total de un asiento compuesto que no conoce de antemano (P-49) | Media: en el caso lo declara el oráculo, no el motor | Rediseñarlo con los contratos de fase 3 |
 
 No hay errores críticos de seguridad abiertos conocidos.
 
-## Avance por componente (24/11, tras la fusión)
+## Avance por componente (25/11)
 
 Cada columna se marca solo si hay evidencia verificable:
 - **Diseño:** DDL y pruebas de diseño.
@@ -53,6 +56,6 @@ Nada tiene aceptación funcional todavía.
 | Documentos, numeración, estados, eventos, líneas y fuentes | Hecho | En la base | Solo consulta y trazabilidad | Diseño | — | API de registro y confirmación de documentos |
 | Kárdex, lotes, motor de costos, conciliación | Hecho | En la base | Solo consulta | Diseño y caso integral | — | API de escritura |
 | Contabilidad manual: asientos, extorno, periodos, diario, mayor, balance | Hecho | Hecho | Hecho | Hecho | — | ME y TC, exportación a Excel y PDF, saldos por anexo |
-| Motor de plantillas (obs. 382) | Hecho (DSL, selección, guardas) | Falta la proyección | — | — | — | Proyección de reglas sobre el evento y regeneración de los 26 pasos |
+| Motor de plantillas (obs. 382) | Hecho (DSL por hechos, v0.10) | Hecho (`asiento_proyectar`, cuenta del objeto, reclasificación, ME por partidas) | Parcial: lo invoca el caso integral; la API todavía no confirma documentos | Hecho (T123–T128; caso v10 con 0 diferencias) | — | Invocarlo desde la API al confirmar documentos; API y pantalla de plantillas; validación contable de las plantillas por Pablo (P-48) |
 | Interfaz | — | 21 pantallas | Hecho | Recorrido automatizado | — | Filtros, paginación, exportación, tablero ejecutivo |
-| Infraestructura: CI, migraciones, respaldo | Hecho | Hecho | — | Hecho | — | Docker y Windows ejecutados |
+| Infraestructura: CI, migraciones, respaldo, instalación Windows | Hecho | Hecho | Windows ejecutado por Pablo (PostgreSQL 16.16, Python 3.14.5) | Hecho | — | Docker ejecutado |

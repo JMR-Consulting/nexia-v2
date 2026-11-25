@@ -79,6 +79,8 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 |---|---|---|---|---|
 | P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
+| P-48 | Validar los criterios contables del motor de plantillas: reexpresión solo de cuentas 1x y 4x en ME; cancelación en ME por partidas FIFO al valor en libros; diferencia de cambio a 776101 / 676101; el gasto de una diferencia de factura de un servicio de la partida se imputa al centro de costo de la partida (tejido). Las plantillas del caso integral son configuración de referencia, no el plan de la empresa | Pablo | Aceptación funcional de Contabilidad (2.4) | Abierto |
+| P-49 | El control NX122 (DDL v0.7) exige que el total declarado en las líneas de asiento del documento sea el total contabilizado; con asientos compuestos que genera el motor (comercial + costo), el módulo no conoce ese total de antemano. Rediseñarlo (por concepto o por hecho) junto con los contratos de fase 3 | Claude | Contratos de fase 3 (§8) | Abierto |
 
 ## Resueltos
 

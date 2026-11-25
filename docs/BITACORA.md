@@ -215,3 +215,32 @@
 - CI: la prueba de respaldo falló en GitHub porque el ejecutor trae pg_dump 17 y el servidor es 16 (`transaction_timeout`). Ahora `respaldo.py` exige el cliente de la misma versión mayor que el servidor y el CI instala el cliente 16 desde PGDG. CI en verde.
 - Paquete de prueba para Windows: `INICIAR_NEXIA.bat` (entorno de Python y dependencias) y `iniciar_nexia.py`. El lanzador pide la clave de PostgreSQL, crea la base `nexia_demo`, migra, crea la empresa de prueba con claves elegidas por el usuario, genera una clave al azar para `nexia_app` y abre el navegador. `distribucion/armar_paquete_prueba.sh` arma el ZIP. Lanzador probado en Linux (primera vez y segundo arranque); el .bat no se ha ejecutado en Windows.
 
+
+## 2026-11-24 · Prueba en Windows (equipo de Pablo)
+
+- Hecho: Pablo instaló PostgreSQL 16.16 (EDB) y Python 3.14.5 (gestor de instalación de Python) y ejecutó `INICIAR_NEXIA.bat`. Base `nexia_demo` creada, migraciones aplicadas, empresa de prueba creada e ingreso a la pantalla de NEX.IA en `localhost:8000`.
+- Falló y se corrigió en el lanzador:
+  - `where python` encontraba el acceso directo de Microsoft Store: ahora prueba `py -3` y luego `python`, y verifica que respondan.
+  - `getpass` en Windows dejaba pasar las teclas especiales (teclado numérico sin Bloq Num) dentro de la clave: lectura propia que las descarta o las convierte en dígitos; la clave rechazada se vuelve a pedir hasta 3 veces (el mensaje de PostgreSQL en español no lo podía leer psycopg2).
+  - El archivo de error ya no guarda los datos de conexión.
+  - Acceso desde el celular en la misma red Wi-Fi con código QR.
+- Las 3.13 recientes de python.org solo traen código fuente: el instructivo pide 3.13 o 3.14. Las dependencias tienen ruedas para Windows con 3.14.
+- Sigue: obs. 382.
+
+## 2026-11-25 · Observación 382: motor de plantillas (DDL v0.10, migración 0002)
+
+- Hecho:
+  - `asiento_proyectar`: genera el asiento automático del evento con la plantilla vigente desde los hechos del evento (datos del documento publicados por el módulo, kárdex valorizado, libro de costos, reclasificaciones de cuenta del objeto, saldos en ME y cálculos de gastos y cuadre). DSL cerrado ampliado en `plantilla_linea`.
+  - Cuenta contable del objeto de costo con historia (`objeto_costo_cuenta`) y reclasificación con evento; centro de costo del objeto; destino 9x por centro de costo; cuentas de compra y variación por rubro; variación de la producción por cuenta.
+  - ME: reexpresión de cuentas 1x y 4x y cancelación por partidas FIFO al valor en libros.
+  - Primera migración posterior a la fusión (0002); DDL v0.10 = v0.9 + 0002; diccionario v0.10; diferencia v0.9 → v0.10.
+  - `caso_integral_v10.py`: ya no registra asientos; los 21 asientos de los 26 pasos los genera el motor y se comparan automáticamente con el oráculo contable.
+- Verificado:
+  - Caso v10: 0 diferencias con el oráculo contable, conciliación sin diferencias en cada paso, oráculo de cifras coincide. Prueba de mutación: cambiar una cuenta de una plantilla detiene el caso en el paso 7.
+  - Diseño v0.10: 127 de 127 en dos corridas (T123–T128 nuevas). Suites v0.9, v0.8, v0.7 y v0.6 sobre su DDL: 121, 119, 117 y 105. Caso v09 sin diferencias.
+  - Backend: 146 de 146 con la base creada por Alembic 0001 + 0002; equivalencia con el DDL v0.10.
+- Falló y se corrigió:
+  - Las líneas de un mismo hecho salían en orden distinto entre corridas (T125): los hechos se recorren en orden cronológico.
+  - La reexpresión con documento en moneda funcional no se detectaba si no había hechos: se valida antes de proyectar (NX140).
+- Pendiente: P-48 (criterios contables del motor, Pablo) y P-49 (control NX122 con asientos compuestos, fase 3).
+- Sigue: invocar el motor desde la API al confirmar documentos (2.3) y API y pantalla de plantillas.
