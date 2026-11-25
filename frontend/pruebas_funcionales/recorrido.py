@@ -13,10 +13,11 @@ from playwright.sync_api import sync_playwright
 RUTAS = {'tablero': None, 'usuarios': 'Usuarios', 'roles': 'Roles y permisos', 'terceros': None, 'items': 'Productos y servicios', 'rubros': 'Rubros',
          'unidades': 'Unidades de medida', 'centros': 'Centros de costo', 'almacenes': 'Almacenes', 'documentos': None, 'kardex': 'Kárdex',
          'costos': 'Libro de costos', 'conciliacion': None, 'auditoria': 'Auditoría', 'asientos': 'Asientos', 'diario': None, 'mayor': None,
-         'balance': None, 'cuentas': None, 'periodos': 'Periodos contables', 'asiento-nuevo': None}
+         'balance': None, 'cuentas': None, 'periodos': 'Periodos contables', 'asiento-nuevo': None,
+         'plantillas': 'Plantillas de asiento', 'documento-contable': 'Documento contable por plantilla', 'diferencia-cambio': 'Diferencia de cambio al cierre'}
 
 # pantallas que en una empresa recién configurada ya tienen datos propios
-CON_DATOS = {'usuarios', 'roles', 'cuentas', 'periodos', 'unidades', 'centros'}
+CON_DATOS = {'usuarios', 'roles', 'cuentas', 'periodos', 'unidades', 'centros', 'plantillas'}
 
 
 def main(url, correo, clave, capturas=None):
@@ -51,8 +52,31 @@ def main(url, correo, clave, capturas=None):
         pg.click('text=Otorgar'); pg.wait_for_timeout(900)
         if 'falta la aprobación' not in ' '.join(pg.locator('.error').all_inner_texts()):
             fallas.append(('roles', 'no se mostró el rechazo del permiso sensible sin aprobación', []))
+        # documento contable por plantilla: el motor genera el asiento desde la pantalla (v0.10)
+        ruc = '20' + str(uuid.uuid4().int)[:9]
+        pg.evaluate("""async (ruc) => { const t = sessionStorage.getItem('nexia_token');
+            await fetch('/api/terceros', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + t},
+              body: JSON.stringify({tipo_documento: '6', numero_documento: ruc, nombre: 'Proveedor del recorrido', es_proveedor: true, es_cliente: false, es_trabajador: false, es_taller: false})}) }""", ruc)
+        pg.goto(f'{url}/#/documento-contable'); pg.wait_for_timeout(900)
+        pg.locator('select').nth(0).select_option(label='servicio por pagar'); pg.wait_for_timeout(300)
+        pg.locator('select').nth(1).select_option(label=f'Proveedor del recorrido ({ruc})')
+        pg.fill('label:has-text("Glosa") input', 'Servicio registrado en el recorrido')
+        for etq, v in (('Base', '100'), ('IGV', '18'), ('Total', '118')):
+            pg.fill(f'label:has-text("{etq}") input[type=number]', v)
+        pg.click('text=Registrar y confirmar'); pg.wait_for_timeout(1200)
+        if 'Asiento generado' not in pg.locator('.contenido').inner_text() or pg.locator('table tbody tr').count() != 4:
+            fallas.append(('documento-contable', 'no se generó el asiento desde la pantalla', pg.locator('.error').all_inner_texts()))
+        elif capturas:
+            pg.screenshot(path=f'{capturas}/recorrido_documento_generado.png')
+        # diferencia de cambio sin saldos en ME: no registra nada y lo dice
+        pg.goto(f'{url}/#/diferencia-cambio'); pg.wait_for_timeout(700)
+        pg.fill('label:has-text("TC compra") input', '3.8'); pg.fill('label:has-text("TC venta") input', '3.81')
+        pg.click('text=Calcular y contabilizar'); pg.wait_for_timeout(1000)
+        if 'No hay saldos en moneda extranjera' not in pg.locator('.contenido').inner_text():
+            fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
-    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; fallas: {fallas or "ninguna"}')
+    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; '
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

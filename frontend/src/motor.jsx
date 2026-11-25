@@ -4,7 +4,7 @@ import { api, soles } from './api.js'
 import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
 const nombreEvento = (t) => t.replace(/^contabilidad\./, '').replaceAll('_', ' ')
-const etiqueta = (k) => ({ igv: 'IGV', tc_compra: 'TC compra', tc_venta: 'TC venta' }[k] || k.replaceAll('_', ' '))
+const etiqueta = (k) => ({ igv: 'IGV', tc_compra: 'TC compra', tc_venta: 'TC venta' }[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replaceAll('_', ' '))
 const HECHO = { dato: 'importe del documento', kardex: 'kárdex', costo: 'libro de costos', reclasificacion: 'reclasificación', reexpresion: 'saldo en ME', calculo: 'cálculo' }
 const CUENTA = { fija: '', cuenta_hecho: 'cuenta reexpresada', proceso_objeto: 'cuenta del objeto', objeto_variacion: 'variación del objeto', cuenta_anterior: 'cuenta anterior',
   centro_costo_destino: 'destino del centro de costo', rubro_existencia: 'existencia del rubro', rubro_compra: 'compra del rubro', rubro_variacion: 'variación del rubro', rubro_consumo: 'consumo del rubro' }
