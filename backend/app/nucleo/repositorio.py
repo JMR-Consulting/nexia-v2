@@ -3,29 +3,41 @@ from sqlalchemy.engine import Connection
 
 from app.db import fila, filas
 
-COLS_TERCERO = ("id::text AS id, tipo_documento, numero_documento, nombre, es_cliente, es_proveedor, es_trabajador, es_taller")
+COLS_TERCERO = ("t.id::text AS id, t.tipo_documento, t.numero_documento, t.nombre, t.es_cliente, t.es_proveedor, t.es_trabajador, t.es_taller, "
+                "p.estado AS sunat_estado, p.condicion AS sunat_condicion")
+# D-095: estado y condición vigentes según el último padrón de SUNAT cargado (solo para RUC); NULL si no figura
+PADRON = "LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento"
 
 
 def terceros(conn: Connection, buscar: str | None, limite: int, desde: int) -> list[dict]:
-    return filas(conn, f"""SELECT {COLS_TERCERO} FROM tercero
-                           WHERE (CAST(:b AS text) IS NULL OR nombre ILIKE '%' || CAST(:b AS text) || '%' OR numero_documento LIKE CAST(:b AS text) || '%')
-                           ORDER BY nombre, numero_documento LIMIT :l OFFSET :d""", b=buscar, l=limite, d=desde)
+    return filas(conn, f"""SELECT {COLS_TERCERO} FROM tercero t {PADRON}
+                           WHERE (CAST(:b AS text) IS NULL OR t.nombre ILIKE '%' || CAST(:b AS text) || '%' OR t.numero_documento LIKE CAST(:b AS text) || '%')
+                           ORDER BY t.nombre, t.numero_documento LIMIT :l OFFSET :d""", b=buscar, l=limite, d=desde)
 
 
 def tercero(conn: Connection, tercero_id: str) -> dict | None:
-    return fila(conn, f'SELECT {COLS_TERCERO} FROM tercero WHERE id = CAST(:i AS uuid)', i=tercero_id)
+    return fila(conn, f'SELECT {COLS_TERCERO} FROM tercero t {PADRON} WHERE t.id = CAST(:i AS uuid)', i=tercero_id)
 
 
 def crear_tercero(conn: Connection, d: dict) -> dict:
-    return fila(conn, f"""INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente, es_proveedor, es_trabajador, es_taller)
+    nuevo = fila(conn, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente, es_proveedor, es_trabajador, es_taller)
                           VALUES (app_empresa_id(), :tipo_documento, :numero_documento, :nombre, :es_cliente, :es_proveedor, :es_trabajador, :es_taller)
-                          RETURNING {COLS_TERCERO}""", **d)
+                          RETURNING id::text AS id""", **d)
+    return tercero(conn, nuevo['id'])
 
 
 def actualizar_tercero(conn: Connection, tercero_id: str, d: dict) -> dict | None:
-    return fila(conn, f"""UPDATE tercero SET nombre = :nombre, es_cliente = :es_cliente, es_proveedor = :es_proveedor,
+    hecho = fila(conn, """UPDATE tercero SET nombre = :nombre, es_cliente = :es_cliente, es_proveedor = :es_proveedor,
                           es_trabajador = :es_trabajador, es_taller = :es_taller
-                          WHERE id = CAST(:i AS uuid) RETURNING {COLS_TERCERO}""", i=tercero_id, **d)
+                          WHERE id = CAST(:i AS uuid) RETURNING id::text AS id""", i=tercero_id, **d)
+    return tercero(conn, hecho['id']) if hecho else None
+
+
+def padron_ruc(conn: Connection, ruc: str) -> dict | None:
+    """Datos del RUC en el último padrón reducido de SUNAT cargado (D-095)."""
+    return fila(conn, """SELECT p.ruc, p.razon_social, p.estado, p.condicion, p.ubigeo, p.direccion,
+                                (SELECT to_char(max(cargado_en) AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') FROM padron_sunat_carga) AS padron_al
+                         FROM padron_sunat p WHERE p.ruc = :r""", r=ruc)
 
 
 def maestro(conn: Connection, nombre: str) -> list[dict]:

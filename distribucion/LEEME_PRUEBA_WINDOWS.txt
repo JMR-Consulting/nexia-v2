@@ -10,9 +10,16 @@ Para probar:
   prueba, y le pide el correo y la clave del administrador y del supervisor. Luego abre el navegador en
   http://localhost:8000. Para detener, cierre la ventana negra.
 
-Que se puede probar: inicio de sesion, tablero, terceros, plan de cuentas, periodos, asientos manuales, extorno,
-libro diario, libro mayor, balance de comprobacion, trazabilidad, usuarios, roles y permisos.
-Aun no: registro de documentos operativos (compras, almacen, produccion), motor de plantillas, exportacion a Excel/PDF.
+Padron de SUNAT (clientes y proveedores):
+  Al arrancar, si el padron reducido del RUC no es del dia, pregunta si se actualiza (S). Lo descarga de SUNAT
+  (unos 300 MB) y lo carga en unos minutos. En Terceros, al escribir un RUC se completa la razon social y se ve su
+  estado y condicion de domicilio; si no esta ACTIVO o es NO HABIDO, aparece un aviso en rojo. Si no hay internet,
+  NEX.IA arranca igual con el padron anterior.
+
+Que se puede probar: inicio de sesion, tablero, terceros (con el padron de SUNAT), plan de cuentas, periodos, asientos manuales, extorno,
+libro diario, libro mayor, balance de comprobacion, trazabilidad, usuarios, roles y permisos, documento por plantilla,
+diferencia de cambio y plantillas de asiento.
+Aun no: registro de documentos operativos (compras, almacen, produccion), exportacion a Excel/PDF.
 
 Notas:
   - Cada arranque genera una clave nueva al azar para el rol nexia_app de PostgreSQL. No use este servidor para otra

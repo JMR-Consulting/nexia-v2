@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, periodoActual, soles } from './api.js'
 import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
@@ -30,6 +30,48 @@ export function Tablero({ sesion }) {
   )
 }
 
+// D-095: estado y condición del RUC según el padrón de SUNAT cargado; se avisa si no está ACTIVO o HABIDO
+const observado = (estado, condicion) => estado !== 'ACTIVO' || condicion !== 'HABIDO'
+const fechaPe = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
+
+function EstadoSunat({ t }) {
+  if (t.tipo_documento !== '6') return null
+  if (!t.sunat_estado) return <span className="etiqueta">No figura en el padrón</span>
+  return <span className={`etiqueta ${observado(t.sunat_estado, t.sunat_condicion) ? 'observado' : 'habido'}`}>{t.sunat_estado} · {t.sunat_condicion}</span>
+}
+
+function ConsultaSunat({ form, setForm }) {
+  const [sunat, setSunat] = useState(null)
+  const ruc = form.tipo_documento === '6' && /^[0-9]{11}$/.test(form.numero_documento) ? form.numero_documento : null
+  useEffect(() => {
+    setSunat(null)
+    if (!ruc) return
+    let vigente = true
+    api(`/sunat/ruc/${ruc}`).then((d) => {
+      if (!vigente) return
+      setSunat({ datos: d })
+      if (!form.id) setForm((f) => (f.nombre ? f : { ...f, nombre: d.razon_social }))
+    }).catch((ex) => vigente && setSunat({ error: ex }))
+    return () => { vigente = false }
+  }, [ruc])
+  if (!ruc || !sunat) return null
+  if (sunat.error) {
+    const texto = sunat.error.estado === 404
+      ? 'El RUC no figura en el padrón de SUNAT cargado: puede ser un RUC muy reciente o el padrón no está actualizado. Verifíquelo en la consulta RUC de SUNAT.'
+      : sunat.error.message
+    return <div className="aviso">{texto}</div>
+  }
+  const d = sunat.datos
+  return (
+    <div className={`aviso ${observado(d.estado, d.condicion) ? 'grave' : 'conforme'}`}>
+      <b>SUNAT</b> (padrón al {fechaPe(d.padron_al)}): {d.razon_social} · <b>{d.estado}</b> · <b>{d.condicion}</b>
+      {d.direccion && <> · {d.direccion}</>}
+      {observado(d.estado, d.condicion) && <div>Contribuyente con RUC no activo o domicilio no habido: verifique antes de registrar operaciones con él.</div>}
+      {form.nombre !== d.razon_social && <div><button type="button" className="secundario" onClick={() => setForm((f) => ({ ...f, nombre: d.razon_social }))}>Usar la razón social de SUNAT</button></div>}
+    </div>
+  )
+}
+
 export function Terceros() {
   const [buscar, setBuscar] = useState('')
   const { datos, error, cargar } = useDatos('/terceros', { buscar }, [buscar])
@@ -43,7 +85,7 @@ export function Terceros() {
         const { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } = form
         await api(`/terceros/${form.id}`, { metodo: 'PUT', cuerpo: { nombre, es_cliente, es_proveedor, es_trabajador, es_taller } })
       } else {
-        const { id, ...cuerpo } = form
+        const { id, sunat_estado, sunat_condicion, ...cuerpo } = form
         await api('/terceros', { metodo: 'POST', cuerpo })
       }
       setForm(null); cargar()
@@ -67,13 +109,14 @@ export function Terceros() {
             <label>Número<input disabled={!!form.id} value={form.numero_documento} onChange={(e) => setForm({ ...form, numero_documento: e.target.value })} required /></label>
             <label style={{ flex: 1 }}>Nombre o razón social<input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required /></label>
           </div>
+          <ConsultaSunat form={form} setForm={setForm} />
           <div className="fila">{[casilla('es_cliente', 'Cliente'), casilla('es_proveedor', 'Proveedor'), casilla('es_trabajador', 'Trabajador'), casilla('es_taller', 'Taller')]}</div>
           <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => setForm(null)}>Cancelar</button></div>
         </form>
       )}
       <Error error={error} />
       <Tabla filas={datos} alClic={(t) => setForm(t)} columnas={[{ campo: 'tipo_documento', titulo: 'Tipo' }, { campo: 'numero_documento', titulo: 'Documento' },
-        { campo: 'nombre', titulo: 'Nombre' }, { campo: 'roles', titulo: 'Rol', ver: roles }]} />
+        { campo: 'nombre', titulo: 'Nombre' }, { campo: 'roles', titulo: 'Rol', ver: roles }, { campo: 'sunat', titulo: 'SUNAT', ver: (t) => <EstadoSunat t={t} /> }]} />
     </>
   )
 }

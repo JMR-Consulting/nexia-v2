@@ -32,7 +32,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 18 | 2.2 | Roles, permisos y segregación en la base | H | T99–T101 |
 | 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles (listar, crear, otorgar), catálogo de permisos, usuarios y asignación de roles: 6 endpoints con pruebas, pantallas «Roles y permisos» y «Usuarios» (capturas 07, 08). Falta quitar roles, revocar permisos, alta de usuarios y emitir aprobaciones desde la UI |
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
-| 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla |
+| 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla; RUC verificado con el padrón de SUNAT (D-095, test_get_sunat_ruc) |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |
 | 23 | 2.2 | Configuración general | N | Pendiente |
 | 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas, valorizadas y con fuente auténtica (370, 374, 383–386) | H | DDL v0.9, T01–T122 |

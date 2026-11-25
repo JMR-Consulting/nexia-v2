@@ -20,6 +20,13 @@ def ruc_nuevo() -> str:
     return f'20{next(_seq) % 1_000_000_000:09d}'
 
 
+def ruc_padron() -> str:
+    """RUC con dígito verificador válido y prefijo 209 (no usado por otras pruebas) para filas del padrón de SUNAT, que es global."""
+    from app.comun.ruc import ruc_valido
+    base = f'209{random.randint(0, 9_999_999):07d}'
+    return next(base + str(d) for d in range(10) if ruc_valido(base + str(d)))
+
+
 def correo_nuevo(prefijo='usuario') -> str:
     return f'{prefijo}.{uuid.uuid4().hex[:10]}@prueba.pe'
 

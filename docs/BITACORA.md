@@ -262,3 +262,16 @@
   - Pantallas: «Documento por plantilla», «Diferencia de cambio», «Plantillas de asiento» (consulta y detalle con las reglas en lenguaje contable).
 - Verificado: backend 171/171 (25 nuevas en 4 archivos de integración); recorrido funcional 24 pantallas sin fallas, con el documento por plantilla y la diferencia de cambio desde la pantalla, sobre una instalación de prueba creada con la versión anterior y actualizada por el lanzador (migración 0002 y configuración completada sin perder datos).
 - Pendiente: versionado de plantillas (cerrar la vigencia de la versión publicada) y editor de plantillas en la pantalla; reporte de saldos en ME por documento.
+
+## 2026-11-25 · Clientes y proveedores conectados con SUNAT (D-095)
+
+- Pedido de Pablo: la creación de clientes y proveedores debe tener conexión con SUNAT. Fuente elegida (recomendación aceptada): padrón reducido del RUC que SUNAT publica cada día; la API privada para DNI queda como opción (P-51). Bloqueo de proveedores no activos o no habidos: sin respuesta; se asumió solo avisar en la fase 2 (P-50).
+- Hecho:
+  - Migración 0003 (DDL v0.11): `padron_sunat` y `padron_sunat_carga`, globales, solo lectura para nexia_app. Diccionario v0.11 (64 tablas) y diferencia v0.10 → v0.11.
+  - `scripts/importar_padron_sunat.py`: descarga de SUNAT o archivo local, lectura por partes y COPY, reemplazo en una transacción (si falla, queda el padrón anterior). Un millón de filas en 7 s con 35 MB de memoria (≈ 2 minutos para el padrón completo). El lanzador lo ofrece si el padrón no es del día; si no hay internet, arranca igual.
+  - API: `GET /api/sunat/ruc/{ruc}`; terceros con `sunat_estado` y `sunat_condicion` vigentes; el alta exige el dígito verificador del RUC.
+  - Pantalla de terceros: consulta automática al escribir el RUC, completa la razón social, aviso en rojo si el RUC no está activo o el domicilio no es habido, columna SUNAT en la lista.
+- Pruebas adaptadas (documentado): los RUC de prueba de terceros tenían dígito verificador inválido y se cambiaron por RUC válidos; los cuerpos de terceros incluyen los dos campos nuevos. No se quitó ninguna verificación.
+- Verificado: backend 195 de 195 (24 nuevas: integración, unitarias del dígito verificador y del lector del padrón, módulo de la carga); equivalencia Alembic ≡ DDL v0.11; recorrido funcional 24 pantallas sin fallas con el alta de tercero desde el padrón y el rechazo de un RUC inválido.
+- No verificado aquí: la descarga real desde www2.sunat.gob.pe (el entorno no llega a SUNAT); se verifica en la PC de Pablo al arrancar el lanzador.
+- Sigue: P-50 y P-51 con Pablo; pendientes de §3.1.

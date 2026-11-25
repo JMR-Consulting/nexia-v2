@@ -80,6 +80,8 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
 | P-49 | El control NX122 (DDL v0.7) exige que el total declarado en las líneas de asiento del documento sea el total contabilizado; con asientos compuestos que genera el motor (comercial + costo), el módulo no conoce ese total de antemano. Rediseñarlo (por concepto o por hecho) junto con los contratos de fase 3 | Claude | Contratos de fase 3 (§8) | Abierto |
+| P-50 | ¿Se bloquea registrar compras con un proveedor cuyo RUC no está ACTIVO o cuyo domicilio está NO HABIDO, o solo se avisa? En la fase 2 se asumió solo avisar (D-095) | Pablo | Compras (fase 3) | Abierto |
+| P-51 | API privada de consulta de RUC y DNI en línea (proveedor, costo por consulta o suscripción): complementa el padrón para DNI de personas naturales y RUC muy recientes | Pablo | Opcional; no detiene fases | Abierto |
 
 ## Resueltos
 

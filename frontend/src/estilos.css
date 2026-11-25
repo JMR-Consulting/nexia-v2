@@ -50,3 +50,9 @@ tr.clic { cursor: pointer; } tr.clic:hover { background: #f0f4fb; }
 .empresas button { display: block; width: 100%; text-align: left; margin-bottom: 8px; background: #fff; color: var(--texto); border-color: var(--borde); }
 .empresas button:hover { border-color: var(--oro); }
 .nota { color: var(--tenue); margin: -6px 0 14px; font-size: 14px; }
+.etiqueta.habido { background: #e7f5ee; color: var(--verde); }
+.etiqueta.observado { background: #fdecea; color: var(--rojo); }
+.aviso { margin: 8px 0; padding: 8px 12px; border-radius: 6px; background: #f4f6fa; font-size: 13px; line-height: 1.5; }
+.aviso.conforme { background: #e7f5ee; }
+.aviso.grave { background: #fdecea; color: var(--rojo); }
+.aviso button { margin-top: 6px; }

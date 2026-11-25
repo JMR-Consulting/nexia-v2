@@ -5,6 +5,7 @@ ejecuta un flujo de escritura desde la pantalla (crear un rol). No guarda creden
 
 Uso: python recorrido.py <url> <correo> <clave> [carpeta_capturas]
 """
+import random
 import sys
 import uuid
 
@@ -18,6 +19,13 @@ RUTAS = {'tablero': None, 'usuarios': 'Usuarios', 'roles': 'Roles y permisos', '
 
 # pantallas que en una empresa recién configurada ya tienen datos propios
 CON_DATOS = {'usuarios', 'roles', 'cuentas', 'periodos', 'unidades', 'centros', 'plantillas'}
+
+
+def ruc_valido_al_azar():
+    """RUC con dígito verificador de SUNAT (módulo 11), como exige el alta de terceros desde v0.11."""
+    base = '20' + ''.join(random.choice('0123456789') for _ in range(8))
+    resto = 11 - sum(int(d) * p for d, p in zip(base, (5, 4, 3, 2, 7, 6, 5, 4, 3, 2))) % 11
+    return base + str(resto % 10)
 
 
 def main(url, correo, clave, capturas=None):
@@ -53,7 +61,7 @@ def main(url, correo, clave, capturas=None):
         if 'falta la aprobación' not in ' '.join(pg.locator('.error').all_inner_texts()):
             fallas.append(('roles', 'no se mostró el rechazo del permiso sensible sin aprobación', []))
         # documento contable por plantilla: el motor genera el asiento desde la pantalla (v0.10)
-        ruc = '20' + str(uuid.uuid4().int)[:9]
+        ruc = ruc_valido_al_azar()
         pg.evaluate("""async (ruc) => { const t = sessionStorage.getItem('nexia_token');
             await fetch('/api/terceros', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + t},
               body: JSON.stringify({tipo_documento: '6', numero_documento: ruc, nombre: 'Proveedor del recorrido', es_proveedor: true, es_cliente: false, es_trabajador: false, es_taller: false})}) }""", ruc)
@@ -68,6 +76,19 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('documento-contable', 'no se generó el asiento desde la pantalla', pg.locator('.error').all_inner_texts()))
         elif capturas:
             pg.screenshot(path=f'{capturas}/recorrido_documento_generado.png')
+        # alta de proveedor con el padrón de SUNAT (D-095): el RUC 20131312955 debe estar cargado en el padrón de la base de prueba
+        pg.goto(f'{url}/#/terceros'); pg.wait_for_timeout(700)
+        pg.click('text=Nuevo tercero'); pg.fill('label:has-text("Número") input', '20131312955'); pg.wait_for_timeout(1200)
+        aviso = pg.locator('.aviso').inner_text() if pg.locator('.aviso').count() else ''
+        nombre = pg.locator('label:has-text("Nombre o razón social") input').input_value()
+        if 'SUNAT' not in aviso or not nombre:
+            fallas.append(('terceros', 'la consulta al padrón de SUNAT no completó la razón social', [aviso]))
+        elif capturas:
+            pg.screenshot(path=f'{capturas}/recorrido_tercero_sunat.png')
+        pg.fill('label:has-text("Número") input', '20131312954'); pg.wait_for_timeout(600)
+        pg.click('text=Guardar'); pg.wait_for_timeout(800)
+        if 'dígito verificador' not in ' '.join(pg.locator('.error').all_inner_texts()):
+            fallas.append(('terceros', 'no se rechazó un RUC con dígito verificador inválido', []))
         # diferencia de cambio sin saldos en ME: no registra nada y lo dice
         pg.goto(f'{url}/#/diferencia-cambio'); pg.wait_for_timeout(700)
         pg.fill('label:has-text("TC compra") input', '3.8'); pg.fill('label:has-text("TC venta") input', '3.81')
@@ -76,7 +97,7 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
     print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; '
-          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; fallas: {fallas or "ninguna"}')
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT y RUC inválido rechazado; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

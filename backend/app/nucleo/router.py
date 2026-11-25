@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.comun.errores import ErrorNegocio
+from app.comun.ruc import ruc_valido
 from app.comun.sesion import token_actual
 from app.db import transaccion
 from app.nucleo import repositorio as repo
@@ -37,6 +38,8 @@ def _validar_documento(d: TerceroNuevo) -> None:
     largo = {'1': 8, '6': 11}
     if d.tipo_documento in largo and (len(d.numero_documento) != largo[d.tipo_documento] or not d.numero_documento.isdigit()):
         raise ErrorNegocio(422, 'DATOS', f'el documento tipo {d.tipo_documento} exige {largo[d.tipo_documento]} dígitos')
+    if d.tipo_documento == '6' and not ruc_valido(d.numero_documento):
+        raise ErrorNegocio(422, 'DATOS', 'el RUC no es válido: no cumple el dígito verificador de SUNAT')
 
 
 @router.get('/terceros')
@@ -69,6 +72,18 @@ def cambiar_tercero(datos: TerceroCambio, tercero_id: str = Path(pattern=UUID_RE
     if not t:
         raise ErrorNegocio(404, 'NO_EXISTE', 'tercero inexistente')
     return t
+
+
+@router.get('/sunat/ruc/{ruc}')
+def consultar_ruc(ruc: str = Path(pattern=r'^[0-9]{11}$'), token: str = Depends(token_actual)):
+    """D-095: razón social, estado, condición y domicilio fiscal del RUC según el padrón reducido de SUNAT cargado."""
+    if not ruc_valido(ruc):
+        raise ErrorNegocio(422, 'DATOS', 'el RUC no es válido: no cumple el dígito verificador de SUNAT')
+    with transaccion(token) as conn:
+        datos = repo.padron_ruc(conn, ruc)
+    if not datos:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'el RUC no figura en el padrón de SUNAT cargado')
+    return datos
 
 
 @router.get('/maestros/{nombre}')

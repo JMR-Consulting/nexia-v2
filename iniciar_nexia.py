@@ -7,6 +7,7 @@
 
 No usa datos simulados: todo lo que vea en pantalla es lo que usted registre.
 """
+import datetime
 import getpass
 import os
 import secrets
@@ -104,6 +105,25 @@ def clave_nueva(texto):
         return a
 
 
+def padron_sunat(c):
+    """D-095: ofrece actualizar el padrón reducido del RUC de SUNAT si no se cargó hoy. Si falla, NEX.IA arranca igual."""
+    from importar_padron_sunat import actualizar, padron_vigente
+    fecha, registros = padron_vigente(c)
+    c.rollback()
+    hoy = datetime.date.today()
+    if fecha == hoy:
+        print(f'Padrón de SUNAT del día ({registros:,} contribuyentes).')
+        return
+    estado = f'última carga {fecha:%d/%m/%Y}' if fecha else 'aún no se ha cargado'
+    if preguntar(f'\nPadrón de SUNAT para clientes y proveedores ({estado}). ¿Actualizarlo ahora? Tarda unos minutos (S/N)', 'S').strip().upper() != 'S':
+        return
+    try:
+        actualizar(c)
+    except (Exception, SystemExit) as e:
+        c.rollback()
+        print(f'  No se pudo actualizar el padrón ({e}). NEX.IA funciona igual; se ofrecerá de nuevo en el próximo arranque.')
+
+
 def main():
     print('NEX.IA v2 · arranque de prueba\n')
     host = preguntar('Servidor PostgreSQL', 'localhost')
@@ -165,6 +185,7 @@ def main():
     for (eid,) in k.fetchall():
         completar(c, eid)
     c.commit()
+    padron_sunat(c)
     c.close()
     entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
                    NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')

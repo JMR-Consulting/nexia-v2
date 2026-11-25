@@ -1,12 +1,12 @@
 # Avance · Fase 2 · corte 25/11/2026
 
-Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.10 = v0.9 + migración 0002 (motor de plantillas, obs. 382). CI en GitHub Actions en verde. El porcentaje es el número de ítems de `CHECKLIST_FASE2.md` con evidencia verificable dividido entre el total de ítems de la etapa. Los ítems no pesan lo mismo, así que el porcentaje es indicativo; lo que vale es la lista de faltantes.
+Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.11 = v0.9 + migraciones 0002 (motor de plantillas, obs. 382) y 0003 (padrón de SUNAT, D-095). CI en GitHub Actions en verde. El porcentaje es el número de ítems de `CHECKLIST_FASE2.md` con evidencia verificable dividido entre el total de ítems de la etapa. Los ítems no pesan lo mismo, así que el porcentaje es indicativo; lo que vale es la lista de faltantes.
 
 | Etapa | Terminado | En desarrollo o parcial | No iniciado | % con evidencia |
 |---|---|---|---|---|
 | 0 · R4 | Cerrada definitivamente; fusionada a main (25cd964) | Etiqueta v0.9 sin publicar en GitHub (403 del entorno) | — | 94 % (15/16) |
 | 2.1 Infraestructura | Estructura, stack, Alembic ≡ DDL (0001 + 0002), credenciales fuera del repositorio, pruebas, CI, respaldo y restauración probados, instalación en Windows ejecutada por Pablo | Docker escrito y no ejecutado | — | 90 % (9/10) |
-| 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros | Seguridad (roles, permisos, usuarios y asignación con API y pantallas; faltan quitar, revocar y altas de usuarios), licencias (sin pantalla), maestros (solo consulta) | Configuración general | 50 % (4/8) |
+| 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros con verificación en el padrón de SUNAT | Seguridad (roles, permisos, usuarios y asignación con API y pantallas; faltan quitar, revocar y altas de usuarios), licencias (sin pantalla), maestros (solo consulta) | Configuración general | 50 % (4/8) |
 | 2.3 Plataforma | Documentos, eventos, auditoría, kárdex y costos en la base, con el caso integral | Conciliación (sin prueba de API); periodos operativos | API de escritura de documentos, kárdex y costos | 50 % (3/6) |
 | 2.4 Contabilidad | Asiento manual idempotente, contabilización inmutable, extorno, cierre de periodo, diario, mayor y balance con pruebas | Plan (falta validarlo, P-23); motor de plantillas en la base con el caso integral regenerado por él (falta que la API de documentos lo invoque al confirmar, y la API y UI de plantillas); ME y TC en el motor (reexpresión y cancelación por partidas; falta API y UI) | — | 56 % (5/9) |
 | 2.5 Interfaz | Login, selector, menú por módulos, tablero, contabilidad, trazabilidad | Mantenimiento (terceros y cuentas) | Exportación a Excel y PDF | 71 % (5/7) |
@@ -22,9 +22,9 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.10 =
 | Diseño, DDL v0.6 (entregado a R4) | 105 de 105 |
 | Caso integral v0.10 | 26 pasos; los 21 asientos los genera el motor; 0 diferencias con el oráculo contable; conciliación y oráculo de cifras sin diferencias |
 | Caso integral v0.9 (regresión) | 26 pasos, sin diferencias, igual al oráculo |
-| Interfaz (prueba funcional) | 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento y diferencia de cambio |
-| Backend | 171 de 171 |
-| Endpoints con prueba de integración | 27 de 39 |
+| Interfaz (prueba funcional) | 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento, diferencia de cambio y alta de tercero con el padrón de SUNAT |
+| Backend | 195 de 195 |
+| Endpoints con prueba de integración | 28 de 40 |
 
 ## Errores pendientes
 

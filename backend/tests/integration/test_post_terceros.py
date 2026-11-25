@@ -1,21 +1,22 @@
-from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, ruc_padron, token, usuario_con_rol
 
 
 def test_crear_tercero_persiste_en_la_empresa_de_la_sesion(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.post('/api/terceros', headers=cabecera(token(cliente, e['admin'])),
-                     json={'tipo_documento': '6', 'numero_documento': '20601234567', 'nombre': 'Tejeduría Lima S.A.C.', 'es_proveedor': True})
+                     json={'tipo_documento': '6', 'numero_documento': '20601234565', 'nombre': 'Tejeduría Lima S.A.C.', 'es_proveedor': True})
     cuerpo = r.json()
     assert r.status_code == 201
-    assert cuerpo == {'id': cuerpo['id'], 'tipo_documento': '6', 'numero_documento': '20601234567', 'nombre': 'Tejeduría Lima S.A.C.',
-                      'es_cliente': False, 'es_proveedor': True, 'es_trabajador': False, 'es_taller': False}
+    assert cuerpo == {'id': cuerpo['id'], 'tipo_documento': '6', 'numero_documento': '20601234565', 'nombre': 'Tejeduría Lima S.A.C.',
+                      'es_cliente': False, 'es_proveedor': True, 'es_trabajador': False, 'es_taller': False,
+                      'sunat_estado': None, 'sunat_condicion': None}
     assert ejecutar(url_admin_bd, 'SELECT empresa_id::text, nombre FROM tercero WHERE id = %s', (cuerpo['id'],)) == [(e['id'], 'Tejeduría Lima S.A.C.')]
 
 
 def test_crear_tercero_duplicado_responde_409(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    datos = {'tipo_documento': '6', 'numero_documento': '20601234568', 'nombre': 'Proveedor uno'}
+    datos = {'tipo_documento': '6', 'numero_documento': '20111111112', 'nombre': 'Proveedor uno'}
     cliente.post('/api/terceros', headers=cabecera(t), json=datos)
     r = cliente.post('/api/terceros', headers=cabecera(t), json=datos)
     assert r.status_code == 409
@@ -26,11 +27,11 @@ def test_crear_tercero_duplicado_responde_409(cliente, url_admin_bd):
 def test_el_mismo_documento_puede_existir_en_otra_empresa(cliente, url_admin_bd):
     a = empresa(url_admin_bd)
     b = empresa(url_admin_bd)
-    datos = {'tipo_documento': '6', 'numero_documento': '20601234569', 'nombre': 'Cliente común'}
+    datos = {'tipo_documento': '6', 'numero_documento': '20601234573', 'nombre': 'Cliente común'}
     ra = cliente.post('/api/terceros', headers=cabecera(token(cliente, a['admin'])), json=datos)
     rb = cliente.post('/api/terceros', headers=cabecera(token(cliente, b['admin'])), json=datos)
     assert (ra.status_code, rb.status_code) == (201, 201)
-    assert ejecutar(url_admin_bd, 'SELECT count(DISTINCT empresa_id) FROM tercero WHERE numero_documento = %s', ('20601234569',)) == [(2,)]
+    assert ejecutar(url_admin_bd, 'SELECT count(DISTINCT empresa_id) FROM tercero WHERE numero_documento = %s', ('20601234573',)) == [(2,)]
 
 
 def test_ruc_con_longitud_invalida_responde_422(cliente, url_admin_bd):
@@ -77,3 +78,26 @@ def test_usuario_sin_permiso_de_maestros_responde_403_y_no_persiste(cliente, url
     assert r.status_code == 403
     assert r.json() == {'codigo': 'NX011', 'mensaje': 'cambiar tercero exige el permiso nucleo.maestro.administrar (367)'}
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tercero WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_ruc_con_digito_verificador_invalido_responde_422_y_no_persiste(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    r = cliente.post('/api/terceros', headers=cabecera(token(cliente, e['admin'])), json={'tipo_documento': '6', 'numero_documento': '20601234567', 'nombre': 'X'})
+    assert r.status_code == 422
+    assert r.json() == {'codigo': 'DATOS', 'mensaje': 'el RUC no es válido: no cumple el dígito verificador de SUNAT'}
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tercero WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_proveedor_de_baja_y_no_habido_se_registra_con_su_estado_sunat(cliente, url_admin_bd):
+    # D-095: en la fase 2 el estado del padrón solo se informa; el bloqueo de compras se decide con Compras (P-50)
+    e = empresa(url_admin_bd)
+    ruc = ruc_padron()
+    ejecutar(url_admin_bd, "INSERT INTO padron_sunat (ruc, razon_social, estado, condicion) VALUES (%s, 'TEXTILES CERRADOS S.A.C.', 'BAJA DE OFICIO', 'NO HABIDO')", (ruc,))
+    r = cliente.post('/api/terceros', headers=cabecera(token(cliente, e['admin'])),
+                     json={'tipo_documento': '6', 'numero_documento': ruc, 'nombre': 'TEXTILES CERRADOS S.A.C.', 'es_proveedor': True})
+    cuerpo = r.json()
+    assert r.status_code == 201
+    assert cuerpo == {'id': cuerpo['id'], 'tipo_documento': '6', 'numero_documento': ruc, 'nombre': 'TEXTILES CERRADOS S.A.C.',
+                      'es_cliente': False, 'es_proveedor': True, 'es_trabajador': False, 'es_taller': False,
+                      'sunat_estado': 'BAJA DE OFICIO', 'sunat_condicion': 'NO HABIDO'}
+    assert ejecutar(url_admin_bd, 'SELECT estado, condicion FROM padron_sunat WHERE ruc = %s', (ruc,)) == [('BAJA DE OFICIO', 'NO HABIDO')]
