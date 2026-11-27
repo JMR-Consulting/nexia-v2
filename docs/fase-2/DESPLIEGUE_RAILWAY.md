@@ -21,6 +21,7 @@ Las claves las escribe Pablo en el panel; no van al chat ni al repositorio.
 ```
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 NEXIA_APP_CLAVE=<40 caracteres al azar; botón "Generate" de Railway>
+NEXIA_CLAVE_CIFRADO=<48 caracteres al azar; cifra las credenciales SIRE (D-106). No cambiarla después: las credenciales guardadas dejarían de leerse>
 NEXIA_EMPRESA_RUC=20608231359
 NEXIA_EMPRESA_RAZON=JMR CONSULTING ASSOCIATION S.A.C.
 NEXIA_ADMIN_CORREO=<correo de Pablo>

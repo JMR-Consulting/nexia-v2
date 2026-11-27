@@ -13,6 +13,7 @@ class Configuracion(BaseSettings):
     horas_sesion: int = 12
     intentos_login_por_minuto: int = 5
     frontend_dist: str = ''
+    clave_cifrado: str = ''          # llave de las credenciales SIRE (D-106); solo en el panel del servidor
 
 
 @lru_cache

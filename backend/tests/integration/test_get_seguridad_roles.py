@@ -9,7 +9,7 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
     assert r.json() == [
         {'id': ids['administrador'], 'codigo': 'administrador', 'usuarios': 1,
          'permisos': ['configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar',
-                      'costos.configuracion.administrar', 'nucleo.maestro.administrar', 'seguridad.rol.administrar']},
+                      'costos.configuracion.administrar', 'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'seguridad.rol.administrar']},
         {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
          'permisos': ['compras.comprobante.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',

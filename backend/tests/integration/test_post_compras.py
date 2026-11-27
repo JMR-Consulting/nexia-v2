@@ -158,7 +158,7 @@ def test_sin_permiso_de_registrar_compras_no_queda_nada(cliente, url_admin_bd):
     c = usuario_con_rol(url_admin_bd, e['id'], 'consulta')
     r = cliente.post('/api/compras', headers=cabecera(token(cliente, c)), json=_factura(m))
     assert r.status_code == 403
-    assert r.json() == {'codigo': 'NX034', 'mensaje': 'sin permiso compras.comprobante.registrar'}
+    assert r.json() == {'codigo': 'NX011', 'mensaje': 'se requiere el permiso compras.comprobante.registrar (367)'}
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM compra WHERE empresa_id = %s', (e['id'],)) == [(0,)]
 
 

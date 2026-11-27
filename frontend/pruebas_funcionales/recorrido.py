@@ -7,6 +7,7 @@ Uso: python recorrido.py <url> <correo> <clave> [carpeta_capturas]
 """
 import random
 import sys
+import datetime
 import uuid
 
 from playwright.sync_api import sync_playwright
@@ -154,6 +155,26 @@ def main(url, correo, clave, capturas=None):
                 fallas.append(('compras', 'el asiento de la compra no tiene las cuentas esperadas', [texto[:300]]))
             elif capturas:
                 pg.screenshot(path=f'{capturas}/recorrido_compra_asiento.png')
+        # D-104: propuesta SIRE subida como archivo; la factura recién registrada concilia y la que falta pasa a borrador
+        hoy = datetime.date.today()
+        titulos = ('RUC|Apellidos y Nombres o Razón social|Periodo|CAR SUNAT|Fecha de emisión|Fecha Vcto/Pago|Tipo CP/Doc.|Serie del CDP|Año|'
+                   'Nro CP o Doc. Nro Inicial (Rango)|Nro Final (Rango)|Tipo Doc Identidad|Nro Doc Identidad|Apellidos Nombres/ Razón  Social|'
+                   'BI Gravado DG|IGV / IPM DG|BI Gravado DGNG|IGV / IPM DGNG|BI Gravado DNG|IGV / IPM DNG|Valor Adq. NG|ISC|ICBPER|Otros Trib/ Cargos|'
+                   'Total CP|Moneda|Tipo de Cambio')
+        fila = lambda serie, num, base, igv, total: (f'20000000001|EMPRESA|{hoy:%Y%m}|CAR|{hoy:%d/%m/%Y}||01|{serie}|{hoy.year}|{num}||6|{ruc}|'
+                                                     f'Proveedor del recorrido|{base}|{igv}|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|{total}|PEN|')
+        archivo = '\n'.join([titulos, fila('F001', sufijo_num, '1000.00', '180.00', '1180.00'), fila('F002', sufijo_num, '200.00', '36.00', '236.00')]) + '\n'
+        pg.goto(f'{url}/#/sire-compras'); pg.wait_for_timeout(1000)
+        pg.set_input_files('input[type=file]', files=[{'name': 'propuesta.txt', 'mimeType': 'text/plain', 'buffer': archivo.encode('utf-8')}]); pg.wait_for_timeout(1500)
+        texto = pg.locator('.contenido').inner_text()
+        if 'Archivo: 2 comprobantes' not in texto or 'Conciliados 1' not in texto.replace('\n', ' '):
+            fallas.append(('sire', 'la propuesta SIRE no se cargó o no concilió la factura registrada', [texto[:400]]))
+        else:
+            pg.click('button:has-text("Crear borrador")'); pg.wait_for_timeout(1500)
+            if 'Borrador creado' not in pg.locator('.contenido').inner_text():
+                fallas.append(('sire', 'no se creó el borrador desde la propuesta', pg.locator('.error').all_inner_texts()))
+            elif capturas:
+                pg.screenshot(path=f'{capturas}/recorrido_sire_conciliacion.png')
         # alta de proveedor con el padrón de SUNAT (D-095): el RUC 20131312955 debe estar cargado en el padrón de la base de prueba
         pg.goto(f'{url}/#/terceros'); pg.wait_for_timeout(700)
         pg.click('text=Nuevo tercero'); pg.fill('label:has-text("Número") input', '20131312955'); pg.wait_for_timeout(1200)
@@ -185,7 +206,7 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
     print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; factura de compra registrada con su asiento; '
-          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado, aviso de proveedor no habido y conciliación SIRE con borrador; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

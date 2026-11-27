@@ -346,3 +346,11 @@
 - Pruebas adaptadas (documentado): configuración inicial con Compras y Ventas (sesión, roles, plantillas: 7 en lugar de 2) y líneas de asiento con `anexo`. Nuevas: 40 (registro, confirmación, consultas, catálogos y cálculo). Backend 311 de 311; recorrido sin fallas con una factura registrada desde la pantalla y su asiento.
 - Pendientes nuevos: P-57 (redondeo de la detracción), P-58 (anexo en el asiento manual).
 - Sigue: 3.9 SIRE (credenciales cifradas, descarga, conciliación, bandeja por revisar) y 3.5 Ventas.
+
+## 2026-11-27 · Conexión con SUNAT SIRE para compras (D-106)
+
+- Hecho: migración 0008 (DDL v0.16, diccionario v0.16); credenciales SIRE cifradas por empresa; descarga de la propuesta RCE/RVIE desde SUNAT y carga alternativa del archivo descargado del portal; conciliación de la propuesta con las compras registradas; bandeja «Conciliación SIRE» que crea borradores con sugerencia (ítem y centro de costo del último comprobante del proveedor) para revisión y confirmación; pantalla «Credenciales SIRE».
+- Corregido en el camino: el borrador desde SIRE no pedía el permiso de registrar compras (un usuario de consulta podía crearlo); ahora `_registrar` exige el permiso siempre. La prueba de permiso de POST /api/compras se ajustó al código NX011 que ahora responde (documentado).
+- Pruebas adaptadas (documentado): permisos del administrador con `nucleo.sire.administrar` (sesión y roles); equivalencia con DDL v0.16. Nuevas: 34 (credenciales, propuestas, archivo, conciliación, borrador, lector y conciliación pura). Backend 345 de 345; recorrido sin fallas con la propuesta subida como archivo, una factura conciliada y otra creada en borrador.
+- No verificable aquí: la llamada real a SUNAT (P-59). En Railway se debe definir NEXIA_CLAVE_CIFRADO (mínimo 32 caracteres) antes de registrar credenciales.
+- Sigue: 3.5 Ventas (alcance registro, plantillas §4.2) con su conciliación RVIE.

@@ -34,6 +34,17 @@ export async function api(ruta, { metodo = 'GET', cuerpo, params, cabeceras = {}
   return datos
 }
 
+// Envío de un archivo (formulario multipart) con la sesión vigente
+export async function subir(ruta, campos, archivo) {
+  const f = new FormData()
+  Object.entries(campos).forEach(([k, v]) => f.append(k, v))
+  f.append('archivo', archivo)
+  const r = await fetch(new URL('/api' + ruta, window.location.origin), { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: f })
+  const datos = await r.json().catch(() => null)
+  if (!r.ok) throw new ErrorApi(r.status, datos)
+  return datos
+}
+
 // D-099: descarga de un reporte exportado (Excel o PDF) con la sesión vigente
 export async function descargar(ruta, params) {
   const url = new URL('/api' + ruta, window.location.origin)

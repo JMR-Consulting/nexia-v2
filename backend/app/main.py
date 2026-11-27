@@ -16,6 +16,7 @@ from app.compras.router import router as compras
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
 from app.contabilidad.router import router as contabilidad
 from app.nucleo.router import router as nucleo
+from app.nucleo.sire_router import router as sire
 from app.plataforma.router import router as plataforma
 from app.seguridad.roles_router import router as roles
 from app.seguridad.router import router as seguridad
@@ -41,7 +42,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, sire):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

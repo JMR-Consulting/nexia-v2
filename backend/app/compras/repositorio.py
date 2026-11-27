@@ -19,6 +19,10 @@ COMPRA = """SELECT c.documento_id::text AS id, td.codigo AS tipo_interno, c.tipo
             JOIN catalogo_sunat cs ON cs.catalogo = 'tabla10' AND cs.codigo = c.tipo_comprobante"""
 
 
+def exigir_permiso(conn: Connection) -> None:
+    valor(conn, "SELECT _exigir_permiso('compras.comprobante.registrar')")
+
+
 def tasa(conn: Connection, concepto: str, codigo: str, fecha: str) -> dict | None:
     return fila(conn, """SELECT tasa, monto_minimo FROM tasa_tributaria WHERE concepto = :c AND codigo = :k AND vigencia @> CAST(:f AS date)""",
                 c=concepto, k=codigo, f=fecha)
@@ -101,3 +105,48 @@ def catalogos(conn: Connection, fecha: str) -> dict:
             'motivos_nota_credito': cat('cat09'), 'motivos_nota_debito': cat('cat10'), 'afectaciones': [x for x in cat('cat07') if x['codigo'] != '40'],
             'detracciones': filas(conn, """SELECT codigo, descripcion, tasa, monto_minimo FROM tasa_tributaria
                                            WHERE concepto = 'detraccion' AND vigencia @> CAST(:f AS date) ORDER BY codigo""", f=fecha)}
+
+
+# ---- Conciliación con la propuesta SIRE (RCE) y bandeja de revisión (D-104) ----
+def sire_compras(conn: Connection, periodo: str) -> list[dict]:
+    return filas(conn, """SELECT id::text AS id, tipo_documento_contraparte, documento_contraparte, nombre_contraparte, tipo_comprobante, serie, numero,
+                                 fecha_emision::text AS fecha_emision, moneda, tipo_cambio, base_gravada, igv, no_gravado, otros, total
+                          FROM sire_comprobante WHERE libro = 'compras' AND periodo = :p
+                          ORDER BY fecha_emision, documento_contraparte, serie, numero""", p=periodo)
+
+
+def sire_compra(conn: Connection, sire_id: str) -> dict | None:
+    return fila(conn, """SELECT id::text AS id, tipo_documento_contraparte, documento_contraparte, nombre_contraparte, tipo_comprobante, serie, numero,
+                                fecha_emision, moneda, tipo_cambio, base_gravada, igv, no_gravado, otros, total
+                         FROM sire_comprobante WHERE libro = 'compras' AND id = CAST(:i AS uuid)""", i=sire_id)
+
+
+def compras_para_conciliar(conn: Connection, periodo: str, claves: list[str]) -> list[dict]:
+    """Compras del periodo contable y las de otros periodos que la propuesta trae (por RUC, tipo, serie y número)."""
+    return filas(conn, """SELECT c.documento_id::text AS id, t.numero_documento AS documento_contraparte, c.tipo_comprobante, c.serie, c.numero,
+                                 c.fecha_emision::text AS fecha_emision, c.base_gravada, c.igv, c.total, d.estado, c.origen,
+                                 to_char(d.fecha_operativa, 'YYYY-MM') AS periodo, t.nombre AS nombre_contraparte
+                          FROM compra c JOIN documento d ON d.empresa_id = c.empresa_id AND d.id = c.documento_id
+                          JOIN tercero t ON t.empresa_id = c.empresa_id AND t.id = c.proveedor_id
+                          WHERE d.estado <> 'anulado' AND (to_char(d.fecha_operativa, 'YYYY-MM') = :p
+                                OR t.numero_documento || '|' || c.tipo_comprobante || '|' || c.serie || '|' || c.numero = ANY(:k))""", p=periodo, k=claves)
+
+
+def sugerencia(conn: Connection, documento: str) -> dict | None:
+    """Ítem y centro de costo de la última línea comprada al mismo proveedor."""
+    return fila(conn, """SELECT l.item_id::text AS item_id, cc.codigo AS centro_costo FROM compra c
+                         JOIN tercero t ON t.empresa_id = c.empresa_id AND t.id = c.proveedor_id
+                         JOIN documento d ON d.empresa_id = c.empresa_id AND d.id = c.documento_id
+                         JOIN compra_linea l ON l.empresa_id = c.empresa_id AND l.documento_id = c.documento_id
+                         LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
+                         WHERE t.numero_documento = :doc AND d.estado = 'confirmado'
+                         ORDER BY d.fecha_operativa DESC, c.fecha_emision DESC, l.linea LIMIT 1""", doc=documento)
+
+
+def tercero_por_documento(conn: Connection, documento: str) -> str | None:
+    return valor(conn, 'SELECT id::text FROM tercero WHERE numero_documento = :d ORDER BY es_proveedor DESC LIMIT 1', d=documento)
+
+
+def crear_proveedor(conn: Connection, tipo: str, documento: str, nombre: str) -> str:
+    return valor(conn, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_proveedor)
+                          VALUES (app_empresa_id(), :t, :d, :n, true) RETURNING id::text""", t=tipo, d=documento, n=nombre)

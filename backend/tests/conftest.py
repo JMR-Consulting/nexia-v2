@@ -40,6 +40,7 @@ _crear_base()
 usuario_host = URL_BD.split('@', 1)[1]
 os.environ['NEXIA_DATABASE_URL'] = f'postgresql+psycopg2://nexia_app:{CLAVE_APP}@{usuario_host}'
 os.environ['NEXIA_INTENTOS_LOGIN_POR_MINUTO'] = '5'
+os.environ['NEXIA_CLAVE_CIFRADO'] = secrets.token_hex(24)   # llave de prueba al azar (credenciales SIRE)
 sys.path.insert(0, RAIZ)
 
 

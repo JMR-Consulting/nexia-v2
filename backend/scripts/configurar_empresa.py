@@ -20,7 +20,7 @@ from plan_pcge_referencia import AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTA
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
-                      'nucleo.maestro.administrar'],
+                      'nucleo.maestro.administrar', 'nucleo.sire.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar'],
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
@@ -143,9 +143,9 @@ def completar(conn, e):
         if cont and not k.fetchone():
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
-    for p in ('compras.comprobante.registrar', 'ventas.comprobante.registrar'):
-        k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = 'contador'
-                     ON CONFLICT DO NOTHING""", (p, e))
+    for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar')):
+        k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
+                     ON CONFLICT DO NOTHING""", (p, e, rol))
     for codigo, (_, _evento) in TIPOS_COMPRA.items():
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
