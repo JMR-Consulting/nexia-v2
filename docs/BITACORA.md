@@ -310,3 +310,10 @@
 - Pruebas adaptadas (documentado): los cuerpos del diario y del mayor incluyen `comprobante`. Nuevas: 8 de exportación (contenido exacto del Excel, texto del PDF, formato inválido, aislamiento entre empresas). Backend 271 de 271; recorrido con descarga de Excel y PDF sin fallas.
 - Pendiente nuevo: P-54 (PLE de SUNAT).
 - Sigue: Compras y Ventas (fase 3, D-096).
+
+## 2026-11-27 · Contrato de Compras y Ventas v0.1 (D-100)
+
+- Pablo eligió el alcance completo para la primera versión: emitir desde NEX.IA; comprobantes 01, 03, 07, 08, RH y DAM; detracciones, retenciones y percepciones; compras de bienes al kárdex.
+- Hecho: docs/fase-3/CONTRATO_COMPRAS_VENTAS_v0.1.md con documentos y eventos, tasas como configuración (con fuentes), plantillas propuestas, diseño de la facturación electrónica y orden de construcción (3.1 a 3.8).
+- Pendientes: P-51 reformulado (proveedor OSE/PSE, bloquea solo la emisión) y P-55 (validar tasas y plantillas).
+- Sigue: bloque 3.1 (migración 0005: tasas, catálogos SUNAT, tablas de compras) mientras Pablo valida §3 y §4.
