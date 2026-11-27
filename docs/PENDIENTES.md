@@ -84,7 +84,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-52 | Cuenta de Railway a nombre de JMR (plan Hobby, tarjeta, tope de gasto) y proyecto con PostgreSQL conectado al repositorio, para la prueba en línea con JMR Consulting (docs/fase-2/DESPLIEGUE_RAILWAY.md) | Pablo | Prueba en línea; no detiene el desarrollo | Abierto |
 | P-53 | Sumar a una empresa un usuario que ya existe en NEX.IA (consultor con varias empresas): hoy el alta rechaza el correo existente. Opciones: invitación que el usuario acepta, o asignación por correo sin revelar datos | Pablo (criterio) | No detiene la prueba con JMR | Abierto |
 | P-54 | Libros electrónicos PLE de SUNAT (diario 5.1 y 5.2, mayor 6.1, registros de compras y ventas en SIRE): estructura de los archivos y periodo desde el que se exigen a las empresas usuarias | Pablo (criterio tributario) | Ventas y Compras (fase 3) | Abierto |
-| P-55 | Validar las tasas iniciales (IGV, detracciones, retenciones, percepciones, cuarta categoría) y las plantillas y cuentas de Compras y Ventas del contrato v0.1 (§3 y §4); revisar los cambios de detracciones y retenciones anunciados por SUNAT en setiembre de 2026 | Pablo | Compras y Ventas (bloques 3.2, 3.5, 3.7) | Abierto |
 
 ## Resueltos
 
@@ -103,5 +102,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-42 | Reparto de la diferencia tardía de OP-001 | 23/11/2026 | Autorización de la fase 2: sobre las 1,500 prendas, incluidas segundas y saldos, y luego VNR (D-061, D-063) |
 | P-44 | Texto de las observaciones 369–382 de R4 | 24/11/2026 | Recibido en el informe de verificación (`revisiones/R4_2026-11-24_…`); respondidas en `fase-2/RESPUESTA_VERIFICACION_R4.md` |
 | P-48 | Criterios contables del motor de plantillas | 25/11/2026 | Pablo: reexpresión solo de cuentas monetarias de activo y pasivo, TC compra para activos y venta para pasivos (RLIR art. 34 inc. d, cierre SBS); cancelación del documento del voucher a su valor reexpresado; diferencia de cambio a gasto o ingreso financiero; el costo adicional de una factura tardía de servicio va al costo o al inventario (633101 en el centro de costo de la partida, con destino a la 23 y luego a 21 o costo de ventas). D-091 |
+| P-55 | Tasas y plantillas de Compras y Ventas | 27/11/2026 | Pablo: todas validadas (contrato v0.1 §3 y §4) |
 | P-50 | RUC de baja o no habido | 25/11/2026 | Pablo: se avisa, no se bloquea, y toda operación con ese tercero va acompañada del mensaje (D-095) |
 | P-47 | Instrucción cortada en §4.4 | 24/11/2026 | Superada por la instrucción de cierre y fusión del 24/11, que cubre §4.4 (comparación contra el oráculo) |

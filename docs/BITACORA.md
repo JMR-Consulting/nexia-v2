@@ -317,3 +317,10 @@
 - Hecho: docs/fase-3/CONTRATO_COMPRAS_VENTAS_v0.1.md con documentos y eventos, tasas como configuración (con fuentes), plantillas propuestas, diseño de la facturación electrónica y orden de construcción (3.1 a 3.8).
 - Pendientes: P-51 reformulado (proveedor OSE/PSE, bloquea solo la emisión) y P-55 (validar tasas y plantillas).
 - Sigue: bloque 3.1 (migración 0005: tasas, catálogos SUNAT, tablas de compras) mientras Pablo valida §3 y §4.
+
+## 2026-11-27 · P-55 validado y bloque 3.1 (D-101)
+
+- Pablo validó todas las tasas y plantillas del contrato v0.1 (P-55 resuelto). Archivos de usuarios, maestros y exportación copiados a su PC.
+- Hecho: migración 0005 (DDL v0.13, diccionario v0.13: 68 tablas) con tasas tributarias, catálogos SUNAT, guarda de módulo, compra y compra_linea.
+- Verificado: backend completo en verde con la migración; equivalencia Alembic ≡ DDL v0.13.
+- Sigue (3.2): extender el motor con el hecho «línea» (cuenta por rubro de cada línea con su centro de costo), API y pantalla de registro de compras, plantillas de compras.
