@@ -324,3 +324,10 @@
 - Hecho: migración 0005 (DDL v0.13, diccionario v0.13: 68 tablas) con tasas tributarias, catálogos SUNAT, guarda de módulo, compra y compra_linea.
 - Verificado: backend completo en verde con la migración; equivalencia Alembic ≡ DDL v0.13.
 - Sigue (3.2): extender el motor con el hecho «línea» (cuenta por rubro de cada línea con su centro de costo), API y pantalla de registro de compras, plantillas de compras.
+
+## 2026-11-27 · Motor: hecho «línea» (D-102)
+
+- Hecho: migración 0006 (DDL v0.14) que extiende asiento_proyectar con las líneas del evento y amplía los CHECK del DSL; generado desde el texto de 0002 con reemplazos verificados (el resto de la función no cambia).
+- Verificado: regresión 271 de 271 (incluye documento por plantilla y diferencia de cambio, que usan el motor); equivalencia Alembic ≡ DDL v0.14.
+- Pendiente inmediato: pruebas del hecho «línea» con la API de compras (bloque 3.2). Diseño de datos por línea: `base` (cuenta de compra del rubro), `base_bien` (existencia y variación del rubro), `base_destino` (cuenta de destino del centro de costo contra 791101), `igv`.
+- Sigue: cuentas nuevas del contrato en el plan de referencia, tipos de documento y plantillas de compras en `completar`, API POST /api/compras con cálculo de IGV, detracción, percepción y cuarta categoría desde tasa_tributaria, pantalla.
