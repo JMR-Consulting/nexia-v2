@@ -50,12 +50,92 @@ def padron_ruc(conn: Connection, ruc: str) -> dict | None:
 
 def maestro(conn: Connection, nombre: str) -> list[dict]:
     consultas = {
-        'rubros': "SELECT id::text AS id, codigo, nombre, afecta_almacen, metodo_valuacion FROM rubro ORDER BY codigo",
-        'items': """SELECT i.id::text AS id, i.codigo, i.descripcion, i.tipo, i.unidad_base, r.codigo AS rubro
-                    FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id ORDER BY i.codigo""",
+        'rubros': RUBRO + ' ORDER BY r.codigo',
+        'items': ITEM + ' ORDER BY i.codigo',
         'unidades': "SELECT codigo, nombre, magnitud FROM unidad ORDER BY codigo",
-        'centros_costo': "SELECT id::text AS id, codigo, nombre, destino FROM centro_costo ORDER BY codigo",
+        'centros_costo': CENTRO + ' ORDER BY codigo',
         'almacenes': """SELECT a.id::text AS id, a.codigo, a.tipo, count(u.id) AS ubicaciones FROM almacen a
                         LEFT JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id GROUP BY a.id, a.codigo, a.tipo ORDER BY a.codigo""",
     }
     return filas(conn, consultas[nombre])
+
+
+# Mantenimiento de maestros (D-098). El permiso nucleo.maestro.administrar (y contabilidad.plan.administrar para las cuentas
+# del rubro) lo exige la base con sus triggers; aquí solo SQL parametrizado.
+CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino FROM centro_costo"
+RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion,
+                  c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion
+           FROM rubro r LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id"""
+ITEM = """SELECT i.id::text AS id, i.codigo, i.descripcion, i.tipo, i.unidad_base, i.rubro_id::text AS rubro_id, r.codigo AS rubro
+          FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id"""
+CUENTAS_RUBRO = ('cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion')
+
+
+def cuenta_imputable(conn: Connection, codigo: str) -> bool:
+    return fila(conn, "SELECT 1 AS si FROM cuenta WHERE codigo = :c AND imputable AND activa", c=codigo) is not None
+
+
+def unidad_existe(conn: Connection, codigo: str) -> bool:
+    return fila(conn, "SELECT 1 AS si FROM unidad WHERE codigo = :c", c=codigo) is not None
+
+
+def centro(conn: Connection, centro_id: str) -> dict | None:
+    return fila(conn, CENTRO + ' WHERE id = CAST(:i AS uuid)', i=centro_id)
+
+
+def crear_centro(conn: Connection, d: dict) -> dict:
+    n = fila(conn, """INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cuenta_destino)
+                      VALUES (app_empresa_id(), :codigo, :nombre, :destino, :cuenta_destino) RETURNING id::text AS id""", **d)
+    return centro(conn, n['id'])
+
+
+def cambiar_centro(conn: Connection, centro_id: str, d: dict) -> dict | None:
+    n = fila(conn, """UPDATE centro_costo SET nombre = :nombre, destino = :destino, cuenta_destino = :cuenta_destino
+                      WHERE id = CAST(:i AS uuid) RETURNING id::text AS id""", i=centro_id, **d)
+    return centro(conn, n['id']) if n else None
+
+
+def rubro(conn: Connection, rubro_id: str) -> dict | None:
+    return fila(conn, RUBRO + ' WHERE r.id = CAST(:i AS uuid)', i=rubro_id)
+
+
+def _cuentas_rubro(conn: Connection, rubro_id: str, d: dict) -> None:
+    """Cuentas contables del rubro (compra 60, existencia 2x, consumo 6x, variación 61). Sin cuentas y sin fila previa no se crea nada."""
+    if not any(d.get(k) for k in CUENTAS_RUBRO) and not fila(conn, "SELECT 1 AS si FROM rubro_cuenta WHERE rubro_id = CAST(:r AS uuid)", r=rubro_id):
+        return
+    fila(conn, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion)
+                  VALUES (app_empresa_id(), CAST(:r AS uuid), :cuenta_compra, :cuenta_existencia, :cuenta_consumo, :cuenta_variacion)
+                  ON CONFLICT (empresa_id, rubro_id) DO UPDATE SET cuenta_compra = EXCLUDED.cuenta_compra, cuenta_existencia = EXCLUDED.cuenta_existencia,
+                     cuenta_consumo = EXCLUDED.cuenta_consumo, cuenta_variacion = EXCLUDED.cuenta_variacion
+                  RETURNING rubro_id""", r=rubro_id, **{k: d.get(k) for k in CUENTAS_RUBRO})
+
+
+def crear_rubro(conn: Connection, d: dict) -> dict:
+    n = fila(conn, """INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion)
+                      VALUES (app_empresa_id(), :codigo, :nombre, :afecta_almacen, :metodo_valuacion) RETURNING id::text AS id""",
+             **{k: d[k] for k in ('codigo', 'nombre', 'afecta_almacen', 'metodo_valuacion')})
+    _cuentas_rubro(conn, n['id'], d)
+    return rubro(conn, n['id'])
+
+
+def cambiar_rubro(conn: Connection, rubro_id: str, d: dict) -> dict | None:
+    n = fila(conn, "UPDATE rubro SET nombre = :nombre WHERE id = CAST(:i AS uuid) RETURNING id::text AS id", i=rubro_id, nombre=d['nombre'])
+    if not n:
+        return None
+    _cuentas_rubro(conn, rubro_id, d)
+    return rubro(conn, rubro_id)
+
+
+def item(conn: Connection, item_id: str) -> dict | None:
+    return fila(conn, ITEM + ' WHERE i.id = CAST(:i AS uuid)', i=item_id)
+
+
+def crear_item(conn: Connection, d: dict) -> dict:
+    n = fila(conn, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id)
+                      VALUES (app_empresa_id(), :codigo, :descripcion, :tipo, :unidad_base, CAST(:rubro_id AS uuid)) RETURNING id::text AS id""", **d)
+    return item(conn, n['id'])
+
+
+def cambiar_item(conn: Connection, item_id: str, descripcion: str) -> dict | None:
+    n = fila(conn, "UPDATE item SET descripcion = :d WHERE id = CAST(:i AS uuid) RETURNING id::text AS id", i=item_id, d=descripcion)
+    return item(conn, n['id']) if n else None

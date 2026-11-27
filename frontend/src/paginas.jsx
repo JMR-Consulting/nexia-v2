@@ -121,9 +121,46 @@ export function Terceros() {
   )
 }
 
-export function Maestro({ nombre, titulo, columnas }) {
-  const { datos, error } = useDatos(`/maestros/${nombre}`, null, [nombre])
-  return <><h2>{titulo}</h2><Error error={error} /><Tabla filas={datos} columnas={columnas} /></>
+// campos: [{ campo, titulo, tipo: 'texto' | 'opciones' | 'casilla', opciones: [[valor, texto]], alta: true si solo se fija al crear, requerido }]
+export function Maestro({ nombre, titulo, columnas, campos, nota }) {
+  const { datos, error, cargar } = useDatos(`/maestros/${nombre}`, null, [nombre])
+  const [form, setForm] = useState(null)
+  const [errForm, setErrForm] = useState(null)
+  const visibles = (campos || []).filter((f) => !form?.id || !f.alta)
+  const nuevo = () => setForm(Object.fromEntries((campos || []).map((f) => [f.campo, f.tipo === 'casilla' ? false : (f.defecto ?? '')])))
+  const editar = (fila) => setForm(Object.fromEntries([['id', fila.id], ...campos.filter((f) => !f.alta).map((f) => [f.campo, fila[f.campo] ?? ''])]))
+  const guardar = async (e) => {
+    e.preventDefault(); setErrForm(null)
+    const { id, ...resto } = form
+    const cuerpo = Object.fromEntries(Object.entries(resto).map(([k, v]) => [k, v === '' ? null : v]).filter(([k, v]) => v !== null || !campos.find((f) => f.campo === k)?.requerido))
+    try {
+      await api(id ? `/maestros/${nombre}/${id}` : `/maestros/${nombre}`, { metodo: id ? 'PUT' : 'POST', cuerpo })
+      setForm(null); cargar()
+    } catch (ex) { setErrForm(ex) }
+  }
+  const control = (f) => {
+    const v = form[f.campo]
+    const cambiar = (x) => setForm({ ...form, [f.campo]: x })
+    if (f.tipo === 'casilla') return <label key={f.campo} style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={!!v} onChange={(e) => cambiar(e.target.checked)} />{f.titulo}</label>
+    if (f.tipo === 'opciones') return <label key={f.campo}>{f.titulo}<select value={v} required={f.requerido} onChange={(e) => cambiar(e.target.value)}>{!f.requerido && <option value="">—</option>}{f.requerido && <option value="" disabled>— elegir —</option>}{f.opciones.map(([o, t]) => <option key={o} value={o}>{t}</option>)}</select></label>
+    return <label key={f.campo} style={f.ancho ? { flex: 1 } : undefined}>{f.titulo}<input value={v} required={f.requerido} placeholder={f.ejemplo} pattern={f.patron} onChange={(e) => cambiar(e.target.value)} /></label>
+  }
+  const cols = campos ? [...columnas, { campo: 'editar', titulo: '', ver: (fila) => <button className="secundario" onClick={() => editar(fila)}>Editar</button> }] : columnas
+  return (
+    <>
+      <h2>{titulo}</h2>
+      {nota && <p className="nota">{nota}</p>}
+      {campos && !form && <div className="fila"><button onClick={nuevo}>Nuevo</button></div>}
+      {form && (
+        <form className="tarjeta" onSubmit={guardar} style={{ marginBottom: 16 }}>
+          <Error error={errForm} />
+          <div className="fila">{visibles.map(control)}</div>
+          <div className="fila"><button>{form.id ? 'Guardar cambios' : 'Guardar'}</button><button type="button" className="secundario" onClick={() => setForm(null)}>Cancelar</button></div>
+        </form>
+      )}
+      <Error error={error} /><Tabla filas={datos} columnas={cols} />
+    </>
+  )
 }
 
 export function PlanCuentas() {
@@ -446,4 +483,17 @@ export function Usuarios() {
             onClick={() => accion(() => api(`/seguridad/usuarios/${u.id}/roles/${idRol(c)}`, { metodo: 'DELETE' }))}>×</button></span>)) : '—') }]} />
     </>
   )
+}
+
+export function Items() {
+  const rubros = useDatos('/maestros/rubros', null, []).datos || []
+  const unidades = useDatos('/maestros/unidades', null, []).datos || []
+  const c = (campo, titulo) => ({ campo, titulo })
+  return <Maestro nombre="items" titulo="Productos y servicios" nota="La unidad y el rubro se fijan al crear: cambiarlos alteraría el kárdex ya valorizado."
+    columnas={[c('codigo', 'Código'), c('descripcion', 'Descripción'), c('tipo', 'Tipo'), c('unidad_base', 'Unidad'), c('rubro', 'Rubro')]}
+    campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, ejemplo: 'SRV-AUD' }, { campo: 'descripcion', titulo: 'Descripción', requerido: true, ancho: true },
+      { campo: 'tipo', titulo: 'Tipo', tipo: 'opciones', alta: true, requerido: true,
+        opciones: [['servicio', 'Servicio'], ['suministro', 'Suministro'], ['hilo', 'Hilo'], ['tela', 'Tela'], ['avio', 'Avío'], ['prenda', 'Prenda'], ['otro', 'Otro']] },
+      { campo: 'unidad_base', titulo: 'Unidad', tipo: 'opciones', alta: true, requerido: true, opciones: unidades.map((u) => [u.codigo, `${u.codigo} · ${u.nombre}`]) },
+      { campo: 'rubro_id', titulo: 'Rubro', tipo: 'opciones', alta: true, requerido: true, opciones: rubros.map((r) => [r.id, `${r.codigo} · ${r.nombre}`]) }]} />
 }

@@ -6,7 +6,7 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.12 =
 |---|---|---|---|---|
 | 0 · R4 | Cerrada definitivamente; fusionada a main (25cd964) | Etiqueta v0.9 sin publicar en GitHub (403 del entorno) | — | 94 % (15/16) |
 | 2.1 Infraestructura | Estructura, stack, Alembic ≡ DDL (0001 + 0002), credenciales fuera del repositorio, pruebas, CI, respaldo y restauración probados, instalación en Windows ejecutada por Pablo | Docker escrito y no ejecutado | — | 90 % (9/10) |
-| 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros con verificación en el padrón de SUNAT | Seguridad (roles, permisos y usuarios con alta, asignación, retiro y revocación en API y pantallas; faltan aprobaciones desde la UI), licencias (sin pantalla), maestros (solo consulta) | Configuración general | 50 % (4/8) |
+| 2.2 Núcleo | Alta de empresa, autenticación y selector, roles y segregación en la base, terceros con verificación en el padrón de SUNAT | Seguridad (roles, permisos y usuarios con alta, asignación, retiro y revocación en API y pantallas; faltan aprobaciones desde la UI), licencias (sin pantalla), maestros (alta y cambio de centros, rubros e ítems; faltan almacenes) | Configuración general | 50 % (4/8) |
 | 2.3 Plataforma | Documentos, eventos, auditoría, kárdex y costos en la base, con el caso integral | Conciliación (sin prueba de API); periodos operativos | API de escritura de documentos, kárdex y costos | 50 % (3/6) |
 | 2.4 Contabilidad | Asiento manual idempotente, contabilización inmutable, extorno, cierre de periodo, diario, mayor y balance con pruebas | Plan (falta validarlo, P-23); motor de plantillas en la base con el caso integral regenerado por él (falta que la API de documentos lo invoque al confirmar, y la API y UI de plantillas); ME y TC en el motor (reexpresión y cancelación por partidas; falta API y UI) | — | 56 % (5/9) |
 | 2.5 Interfaz | Login, selector, menú por módulos, tablero, contabilidad, trazabilidad | Mantenimiento (terceros y cuentas) | Exportación a Excel y PDF | 71 % (5/7) |
@@ -23,8 +23,8 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.12 =
 | Caso integral v0.10 | 26 pasos; los 21 asientos los genera el motor; 0 diferencias con el oráculo contable; conciliación y oráculo de cifras sin diferencias |
 | Caso integral v0.9 (regresión) | 26 pasos, sin diferencias, igual al oráculo |
 | Interfaz (prueba funcional) | 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento, diferencia de cambio y alta de tercero con el padrón de SUNAT |
-| Backend | 223 de 223 |
-| Endpoints con prueba de integración | 31 de 43 |
+| Backend | 263 de 263 |
+| Endpoints con prueba de integración | 37 de 49 |
 
 ## Errores pendientes
 

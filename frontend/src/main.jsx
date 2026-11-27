@@ -4,7 +4,7 @@ import { api, fijarToken, soles, tokenActual } from './api.js'
 import { Login, SelectorEmpresa } from './acceso.jsx'
 import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
-import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
+import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import './estilos.css'
 
 // Menú: cada entrada declara el módulo que la habilita; lo no contratado no se muestra (D-053)
@@ -31,10 +31,20 @@ function Pagina({ ruta, ir, sesion }) {
     case 'terceros': return <Terceros />
     case 'roles': return <Roles />
     case 'usuarios': return <Usuarios />
-    case 'items': return <Maestro nombre="items" titulo="Productos y servicios" columnas={[c('codigo', 'Código'), c('descripcion', 'Descripción'), c('tipo', 'Tipo'), c('unidad_base', 'Unidad'), c('rubro', 'Rubro')]} />
-    case 'rubros': return <Maestro nombre="rubros" titulo="Rubros" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') })]} />
+    case 'items': return <Items />
+    case 'rubros': return <Maestro nombre="rubros" titulo="Rubros" nota="El código, la valuación y si afecta almacén se fijan al crear. Las cuentas deben ser imputables (6 dígitos)."
+      columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') }),
+        c('cuenta_compra', 'Compra'), c('cuenta_existencia', 'Existencia'), c('cuenta_consumo', 'Consumo'), c('cuenta_variacion', 'Variación')]}
+      campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, patron: '[A-Z0-9_]{1,12}', ejemplo: 'HIL' }, { campo: 'nombre', titulo: 'Nombre', requerido: true, ancho: true },
+        { campo: 'afecta_almacen', titulo: 'Afecta almacén', tipo: 'casilla', alta: true },
+        { campo: 'metodo_valuacion', titulo: 'Valuación', tipo: 'opciones', alta: true, requerido: true, defecto: 'promedio', opciones: [['promedio', 'Promedio'], ['identificacion_especifica', 'Identificación específica']] },
+        ...[['cuenta_compra', 'Cuenta de compra', '602101'], ['cuenta_existencia', 'Cuenta de existencia', '241101'], ['cuenta_consumo', 'Cuenta de consumo', '621101'], ['cuenta_variacion', 'Cuenta de variación', '612101']]
+          .map(([campo, titulo, ejemplo]) => ({ campo, titulo, ejemplo, patron: '[0-9]{6}' }))]} />
     case 'unidades': return <Maestro nombre="unidades" titulo="Unidades de medida" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('magnitud', 'Magnitud')]} />
-    case 'centros': return <Maestro nombre="centros_costo" titulo="Centros de costo" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('destino', 'Destino')]} />
+    case 'centros': return <Maestro nombre="centros_costo" titulo="Centros de costo" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('destino', 'Destino'), c('cuenta_destino', 'Cuenta de destino')]}
+      campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, patron: '[A-Z0-9_]{1,12}', ejemplo: 'AUD' }, { campo: 'nombre', titulo: 'Nombre', requerido: true, ancho: true },
+        { campo: 'destino', titulo: 'Destino', tipo: 'opciones', requerido: true, opciones: [['produccion', 'Producción'], ['administracion', 'Administración'], ['ventas', 'Ventas'], ['financiero', 'Financiero']] },
+        { campo: 'cuenta_destino', titulo: 'Cuenta de destino', ejemplo: '941101', patron: '[0-9]{6}' }]} />
     case 'almacenes': return <Maestro nombre="almacenes" titulo="Almacenes" columnas={[c('codigo', 'Código'), c('tipo', 'Tipo'), c('ubicaciones', 'Ubicaciones', { num: true })]} />
     case 'documentos': return <Documentos ir={ir} />
     case 'documento': return <Trazabilidad id={id} ir={ir} />

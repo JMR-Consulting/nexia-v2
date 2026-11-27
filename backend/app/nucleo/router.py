@@ -1,4 +1,4 @@
-"""Núcleo: terceros (mantenimiento) y consulta de maestros."""
+"""Núcleo: terceros, consulta y mantenimiento de maestros (centros de costo, rubros e ítems)."""
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -90,3 +90,102 @@ def consultar_ruc(ruc: str = Path(pattern=r'^[0-9]{11}$'), token: str = Depends(
 def maestro(nombre: Literal['rubros', 'items', 'unidades', 'centros_costo', 'almacenes'], token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return repo.maestro(conn, nombre)
+
+
+# ---- Mantenimiento de maestros (D-098) ----
+CUENTA = Field(default=None, pattern=r'^[0-9]{6}$')
+
+
+class Estricto(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class CentroCambio(Estricto):
+    nombre: str = Field(min_length=1, max_length=80)
+    destino: Literal['produccion', 'administracion', 'ventas', 'financiero']
+    cuenta_destino: str | None = CUENTA
+
+
+class CentroNuevo(CentroCambio):
+    codigo: str = Field(pattern=r'^[A-Z0-9_]{1,12}$')
+
+
+class RubroCambio(Estricto):
+    nombre: str = Field(min_length=1, max_length=80)
+    cuenta_compra: str | None = CUENTA
+    cuenta_existencia: str | None = CUENTA
+    cuenta_consumo: str | None = CUENTA
+    cuenta_variacion: str | None = CUENTA
+
+
+class RubroNuevo(RubroCambio):
+    codigo: str = Field(pattern=r'^[A-Z0-9_]{1,12}$')
+    afecta_almacen: bool
+    metodo_valuacion: Literal['promedio', 'identificacion_especifica'] = 'promedio'
+
+
+class ItemCambio(Estricto):
+    descripcion: str = Field(min_length=1, max_length=200)
+
+
+class ItemNuevo(ItemCambio):
+    codigo: str = Field(pattern=r'^[A-Za-z0-9._-]{1,40}$')
+    tipo: Literal['hilo', 'tela', 'avio', 'prenda', 'servicio', 'suministro', 'otro']
+    unidad_base: str = Field(pattern=r'^[A-Z0-9]{2,3}$')
+    rubro_id: str = Field(pattern=UUID_RE)
+
+
+def _cuentas(conn, *codigos: str | None) -> None:
+    for c in codigos:
+        if c and not repo.cuenta_imputable(conn, c):
+            raise ErrorNegocio(422, 'DATOS', f'la cuenta {c} no existe en el plan o no es imputable')
+
+
+def _existe(dato, que: str):
+    if dato is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', f'{que} inexistente')
+    return dato
+
+
+@router.post('/maestros/centros_costo', status_code=201)
+def crear_centro(datos: CentroNuevo, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _cuentas(conn, datos.cuenta_destino)
+        return repo.crear_centro(conn, datos.model_dump())
+
+
+@router.put('/maestros/centros_costo/{centro_id}')
+def cambiar_centro(datos: CentroCambio, centro_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _cuentas(conn, datos.cuenta_destino)
+        return _existe(repo.cambiar_centro(conn, centro_id, datos.model_dump()), 'centro de costo')
+
+
+@router.post('/maestros/rubros', status_code=201)
+def crear_rubro(datos: RubroNuevo, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _cuentas(conn, *(getattr(datos, k) for k in repo.CUENTAS_RUBRO))
+        return repo.crear_rubro(conn, datos.model_dump())
+
+
+@router.put('/maestros/rubros/{rubro_id}')
+def cambiar_rubro(datos: RubroCambio, rubro_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _cuentas(conn, *(getattr(datos, k) for k in repo.CUENTAS_RUBRO))
+        return _existe(repo.cambiar_rubro(conn, rubro_id, datos.model_dump()), 'rubro')
+
+
+@router.post('/maestros/items', status_code=201)
+def crear_item(datos: ItemNuevo, token: str = Depends(token_actual)):
+    """La unidad y el rubro no se cambian después: alterarían el kárdex ya valorizado."""
+    with transaccion(token) as conn:
+        if not repo.unidad_existe(conn, datos.unidad_base):
+            raise ErrorNegocio(422, 'DATOS', f'la unidad {datos.unidad_base} no existe')
+        _existe(repo.rubro(conn, datos.rubro_id), 'rubro')
+        return repo.crear_item(conn, datos.model_dump())
+
+
+@router.put('/maestros/items/{item_id}')
+def cambiar_item(datos: ItemCambio, item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return _existe(repo.cambiar_item(conn, item_id, datos.descripcion), 'ítem')

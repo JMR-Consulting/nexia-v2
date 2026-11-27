@@ -33,7 +33,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles (listar, crear, otorgar, revocar), catálogo de permisos, usuarios (alta con rol, asignar y quitar roles): 9 endpoints con pruebas (D-097), pantallas «Roles y permisos» y «Usuarios» con recorrido. Falta emitir aprobaciones desde la UI y sumar usuarios existentes (P-53) |
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla; RUC verificado con el padrón de SUNAT (D-095, test_get_sunat_ruc) |
-| 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |
+| 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Alta y cambio de centros de costo, rubros con cuentas e ítems: 6 endpoints con pruebas (D-098) y pantallas con recorrido. Unidades son un catálogo común. Falta alta de almacenes y ubicaciones (con Compras) |
 | 23 | 2.2 | Configuración general | N | Pendiente |
 | 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas, valorizadas y con fuente auténtica (370, 374, 383–386) | H | DDL v0.9, T01–T122 |
 | 25 | 2.3 | Eventos, auditoría y evidencias en la base | H | DDL v0.6; consulta de auditoría en la UI |
@@ -53,7 +53,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 39 | 2.5 | Login y selector de empresa | H | Capturas 01 y 02 |
 | 40 | 2.5 | Menú dinámico por módulos contratados | H | main.jsx; /auth/sesion entrega los módulos |
 | 41 | 2.5 | Tablero | H | Captura 02 |
-| 42 | 2.5 | Formularios de mantenimiento | P | Solo terceros y cuentas |
+| 42 | 2.5 | Formularios de mantenimiento | P | Terceros, cuentas, centros de costo, rubros, ítems, usuarios y roles; faltan almacenes |
 | 43 | 2.5 | Pantallas contables | H | Capturas 03–05 |
 | 44 | 2.5 | Trazabilidad documental | H | Captura 06 |
 | 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |

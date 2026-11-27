@@ -66,6 +66,34 @@ def main(url, correo, clave, capturas=None):
         fila = pg.locator('tr', has_text=codigo).inner_text()
         if 'nucleo.maestro.administrar' in fila:
             fallas.append(('roles', 'no se revocó el permiso desde la pantalla', [fila]))
+        # maestros desde la pantalla (D-098): rubro de servicios, ítem en ese rubro y centro de costo con su cuenta
+        sufijo = uuid.uuid4().hex[:4].upper().translate(str.maketrans('0123456789', 'GHIJKLMNOP'))
+        pg.goto(f'{url}/#/rubros'); pg.wait_for_timeout(700)
+        pg.click('text=Nuevo'); pg.fill('label:has-text("Código") input', f'S{sufijo}'); pg.fill('label:has-text("Nombre") input', 'Servicios profesionales')
+        pg.click('text=Guardar'); pg.wait_for_timeout(900)
+        if f'S{sufijo}' not in pg.locator('table').inner_text():
+            fallas.append(('rubros', 'el rubro creado no aparece', ' '.join(pg.locator('.error').all_inner_texts())))
+        pg.goto(f'{url}/#/items'); pg.wait_for_timeout(900)
+        pg.click('text=Nuevo'); pg.fill('label:has-text("Código") input', f'SRV-{sufijo}'); pg.fill('label:has-text("Descripción") input', 'Auditoría financiera')
+        pg.locator('label:has-text("Tipo") select').select_option('servicio'); pg.locator('label:has-text("Unidad") select').select_option('ZZ')
+        pg.locator('label:has-text("Rubro") select').select_option(label=f'S{sufijo} · Servicios profesionales')
+        pg.click('text=Guardar'); pg.wait_for_timeout(900)
+        fila = pg.locator('tr', has_text=f'SRV-{sufijo}')
+        if not fila.count():
+            fallas.append(('items', 'el ítem creado no aparece', ' '.join(pg.locator('.error').all_inner_texts())))
+        else:
+            fila.locator('text=Editar').click(); pg.fill('label:has-text("Descripción") input', 'Auditoría financiera anual')
+            pg.click('text=Guardar cambios'); pg.wait_for_timeout(900)
+            if 'Auditoría financiera anual' not in pg.locator('table').inner_text():
+                fallas.append(('items', 'no se guardó la edición del ítem', []))
+            elif capturas:
+                pg.screenshot(path=f'{capturas}/recorrido_items.png')
+        pg.goto(f'{url}/#/centros'); pg.wait_for_timeout(700)
+        pg.click('text=Nuevo'); pg.fill('label:has-text("Código") input', f'C{sufijo}'); pg.fill('label:has-text("Nombre") input', 'Auditoría')
+        pg.locator('label:has-text("Destino") select').select_option('administracion'); pg.fill('label:has-text("Cuenta de destino") input', '941101')
+        pg.click('text=Guardar'); pg.wait_for_timeout(900)
+        if '941101' not in pg.locator('tr', has_text=f'C{sufijo}').inner_text():
+            fallas.append(('centros', 'el centro de costo creado no aparece con su cuenta', ' '.join(pg.locator('.error').all_inner_texts())))
         # alta de usuario con su rol y retiro del rol desde la pantalla (D-097)
         nuevo = f'asistente.{uuid.uuid4().hex[:6]}@prueba.pe'
         pg.goto(f'{url}/#/usuarios'); pg.wait_for_timeout(700)
@@ -125,7 +153,7 @@ def main(url, correo, clave, capturas=None):
         if 'No hay saldos en moneda extranjera' not in pg.locator('.contenido').inner_text():
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
-    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; '
+    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; '
           f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 

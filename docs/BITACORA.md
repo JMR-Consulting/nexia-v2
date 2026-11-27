@@ -296,3 +296,10 @@
 - Verificado: backend 223 de 223 (22 nuevas); recorrido de 24 pantallas sin fallas con alta de usuario, retiro de rol y revocación de permiso.
 - Pendiente nuevo: P-53 (sumar a otra empresa un usuario existente).
 - Sigue: maestros (alta y edición), exportación Excel/PDF; luego Compras y Ventas.
+
+## 2026-11-27 · Maestros: alta y cambio (D-098)
+
+- Hecho: POST y PUT de /api/maestros/centros_costo, /rubros (con cuentas) e /items; GET de maestros con las cuentas del centro y del rubro y el id del rubro del ítem. Pantallas con «Nuevo» y «Editar» (formulario genérico de maestros).
+- Verificado: backend 263 de 263 (40 nuevas); recorrido sin fallas con rubro, ítem (alta y edición) y centro de costo creados desde la pantalla.
+- Nota de entorno: el rol nexia_app es del clúster; el arranque de nube probado en otra base le cambió la clave y hubo que restaurarla para el recorrido (solo afecta a este entorno de pruebas).
+- Sigue: exportación de diario, mayor y balance a Excel y PDF; luego Compras y Ventas.
