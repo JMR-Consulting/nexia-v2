@@ -15,14 +15,14 @@ from datetime import date
 import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
-from plan_pcge_referencia import AGRUPADORES, CUENTAS, MONETARIAS  # noqa: E402
+from plan_pcge_referencia import AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_FASE3, MONETARIAS  # noqa: E402
 
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
                       'nucleo.maestro.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
-                 'configuracion.periodo.administrar', 'costos.periodo.cerrar'],
+                 'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar'],
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
                    'costos.operacion.compensar', 'documentos.evento.descartar', 'plataforma.licencia.administrar'],
     'consulta': [],
@@ -87,6 +87,33 @@ PLANTILLAS = {
                                         ('abono', 'fija', '421201', 'dato', 'dato', 'total', None, None, None)],
 }
 
+# Compras (contrato v0.2 §4.1, validado por Pablo, P-55). Datos por línea: base (cuenta de compra del rubro), base_bien (existencia
+# y variación del rubro con almacén), base_destino (cuenta de destino del centro de costo contra 791101), total_linea (boleta).
+def _L(lado, regla, dato, cc=None, fija=None):
+    return (lado, regla, fija, 'dato', 'linea', dato, None, cc, None)
+
+
+def _D(lado, fija, dato):
+    return (lado, 'fija', fija, 'dato', 'dato', dato, None, None, None)
+
+
+_DESTINOS = [_L('cargo', 'rubro_existencia', 'base_bien'), _L('abono', 'rubro_variacion', 'base_bien'),
+             _L('cargo', 'centro_costo_destino', 'base_destino', 'linea'), _L('abono', 'fija', 'base_destino', fija='791101')]
+PLANTILLAS_COMPRAS = {
+    'compras.factura': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total'),
+                        _D('cargo', '401131', 'percepcion'), _D('abono', '421201', 'percepcion')] + _DESTINOS,
+    'compras.nota_debito': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total')] + _DESTINOS,
+    'compras.boleta': [_L('cargo', 'rubro_compra', 'total_linea', 'linea'), _D('abono', '421201', 'total')] + _DESTINOS,
+    'compras.honorarios': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('abono', '401721', 'retencion_cuarta'), _D('abono', '424101', 'neto')]
+                          + _DESTINOS[2:],
+    'compras.nota_credito': [_D('cargo', '421201', 'total'), _L('abono', 'rubro_compra', 'base', 'linea'), _D('abono', '401111', 'igv'),
+                             _L('abono', 'rubro_existencia', 'base_bien'), _L('cargo', 'rubro_variacion', 'base_bien'),
+                             _L('abono', 'centro_costo_destino', 'base_destino', 'linea'), _L('cargo', 'fija', 'base_destino', fija='791101')],
+}
+# Tipos de documento de compras: código interno -> (tipo SUNAT de la tabla 10, evento al confirmar)
+TIPOS_COMPRA = {'FC': ('01', 'compras.factura'), 'RH': ('02', 'compras.honorarios'), 'BC': ('03', 'compras.boleta'),
+                'NCC': ('07', 'compras.nota_credito'), 'NDC': ('08', 'compras.nota_debito')}
+
 
 def completar(conn, e):
     """Configuración de la v0.10 (motor de plantillas), idempotente: también completa empresas creadas antes.
@@ -98,8 +125,36 @@ def completar(conn, e):
         k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,'DP','contabilidad','{}') RETURNING id", (e,)); t = k.fetchone()[0]
         k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
         k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
+    # cuentas de Compras y Ventas (fase 3) que la empresa no tenga
+    for cod, nom, nat, anexo, cc in CUENTAS_FASE3:
+        for n in (2, 3):
+            if not _existe(k, e, cod[:n]):
+                k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo) VALUES (%s,%s,%s,%s,%s)",
+                          (e, cod[:n], AGRUPADORES_FASE3.get(cod[:n], AGRUPADORES.get(cod[:n], f'Cuenta {cod[:n]}')), nat, None if n == 2 else cod[:2]))
+        if not _existe(k, e, cod):
+            k.execute("""INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo)
+                         VALUES (%s,%s,%s,%s,%s,%s,%s)""", (e, cod, nom, nat, cod[:3], anexo, cc))
     k.execute("UPDATE cuenta SET monetaria = true WHERE empresa_id = %s AND codigo = ANY(%s) AND NOT monetaria", (e, list(MONETARIAS)))
-    for tipo, lineas in PLANTILLAS.items():
+    # D-103: con Contabilidad vienen Compras y Ventas con alcance registro (si no están contratados ya)
+    k.execute("SELECT edicion, lower(vigencia), fecha_corte FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'contabilidad' AND estado = 'activo'", (e,))
+    cont = k.fetchone()
+    for m in ('compras', 'ventas'):
+        k.execute("SELECT 1 FROM modulo_empresa WHERE empresa_id = %s AND modulo = %s", (e, m))
+        if cont and not k.fetchone():
+            k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
+                         VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
+    for p in ('compras.comprobante.registrar', 'ventas.comprobante.registrar'):
+        k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = 'contador'
+                     ON CONFLICT DO NOTHING""", (p, e))
+    for codigo, (_, _evento) in TIPOS_COMPRA.items():
+        k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
+        if not k.fetchone():
+            k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,'compras','{}') RETURNING id", (e, codigo))
+            t = k.fetchone()[0]
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','compras.comprobante.registrar',false)", (e, t))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
+            k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

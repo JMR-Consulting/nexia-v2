@@ -139,3 +139,13 @@ def crear_item(conn: Connection, d: dict) -> dict:
 def cambiar_item(conn: Connection, item_id: str, descripcion: str) -> dict | None:
     n = fila(conn, "UPDATE item SET descripcion = :d WHERE id = CAST(:i AS uuid) RETURNING id::text AS id", i=item_id, d=descripcion)
     return item(conn, n['id']) if n else None
+
+
+def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
+    """P-50: avisos del padrón de SUNAT del tercero del documento (RUC no activo o domicilio no habido)."""
+    if not tercero:
+        return []
+    t = fila(conn, """SELECT t.numero_documento, p.estado, p.condicion FROM tercero t
+                      LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento WHERE t.id = CAST(:t AS uuid)""", t=tercero)
+    aviso = aviso_sunat(t['numero_documento'], t['estado'], t['condicion']) if t else None
+    return [aviso] if aviso else []

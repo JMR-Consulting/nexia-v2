@@ -12,6 +12,8 @@ from sqlalchemy.exc import DBAPIError
 
 from app.comun.errores import ErrorNegocio, manejar_db, manejar_negocio
 from app.config import configuracion
+from app.compras.router import router as compras
+import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
 from app.contabilidad.router import router as contabilidad
 from app.nucleo.router import router as nucleo
 from app.plataforma.router import router as plataforma
@@ -39,7 +41,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

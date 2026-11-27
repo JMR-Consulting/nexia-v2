@@ -301,7 +301,7 @@ export function AsientoDetalle({ id, ir }) {
       <Error error={err} />
       <p>{a.fecha} · {a.glosa} · origen {a.origen}{a.extorna_asiento_id && <> · extorna a <a href={`#/asiento/${a.extorna_asiento_id}`}>{a.extorna_asiento_id.slice(0, 8)}</a></>}</p>
       <Tabla filas={a.lineas} columnas={[{ campo: 'orden', titulo: '#' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Nombre' },
-        { campo: 'centro_costo', titulo: 'C. costo' }, { campo: 'anexo', titulo: 'Anexo', ver: (l) => (l.anexo_tipo ? `${l.anexo_tipo} ${l.anexo_id.slice(0, 8)}` : '') },
+        { campo: 'centro_costo', titulo: 'C. costo' }, { campo: 'anexo', titulo: 'Anexo', ver: (l) => l.anexo || '' },
         { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
         total={{ nombre: 'Totales', cargo: soles(a.lineas.reduce((s, l) => s + Number(l.cargo), 0)), abono: soles(a.lineas.reduce((s, l) => s + Number(l.abono), 0)) }} />
       <div className="fila" style={{ marginTop: 12 }}>

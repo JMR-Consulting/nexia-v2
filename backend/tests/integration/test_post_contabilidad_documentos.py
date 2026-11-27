@@ -9,9 +9,9 @@ def _tercero(url, e):
                                 VALUES (%s,'6','20111111111','Limpiezas S.A.C.',true,true) RETURNING id""", (e['id'],))[0][0])
 
 
-def _linea(orden, cuenta, nombre, cargo, abono, anexo=None, cc=None, moneda='PEN'):
+def _linea(orden, cuenta, nombre, cargo, abono, anexo=None, cc=None, moneda='PEN', anexo_nombre=None):
     return {'orden': orden, 'cuenta': cuenta, 'nombre': nombre, 'cargo': cargo, 'abono': abono, 'moneda': moneda, 'importe_me': None, 'tipo_cambio': None,
-            'anexo_tipo': 'tercero' if anexo else None, 'anexo_id': anexo, 'centro_costo': cc}
+            'anexo_tipo': 'tercero' if anexo else None, 'anexo_id': anexo, 'anexo': anexo_nombre, 'centro_costo': cc}
 
 
 def test_registra_confirma_y_genera_el_asiento_con_la_plantilla(cliente, url_admin_bd):
@@ -24,7 +24,7 @@ def test_registra_confirma_y_genera_el_asiento_con_la_plantilla(cliente, url_adm
                       'glosa': 'Servicio de limpieza noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '1180.00',
                       'lineas': [_linea(1, '639101', 'Otros servicios prestados por terceros', '1000.00', '0.00', cc='ADM'),
                                  _linea(2, '401111', 'IGV - cuenta propia', '180.00', '0.00'),
-                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter)], 'avisos': []}
+                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter, anexo_nombre='Limpiezas S.A.C. (20111111111)')], 'avisos': []}
     assert ejecutar(url_admin_bd, """SELECT d.estado, t.codigo, e.tipo, x.estado, a.plantilla_version_id IS NOT NULL
                                      FROM asiento a JOIN documento d ON d.id = a.documento_id JOIN tipo_documento t ON t.id = d.tipo_documento_id
                                      JOIN evento e ON e.id = a.evento_id JOIN evento_entrega x ON x.evento_id = e.id AND x.suscriptor = 'contabilidad'
@@ -59,7 +59,7 @@ def test_reexpresion_de_cuentas_monetarias_a_tc_de_compra(cliente, url_admin_bd)
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'fecha': '2026-11-30', 'periodo': '2026-11', 'origen': 'automatico', 'estado': 'contabilizado',
                       'glosa': 'Diferencia de cambio al cierre de noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '5.00',
-                      'lineas': [_linea(1, '121201', 'Facturas por cobrar emitidas en cartera', '5.00', '0.00', anexo=ter),
+                      'lineas': [_linea(1, '121201', 'Facturas por cobrar emitidas en cartera', '5.00', '0.00', anexo=ter, anexo_nombre='Limpiezas S.A.C. (20111111111)'),
                                  _linea(2, '776101', 'Diferencia en cambio - ganancia', '0.00', '5.00')], 'avisos': []}
 
 
@@ -77,7 +77,7 @@ def test_proveedor_no_habido_se_registra_y_la_respuesta_lleva_el_aviso_sunat(cli
                       'glosa': 'Servicio de limpieza noviembre', 'serie': 'DP', 'numero': 1, 'extorna_asiento_id': None, 'total': '1180.00',
                       'lineas': [_linea(1, '639101', 'Otros servicios prestados por terceros', '1000.00', '0.00', cc='ADM'),
                                  _linea(2, '401111', 'IGV - cuenta propia', '180.00', '0.00'),
-                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter)],
+                                 _linea(3, '421201', 'Facturas emitidas por pagar', '0.00', '1180.00', anexo=ter, anexo_nombre=f'Limpiezas Fantasma S.A.C. ({ruc})')],
                       'avisos': [f'RUC {ruc} con estado BAJA DE OFICIO y con domicilio NO HABIDO según el padrón de SUNAT: '
                                  'verifique antes de registrar operaciones con este contribuyente']}
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE id = %s', (cuerpo['id'],)) == [(1,)]

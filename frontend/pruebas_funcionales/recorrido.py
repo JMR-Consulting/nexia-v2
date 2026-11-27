@@ -70,6 +70,7 @@ def main(url, correo, clave, capturas=None):
         sufijo = uuid.uuid4().hex[:4].upper().translate(str.maketrans('0123456789', 'GHIJKLMNOP'))
         pg.goto(f'{url}/#/rubros'); pg.wait_for_timeout(700)
         pg.click('text=Nuevo'); pg.fill('label:has-text("Código") input', f'S{sufijo}'); pg.fill('label:has-text("Nombre") input', 'Servicios profesionales')
+        pg.fill('label:has-text("Cuenta de compra") input', '639101')
         pg.click('text=Guardar'); pg.wait_for_timeout(900)
         if f'S{sufijo}' not in pg.locator('table').inner_text():
             fallas.append(('rubros', 'el rubro creado no aparece', ' '.join(pg.locator('.error').all_inner_texts())))
@@ -134,6 +135,25 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('documento-contable', 'no se generó el asiento desde la pantalla', pg.locator('.error').all_inner_texts()))
         elif capturas:
             pg.screenshot(path=f'{capturas}/recorrido_documento_generado.png')
+        # registro de una factura de compra con su asiento automático (D-100 a D-103)
+        pg.goto(f'{url}/#/compra-nueva'); pg.wait_for_timeout(1200)
+        pg.locator('label:has-text("Proveedor") select').select_option(label=f'Proveedor del recorrido ({ruc})')
+        pg.fill('label:has-text("Serie") input', 'F001'); pg.fill('label:has-text("Número") input', sufijo_num := str(uuid.uuid4().int)[:6])
+        pg.locator('label:has-text("Producto o servicio") select').select_option(label=f'SRV-{sufijo} · Auditoría financiera anual')
+        pg.fill('label:has-text("Valor de venta") input', '1000.00')
+        pg.locator('label:has-text("Centro de costo") select').select_option('ADM')
+        pg.click('button:has-text("Registrar")'); pg.wait_for_timeout(1500)
+        if 'Compra registrada' not in pg.locator('h2').first.inner_text():
+            fallas.append(('compras', 'no se registró la factura de compra', ' '.join(pg.locator('.error').all_inner_texts())))
+        else:
+            if capturas:
+                pg.screenshot(path=f'{capturas}/recorrido_compra.png')
+            pg.click('text=Ver asiento'); pg.wait_for_timeout(1000)
+            texto = pg.locator('main').inner_text()
+            if not all(x in texto for x in ('639101', '401111', '421201', '1,180.00')):
+                fallas.append(('compras', 'el asiento de la compra no tiene las cuentas esperadas', [texto[:300]]))
+            elif capturas:
+                pg.screenshot(path=f'{capturas}/recorrido_compra_asiento.png')
         # alta de proveedor con el padrón de SUNAT (D-095): el RUC 20131312955 debe estar cargado en el padrón de la base de prueba
         pg.goto(f'{url}/#/terceros'); pg.wait_for_timeout(700)
         pg.click('text=Nuevo tercero'); pg.fill('label:has-text("Número") input', '20131312955'); pg.wait_for_timeout(1200)
@@ -164,7 +184,7 @@ def main(url, correo, clave, capturas=None):
         if 'No hay saldos en moneda extranjera' not in pg.locator('.contenido').inner_text():
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
-    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; '
+    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; factura de compra registrada con su asiento; '
           f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 

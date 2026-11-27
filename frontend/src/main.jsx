@@ -1,3 +1,4 @@
+import { CompraNueva, Compras } from './compras.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, soles, tokenActual } from './api.js'
@@ -13,6 +14,7 @@ const MENU = [
   { grupo: 'Seguridad', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos']] },
   { grupo: 'Maestros', modulo: 'nucleo', items: [['terceros', 'Terceros'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['unidades', 'Unidades de medida'], ['centros', 'Centros de costo'], ['almacenes', 'Almacenes']] },
   { grupo: 'Plataforma', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Kárdex'], ['costos', 'Libro de costos'], ['conciliacion', 'Conciliación'], ['auditoria', 'Auditoría']] },
+  { grupo: 'Compras', modulo: 'compras', items: [['compras', 'Comprobantes de compra'], ['compra-nueva', 'Registrar compra']] },
   { grupo: 'Contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Documento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'], ['plantillas', 'Plantillas de asiento'], ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['periodos', 'Periodos']] },
 ]
 
@@ -58,6 +60,8 @@ function Pagina({ ruta, ir, sesion }) {
     case 'plantillas': return <Plantillas ir={ir} />
     case 'plantilla': return <PlantillaDetalle id={id} ir={ir} />
     case 'documento-contable': return <DocumentoPlantilla ir={ir} />
+    case 'compras': return <Compras ir={ir} />
+    case 'compra-nueva': return <CompraNueva ir={ir} />
     case 'diferencia-cambio': return <DiferenciaCambio ir={ir} />
     case 'diario': return <Diario />
     case 'mayor': return <Mayor />

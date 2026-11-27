@@ -1,0 +1,168 @@
+"""Compras con alcance registro (D-103): registro de comprobantes recibidos con su asiento automático (D-100, D-102)."""
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.compras import calculo
+from app.compras import repositorio as repo
+from app.comun.errores import ErrorNegocio
+from app.comun.sesion import token_actual
+from app.db import transaccion
+from app.nucleo.repositorio import avisos_tercero
+from app.plataforma import eventos
+
+router = APIRouter(prefix='/api/compras', tags=['compras'])
+UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+PERIODO_RE = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
+IMPORTE = Field(ge=0, max_digits=16, decimal_places=2)
+TIPOS = {'01': 'FC', '02': 'RH', '03': 'BC', '07': 'NCC', '08': 'NDC'}
+EVENTOS = {'01': 'compras.factura', '02': 'compras.honorarios', '03': 'compras.boleta', '07': 'compras.nota_credito', '08': 'compras.nota_debito'}
+
+
+class Estricto(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class Linea(Estricto):
+    item_id: str = Field(pattern=UUID_RE)
+    descripcion: str | None = Field(default=None, min_length=1, max_length=250)
+    cantidad: Decimal = Field(gt=0, max_digits=20, decimal_places=6)
+    afectacion: Literal['10', '20', '30'] = '10'
+    base: Decimal = IMPORTE
+    centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_]{1,12}$')
+
+
+class CompraNueva(Estricto):
+    tipo: Literal['01', '02', '03', '07', '08']
+    proveedor_id: str = Field(pattern=UUID_RE)
+    serie: str = Field(pattern=r'^[A-Z0-9]{1,4}$')
+    numero: str = Field(pattern=r'^[0-9]{1,10}$')
+    fecha_emision: date
+    fecha_vencimiento: date | None = None
+    fecha_contable: date | None = None
+    moneda: Literal['PEN', 'USD'] = 'PEN'
+    tipo_cambio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=6)
+    lineas: list[Linea] = Field(min_length=1, max_length=200)
+    detraccion_codigo: str | None = Field(default=None, pattern=r'^[0-9]{3}$')
+    percepcion: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=2)
+    suspension_cuarta: bool = False
+    referencia_id: str | None = Field(default=None, pattern=UUID_RE)
+    motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
+    borrador: bool = False
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if (self.moneda == 'USD') != (self.tipo_cambio is not None):
+            raise ValueError('el tipo de cambio va solo, y siempre, con moneda USD')
+        if self.tipo in ('07', '08') and not (self.referencia_id and self.motivo):
+            raise ValueError('la nota de crédito o débito exige referencia_id y motivo')
+        if self.tipo not in ('07', '08') and (self.referencia_id or self.motivo):
+            raise ValueError('referencia_id y motivo son solo para notas de crédito o débito')
+        if self.percepcion and self.tipo != '01':
+            raise ValueError('la percepción solo va en una factura')
+        if self.suspension_cuarta and self.tipo != '02':
+            raise ValueError('la suspensión de cuarta categoría solo va en un recibo por honorarios')
+        if self.fecha_vencimiento and self.fecha_vencimiento < self.fecha_emision:
+            raise ValueError('el vencimiento no puede ser anterior a la emisión')
+        return self
+
+
+def _confirmar(conn, documento_id: str, tipo: str) -> dict:
+    """Confirma con la numeración interna, publica el evento y deja que Contabilidad (si está habilitada) genere el asiento."""
+    c = repo.compra(conn, documento_id)
+    repo.confirmar(conn, documento_id, TIPOS[tipo])
+    lineas = repo.lineas_para_evento(conn, documento_id)
+    datos = {**calculo.datos_evento(tipo, c, lineas), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200]}
+    _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, c['fecha_contable'])
+    asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
+    if 'contabilidad' in resultado and asiento is None:
+        raise ErrorNegocio(409, 'SIN_ASIENTO', 'la compra no genera asiento con la plantilla vigente')
+    return {**repo.compra(conn, documento_id), 'asiento_id': asiento, 'avisos': avisos_tercero(conn, c['proveedor_id'])}
+
+
+@router.post('', status_code=201)
+def registrar(d: CompraNueva, token: str = Depends(token_actual)):
+    fecha = d.fecha_emision.isoformat()
+    with transaccion(token) as conn:
+        if repo.proveedor(conn, d.proveedor_id) is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'proveedor inexistente')
+        items = repo.items(conn, list({x.item_id for x in d.lineas}))
+        faltan = sorted({x.item_id for x in d.lineas} - set(items))
+        if faltan:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'ítem inexistente: {faltan[0]}')
+        cc = repo.centros(conn, sorted({x.centro_costo for x in d.lineas if x.centro_costo}))
+        sin_cc = sorted({x.centro_costo for x in d.lineas if x.centro_costo} - set(cc))
+        if sin_cc:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'centro de costo inexistente: {sin_cc[0]}')
+        igv = repo.tasa(conn, 'igv', 'general', fecha)
+        lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
+                   'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None}
+                  for x in d.lineas]
+        tot = calculo.totales(d.tipo, lineas, igv['tasa'])
+        if tot['total'] <= 0:
+            raise ErrorNegocio(422, 'DATOS', 'el comprobante debe tener un total mayor que cero')
+        cab = {'proveedor_id': d.proveedor_id, 'tipo': d.tipo, 'serie': d.serie, 'numero': d.numero.lstrip('0') or '0', 'fecha_emision': fecha,
+               'fecha_vencimiento': d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else None,
+               'fecha_contable': (d.fecha_contable or d.fecha_emision).isoformat(), 'moneda': d.moneda, 'tipo_cambio': d.tipo_cambio,
+               **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'percepcion_importe': d.percepcion, 'retencion_cuarta': None,
+               'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': 'registro'}
+        if d.detraccion_codigo:
+            t = repo.tasa(conn, 'detraccion', d.detraccion_codigo, fecha)
+            if t is None:
+                raise ErrorNegocio(422, 'DATOS', f'el código de detracción {d.detraccion_codigo} no existe o no está vigente')
+            importe = calculo.detraccion(tot['total'] * (d.tipo_cambio or 1), t['tasa'], t['monto_minimo'])
+            if importe is None:
+                raise ErrorNegocio(422, 'DATOS', f'la operación no supera S/ {t["monto_minimo"]}: no corresponde detracción')
+            cab['detraccion_codigo'], cab['detraccion_importe'] = d.detraccion_codigo, importe
+        if d.tipo == '02':
+            t = repo.tasa(conn, 'retencion_cuarta', 'general', fecha)
+            cab['retencion_cuarta'] = calculo.retencion_cuarta(tot['total'], t['tasa'], t['monto_minimo'], d.suspension_cuarta)
+        if d.tipo in ('07', '08'):
+            if not repo.catalogo(conn, 'cat09' if d.tipo == '07' else 'cat10', d.motivo):
+                raise ErrorNegocio(422, 'DATOS', f'motivo {d.motivo} inexistente en el catálogo SUNAT')
+            ref = repo.referencia(conn, d.referencia_id)
+            if ref is None:
+                raise ErrorNegocio(404, 'NO_EXISTE', 'comprobante de referencia inexistente')
+            if ref['proveedor_id'] != d.proveedor_id or ref['estado'] != 'confirmado' or ref['tipo_comprobante'] not in ('01', '03'):
+                raise ErrorNegocio(422, 'DATOS', 'la referencia debe ser una factura o boleta confirmada del mismo proveedor')
+            if d.tipo == '07' and tot['total'] > ref['total']:
+                raise ErrorNegocio(422, 'DATOS', 'la nota de crédito no puede superar el total del comprobante que modifica')
+        documento_id = repo.crear(conn, TIPOS[d.tipo], cab, lineas)
+        if d.borrador:
+            return {**repo.compra(conn, documento_id), 'asiento_id': None, 'avisos': avisos_tercero(conn, d.proveedor_id)}
+        return _confirmar(conn, documento_id, d.tipo)
+
+
+@router.post('/{compra_id}/confirmar')
+def confirmar(compra_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        c = repo.compra(conn, compra_id)
+        if c is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'compra inexistente')
+        if c['estado'] != 'borrador':
+            raise ErrorNegocio(409, 'ESTADO', f'la compra está {c["estado"]}: solo se confirma un borrador')
+        return _confirmar(conn, compra_id, c['tipo'])
+
+
+@router.get('/catalogos')
+def catalogos(fecha: date | None = None, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.catalogos(conn, (fecha or date.today()).isoformat())
+
+
+@router.get('')
+def listar(periodo: str = Query(pattern=PERIODO_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.compras(conn, periodo)
+
+
+@router.get('/{compra_id}')
+def detalle(compra_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        c = repo.compra(conn, compra_id)
+        if c is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'compra inexistente')
+        return {**c, 'avisos': avisos_tercero(conn, c['proveedor_id'])}

@@ -8,7 +8,7 @@ MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plata
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
                          'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
-                         'nucleo.maestro.administrar'})
+                         'nucleo.maestro.administrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar'})
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
@@ -18,7 +18,7 @@ def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
                         'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
-                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('contabilidad', 'tesoreria')} for c, n, k in MODULOS],
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('compras', 'contabilidad', 'tesoreria', 'ventas')} for c, n, k in MODULOS],
                         'permisos': PERMISOS_ADMIN}
 
 
@@ -27,7 +27,8 @@ def test_sesion_menu_refleja_modulo_suspendido(cliente, url_admin_bd):
     ejecutar(url_admin_bd, "UPDATE modulo_empresa SET estado = 'suspendido' WHERE empresa_id = %s AND modulo = 'tesoreria'", (e['id'],))
     r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
     assert r.status_code == 200
-    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['contabilidad']
+    # D-103: Compras y Ventas (alcance registro) vienen con Contabilidad
+    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['compras', 'contabilidad', 'ventas']
 
 
 def test_sesion_sin_token_responde_401(cliente):

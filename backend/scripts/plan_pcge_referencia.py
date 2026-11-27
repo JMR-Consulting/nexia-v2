@@ -98,5 +98,33 @@ AGRUPADORES = {
     '94': 'Gastos administrativos', '941': 'Gastos administrativos', '95': 'Gastos de ventas', '951': 'Gastos de ventas',
 }
 
+# Cuentas de Compras y Ventas (contrato v0.2 §4, validadas por Pablo el 27/11, P-55). configurar_empresa.completar las
+# agrega a toda empresa que no las tenga.
+CUENTAS_FASE3 = [
+    ('107101', 'Fondos sujetos a restricción - cuenta de detracciones', 'deudora', None, False),
+    ('401131', 'IGV - régimen de percepciones', 'deudora', None, False),
+    ('401141', 'IGV - régimen de retenciones', 'acreedora', None, False),
+    ('401721', 'Renta de cuarta categoría - retenciones', 'acreedora', None, False),
+    ('424101', 'Honorarios por pagar', 'acreedora', 'tercero', False),
+    ('601111', 'Compras de mercaderías - terceros', 'deudora', None, False),
+    ('609101', 'Costos vinculados con las compras', 'deudora', None, False),
+    ('611111', 'Variación de mercaderías', 'acreedora', None, False),
+    ('632101', 'Asesoría y consultoría', 'deudora', None, True),
+    ('673101', 'Intereses por obligaciones comerciales', 'deudora', None, False),
+    ('701111', 'Mercaderías - terceros', 'acreedora', 'tercero', False),
+    ('704101', 'Prestación de servicios - terceros', 'acreedora', 'tercero', False),
+    ('709101', 'Devoluciones sobre ventas - terceros', 'deudora', 'tercero', False),
+    ('741101', 'Descuentos, rebajas y bonificaciones concedidos', 'deudora', None, False),
+    ('772101', 'Rendimientos ganados - cuentas por cobrar comerciales', 'acreedora', None, False),
+]
+
+AGRUPADORES_FASE3 = {
+    '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
+    '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
+    '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
+}
+
 # Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
-MONETARIAS = ('101101', '104101', '104102', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101', '421201')
+MONETARIAS = ('101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
+              '421201', '424101')

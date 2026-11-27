@@ -12,8 +12,8 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
                       'costos.configuracion.administrar', 'nucleo.maestro.administrar', 'seguridad.rol.administrar']},
         {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
-         'permisos': ['configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'contabilidad.periodo.cerrar',
-                      'costos.periodo.cerrar', 'documentos.documento.confirmar']},
+         'permisos': ['compras.comprobante.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
+                      'contabilidad.periodo.cerrar', 'costos.periodo.cerrar', 'documentos.documento.confirmar', 'ventas.comprobante.registrar']},
         {'id': ids['supervisor'], 'codigo': 'supervisor', 'usuarios': 1,
          'permisos': ['configuracion.periodo.reabrir', 'costos.objeto.reabrir', 'costos.operacion.compensar', 'documentos.documento.anular',
                       'documentos.evento.descartar', 'plataforma.licencia.administrar', 'seguridad.rol.administrar']}]

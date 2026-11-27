@@ -1,0 +1,34 @@
+"""Despacho de eventos entre módulos dentro de la transacción (D-013, D-089).
+
+Un módulo publica su evento con evento_publicar y lo despacha aquí; cada módulo suscriptor registra su consumidor. Un
+consumidor solo corre si su módulo está habilitado para la empresa a la fecha del documento, así cada módulo funciona con
+los demás apagados. Los módulos no se importan entre sí: se conocen solo por este registro.
+"""
+import json
+from collections.abc import Callable
+
+from sqlalchemy.engine import Connection
+
+from app.db import valor
+
+CONSUMIDORES: dict[str, Callable[[Connection, str, str], dict]] = {}
+
+
+def suscribir(modulo: str):
+    def registrar(f):
+        CONSUMIDORES[modulo] = f
+        return f
+    return registrar
+
+
+def habilitado(conn: Connection, modulo: str, fecha: str) -> bool:
+    return bool(valor(conn, 'SELECT modulo_habilitado(:m, CAST(:f AS date))', m=modulo, f=fecha))
+
+
+def publicar(conn: Connection, tipo: str, documento_id: str, datos: dict, fecha: str) -> tuple[str, dict]:
+    """Publica el evento del documento para los módulos suscriptores habilitados y los ejecuta. Devuelve el id del evento
+    y el resultado de cada consumidor (p. ej. {'contabilidad': {'asiento_id': ...}})."""
+    destinos = [m for m in CONSUMIDORES if habilitado(conn, m, fecha)]
+    ev = str(valor(conn, """SELECT evento_publicar(:t, 1, 'documento', CAST(:d AS uuid), CAST(:d AS uuid), CAST(:x AS jsonb), CAST(:m AS text[]))""",
+                   t=tipo, d=documento_id, x=json.dumps(datos), m=destinos))
+    return ev, {m: CONSUMIDORES[m](conn, ev, tipo) for m in destinos}

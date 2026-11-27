@@ -6,7 +6,7 @@ from sqlalchemy.engine import Connection
 
 from sqlalchemy import text
 
-from app.comun.sunat import aviso_sunat
+from app.nucleo.repositorio import avisos_tercero  # noqa: F401  (núcleo: lo usan los documentos de Contabilidad)
 from app.db import fila, filas, valor
 
 
@@ -81,7 +81,14 @@ def asiento(conn: Connection, asiento_id: str) -> dict | None:
 
 def lineas(conn: Connection, asiento_id: str) -> list[dict]:
     return filas(conn, """SELECT l.orden, c.codigo AS cuenta, c.nombre, l.cargo, l.abono, l.moneda, l.importe_me, l.tipo_cambio,
-                                 l.anexo_tipo, l.anexo_id::text AS anexo_id, cc.codigo AS centro_costo
+                                 l.anexo_tipo, l.anexo_id::text AS anexo_id,
+                                 CASE WHEN l.anexo_tipo IN ('tercero','trabajador') THEN
+                                        (SELECT t.nombre || ' (' || t.numero_documento || ')' FROM tercero t WHERE t.empresa_id = l.empresa_id AND t.id = l.anexo_id)
+                                      WHEN l.anexo_tipo = 'objeto_costo' THEN
+                                        (SELECT o.codigo FROM objeto_costo o WHERE o.empresa_id = l.empresa_id AND o.id = l.anexo_id)
+                                      WHEN l.anexo_tipo = 'documento' THEN
+                                        (SELECT d.serie || '-' || d.numero FROM documento d WHERE d.empresa_id = l.empresa_id AND d.id = l.anexo_id) END AS anexo,
+                                 cc.codigo AS centro_costo
                           FROM asiento_linea l JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
                           WHERE l.asiento_id = CAST(:i AS uuid) ORDER BY l.orden""", i=asiento_id)
@@ -177,16 +184,6 @@ def documento_por_plantilla(conn: Connection, tipo_evento: str, fecha: str, mone
     if a is not None:
         valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'contabilidad')", e=ev)
     return a or ''
-
-
-def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
-    """P-50: avisos del padrón de SUNAT del tercero del documento (RUC no activo o domicilio no habido)."""
-    if not tercero:
-        return []
-    t = fila(conn, """SELECT t.numero_documento, p.estado, p.condicion FROM tercero t
-                      LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento WHERE t.id = CAST(:t AS uuid)""", t=tercero)
-    aviso = aviso_sunat(t['numero_documento'], t['estado'], t['condicion']) if t else None
-    return [aviso] if aviso else []
 
 
 def asiento_por_clave(conn: Connection, tipo_evento: str, clave: str) -> str | None:

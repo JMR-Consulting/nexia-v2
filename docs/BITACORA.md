@@ -338,3 +338,11 @@
 - Hecho: CONTRATO_COMPRAS_VENTAS_v0.2.md (§8 y §9, bloques 3.8 a 3.10), D-103, D-104, P-56.
 - No verificable aquí: el entorno de desarrollo no llega a SUNAT; la conexión real se prueba en Railway con las credenciales de JMR (P-56). El lector de archivos se prueba con muestras armadas según el formato de los manuales.
 - Sigue: 3.2 (registro de compras con el motor por líneas), luego 3.8 y 3.9.
+
+## 2026-11-27 · Registro de compras con asiento automático (D-105)
+
+- Hecho: migración 0007 (DDL v0.15, diccionario v0.15); módulo app/compras (cálculo puro, repositorio, API); despachador de eventos y suscriptor de Contabilidad; cuentas, tipos y plantillas de compras en `completar`; pantallas «Comprobantes de compra» y «Registrar compra»; asiento con nombre del anexo y glosa del comprobante.
+- Corregido en el camino: la guarda de módulo fallaba con «permission denied» (FOR SHARE sobre modulo_empresa); ahora corre como el motor, igual que la de Contabilidad.
+- Pruebas adaptadas (documentado): configuración inicial con Compras y Ventas (sesión, roles, plantillas: 7 en lugar de 2) y líneas de asiento con `anexo`. Nuevas: 40 (registro, confirmación, consultas, catálogos y cálculo). Backend 311 de 311; recorrido sin fallas con una factura registrada desde la pantalla y su asiento.
+- Pendientes nuevos: P-57 (redondeo de la detracción), P-58 (anexo en el asiento manual).
+- Sigue: 3.9 SIRE (credenciales cifradas, descarga, conciliación, bandeja por revisar) y 3.5 Ventas.
