@@ -81,6 +81,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
 | P-49 | El control NX122 (DDL v0.7) exige que el total declarado en las líneas de asiento del documento sea el total contabilizado; con asientos compuestos que genera el motor (comercial + costo), el módulo no conoce ese total de antemano. Rediseñarlo (por concepto o por hecho) junto con los contratos de fase 3 | Claude | Contratos de fase 3 (§8) | Abierto |
 | P-51 | Consulta de RUC y DNI en línea: la da sin costo adicional la API del proveedor de facturación electrónica (Pablo, 25/11). Falta saber qué proveedor (PSE/OSE) usará NEX.IA y su documentación de API; se integra con el contrato de facturación de Ventas | Pablo | Ventas (fase 3); no detiene la fase 2 | Abierto |
+| P-52 | Cuenta de Railway a nombre de JMR (plan Hobby, tarjeta, tope de gasto) y proyecto con PostgreSQL conectado al repositorio, para la prueba en línea con JMR Consulting (docs/fase-2/DESPLIEGUE_RAILWAY.md) | Pablo | Prueba en línea; no detiene el desarrollo | Abierto |
 
 ## Resueltos
 

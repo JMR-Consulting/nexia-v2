@@ -33,3 +33,25 @@ jobs:
         with: {node-version: '22'}
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: frontend
+  imagen:
+    # despliegue en la nube (Railway): la imagen migra, crea la empresa inicial y responde /api/salud y el ingreso
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_PASSWORD: ci_imagen, POSTGRES_DB: railway}
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t nexia .
+      - run: |
+          docker run -d --name nexia --network host \
+            -e DATABASE_URL=postgresql://postgres:ci_imagen@127.0.0.1:5432/railway -e NEXIA_APP_CLAVE=ci-clave-de-aplicacion-al-azar-0001 \
+            -e NEXIA_EMPRESA_RUC=20608231359 -e NEXIA_EMPRESA_RAZON='EMPRESA CI S.A.C.' -e NEXIA_ADMIN_CORREO=admin@ci.pe \
+            -e NEXIA_ADMIN_CLAVE=Clave-CI-2026 -e NEXIA_PADRON_SUNAT=no -e PORT=8000 nexia
+          for i in $(seq 1 40); do curl -sf localhost:8000/api/salud && break; sleep 3; done
+          docker logs nexia
+          curl -sf localhost:8000/api/salud
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/api/auth/login -H 'Content-Type: application/json' -d '{"correo":"admin@ci.pe","clave":"Clave-CI-2026"}')" = 200
+          curl -sf localhost:8000/ | grep -q 'id="raiz"'

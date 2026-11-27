@@ -281,3 +281,10 @@
 - P-50: un RUC de baja o no habido se avisa siempre, sin bloquear. Hecho: `aviso_sunat` en cada tercero (lista, consulta, alta y cambio); `avisos` en la respuesta del documento por plantilla; aviso en rojo al elegir el tercero en «Documento por plantilla» y en el asiento generado; marca ⚠ en la lista desplegable.
 - P-51: la consulta de RUC y DNI en línea la dan sin costo los proveedores de facturación electrónica. Falta saber cuál usará NEX.IA; se integra con Ventas (fase 3).
 - Pruebas adaptadas: los cuerpos de terceros y del documento por plantilla incluyen los campos nuevos (`aviso_sunat`, `avisos`). Nuevas: 5 unitarias del mensaje y 1 de integración (documento con proveedor no habido). Backend 201 de 201; recorrido 24 pantallas sin fallas, con el aviso del proveedor no habido.
+
+## 2026-11-27 · Despliegue en la nube listo para Railway
+
+- Pablo aprobó la prueba en línea con la contabilidad de JMR Consulting y pidió el trámite de Railway (recomendado frente a Render: la base trae el usuario postgres completo, necesario para los roles y la RLS).
+- Hecho: `scripts/arranque_nube.py` (migraciones, nexia_app, empresa inicial por variables, configuración contable, padrón SUNAT diario en segundo plano, API detrás del proxy con cabeceras reenviadas); `Dockerfile` arranca con él; `railway.json`; `.dockerignore`; trabajo `imagen` en la CI que construye la imagen y prueba arranque e ingreso; guía `docs/fase-2/DESPLIEGUE_RAILWAY.md`.
+- Verificado aquí sin Docker: primer arranque en base vacía (migra, crea JMR, ingreso 200, interfaz servida), segundo arranque idempotente con otra clave de nexia_app, detención ordenada. La imagen se verifica en la CI. La descarga del padrón no se puede probar aquí (sin salida a SUNAT).
+- Sigue: P-52 (cuenta de Railway, Pablo); luego configurar variables con él y cargar plan de cuentas, saldos iniciales y un mes de JMR.

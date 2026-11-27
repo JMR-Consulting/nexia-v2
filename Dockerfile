@@ -16,4 +16,5 @@ COPY --from=web /web/dist /app/web
 RUN useradd --system --uid 10001 nexia && chown -R nexia /app
 USER nexia
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# Con DATABASE_URL o NEXIA_MIGRACION_URL migra, prepara y mantiene el padrón de SUNAT; sin ellas solo levanta la API
+CMD ["python", "scripts/arranque_nube.py"]
