@@ -187,7 +187,14 @@ def main():
     c.commit()
     padron_sunat(c)
     c.close()
-    entorno = dict(os.environ, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
+    # D-106: llave local que cifra las credenciales SIRE; se crea una vez y queda solo en esta PC (no se copia ni se versiona)
+    archivo_llave = os.path.join(RAIZ, '.clave_cifrado')
+    if not os.path.exists(archivo_llave):
+        with open(archivo_llave, 'w') as f:
+            f.write(secrets.token_hex(24))
+    with open(archivo_llave) as f:
+        llave = f.read().strip()
+    entorno = dict(os.environ, NEXIA_CLAVE_CIFRADO=llave, NEXIA_DATABASE_URL=f'postgresql+psycopg2://nexia_app:{clave_app}@{host}:{puerto}/{BD}',
                    NEXIA_FRONTEND_DIST=os.path.join(RAIZ, 'frontend', 'dist'), NEXIA_ENTORNO='prueba')
     escucha = '0.0.0.0'
     direccion = f'http://{ip_local()}:{PUERTO_WEB}'
