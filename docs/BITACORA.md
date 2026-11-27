@@ -303,3 +303,10 @@
 - Verificado: backend 263 de 263 (40 nuevas); recorrido sin fallas con rubro, ítem (alta y edición) y centro de costo creados desde la pantalla.
 - Nota de entorno: el rol nexia_app es del clúster; el arranque de nube probado en otra base le cambió la clave y hubo que restaurarla para el recorrido (solo afecta a este entorno de pruebas).
 - Sigue: exportación de diario, mayor y balance a Excel y PDF; luego Compras y Ventas.
+
+## 2026-11-27 · Exportación a Excel y PDF (D-099)
+
+- Hecho: `app/comun/exportar.py` (openpyxl y reportlab, agregados a requirements); parámetro `formato` en diario, mayor y balance; comprobante serie-número en diario y mayor; balance exportado con saldo deudor y acreedor como en pantalla; botones Excel y PDF; pantallas con Cargo y Abono.
+- Pruebas adaptadas (documentado): los cuerpos del diario y del mayor incluyen `comprobante`. Nuevas: 8 de exportación (contenido exacto del Excel, texto del PDF, formato inválido, aislamiento entre empresas). Backend 271 de 271; recorrido con descarga de Excel y PDF sin fallas.
+- Pendiente nuevo: P-54 (PLE de SUNAT).
+- Sigue: Compras y Ventas (fase 3, D-096).

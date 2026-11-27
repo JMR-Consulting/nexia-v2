@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, periodoActual, soles } from './api.js'
+import { api, descargar, periodoActual, soles } from './api.js'
 import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
 export function Tablero({ sesion }) {
@@ -313,6 +313,13 @@ export function AsientoDetalle({ id, ir }) {
   )
 }
 
+function Exportar({ ruta, params }) {
+  const [err, setErr] = useState(null)
+  const bajar = async (formato) => { setErr(null); try { await descargar(ruta, { ...params, formato }) } catch (ex) { setErr(ex) } }
+  return <><button type="button" className="secundario" onClick={() => bajar('xlsx')}>Excel</button>
+    <button type="button" className="secundario" onClick={() => bajar('pdf')}>PDF</button>{err && <Error error={err} />}</>
+}
+
 export function Diario() {
   const [periodo, setPeriodo] = useState(periodoActual())
   const { datos, error } = useDatos('/contabilidad/diario', { periodo }, [periodo])
@@ -320,10 +327,11 @@ export function Diario() {
   return (
     <>
       <h2>Libro diario</h2>
-      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+        <Exportar ruta="/contabilidad/diario" params={{ periodo }} /></div>
       <Error error={error} />
-      <Tabla filas={datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' },
-        { campo: 'cargo', titulo: 'Debe', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Haber', num: true, ver: (l) => soles(l.abono) }]}
+      <Tabla filas={datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' },
+        { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
         total={datos?.length ? { nombre: 'Totales', cargo: t('cargo'), abono: t('abono') } : null} />
     </>
   )
@@ -339,11 +347,12 @@ export function Mayor() {
     <>
       <h2>Libro mayor</h2>
       <div className="fila"><label>Cuenta (2 a 6 dígitos)<input value={cuenta} onChange={(e) => setCuenta(e.target.value)} pattern="[0-9]{2,6}" /></label>
-        <label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+        <label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+        <Exportar ruta="/contabilidad/mayor" params={{ periodo, cuenta }} /></div>
       <Error error={error} />
       {datos && <p>Saldo inicial: <b>{soles(datos.saldo_inicial)}</b></p>}
-      <Tabla filas={filas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'glosa', titulo: 'Glosa' },
-        { campo: 'cargo', titulo: 'Debe', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Haber', num: true, ver: (l) => soles(l.abono) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (l) => soles(l.saldo) }]} />
+      <Tabla filas={filas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'glosa', titulo: 'Glosa' },
+        { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (l) => soles(l.saldo) }]} />
     </>
   )
 }
@@ -358,10 +367,11 @@ export function Balance() {
     <>
       <h2>Balance de comprobación</h2>
       <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
-        <label>Nivel<select value={nivel} onChange={(e) => setNivel(Number(e.target.value))}>{[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} dígitos</option>)}</select></label></div>
+        <label>Nivel<select value={nivel} onChange={(e) => setNivel(Number(e.target.value))}>{[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} dígitos</option>)}</select></label>
+        <Exportar ruta="/contabilidad/balance" params={{ periodo, nivel }} /></div>
       <Error error={error} />
       <Tabla filas={datos} columnas={[{ campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' }, { campo: 'saldo_inicial', titulo: 'Saldo inicial', num: true, ver: (x) => soles(x.saldo_inicial) },
-        { campo: 'cargos', titulo: 'Debe', num: true, ver: (x) => soles(x.cargos) }, { campo: 'abonos', titulo: 'Haber', num: true, ver: (x) => soles(x.abonos) },
+        { campo: 'cargos', titulo: 'Cargos', num: true, ver: (x) => soles(x.cargos) }, { campo: 'abonos', titulo: 'Abonos', num: true, ver: (x) => soles(x.abonos) },
         { campo: 'deudor', titulo: 'Saldo deudor', num: true, ver: deudor }, { campo: 'acreedor', titulo: 'Saldo acreedor', num: true, ver: acreedor }]}
         total={datos?.length ? { nombre: 'Totales', cargos: t('cargos'), abonos: t('abonos'), saldo_inicial: t('saldo_inicial'),
           deudor: soles(datos.reduce((s, x) => s + Math.max(Number(x.saldo_final), 0), 0)), acreedor: soles(datos.reduce((s, x) => s + Math.max(-Number(x.saldo_final), 0), 0)) } : null} />

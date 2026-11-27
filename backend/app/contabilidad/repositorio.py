@@ -88,9 +88,10 @@ def lineas(conn: Connection, asiento_id: str) -> list[dict]:
 
 
 def diario(conn: Connection, periodo: str) -> list[dict]:
-    return filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, a.glosa, a.estado, l.orden, c.codigo AS cuenta, c.nombre,
-                                 l.cargo, l.abono
+    return filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, d.serie || '-' || d.numero AS comprobante, a.glosa, a.estado, l.orden,
+                                 c.codigo AS cuenta, c.nombre, l.cargo, l.abono
                           FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                          JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id
                           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
                           WHERE a.periodo = :p AND a.estado IN ('contabilizado','extornado') ORDER BY a.fecha, a.id, l.orden""", p=periodo)
 
@@ -99,8 +100,10 @@ def mayor(conn: Connection, cuenta: str, periodo: str) -> dict:
     inicial = valor(conn, """SELECT coalesce(sum(l.cargo - l.abono), 0.00) FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
                              JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
                              WHERE c.codigo LIKE :c || '%' AND a.periodo < :p AND a.estado IN ('contabilizado','extornado')""", c=cuenta, p=periodo)
-    movs = filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, a.glosa, c.codigo AS cuenta, l.cargo, l.abono
+    movs = filas(conn, """SELECT a.fecha::text AS fecha, a.id::text AS asiento_id, d.serie || '-' || d.numero AS comprobante, a.glosa, c.codigo AS cuenta,
+                                 l.cargo, l.abono
                           FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                          JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id
                           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
                           WHERE c.codigo LIKE :c || '%' AND a.periodo = :p AND a.estado IN ('contabilizado','extornado')
                           ORDER BY a.fecha, a.id, l.orden""", c=cuenta, p=periodo)
@@ -189,3 +192,7 @@ def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
 def asiento_por_clave(conn: Connection, tipo_evento: str, clave: str) -> str | None:
     return valor(conn, """SELECT a.id::text FROM asiento a JOIN evento e ON e.empresa_id = a.empresa_id AND e.id = a.evento_id
                           WHERE e.tipo = :t AND e.datos ->> 'clave_idempotente' = :c AND a.origen = 'automatico'""", t=tipo_evento, c=clave)
+
+
+def empresa_actual(conn: Connection) -> dict:
+    return fila(conn, 'SELECT razon_social, ruc FROM empresa WHERE id = app_empresa_id()')

@@ -32,7 +32,7 @@ def main(url, correo, clave, capturas=None):
     fallas, vistas = [], 0
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-proxy-server'])
-        pg = b.new_page(viewport={'width': 1400, 'height': 900})
+        pg = b.new_page(viewport={'width': 1400, 'height': 900}, accept_downloads=True)
         pg.goto(url)
         pg.fill('input >> nth=0', correo); pg.fill('input[type=password]', clave); pg.click('button')
         pg.wait_for_selector('.lateral', timeout=8000)
@@ -94,6 +94,17 @@ def main(url, correo, clave, capturas=None):
         pg.click('text=Guardar'); pg.wait_for_timeout(900)
         if '941101' not in pg.locator('tr', has_text=f'C{sufijo}').inner_text():
             fallas.append(('centros', 'el centro de costo creado no aparece con su cuenta', ' '.join(pg.locator('.error').all_inner_texts())))
+        # exportación del diario y del balance a Excel y PDF (D-099)
+        for ruta, formato in (('diario', 'Excel'), ('balance', 'PDF')):
+            pg.goto(f'{url}/#/{ruta}'); pg.wait_for_timeout(800)
+            with pg.expect_download(timeout=15000) as d:
+                pg.click(f'button:has-text("{formato}")')
+            archivo = d.value
+            contenido = open(archivo.path(), 'rb').read()
+            if not contenido.startswith(b'PK' if formato == 'Excel' else b'%PDF'):
+                fallas.append((ruta, f'la descarga en {formato} no es un archivo válido', [archivo.suggested_filename]))
+            elif capturas:
+                archivo.save_as(f'{capturas}/{archivo.suggested_filename}')
         # alta de usuario con su rol y retiro del rol desde la pantalla (D-097)
         nuevo = f'asistente.{uuid.uuid4().hex[:6]}@prueba.pe'
         pg.goto(f'{url}/#/usuarios'); pg.wait_for_timeout(700)
@@ -153,7 +164,7 @@ def main(url, correo, clave, capturas=None):
         if 'No hay saldos en moneda extranjera' not in pg.locator('.contenido').inner_text():
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
-    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; '
+    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; '
           f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 

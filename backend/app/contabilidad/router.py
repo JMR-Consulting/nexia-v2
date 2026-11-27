@@ -8,7 +8,9 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Header, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.comun import exportar
 from app.comun.errores import ErrorNegocio
+from app.comun.exportar import Reporte
 from app.comun.sesion import token_actual
 from app.contabilidad import repositorio as repo
 from app.db import transaccion
@@ -154,22 +156,65 @@ def extornar(datos: Extorno, asiento_id: str = Path(pattern=UUID_RE), token: str
         return repo.asiento(conn, nuevo)
 
 
+FORMATO = Query(default='json', pattern=r'^(json|xlsx|pdf)$')
+NIVELES = {2: 'Cuenta', 3: 'Subcuenta (3 dígitos)', 4: 'Divisionaria (4 dígitos)', 5: 'Subdivisionaria (5 dígitos)', 6: 'Cuenta imputable (6 dígitos)'}
+
+
+def _suma(filas_: list[dict], clave: str):
+    return sum((f[clave] for f in filas_), Decimal('0.00'))
+
+
+def _reporte(conn, titulo: str, archivo: str, detalle: str, columnas, filas_, totales=None, notas=None) -> Reporte:
+    e = repo.empresa_actual(conn)
+    return Reporte(titulo, archivo, e['razon_social'], e['ruc'], detalle, columnas, filas_, totales or {}, notas or [])
+
+
 @router.get('/diario')
-def libro_diario(periodo: str = Query(pattern=PERIODO_RE), token: str = Depends(token_actual)):
+def libro_diario(periodo: str = Query(pattern=PERIODO_RE), formato: str = FORMATO, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return repo.diario(conn, periodo)
+        filas_ = repo.diario(conn, periodo)
+        if formato == 'json':
+            return filas_
+        r = _reporte(conn, 'Libro diario', f'libro_diario_{periodo}', f'Periodo {periodo} · importes en soles',
+                     [('fecha', 'Fecha', 'texto'), ('comprobante', 'Comprobante', 'texto'), ('glosa', 'Glosa', 'texto'), ('cuenta', 'Cuenta', 'texto'),
+                      ('nombre', 'Denominación', 'texto'), ('cargo', 'Cargo', 'importe'), ('abono', 'Abono', 'importe')],
+                     filas_, {'cargo': _suma(filas_, 'cargo'), 'abono': _suma(filas_, 'abono')})
+    return exportar.respuesta(r, formato)
 
 
 @router.get('/mayor')
-def libro_mayor(cuenta: str = Query(pattern=r'^[0-9]{2,6}$'), periodo: str = Query(pattern=PERIODO_RE), token: str = Depends(token_actual)):
+def libro_mayor(cuenta: str = Query(pattern=r'^[0-9]{2,6}$'), periodo: str = Query(pattern=PERIODO_RE), formato: str = FORMATO,
+                token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return repo.mayor(conn, cuenta, periodo)
+        m = repo.mayor(conn, cuenta, periodo)
+        if formato == 'json':
+            return m
+        saldo, filas_ = m['saldo_inicial'], []
+        for x in m['movimientos']:
+            saldo += x['cargo'] - x['abono']
+            filas_.append({**x, 'saldo': saldo})
+        inicial = [{'fecha': '', 'comprobante': '', 'glosa': 'Saldo inicial', 'cuenta': cuenta, 'cargo': None, 'abono': None, 'saldo': m['saldo_inicial']}]
+        r = _reporte(conn, f'Libro mayor · cuenta {cuenta}', f'libro_mayor_{cuenta}_{periodo}', f'Periodo {periodo} · importes en soles',
+                     [('fecha', 'Fecha', 'texto'), ('comprobante', 'Comprobante', 'texto'), ('glosa', 'Glosa', 'texto'), ('cuenta', 'Cuenta', 'texto'),
+                      ('cargo', 'Cargo', 'importe'), ('abono', 'Abono', 'importe'), ('saldo', 'Saldo', 'importe')],
+                     inicial + filas_, {'cargo': _suma(m['movimientos'], 'cargo'), 'abono': _suma(m['movimientos'], 'abono'), 'saldo': saldo})
+    return exportar.respuesta(r, formato)
 
 
 @router.get('/balance')
-def balance_comprobacion(periodo: str = Query(pattern=PERIODO_RE), nivel: int = Query(default=6, ge=2, le=6), token: str = Depends(token_actual)):
+def balance_comprobacion(periodo: str = Query(pattern=PERIODO_RE), nivel: int = Query(default=6, ge=2, le=6), formato: str = FORMATO,
+                         token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return repo.balance(conn, periodo, nivel)
+        filas_ = repo.balance(conn, periodo, nivel)
+        if formato == 'json':
+            return filas_
+        cero = Decimal('0.00')
+        filas_ = [{**f, 'deudor': max(f['saldo_final'], cero), 'acreedor': max(-f['saldo_final'], cero)} for f in filas_]
+        r = _reporte(conn, 'Balance de comprobación', f'balance_comprobacion_{periodo}', f'Periodo {periodo} · nivel: {NIVELES[nivel]} · importes en soles',
+                     [('cuenta', 'Cuenta', 'texto'), ('nombre', 'Denominación', 'texto'), ('saldo_inicial', 'Saldo inicial', 'importe'),
+                      ('cargos', 'Cargos', 'importe'), ('abonos', 'Abonos', 'importe'), ('deudor', 'Saldo deudor', 'importe'), ('acreedor', 'Saldo acreedor', 'importe')],
+                     filas_, {k: _suma(filas_, k) for k in ('saldo_inicial', 'cargos', 'abonos', 'deudor', 'acreedor')})
+    return exportar.respuesta(r, formato)
 
 
 # ---------------------------------------------------------------- Plantillas y documentos por plantilla (v0.10, obs. 382)

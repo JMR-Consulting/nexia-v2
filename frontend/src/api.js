@@ -34,5 +34,18 @@ export async function api(ruta, { metodo = 'GET', cuerpo, params, cabeceras = {}
   return datos
 }
 
+// D-099: descarga de un reporte exportado (Excel o PDF) con la sesión vigente
+export async function descargar(ruta, params) {
+  const url = new URL('/api' + ruta, window.location.origin)
+  Object.entries(params || {}).forEach(([k, v]) => v !== undefined && v !== '' && url.searchParams.set(k, v))
+  const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!r.ok) throw new ErrorApi(r.status, await r.json().catch(() => null))
+  const nombre = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'reporte'
+  const enlace = document.createElement('a')
+  enlace.href = URL.createObjectURL(await r.blob()); enlace.download = nombre
+  document.body.appendChild(enlace); enlace.click(); enlace.remove()
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 10000)
+}
+
 export const soles = (v) => (v === null || v === undefined ? '' : Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 export const periodoActual = () => new Date().toISOString().slice(0, 7)

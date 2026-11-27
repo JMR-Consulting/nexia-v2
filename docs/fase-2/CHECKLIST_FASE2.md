@@ -56,7 +56,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 42 | 2.5 | Formularios de mantenimiento | P | Terceros, cuentas, centros de costo, rubros, ítems, usuarios y roles; faltan almacenes |
 | 43 | 2.5 | Pantallas contables | H | Capturas 03–05 |
 | 44 | 2.5 | Trazabilidad documental | H | Captura 06 |
-| 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | N | Pendiente |
+| 45 | 2.5 | Consultas y reportes exportables (PDF y Excel) | P | Diario, mayor y balance de comprobación en Excel y PDF (D-099) con pruebas y descarga en el recorrido. Falta PLE (P-54) y exportar el resto de consultas |
 | 46 | Transversal | Pruebas de integración para todos los endpoints | P | 23 de 35 endpoints tienen archivo |
 | 47 | Transversal | Manuales de instalación y de usuario | H | MANUAL_INSTALACION.md, MANUAL_USUARIO_FASE2.md |
 | 48 | Transversal | Prueba funcional automatizada de la interfaz | H | frontend/pruebas_funcionales/recorrido.py: 24 pantallas, alta de rol, rechazo de permiso sensible, documento por plantilla con asiento generado y diferencia de cambio sin saldos |
