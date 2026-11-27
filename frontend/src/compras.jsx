@@ -184,15 +184,21 @@ export function SireCredenciales({ ir }) {
     e.preventDefault(); setErr(null); setOk(false)
     try { await api('/sire/credenciales', { metodo: 'PUT', cuerpo: f }); setF({ usuario_sol: '', clave_sol: '', client_id: '', client_secret: '' }); setOk(true); cargar() } catch (ex) { setErr(ex) }
   }
-  const campo = (k, t, tipo = 'text') => <label key={k}>{t}<input type={tipo} required autoComplete="off" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
+  // los nombres y autocomplete evitan que el navegador rellene el correo y la clave de NEX.IA en estos campos
+  const campo = (k, t, tipo, extra = {}) => <label key={k}>{t}<input name={`sire_${k}`} type={tipo} required value={f[k]}
+    autoComplete={tipo === 'password' ? 'new-password' : 'off'} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></label>
   return (
-    <form onSubmit={guardar}>
+    <form onSubmit={guardar} autoComplete="off">
       <h2>Credenciales SIRE de la empresa</h2>
       <p className="nota">Usuario SOL secundario con perfil SIRE y las credenciales de «Credenciales de API SUNAT» del Menú SOL. Se guardan cifradas con la llave del servidor y nunca se vuelven a mostrar.</p>
       <Error error={error || err} />
+      <p className="nota">Las credenciales son de la empresa abierta (RUC del encabezado): SUNAT valida el usuario SOL contra ese RUC.</p>
       {datos && <p>Estado: <b>{datos.configuradas ? `configuradas (usuario ${datos.usuario_sol}, client_id ${datos.client_id})` : 'sin configurar'}</b></p>}
       {ok && <div className="aviso conforme">Credenciales guardadas.</div>}
-      <div className="fila">{[campo('usuario_sol', 'Usuario SOL'), campo('clave_sol', 'Clave SOL', 'password'), campo('client_id', 'client_id'), campo('client_secret', 'client_secret', 'password')]}</div>
+      <div className="fila">{[campo('usuario_sol', 'Usuario SOL (sin el RUC)', 'text', { pattern: '[A-Za-z0-9]{3,20}', placeholder: 'p. ej. SIREJMR1', title: 'Solo letras y números, de 3 a 20; sin el RUC ni el correo' }),
+        campo('clave_sol', 'Clave SOL', 'password'),
+        campo('client_id', 'client_id (ID de la aplicación)', 'text', { placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', title: 'El ID que SUNAT entrega al registrar la aplicación en Credenciales de API SUNAT; no es el RUC' }),
+        campo('client_secret', 'client_secret (clave de la aplicación)', 'password')]}</div>
       <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => ir('sire-compras')}>Volver</button></div>
     </form>
   )
