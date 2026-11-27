@@ -60,6 +60,25 @@ def main(url, correo, clave, capturas=None):
         pg.click('text=Otorgar'); pg.wait_for_timeout(900)
         if 'falta la aprobación' not in ' '.join(pg.locator('.error').all_inner_texts()):
             fallas.append(('roles', 'no se mostró el rechazo del permiso sensible sin aprobación', []))
+        # otorgar un permiso no sensible y revocarlo desde el chip (D-097)
+        pg.fill('input[placeholder="contabilidad.asiento.registrar"]', 'nucleo.maestro.administrar'); pg.click('text=Otorgar'); pg.wait_for_timeout(900)
+        pg.click(f'button[aria-label="Revocar nucleo.maestro.administrar de {codigo}"]'); pg.wait_for_timeout(900)
+        fila = pg.locator('tr', has_text=codigo).inner_text()
+        if 'nucleo.maestro.administrar' in fila:
+            fallas.append(('roles', 'no se revocó el permiso desde la pantalla', [fila]))
+        # alta de usuario con su rol y retiro del rol desde la pantalla (D-097)
+        nuevo = f'asistente.{uuid.uuid4().hex[:6]}@prueba.pe'
+        pg.goto(f'{url}/#/usuarios'); pg.wait_for_timeout(700)
+        pg.fill('label:has-text("Correo") input', nuevo); pg.fill('label:has-text("Nombre") input', 'Asistente de prueba')
+        pg.fill('label:has-text("Clave inicial") input', 'Clave-recorrido-2026')
+        pg.locator('label:has-text("Rol") select').first.select_option(label='consulta'); pg.click('text=Crear usuario'); pg.wait_for_timeout(900)
+        if nuevo not in pg.locator('table').inner_text():
+            fallas.append(('usuarios', 'el usuario creado no aparece en la tabla', ' '.join(pg.locator('.error').all_inner_texts())))
+        elif capturas:
+            pg.screenshot(path=f'{capturas}/recorrido_usuario_nuevo.png')
+        pg.click(f'button[aria-label="Quitar consulta a {nuevo}"]'); pg.wait_for_timeout(900)
+        if nuevo in pg.locator('table').inner_text():
+            fallas.append(('usuarios', 'no se quitó el rol desde la pantalla', []))
         # documento contable por plantilla: el motor genera el asiento desde la pantalla (v0.10)
         ruc = ruc_valido_al_azar()
         pg.evaluate("""async (ruc) => { const t = sessionStorage.getItem('nexia_token');
@@ -106,7 +125,7 @@ def main(url, correo, clave, capturas=None):
         if 'No hay saldos en moneda extranjera' not in pg.locator('.contenido').inner_text():
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
-    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; '
+    print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; '
           f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado y aviso de proveedor no habido; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 

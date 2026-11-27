@@ -56,3 +56,6 @@ tr.clic { cursor: pointer; } tr.clic:hover { background: #f0f4fb; }
 .aviso.conforme { background: #e7f5ee; }
 .aviso.grave { background: #fdecea; color: var(--rojo); }
 .aviso button { margin-top: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 4px 2px 0; padding: 2px 4px 2px 8px; border-radius: 10px; background: #eef1f7; font-size: 12px; }
+.chip button { border: 0; background: transparent; color: var(--rojo); padding: 0 4px; font-size: 14px; line-height: 1; cursor: pointer; }
+.chip button:disabled { color: #aaa; cursor: default; }

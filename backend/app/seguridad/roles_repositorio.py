@@ -51,3 +51,16 @@ def usuario(conn: Connection, usuario_id: str) -> dict | None:
 
 def asignar_rol(conn: Connection, usuario_id: str, rol_id: str, aprobacion: str | None) -> None:
     valor(conn, 'SELECT usuario_rol_asignar(CAST(:u AS uuid), CAST(:r AS uuid), CAST(:a AS uuid))', u=usuario_id, r=rol_id, a=aprobacion)
+
+
+def revocar_permiso(conn: Connection, rol_id: str, permiso: str) -> None:
+    valor(conn, 'SELECT rol_permiso_revocar(CAST(:r AS uuid), :p)', r=rol_id, p=permiso)
+
+
+def quitar_rol(conn: Connection, usuario_id: str, rol_id: str) -> None:
+    valor(conn, 'SELECT usuario_rol_quitar(CAST(:u AS uuid), CAST(:r AS uuid))', u=usuario_id, r=rol_id)
+
+
+def crear_usuario(conn: Connection, correo: str, nombre: str, clave: str, rol_id: str, aprobacion: str | None) -> str:
+    return str(valor(conn, 'SELECT usuario_crear(:c, :n, :k, CAST(:r AS uuid), CAST(:a AS uuid))',
+                     c=correo, n=nombre, k=clave, r=rol_id, a=aprobacion))

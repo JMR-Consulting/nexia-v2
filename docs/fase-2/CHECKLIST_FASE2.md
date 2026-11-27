@@ -30,7 +30,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 16 | 2.2 | Empresas: alta configurada por script | H | scripts/configurar_empresa.py |
 | 17 | 2.2 | Autenticación, sesión con token y selector de empresa | H | 5 archivos de integración auth; captura 01 |
 | 18 | 2.2 | Roles, permisos y segregación en la base | H | T99–T101 |
-| 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles (listar, crear, otorgar), catálogo de permisos, usuarios y asignación de roles: 6 endpoints con pruebas, pantallas «Roles y permisos» y «Usuarios» (capturas 07, 08). Falta quitar roles, revocar permisos, alta de usuarios y emitir aprobaciones desde la UI |
+| 19 | 2.2 | API y pantalla de administración de roles y usuarios | P | Roles (listar, crear, otorgar, revocar), catálogo de permisos, usuarios (alta con rol, asignar y quitar roles): 9 endpoints con pruebas (D-097), pantallas «Roles y permisos» y «Usuarios» con recorrido. Falta emitir aprobaciones desde la UI y sumar usuarios existentes (P-53) |
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla; RUC verificado con el padrón de SUNAT (D-095, test_get_sunat_ruc) |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Solo consulta en la API y la UI; falta el alta y la edición |

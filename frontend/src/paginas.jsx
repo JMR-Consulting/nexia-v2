@@ -403,7 +403,9 @@ export function Roles() {
       </div>
       <Error error={err || error} />
       <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Rol' }, { campo: 'usuarios', titulo: 'Usuarios', num: true },
-        { campo: 'permisos', titulo: 'Permisos', ver: (r) => (r.permisos.length ? r.permisos.join(' · ') : '—') }]} />
+        { campo: 'permisos', titulo: 'Permisos', ver: (r) => (r.permisos.length ? r.permisos.map((p) => (
+          <span key={p} className="chip">{p}<button title={`Revocar ${p}`} aria-label={`Revocar ${p} de ${r.codigo}`}
+            onClick={() => accion(() => api(`/seguridad/roles/${r.id}/permisos/${p}`, { metodo: 'DELETE' }))}>×</button></span>)) : '—') }]} />
     </>
   )
 }
@@ -412,12 +414,25 @@ export function Usuarios() {
   const { datos, error, cargar } = useDatos('/seguridad/usuarios', null, [])
   const roles = useDatos('/seguridad/roles', null, []).datos || []
   const [asignar, setAsignar] = useState({ usuario: '', rol_id: '', aprobacion_id: '' })
+  const vacio = { correo: '', nombre: '', clave: '', rol_id: '' }
+  const [alta, setAlta] = useState(vacio)
   const [err, setErr] = useState(null)
+  const idRol = (codigo) => roles.find((r) => r.codigo === codigo)?.id
   const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
   return (
     <>
       <h2>Usuarios</h2>
       <p className="nota">Nadie se asigna roles a sí mismo. Un rol con permisos sensibles exige la aprobación de otro usuario.</p>
+      <h3>Nuevo usuario</h3>
+      <div className="fila">
+        <label>Correo<input type="email" value={alta.correo} onChange={(e) => setAlta({ ...alta, correo: e.target.value })} /></label>
+        <label>Nombre<input value={alta.nombre} onChange={(e) => setAlta({ ...alta, nombre: e.target.value })} /></label>
+        <label>Clave inicial<input type="password" autoComplete="new-password" value={alta.clave} placeholder="10 caracteres o más" onChange={(e) => setAlta({ ...alta, clave: e.target.value })} /></label>
+        <label>Rol<select value={alta.rol_id} onChange={(e) => setAlta({ ...alta, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <button disabled={!alta.correo || !alta.nombre || alta.clave.length < 10 || !alta.rol_id}
+          onClick={() => accion(async () => { await api('/seguridad/usuarios', { metodo: 'POST', cuerpo: alta }); setAlta(vacio) })}>Crear usuario</button>
+      </div>
+      <h3>Asignar rol</h3>
       <div className="fila">
         <label>Usuario<select value={asignar.usuario} onChange={(e) => setAsignar({ ...asignar, usuario: e.target.value })}><option value="">—</option>{(datos || []).map((u) => <option key={u.id} value={u.id}>{u.correo}</option>)}</select></label>
         <label>Rol<select value={asignar.rol_id} onChange={(e) => setAsignar({ ...asignar, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
@@ -426,7 +441,9 @@ export function Usuarios() {
       </div>
       <Error error={err || error} />
       <Tabla filas={datos} columnas={[{ campo: 'correo', titulo: 'Correo' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'activo', titulo: 'Activo', ver: (u) => (u.activo ? 'sí' : 'no') },
-        { campo: 'roles', titulo: 'Roles', ver: (u) => (u.roles.length ? u.roles.join(' · ') : '—') }]} />
+        { campo: 'roles', titulo: 'Roles', ver: (u) => (u.roles.length ? u.roles.map((c) => (
+          <span key={c} className="chip">{c}<button title={`Quitar ${c}`} aria-label={`Quitar ${c} a ${u.correo}`} disabled={!idRol(c)}
+            onClick={() => accion(() => api(`/seguridad/usuarios/${u.id}/roles/${idRol(c)}`, { metodo: 'DELETE' }))}>×</button></span>)) : '—') }]} />
     </>
   )
 }

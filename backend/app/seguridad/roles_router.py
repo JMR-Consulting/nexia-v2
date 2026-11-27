@@ -1,6 +1,6 @@
 """Seguridad: catálogo de permisos, roles con sus permisos y usuarios con sus roles (etapa 2.2)."""
 from fastapi import APIRouter, Depends, Path
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
@@ -73,3 +73,45 @@ def asignar_rol(datos: RolAsignado, usuario_id: str = Path(pattern=UUID_RE), tok
             raise ErrorNegocio(404, 'NX013', 'rol inexistente')
         repo.asignar_rol(conn, usuario_id, datos.rol_id, datos.aprobacion_id)
         return repo.usuario(conn, usuario_id)
+
+
+@router.delete('/roles/{rol_id}/permisos/{permiso}')
+def revocar_permiso(rol_id: str = Path(pattern=UUID_RE), permiso: str = Path(pattern=r'^[a-z_]+(\.[a-z_]+){1,3}$', max_length=80),
+                    token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        if repo.rol(conn, rol_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'rol inexistente')
+        repo.revocar_permiso(conn, rol_id, permiso)
+        return repo.rol(conn, rol_id)
+
+
+@router.delete('/usuarios/{usuario_id}/roles/{rol_id}')
+def quitar_rol(usuario_id: str = Path(pattern=UUID_RE), rol_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        if repo.usuario(conn, usuario_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'usuario inexistente')
+        repo.quitar_rol(conn, usuario_id, rol_id)
+        return repo.usuario(conn, usuario_id)
+
+
+class UsuarioNuevo(Estricto):
+    correo: str = Field(pattern=r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$', max_length=254)
+    nombre: str = Field(min_length=1, max_length=120)
+    clave: str = Field(min_length=10, max_length=72)
+    rol_id: str = Field(pattern=UUID_RE)
+    aprobacion_id: str | None = Field(default=None, pattern=UUID_RE)
+
+    @field_validator('correo')
+    @classmethod
+    def minusculas(cls, v: str) -> str:
+        return v.lower()
+
+
+@router.post('/usuarios', status_code=201)
+def crear_usuario(datos: UsuarioNuevo, token: str = Depends(token_actual)):
+    """D-097: alta de un usuario con su primer rol en la empresa de la sesión; la clave se guarda solo como hash (bcrypt)."""
+    with transaccion(token) as conn:
+        if repo.rol(conn, datos.rol_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'rol inexistente')
+        nuevo = repo.crear_usuario(conn, datos.correo, datos.nombre, datos.clave, datos.rol_id, datos.aprobacion_id)
+        return repo.usuario(conn, nuevo)

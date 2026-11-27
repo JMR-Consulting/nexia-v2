@@ -288,3 +288,11 @@
 - Hecho: `scripts/arranque_nube.py` (migraciones, nexia_app, empresa inicial por variables, configuración contable, padrón SUNAT diario en segundo plano, API detrás del proxy con cabeceras reenviadas); `Dockerfile` arranca con él; `railway.json`; `.dockerignore`; trabajo `imagen` en la CI que construye la imagen y prueba arranque e ingreso; guía `docs/fase-2/DESPLIEGUE_RAILWAY.md`.
 - Verificado aquí sin Docker: primer arranque en base vacía (migra, crea JMR, ingreso 200, interfaz servida), segundo arranque idempotente con otra clave de nexia_app, detención ordenada. La imagen se verifica en la CI. La descarga del padrón no se puede probar aquí (sin salida a SUNAT).
 - Sigue: P-52 (cuenta de Railway, Pablo); luego configurar variables con él y cargar plan de cuentas, saldos iniciales y un mes de JMR.
+
+## 2026-11-27 · Alcance en paralelo (D-096) y administración de usuarios (D-097)
+
+- Pablo: en paralelo, primero lo de la fase 2 que necesita la prueba con JMR (usuarios, maestros, exportación) y luego Compras y Ventas (fase 3). Manufactura, Textil, Confección y Exportaciones siguen sin iniciar.
+- Hecho: migración 0004 (DDL v0.12, diccionario v0.12) con `usuario_crear`; endpoints POST /api/seguridad/usuarios, DELETE /api/seguridad/usuarios/{u}/roles/{r}, DELETE /api/seguridad/roles/{r}/permisos/{p}; NX143 → 422. Pantallas: «Nuevo usuario», quitar rol y revocar permiso con un clic en el chip.
+- Verificado: backend 223 de 223 (22 nuevas); recorrido de 24 pantallas sin fallas con alta de usuario, retiro de rol y revocación de permiso.
+- Pendiente nuevo: P-53 (sumar a otra empresa un usuario existente).
+- Sigue: maestros (alta y edición), exportación Excel/PDF; luego Compras y Ventas.

@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 
 NO_AUTENTICADO = {'NX004', 'NX005', 'NX006', 'NX008'}
 PROHIBIDO = {'NX001', 'NX007', 'NX011', 'NX012', 'NX034', 'NX035', 'NX053', 'NX073'}
+INVALIDO = {'NX143'}
 INEXISTENTE = {'NX013', 'NX032', 'NX041', 'NX071', 'NX083', 'NX115', 'NX117', 'NX132', 'NX127', 'NX134', 'NX137'}
 
 
@@ -27,6 +28,8 @@ def traducir(ex: DBAPIError) -> tuple[int, str, str]:
             return 403, codigo, mensaje
         if codigo in INEXISTENTE:
             return 404, codigo, mensaje
+        if codigo in INVALIDO:
+            return 422, codigo, mensaje
         return 409, codigo, mensaje
     pgcode = getattr(getattr(ex, 'orig', None), 'pgcode', None)
     if pgcode == '42501' or 'row-level security' in texto:
