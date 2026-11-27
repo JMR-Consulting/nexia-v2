@@ -331,3 +331,10 @@
 - Verificado: regresión 271 de 271 (incluye documento por plantilla y diferencia de cambio, que usan el motor); equivalencia Alembic ≡ DDL v0.14.
 - Pendiente inmediato: pruebas del hecho «línea» con la API de compras (bloque 3.2). Diseño de datos por línea: `base` (cuenta de compra del rubro), `base_bien` (existencia y variación del rubro), `base_destino` (cuenta de destino del centro de costo contra 791101), `igv`.
 - Sigue: cuentas nuevas del contrato en el plan de referencia, tipos de documento y plantillas de compras en `completar`, API POST /api/compras con cálculo de IGV, detracción, percepción y cuarta categoría desde tasa_tributaria, pantalla.
+
+## 2026-11-27 · Contrato v0.2: registro contable en Contabilidad (D-103) y SIRE (D-104)
+
+- Pablo: Contabilidad debe tener Compras y Ventas para trabajar; si se contrata el módulo completo se desactiva esa opción; todo desmontable con la misma política. Además, conexión con SUNAT SIRE para traer la información, generar asientos automáticos que queden para revisión y conciliar automáticamente.
+- Hecho: CONTRATO_COMPRAS_VENTAS_v0.2.md (§8 y §9, bloques 3.8 a 3.10), D-103, D-104, P-56.
+- No verificable aquí: el entorno de desarrollo no llega a SUNAT; la conexión real se prueba en Railway con las credenciales de JMR (P-56). El lector de archivos se prueba con muestras armadas según el formato de los manuales.
+- Sigue: 3.2 (registro de compras con el motor por líneas), luego 3.8 y 3.9.
