@@ -7,7 +7,7 @@ def test_crea_la_linea_de_costura(cliente, url_admin_bd):
     confeccion.activar(url_admin_bd, e)
     r = cliente.post('/api/confeccion/lineas', headers=cabecera(token(cliente, e['admin'])), json={'codigo': 'L1', 'nombre': 'Línea de polos'})
     x = r.json()
-    assert (r.status_code, x) == (201, {'id': x['id'], 'codigo': 'L1', 'nombre': 'Línea de polos', 'operarios': 0})
+    assert (r.status_code, x) == (201, {'id': x['id'], 'ficha': 9001, 'codigo': 'L1', 'nombre': 'Línea de polos', 'sistema': 'linea', 'operarios': 0})
 
 
 def test_sin_permiso_no_crea(cliente, url_admin_bd):

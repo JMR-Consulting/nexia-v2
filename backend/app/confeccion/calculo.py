@@ -31,3 +31,36 @@ def cotizar(minutos: Decimal, destajo: Decimal, costo_minuto: Decimal, eficienci
               'valor_venta': venta, 'igv': igv, 'total': venta + igv, 'detraccion': r((venta + igv) * DETRACCION),
               'cubre_margen': precio >= d['precio_minimo']}
     return d
+
+
+def verificador(digitos: str) -> str:
+    """Dígito verificador Luhn (módulo 10): detecta un dígito mal tecleado y casi toda transposición de vecinos."""
+    total = 0
+    for i, c in enumerate(reversed(digitos)):
+        d = int(c) * (2 if i % 2 == 0 else 1)
+        total += d - 9 if d > 9 else d
+    return str((10 - total % 10) % 10)
+
+
+def codigo_cupon(orden: int, paquete: int, tramo: int) -> str:
+    """Orden (4, últimos dígitos del número OSC) + paquete (3) + tramo (2) + verificador: 10 dígitos."""
+    base = f'{orden % 10000:04d}{paquete:03d}{tramo:02d}'
+    return base + verificador(base)
+
+
+def leer_cupon(codigo: str) -> tuple[int, int, int] | None:
+    """(orden, paquete, tramo) si el código tiene 10 dígitos y su verificador cuadra; si no, None."""
+    if len(codigo) != 10 or not codigo.isdigit() or verificador(codigo[:9]) != codigo[9]:
+        return None
+    return int(codigo[:4]), int(codigo[4:7]), int(codigo[7:9])
+
+
+def repartir(importe: Decimal, horas: dict[str, Decimal]) -> dict[str, Decimal]:
+    """Reparto del destajo del módulo por horas trabajadas (C-11); el redondeo se ajusta en el que más horas tiene."""
+    total = sum(horas.values())
+    if not horas or total <= 0:
+        return {}
+    r = {k: (importe * h / total).quantize(Decimal('0.01')) for k, h in horas.items()}
+    mayor = max(horas, key=lambda k: (horas[k], k))
+    r[mayor] += importe.quantize(Decimal('0.01')) - sum(r.values())
+    return r

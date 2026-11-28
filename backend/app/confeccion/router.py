@@ -4,12 +4,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
-from app.confeccion import calculo
+from app.confeccion import calculo, tickets
 from app.confeccion import repositorio as repo
 from app.db import transaccion
 
@@ -70,9 +71,13 @@ class ModeloCambio(ModeloDatos):
     activo: bool = True
 
 
+SISTEMA = Literal['linea', 'prenda_completa', 'modular']
+
+
 class LineaNueva(Estricto):
     codigo: str = Field(pattern=r'^[A-Z0-9_-]{1,20}$')
     nombre: str = Field(min_length=1, max_length=80)
+    sistema: SISTEMA = 'linea'
 
 
 class OperarioDatos(Estricto):
@@ -230,6 +235,7 @@ class OrdenNueva(Estricto):
     precio: Decimal = Field(gt=0, max_digits=12, decimal_places=4)
     fecha_recepcion: date
     fecha_entrega: date
+    sistema: SISTEMA = 'linea'
     lineas: list[LineaOrden] = Field(min_length=1, max_length=400)
 
     @model_validator(mode='after')
@@ -294,7 +300,7 @@ def crear_orden(d: OrdenNueva, token: str = Depends(token_actual)):
         cab = {'cliente_id': d.cliente_id, 'modelo_id': d.modelo_id, 'referencia': d.referencia, 'precio': d.precio,
                'fecha_recepcion': d.fecha_recepcion.isoformat(), 'fecha_entrega': d.fecha_entrega.isoformat(), 'minutos_prenda': m['minutos'],
                'destajo_prenda': m['tarifa'], 'costo_minuto': p['costo_minuto'], 'eficiencia': p['eficiencia'],
-               'costo_prenda': calculo.costo_prenda(m['minutos'], p['costo_minuto'], p['eficiencia']), 'nombre_objeto': f"{m['codigo']} · {m['nombre']}"[:200]}
+               'costo_prenda': calculo.costo_prenda(m['minutos'], p['costo_minuto'], p['eficiencia']), 'sistema': d.sistema, 'nombre_objeto': f"{m['codigo']} · {m['nombre']}"[:200]}
         return _detalle(conn, repo.crear_orden(conn, cab, [x.model_dump() for x in d.lineas]))
 
 
@@ -433,3 +439,179 @@ def ver_recepciones(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(
         if repo.estado_orden(conn, orden_id) is None:
             raise ErrorNegocio(404, 'NO_EXISTE', 'orden de servicio inexistente')
         return _recepciones(conn, orden_id)
+
+
+# ---- Bloque 4.4: tramos, ticket con cupones, registro por escaneo o tecleo, horas y destajo (D-116) ----
+class Tramo(Estricto):
+    nombre: str = Field(min_length=1, max_length=60)
+    secuencias: list[int] = Field(min_length=1, max_length=200)
+
+
+class Tramos(Estricto):
+    sistema: SISTEMA
+    tramos: list[Tramo] | None = Field(default=None, min_length=1, max_length=99)
+
+
+class Cupon(Estricto):
+    ficha: int = Field(ge=1, le=9999)
+    codigo: str = Field(pattern=r'^[0-9]{10}$')
+    fecha: date
+    cantidad: int | None = Field(default=None, gt=0, le=100_000)     # solo si el paquete se divide entre dos
+    origen: Literal['cupon', 'parte'] = 'cupon'
+
+
+class HorasOperario(Estricto):
+    ficha: int = Field(ge=1, le=8999)
+    horas: Decimal = Field(gt=0, le=24, max_digits=4, decimal_places=2)
+
+
+class Asistencia(Estricto):
+    fecha: date
+    horas: list[HorasOperario] = Field(max_length=500)
+
+    @model_validator(mode='after')
+    def sin_repetir(self):
+        if len({h.ficha for h in self.horas}) < len(self.horas):
+            raise ValueError('cada operario va una sola vez en el día')
+        return self
+
+
+def _orden_existe(conn, orden_id: str) -> str:
+    estado = repo.estado_orden(conn, orden_id)
+    if estado is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'orden de servicio inexistente')
+    return estado
+
+
+def _tramos(conn, orden_id: str) -> dict:
+    o = repo.orden(conn, orden_id)
+    return {'sistema': o['sistema'], 'operaciones': repo.orden_operaciones(conn, orden_id), 'tramos': repo.tramos(conn, orden_id),
+            'bloqueado': repo.con_avance(conn, orden_id)}
+
+
+@router.get('/ordenes/{orden_id}/tramos')
+def ver_tramos(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Ruta de la orden y su agrupación en tramos: cada tramo es un cupón del ticket."""
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        return _tramos(conn, orden_id)
+
+
+@router.put('/ordenes/{orden_id}/tramos')
+def fijar_tramos(d: Tramos, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Sistema de costura de la orden y sus tramos. Sin tramos: uno por operación (línea) o uno solo (prenda completa, modular)."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado in ('despachada', 'facturada', 'cerrada', 'anulada') or repo.con_avance(conn, orden_id):
+            raise ErrorNegocio(409, 'ESTADO', 'la orden ya tiene cupones registrados o salió: sus tramos no cambian')
+        repo.fijar_sistema(conn, orden_id, d.sistema)
+        if d.tramos is None:
+            tr = repo.tramos_por_defecto(conn, orden_id, d.sistema)
+        else:
+            ruta = sorted(x['secuencia'] for x in repo.orden_operaciones(conn, orden_id))
+            usadas = sorted(s for t in d.tramos for s in t.secuencias)
+            if usadas != ruta:
+                raise ErrorNegocio(422, 'DATOS', 'cada operación de la ruta va en un solo tramo, sin faltar ninguna')
+            tr = [t.model_dump() for t in d.tramos]
+        repo.fijar_tramos(conn, orden_id, tr)
+        return _tramos(conn, orden_id)
+
+
+@router.get('/ordenes/{orden_id}/tickets')
+def imprimir_tickets(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """PDF A4 con un ticket por paquete recibido y un cupón por tramo."""
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        o = repo.orden(conn, orden_id)
+        paquetes = repo.paquetes_ticket(conn, orden_id)
+        if not paquetes:
+            raise ErrorNegocio(409, 'SIN_PAQUETES', 'la orden aún no tiene paquetes recibidos: registre primero la guía del cliente')
+        contenido = tickets.pdf(o, repo.numero_orden(conn, orden_id), paquetes, repo.tramos(conn, orden_id))
+        return Response(content=contenido, media_type='application/pdf',
+                        headers={'Content-Disposition': f'inline; filename="tickets_{o["registro"]}.pdf"', 'Cache-Control': 'no-store'})
+
+
+@router.post('/cupones', status_code=201)
+def registrar_cupon(d: Cupon, token: str = Depends(token_actual)):
+    """Un cupón escaneado o tecleado a nombre de la ficha que lo cobra. La cantidad sale del paquete; el importe, del tramo."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        c = repo.cobrador(conn, d.ficha)
+        if c is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario ni módulo con la ficha {d.ficha}')
+        if not c['activo']:
+            raise ErrorNegocio(422, 'DATOS', f"el operario {c['nombre']} está inactivo")
+        if c['tipo'] == 'modulo' and c['sistema'] != 'modular':
+            raise ErrorNegocio(422, 'DATOS', f"la ficha {d.ficha} es de la línea {c['codigo']}, que no trabaja como módulo")
+        leido = calculo.leer_cupon(d.codigo)
+        if leido is None:
+            raise ErrorNegocio(422, 'CODIGO', f'el código {d.codigo} está mal digitado: revise los números')
+        x = repo.cupon(conn, *leido)
+        if x is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'el cupón {tickets.legible(d.codigo)} no es de una orden abierta, o su paquete o tramo no existe')
+        if x['estado'] not in ('recibida', 'en_proceso', 'en_auditoria', 'observada'):
+            raise ErrorNegocio(409, 'ESTADO', f"la orden {x['orden']} está {x['estado'].replace('_', ' ')}: no recibe cupones")
+        if (x['sistema'] == 'modular') != (c['tipo'] == 'modulo'):
+            raise ErrorNegocio(422, 'DATOS', f"en la orden {x['orden']} los cupones los cobra " + ('el módulo' if x['sistema'] == 'modular' else 'cada operario'))
+        ya = repo.registrado(conn, x['paquete_id'], x['tramo'])
+        resta = x['utiles'] - ya['cantidad']
+        if resta <= 0:
+            raise ErrorNegocio(409, 'CUPON_REGISTRADO', f"el cupón {tickets.legible(d.codigo)} ya fue registrado ({ya['cobradores']}, {ya['fecha']})")
+        cantidad = d.cantidad or resta
+        if cantidad > resta:
+            raise ErrorNegocio(422, 'DATOS', f'al cupón le quedan {resta} prendas por registrar')
+        repo.registrar_avance(conn, {'orden_id': x['orden_id'], 'paquete_id': x['paquete_id'], 'tramo': x['tramo'], 'cantidad': cantidad,
+                                     'operario_id': c['id'] if c['tipo'] == 'operario' else None, 'linea_id': c['id'] if c['tipo'] == 'modulo' else None,
+                                     'fecha': d.fecha.isoformat(), 'origen': d.origen})
+        tarifa = x['tarifa'] if c['tipo'] == 'modulo' or c['pago'] == 'destajo' else Decimal('0')
+        return {'cupon': tickets.legible(d.codigo), 'orden': x['orden'], 'paquete': x['paquete'], 'color': x['color'], 'talla': x['talla'],
+                'tramo': x['tramo'], 'tramo_nombre': x['tramo_nombre'], 'ficha': c['ficha'], 'cobrador': c['nombre'], 'tipo': c['tipo'],
+                'cantidad': cantidad, 'minutos': (x['minutos'] * cantidad).quantize(Decimal('0.001')), 'importe': (tarifa * cantidad).quantize(Decimal('0.01'))}
+
+
+@router.get('/asistencia')
+def ver_asistencia(fecha: date, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.asistencia(conn, fecha.isoformat())
+
+
+@router.put('/asistencia')
+def fijar_asistencia(d: Asistencia, token: str = Depends(token_actual)):
+    """Horas trabajadas por operario en el día (reemplaza las del día): base del reparto del módulo y de la eficiencia."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        ops = repo.operarios_por_ficha(conn, [h.ficha for h in d.horas])
+        falta = next((h.ficha for h in d.horas if h.ficha not in ops), None)
+        if falta:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario con la ficha {falta}')
+        repo.fijar_asistencia(conn, d.fecha.isoformat(), [{'operario_id': ops[h.ficha]['id'], 'horas': h.horas} for h in d.horas])
+        return repo.asistencia(conn, d.fecha.isoformat())
+
+
+@router.get('/destajo')
+def liquidar_destajo(desde: date, hasta: date = Query(), token: str = Depends(token_actual)):
+    """Liquidación del periodo: cupones propios de cada operario más su parte del módulo por horas (C-11); eficiencia con sus horas."""
+    if hasta < desde or (hasta - desde).days > 62:
+        raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta dos meses')
+    with transaccion(token) as conn:
+        ops = repo.destajo_operarios(conn, desde.isoformat(), hasta.isoformat())
+        mods = repo.destajo_modulos(conn, desde.isoformat(), hasta.isoformat())
+        for o in ops:
+            o['importe_modulo'], o['minutos_modulo'] = Decimal('0.00'), Decimal('0.000')
+        for m in mods:
+            horas = {o['id']: o['horas'] for o in ops if o['linea_id'] == m['id'] and o['horas'] > 0}
+            parte, minutos = calculo.repartir(m['importe'], horas), calculo.repartir(m['minutos'], horas)
+            m['horas'] = sum(horas.values(), Decimal('0.00'))
+            m['por_repartir'] = Decimal('0.00') if parte else m['importe']
+            for o in ops:
+                if o['id'] in parte:
+                    o['importe_modulo'], o['minutos_modulo'] = parte[o['id']], minutos[o['id']].quantize(Decimal('0.001'))
+            del m['id']
+        for o in ops:
+            o['total'] = o['importe'] + o['importe_modulo']
+            producidos = o['minutos'] + o['minutos_modulo']
+            o['eficiencia'] = (producidos / (o['horas'] * 60) * 100).quantize(Decimal('0.1')) if o['horas'] > 0 else None
+            del o['id'], o['linea_id']
+        return {'desde': desde.isoformat(), 'hasta': hasta.isoformat(), 'operarios': ops, 'modulos': mods,
+                'total': sum((o['total'] for o in ops), Decimal('0.00')) + sum((m['por_repartir'] for m in mods), Decimal('0.00'))}

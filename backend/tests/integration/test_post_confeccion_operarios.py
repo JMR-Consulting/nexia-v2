@@ -9,9 +9,9 @@ def test_crea_operarios_a_destajo_y_a_jornal(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     r = cliente.post('/api/confeccion/operarios', headers=cabecera(t), json={'codigo': 'O1', 'nombre': 'Ana Quispe', 'dni': '45781236', 'pago': 'destajo', 'linea': 'L1'})
     x = r.json()
-    assert (r.status_code, x) == (201, {'id': x['id'], 'codigo': 'O1', 'nombre': 'Ana Quispe', 'dni': '45781236', 'pago': 'destajo', 'jornal': None, 'linea': 'L1', 'activo': True})
+    assert (r.status_code, x) == (201, {'id': x['id'], 'ficha': 1, 'codigo': 'O1', 'nombre': 'Ana Quispe', 'dni': '45781236', 'pago': 'destajo', 'jornal': None, 'linea': 'L1', 'activo': True})
     r = cliente.post('/api/confeccion/operarios', headers=cabecera(t), json={'codigo': 'S1', 'nombre': 'Rosa Supervisora', 'pago': 'jornal', 'jornal': '70.00'})
-    assert (r.status_code, r.json()['jornal'], r.json()['linea']) == (201, '70.00', None)
+    assert (r.status_code, r.json()['ficha'], r.json()['jornal'], r.json()['linea']) == (201, 2, '70.00', None)
 
 
 def test_jornal_incoherente_o_linea_inexistente_no_crea(cliente, url_admin_bd):

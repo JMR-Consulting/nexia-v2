@@ -9,9 +9,9 @@ MODELO = """SELECT m.id::text AS id, m.codigo, m.nombre, m.cliente_id::text AS c
                    coalesce(sum(r.tarifa), 0)::numeric(12,4) AS tarifa
             FROM conf_modelo m LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.cliente_id
             LEFT JOIN conf_modelo_operacion r ON r.empresa_id = m.empresa_id AND r.modelo_id = m.id"""
-LINEA = """SELECT l.id::text AS id, l.codigo, l.nombre, count(o.id) FILTER (WHERE o.activo) AS operarios FROM conf_linea l
+LINEA = """SELECT l.id::text AS id, l.ficha, l.codigo, l.nombre, l.sistema, count(o.id) FILTER (WHERE o.activo) AS operarios FROM conf_linea l
            LEFT JOIN conf_operario o ON o.empresa_id = l.empresa_id AND o.linea_id = l.id"""
-OPERARIO = """SELECT o.id::text AS id, o.codigo, o.nombre, o.dni, o.pago, o.jornal, l.codigo AS linea, o.activo FROM conf_operario o
+OPERARIO = """SELECT o.id::text AS id, o.ficha, o.codigo, o.nombre, o.dni, o.pago, o.jornal, l.codigo AS linea, o.activo FROM conf_operario o
               LEFT JOIN conf_linea l ON l.empresa_id = o.empresa_id AND l.id = o.linea_id"""
 
 
@@ -79,7 +79,8 @@ def lineas(conn: Connection) -> list[dict]:
 
 
 def crear_linea(conn: Connection, d: dict) -> dict:
-    i = valor(conn, 'INSERT INTO conf_linea (empresa_id, codigo, nombre) VALUES (app_empresa_id(), :codigo, :nombre) RETURNING id::text', **d)
+    i = valor(conn, """INSERT INTO conf_linea (empresa_id, codigo, nombre, sistema, ficha)
+                       VALUES (app_empresa_id(), :codigo, :nombre, :sistema, (SELECT coalesce(max(ficha), 9000) + 1 FROM conf_linea)) RETURNING id::text""", **d)
     return fila(conn, LINEA + ' WHERE l.id = CAST(:i AS uuid) GROUP BY l.id', i=i)
 
 
@@ -96,8 +97,9 @@ def operario(conn: Connection, i: str) -> dict | None:
 
 
 def crear_operario(conn: Connection, d: dict) -> dict:
-    i = valor(conn, """INSERT INTO conf_operario (empresa_id, codigo, nombre, dni, pago, jornal, linea_id)
-                       VALUES (app_empresa_id(), :codigo, :nombre, :dni, :pago, :jornal, CAST(:linea_id AS uuid)) RETURNING id::text""", **d)
+    i = valor(conn, """INSERT INTO conf_operario (empresa_id, codigo, nombre, dni, pago, jornal, linea_id, ficha)
+                       VALUES (app_empresa_id(), :codigo, :nombre, :dni, :pago, :jornal, CAST(:linea_id AS uuid),
+                               (SELECT coalesce(max(ficha), 0) + 1 FROM conf_operario)) RETURNING id::text""", **d)
     return operario(conn, i)
 
 
@@ -137,17 +139,21 @@ def crear_orden(conn: Connection, d: dict, lineas: list[dict]) -> str:
                             FROM tipo_objeto_costo t WHERE t.empresa_id IS NULL AND t.codigo = 'orden_recibida' RETURNING id::text""",
                    c=registro, n=d['nombre_objeto'], d=doc)
     valor(conn, """INSERT INTO conf_orden (empresa_id, documento_id, cliente_id, modelo_id, referencia, precio, fecha_recepcion, fecha_entrega, objeto_costo_id,
-                                           minutos_prenda, destajo_prenda, costo_minuto, eficiencia, costo_prenda)
+                                           minutos_prenda, destajo_prenda, costo_minuto, eficiencia, costo_prenda, sistema)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:cliente_id AS uuid), CAST(:modelo_id AS uuid), :referencia, :precio,
                            CAST(:fecha_recepcion AS date), CAST(:fecha_entrega AS date), CAST(:obj AS uuid), :minutos_prenda, :destajo_prenda,
-                           :costo_minuto, :eficiencia, :costo_prenda) RETURNING documento_id""", doc=doc, obj=objeto, **d)
+                           :costo_minuto, :eficiencia, :costo_prenda, :sistema) RETURNING documento_id""", doc=doc, obj=objeto, **d)
     for x in lineas:
         valor(conn, """INSERT INTO conf_orden_linea (empresa_id, documento_id, color, talla, cantidad)
                        VALUES (app_empresa_id(), CAST(:d AS uuid), :color, :talla, :cantidad) RETURNING cantidad""", d=doc, **x)
+    valor(conn, """WITH x AS (INSERT INTO conf_orden_operacion (empresa_id, orden_id, secuencia, operacion_id, minutos, tarifa)
+                   SELECT app_empresa_id(), CAST(:d AS uuid), secuencia, operacion_id, minutos, tarifa FROM conf_modelo_operacion
+                   WHERE modelo_id = CAST(:m AS uuid) RETURNING 1) SELECT count(*) FROM x""", d=doc, m=d['modelo_id'])
+    fijar_tramos(conn, doc, tramos_por_defecto(conn, doc, d['sistema']))
     return doc
 
 
-ORDEN = """SELECT o.documento_id::text AS id, d.serie || '-' || d.numero AS registro, o.estado, t.id::text AS cliente_id, t.nombre AS cliente,
+ORDEN = """SELECT o.documento_id::text AS id, d.serie || '-' || d.numero AS registro, o.estado, o.sistema, t.id::text AS cliente_id, t.nombre AS cliente,
                   m.id::text AS modelo_id, m.codigo AS modelo, m.nombre AS modelo_nombre, o.referencia, o.precio, o.fecha_recepcion::text AS fecha_recepcion,
                   o.fecha_entrega::text AS fecha_entrega, (o.fecha_entrega - current_date) AS dias_para_entrega,
                   (SELECT sum(l.cantidad) FROM conf_orden_linea l WHERE l.empresa_id = o.empresa_id AND l.documento_id = o.documento_id)::int AS prendas,
@@ -259,3 +265,125 @@ def control_avios(conn: Connection, orden_id: str) -> list[dict]:
                                  (coalesce(r.recibida, 0) - round(coalesce(o.prendas * m.consumo * (1 + m.merma / 100), 0), 4))::numeric(14,4) AS diferencia
                           FROM (SELECT item_id FROM m UNION SELECT item_id FROM r) k CROSS JOIN o JOIN item i ON i.id = k.item_id
                           LEFT JOIN m ON m.item_id = k.item_id LEFT JOIN r ON r.item_id = k.item_id ORDER BY i.codigo""", o=orden_id)
+
+
+# ---- Bloque 4.4: tramos, cupones, horas y destajo (D-116) ----
+def orden_operaciones(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT x.secuencia, p.codigo, p.nombre, p.maquina, x.minutos, x.tarifa FROM conf_orden_operacion x
+                          JOIN conf_operacion p ON p.empresa_id = x.empresa_id AND p.id = x.operacion_id
+                          WHERE x.orden_id = CAST(:o AS uuid) ORDER BY x.secuencia""", o=orden_id)
+
+
+def tramos_por_defecto(conn: Connection, orden_id: str, sistema: str) -> list[dict]:
+    ops = orden_operaciones(conn, orden_id)
+    if sistema == 'linea':
+        return [{'nombre': o['nombre'][:60], 'secuencias': [o['secuencia']]} for o in ops]
+    return [{'nombre': 'Prenda completa', 'secuencias': [o['secuencia'] for o in ops]}]
+
+
+def fijar_tramos(conn: Connection, orden_id: str, tramos: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM conf_tramo WHERE orden_id = CAST(:o AS uuid) RETURNING 1) SELECT count(*) FROM x', o=orden_id)
+    for n, t in enumerate(tramos, 1):
+        valor(conn, """INSERT INTO conf_tramo (empresa_id, orden_id, numero, nombre, secuencias, minutos, tarifa)
+                       SELECT app_empresa_id(), CAST(:o AS uuid), :n, :nombre, CAST(:s AS smallint[]), sum(minutos), sum(tarifa)
+                       FROM conf_orden_operacion WHERE orden_id = CAST(:o AS uuid) AND secuencia = ANY(CAST(:s AS smallint[])) RETURNING numero""",
+              o=orden_id, n=n, nombre=t['nombre'], s=t['secuencias'])
+
+
+def fijar_sistema(conn: Connection, orden_id: str, sistema: str) -> None:
+    valor(conn, 'UPDATE conf_orden SET sistema = :s WHERE documento_id = CAST(:o AS uuid) RETURNING 1', o=orden_id, s=sistema)
+
+
+def tramos(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT numero, nombre, secuencias, minutos, tarifa FROM conf_tramo WHERE orden_id = CAST(:o AS uuid) ORDER BY numero""", o=orden_id)
+
+
+def con_avance(conn: Connection, orden_id: str) -> bool:
+    return valor(conn, 'SELECT 1 FROM conf_avance WHERE orden_id = CAST(:o AS uuid) LIMIT 1', o=orden_id) is not None
+
+
+def paquetes_ticket(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT numero, color, talla, recibidas - falladas AS cantidad FROM conf_paquete
+                          WHERE orden_id = CAST(:o AS uuid) AND recibidas > falladas ORDER BY numero""", o=orden_id)
+
+
+def numero_orden(conn: Connection, orden_id: str) -> int:
+    return valor(conn, 'SELECT numero FROM documento WHERE id = CAST(:o AS uuid)', o=orden_id)
+
+
+def cobrador(conn: Connection, ficha: int) -> dict | None:
+    if ficha >= 9001:
+        return fila(conn, """SELECT id::text AS id, 'modulo' AS tipo, ficha, codigo, nombre, sistema, NULL AS pago, true AS activo
+                             FROM conf_linea WHERE ficha = :f""", f=ficha)
+    return fila(conn, """SELECT id::text AS id, 'operario' AS tipo, ficha, codigo, nombre, NULL AS sistema, pago, activo
+                         FROM conf_operario WHERE ficha = :f""", f=ficha)
+
+
+def cupon(conn: Connection, orden: int, paquete: int, tramo: int) -> dict | None:
+    """Orden abierta más reciente cuyo número termina en esos 4 dígitos; con su paquete y su tramo, bloqueado el paquete."""
+    return fila(conn, """SELECT o.documento_id::text AS orden_id, d.serie || '-' || d.numero AS orden, o.estado, o.sistema,
+                                p.id::text AS paquete_id, p.numero AS paquete, p.color, p.talla, p.recibidas - p.falladas AS utiles,
+                                t.numero AS tramo, t.nombre AS tramo_nombre, t.minutos, t.tarifa
+                         FROM conf_orden o JOIN documento d ON d.empresa_id = o.empresa_id AND d.id = o.documento_id
+                         JOIN conf_paquete p ON p.empresa_id = o.empresa_id AND p.orden_id = o.documento_id AND p.numero = :p
+                         JOIN conf_tramo t ON t.empresa_id = o.empresa_id AND t.orden_id = o.documento_id AND t.numero = :t
+                         WHERE d.numero % 10000 = :o AND o.estado NOT IN ('cerrada', 'anulada')
+                         ORDER BY d.numero DESC LIMIT 1 FOR UPDATE OF p""", o=orden, p=paquete, t=tramo)
+
+
+def registrado(conn: Connection, paquete_id: str, tramo: int) -> dict:
+    return fila(conn, """SELECT coalesce(sum(a.cantidad), 0)::int AS cantidad, max(a.fecha)::text AS fecha,
+                                string_agg(DISTINCT coalesce(o.nombre, l.nombre), ', ') AS cobradores
+                         FROM conf_avance a LEFT JOIN conf_operario o ON o.empresa_id = a.empresa_id AND o.id = a.operario_id
+                         LEFT JOIN conf_linea l ON l.empresa_id = a.empresa_id AND l.id = a.linea_id
+                         WHERE a.paquete_id = CAST(:p AS uuid) AND a.tramo = :t""", p=paquete_id, t=tramo)
+
+
+def registrar_avance(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO conf_avance (empresa_id, orden_id, paquete_id, tramo, operario_id, linea_id, cantidad, fecha, origen)
+                   VALUES (app_empresa_id(), CAST(:orden_id AS uuid), CAST(:paquete_id AS uuid), :tramo, CAST(:operario_id AS uuid),
+                           CAST(:linea_id AS uuid), :cantidad, CAST(:fecha AS date), :origen) RETURNING id""", **d)
+    valor(conn, "UPDATE conf_orden SET estado = 'en_proceso' WHERE documento_id = CAST(:o AS uuid) AND estado = 'recibida' RETURNING 1", o=d['orden_id'])
+
+
+def operarios_por_ficha(conn: Connection, fichas: list[int]) -> dict[int, dict]:
+    return {r['ficha']: r for r in filas(conn, 'SELECT id::text AS id, ficha, codigo, nombre FROM conf_operario WHERE ficha = ANY(:f)', f=fichas)}
+
+
+def fijar_asistencia(conn: Connection, fecha: str, horas: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM conf_asistencia WHERE fecha = CAST(:f AS date) RETURNING 1) SELECT count(*) FROM x', f=fecha)
+    for h in horas:
+        valor(conn, """INSERT INTO conf_asistencia (empresa_id, operario_id, fecha, horas) VALUES (app_empresa_id(), CAST(:operario_id AS uuid),
+                       CAST(:f AS date), :horas) RETURNING horas""", f=fecha, **h)
+
+
+def asistencia(conn: Connection, fecha: str) -> list[dict]:
+    return filas(conn, """SELECT o.ficha, o.codigo, o.nombre, l.codigo AS linea, a.horas FROM conf_asistencia a
+                          JOIN conf_operario o ON o.empresa_id = a.empresa_id AND o.id = a.operario_id
+                          LEFT JOIN conf_linea l ON l.empresa_id = o.empresa_id AND l.id = o.linea_id
+                          WHERE a.fecha = CAST(:f AS date) ORDER BY o.ficha""", f=fecha)
+
+
+def destajo_operarios(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    """Por operario con cupones o con horas en el periodo: horas, cupones, prendas, minutos e importe de sus cupones propios."""
+    return filas(conn, """WITH a AS (SELECT x.operario_id, count(*) AS cupones, sum(x.cantidad) AS prendas, sum(x.cantidad * t.minutos) AS minutos,
+                                            sum(CASE WHEN o.pago = 'destajo' THEN x.cantidad * t.tarifa ELSE 0 END) AS importe
+                                     FROM conf_avance x JOIN conf_tramo t ON t.empresa_id = x.empresa_id AND t.orden_id = x.orden_id AND t.numero = x.tramo
+                                     JOIN conf_operario o ON o.empresa_id = x.empresa_id AND o.id = x.operario_id
+                                     WHERE x.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY x.operario_id),
+                               h AS (SELECT operario_id, sum(horas) AS horas FROM conf_asistencia WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                                     GROUP BY operario_id)
+                          SELECT o.id::text AS id, o.ficha, o.codigo, o.nombre, o.pago, l.id::text AS linea_id, l.codigo AS linea,
+                                 coalesce(h.horas, 0)::numeric(8,2) AS horas, coalesce(a.cupones, 0)::int AS cupones, coalesce(a.prendas, 0)::int AS prendas,
+                                 coalesce(a.minutos, 0)::numeric(12,3) AS minutos, round(coalesce(a.importe, 0), 2)::numeric(12,2) AS importe
+                          FROM conf_operario o LEFT JOIN a ON a.operario_id = o.id LEFT JOIN h ON h.operario_id = o.id
+                          LEFT JOIN conf_linea l ON l.empresa_id = o.empresa_id AND l.id = o.linea_id
+                          WHERE a.operario_id IS NOT NULL OR h.operario_id IS NOT NULL ORDER BY o.ficha""", d=desde, h=hasta)
+
+
+def destajo_modulos(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, """SELECT l.id::text AS id, l.ficha, l.codigo, l.nombre, count(*)::int AS cupones, sum(x.cantidad)::int AS prendas,
+                                 sum(x.cantidad * t.minutos)::numeric(12,3) AS minutos, round(sum(x.cantidad * t.tarifa), 2)::numeric(12,2) AS importe
+                          FROM conf_avance x JOIN conf_tramo t ON t.empresa_id = x.empresa_id AND t.orden_id = x.orden_id AND t.numero = x.tramo
+                          JOIN conf_linea l ON l.empresa_id = x.empresa_id AND l.id = x.linea_id
+                          WHERE x.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY l.id ORDER BY l.ficha""", d=desde, h=hasta)

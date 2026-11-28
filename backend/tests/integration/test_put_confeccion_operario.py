@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 
 def _operario(url, e):
-    return ejecutar(url, "INSERT INTO conf_operario (empresa_id, codigo, nombre, pago) VALUES (%s,'O1','Ana','destajo') RETURNING id::text", (e['id'],))[0][0]
+    return ejecutar(url, "INSERT INTO conf_operario (empresa_id, ficha, codigo, nombre, pago) VALUES (%s,1,'O1','Ana','destajo') RETURNING id::text", (e['id'],))[0][0]
 
 
 def test_pasa_a_jornal_cambia_de_linea_y_se_desactiva(cliente, url_admin_bd):
@@ -15,7 +15,7 @@ def test_pasa_a_jornal_cambia_de_linea_y_se_desactiva(cliente, url_admin_bd):
     o = _operario(url_admin_bd, e)
     r = cliente.put(f'/api/confeccion/operarios/{o}', headers=cabecera(token(cliente, e['admin'])),
                     json={'nombre': 'Ana Quispe', 'pago': 'jornal', 'jornal': '65.00', 'linea': 'L2', 'activo': False})
-    assert (r.status_code, r.json()) == (200, {'id': o, 'codigo': 'O1', 'nombre': 'Ana Quispe', 'dni': None, 'pago': 'jornal', 'jornal': '65.00', 'linea': 'L2', 'activo': False})
+    assert (r.status_code, r.json()) == (200, {'id': o, 'ficha': 1, 'codigo': 'O1', 'nombre': 'Ana Quispe', 'dni': None, 'pago': 'jornal', 'jornal': '65.00', 'linea': 'L2', 'activo': False})
 
 
 def test_operario_de_otra_empresa_responde_404(cliente, url_admin_bd):

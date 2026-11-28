@@ -12,8 +12,15 @@ def operacion(url: str, e: dict, codigo: str, nombre: str, maquina: str = 'recta
                     (e['id'], codigo, nombre, maquina, minutos, tarifa))[0][0]
 
 
-def linea(url: str, e: dict, codigo: str = 'L1') -> str:
-    return ejecutar(url, "INSERT INTO conf_linea (empresa_id, codigo, nombre) VALUES (%s,%s,'Línea 1') RETURNING id::text", (e['id'], codigo))[0][0]
+def linea(url: str, e: dict, codigo: str = 'L1', sistema: str = 'linea') -> str:
+    return ejecutar(url, """INSERT INTO conf_linea (empresa_id, codigo, nombre, sistema, ficha)
+                         SELECT %s, %s, 'Línea 1', %s, coalesce(max(ficha), 9000) + 1 FROM conf_linea WHERE empresa_id = %s RETURNING id::text""",
+                    (e['id'], codigo, sistema, e['id']))[0][0]
+
+
+def operario(url: str, e: dict, ficha: int, nombre: str, pago: str = 'destajo', linea_id: str | None = None) -> str:
+    return ejecutar(url, """INSERT INTO conf_operario (empresa_id, ficha, codigo, nombre, pago, jornal, linea_id) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id::text""",
+                    (e['id'], ficha, f'O{ficha}', nombre, pago, '70' if pago == 'jornal' else None, linea_id))[0][0]
 
 
 def modelo(url: str, e: dict, codigo: str, operaciones: list[str]) -> str:
@@ -62,3 +69,16 @@ def orden(cliente, url: str, e: dict, t: str) -> dict:
 
 
 cliente_ = cliente
+
+
+def recibida(cliente, url: str, e: dict, t: str, sistema: str = 'linea') -> dict:
+    """Orden OSC-1 (ver orden) con la guía EG01-1: paquete 1 NEGRO S 25 (1 fallado), 2 NEGRO M 25, 3 BLANCO L 25. Ruta: tramo 1 cerrar
+    costados (2.000 min, S/ 0.3000) y tramo 2 pegar cuello (1.200 min, S/ 0.1500) en línea; un solo tramo si es prenda completa o modular."""
+    o = orden(cliente, url, e, t)
+    h = {'Authorization': f'Bearer {t}'}
+    cliente.post(f"/api/confeccion/ordenes/{o['id']}/recepciones", headers=h, json={'guia': 'EG01-1', 'fecha': '2026-11-29', 'paquetes': [
+        {'color': 'NEGRO', 'talla': 'S', 'cantidad_guia': 25, 'recibidas': 25, 'falladas': 1}, {'color': 'NEGRO', 'talla': 'M', 'cantidad_guia': 25, 'recibidas': 25},
+        {'color': 'BLANCO', 'talla': 'L', 'cantidad_guia': 25, 'recibidas': 25}]})
+    if sistema != 'linea':
+        cliente.put(f"/api/confeccion/ordenes/{o['id']}/tramos", headers=h, json={'sistema': sistema})
+    return o

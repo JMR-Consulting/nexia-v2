@@ -1,11 +1,12 @@
 // NEXIA Confección (D-113): maestros del taller — operaciones con minutos y tarifa de destajo, modelos con su ruta y tallas,
 // líneas y operarios. Los minutos y tarifas se ajustan con el levantamiento del taller piloto (P-65).
 import { useState } from 'react'
-import { api, hoyLocal } from './api.js'
+import { api, descargar, hoyLocal } from './api.js'
 import { Encabezado, Error, Etiqueta, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const MAQUINAS = { recta: 'Recta', remalladora: 'Remalladora', recubridora: 'Recubridora', atracadora: 'Atracadora', ojaladora: 'Ojaladora',
   botonera: 'Botonera', collaretera: 'Collaretera', manual: 'Manual', plancha: 'Plancha', otra: 'Otra' }
+const SISTEMAS = { linea: 'Línea (una operación por costurero)', prenda_completa: 'Prenda completa (un costurero arma todo)', modular: 'Modular (cobra el módulo)' }
 const soles4 = (v) => (v === null || v === undefined ? '' : `S/ ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`)
 const min = (v) => Number(v).toLocaleString('es-PE', { maximumFractionDigits: 3 })
 
@@ -146,7 +147,7 @@ export function Operarios() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const guardar = async (e) => {
     e.preventDefault(); setErr(null)
-    const { id, codigo, linea, jornal, dni, ...resto } = f
+    const { id, ficha, codigo, linea, jornal, dni, ...resto } = f
     const cuerpo = { ...resto, ...(linea ? { linea } : {}), ...(dni ? { dni } : {}), ...(f.pago === 'jornal' ? { jornal } : {}) }
     try {
       if (id) await api(`/confeccion/operarios/${id}`, { metodo: 'PUT', cuerpo })
@@ -168,7 +169,8 @@ export function Operarios() {
       {l && (
         <form className="tarjeta" onSubmit={guardarLinea}>
           <div className="fila"><label>Código<input required value={l.codigo} placeholder="L1" onChange={(e) => setL({ ...l, codigo: e.target.value.toUpperCase() })} /></label>
-            <label style={{ flex: 2 }}>Nombre<input required value={l.nombre} placeholder="Línea de polos" onChange={(e) => setL({ ...l, nombre: e.target.value })} /></label></div>
+            <label style={{ flex: 2 }}>Nombre<input required value={l.nombre} placeholder="Línea de polos" onChange={(e) => setL({ ...l, nombre: e.target.value })} /></label>
+            <label>Sistema de costura<select value={l.sistema || 'linea'} onChange={(e) => setL({ ...l, sistema: e.target.value })}>{Object.entries(SISTEMAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
           <div className="acciones"><button>Crear línea</button><button type="button" className="secundario" onClick={() => setL(null)}>Cancelar</button></div>
         </form>
       )}
@@ -187,9 +189,9 @@ export function Operarios() {
           <div className="acciones"><button>Guardar</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button></div>
         </form>
       )}
-      <div className="grilla">{(lineas.datos || []).map((x) => <Indicador key={x.id} valor={x.operarios} rotulo={`${x.codigo} · ${x.nombre}`} />)}</div>
+      <div className="grilla">{(lineas.datos || []).map((x) => <Indicador key={x.id} valor={x.operarios} rotulo={`${x.codigo} · ${x.nombre} · ${SISTEMAS[x.sistema]}${x.sistema === 'modular' ? ` · ficha ${x.ficha}` : ''}`} />)}</div>
       <Tabla filas={operarios.datos} alClic={(o) => setF({ ...o, dni: o.dni || '', linea: o.linea || '', jornal: o.jornal || '' })} columnas={[
-        { campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Operario' }, { campo: 'dni', titulo: 'DNI' },
+        { campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Operario' }, { campo: 'dni', titulo: 'DNI' },
         { campo: 'pago', titulo: 'Pago', ver: (o) => (o.pago === 'jornal' ? `Jornal S/ ${o.jornal}` : 'Destajo') }, { campo: 'linea', titulo: 'Línea' },
         { campo: 'activo', titulo: 'Estado', ver: (o) => <Etiqueta valor={o.activo ? 'activo' : 'inactivo'} /> }]} />
     </>
@@ -270,7 +272,7 @@ export function OrdenServicioNueva({ ir }) {
   const modelos = (useDatos('/confeccion/modelos', null, []).datos || []).filter((m) => m.activo)
   const clientes = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_cliente)
   const hoy = hoyLocal()
-  const [f, setF] = useState({ cliente_id: '', modelo_id: '', referencia: '', precio: '', fecha_recepcion: hoy, fecha_entrega: '' })
+  const [f, setF] = useState({ cliente_id: '', modelo_id: '', referencia: '', precio: '', fecha_recepcion: hoy, fecha_entrega: '', sistema: 'linea' })
   const [colores, setColores] = useState([{ color: '', cant: {} }])
   const [cot, setCot] = useState(null)
   const [err, setErr] = useState(null)
@@ -307,6 +309,7 @@ export function OrdenServicioNueva({ ir }) {
           <label>Precio por prenda S/<input required value={f.precio} placeholder="1.3000" onChange={set('precio')} /></label>
           <label>Recepción<input type="date" required value={f.fecha_recepcion} onChange={set('fecha_recepcion')} /></label>
           <label>Entrega<input type="date" required value={f.fecha_entrega} onChange={set('fecha_entrega')} /></label>
+          <label style={{ flex: 2 }}>Sistema de costura<select value={f.sistema} onChange={set('sistema')}>{Object.entries(SISTEMAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         </div>
       </div>
       {modelo && (
@@ -353,6 +356,7 @@ export function OrdenServicioDetalle({ id, ir }) {
             <tr className="total"><td>Total</td>{tallas.map((t) => <td key={t} className="n">{colores.reduce((s, c) => s + q(c, t), 0).toLocaleString('es-PE')}</td>)}<td className="n">{o.prendas.toLocaleString('es-PE')}</td></tr></tbody></table>
       </div>
       <RecepcionesOrden o={o} ir={ir} />
+      <TramosOrden o={o} />
       <h3>Cotización al registrar</h3>
       <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
       <Cotizacion c={o.cotizacion} />
@@ -518,5 +522,166 @@ export function RecepcionNueva({ id, ir }) {
       </div>
       <div className="acciones pie"><button>Registrar recepción</button><button type="button" className="secundario" onClick={() => ir(`orden-servicio/${id}`)}>Cancelar</button></div>
     </form>
+  )
+}
+
+// ---- Bloque 4.4: tramos, ticket con cupones, registro por escaneo o tecleo, horas y destajo (D-116) ----
+function TramosOrden({ o }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/tramos`, null, [o.id])
+  const [ed, setEd] = useState(null)
+  const [err, setErr] = useState(null)
+  if (!datos) return <Error error={error} />
+  const guardar = async (sistema, tramos) => {
+    setErr(null)
+    try { await api(`/confeccion/ordenes/${o.id}/tramos`, { metodo: 'PUT', cuerpo: { sistema, ...(tramos ? { tramos } : {}) } }); setEd(null); cargar() } catch (ex) { setErr(ex) }
+  }
+  const aTramos = () => {
+    const g = {}
+    datos.operaciones.forEach((op) => { const n = Number(ed.asignado[op.secuencia]) || 1; (g[n] = g[n] || []).push(op) })
+    return Object.keys(g).sort((a, b) => a - b).map((n) => ({ nombre: (ed.nombres[n] || (g[n].length === 1 ? g[n][0].nombre : `Tramo ${n}`)).slice(0, 60), secuencias: g[n].map((x) => x.secuencia) }))
+  }
+  const editar = () => {
+    const asignado = {}; const nombres = {}
+    datos.tramos.forEach((t) => { nombres[t.numero] = t.nombre; t.secuencias.forEach((s) => { asignado[s] = t.numero }) })
+    setEd({ asignado, nombres })
+  }
+  return (
+    <>
+      <Encabezado titulo="Costura: sistema y cupones" descripcion="Cada tramo es un cupón del ticket. El costurero lo corta al terminar y lo cobra con su ficha; la tarifa del tramo es la suma de sus operaciones.">
+        <button className="secundario" onClick={() => descargar(`/confeccion/ordenes/${o.id}/tickets`).catch(setErr)}>Imprimir tickets</button>
+      </Encabezado>
+      <Error error={err} />
+      <div className="tarjeta">
+        <div className="fila"><label style={{ maxWidth: 460 }}>Sistema de costura<select disabled={datos.bloqueado} value={datos.sistema} onChange={(e) => guardar(e.target.value)}>
+          {Object.entries(SISTEMAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          {!datos.bloqueado && !ed && <button type="button" className="secundario" onClick={editar}>Agrupar operaciones en tramos</button>}
+          {datos.bloqueado && <span className="nota">Ya hay cupones registrados: el sistema y los tramos quedan fijos.</span>}</div>
+        {ed ? (
+          <>
+            <table className="matriz"><thead><tr><th>#</th><th>Operación</th><th className="n">Minutos</th><th className="n">Tarifa</th><th className="n">Tramo</th></tr></thead>
+              <tbody>{datos.operaciones.map((op) => <tr key={op.secuencia}><td>{op.secuencia}</td><td>{op.codigo} · {op.nombre}</td><td className="n">{min(op.minutos)}</td><td className="n">{soles4(op.tarifa)}</td>
+                <td className="n"><input style={{ width: 60, textAlign: 'right' }} value={ed.asignado[op.secuencia] || ''} onChange={(e) => setEd({ ...ed, asignado: { ...ed.asignado, [op.secuencia]: e.target.value } })} /></td></tr>)}</tbody></table>
+            <div className="acciones" style={{ marginTop: 10 }}><button type="button" onClick={() => guardar(datos.sistema, aTramos())}>Guardar tramos</button>
+              <button type="button" className="secundario" onClick={() => setEd(null)}>Cancelar</button></div>
+          </>
+        ) : (
+          <table className="matriz"><thead><tr><th>Cupón</th><th>Tramo</th><th>Operaciones</th><th className="n">Minutos</th><th className="n">Pago por prenda</th></tr></thead>
+            <tbody>{datos.tramos.map((t) => <tr key={t.numero}><td>{String(t.numero).padStart(2, '0')}</td><td>{t.nombre}</td>
+              <td>{t.secuencias.map((s) => datos.operaciones.find((x) => x.secuencia === s)?.codigo).join(', ')}</td><td className="n">{min(t.minutos)}</td><td className="n">{soles4(t.tarifa)}</td></tr>)}</tbody></table>
+        )}
+      </div>
+    </>
+  )
+}
+
+let audio = null
+const pitido = (ok) => {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)()
+    const o = audio.createOscillator(); const g = audio.createGain()
+    o.frequency.value = ok ? 1200 : 220; o.connect(g); g.connect(audio.destination); g.gain.value = 0.15
+    o.start(); o.stop(audio.currentTime + (ok ? 0.08 : 0.35))
+  } catch { /* sin sonido en este navegador */ }
+}
+
+export function RegistroCupones() {
+  const [fecha, setFecha] = useState(hoyLocal())
+  const [ficha, setFicha] = useState(null)
+  const [texto, setTexto] = useState('')
+  const [hechos, setHechos] = useState([])
+  const [aviso, setAviso] = useState(null)
+  const leer = async (e) => {
+    e.preventDefault()
+    const v = texto.replace(/\D/g, '')
+    setTexto('')
+    if (v.length >= 1 && v.length <= 4) { setFicha(Number(v)); setAviso({ ok: true, msg: `Ficha ${Number(v)}: escanee o teclee sus cupones` }); pitido(true); return }
+    if (v.length !== 10) { setAviso({ ok: false, msg: 'Lea una ficha (hasta 4 dígitos) o un cupón (10 dígitos)' }); pitido(false); return }
+    if (!ficha) { setAviso({ ok: false, msg: 'Primero lea la ficha del operario o del módulo' }); pitido(false); return }
+    try {
+      const r = await api('/confeccion/cupones', { metodo: 'POST', cuerpo: { ficha, codigo: v, fecha } })
+      setHechos([r, ...hechos]); setAviso({ ok: true, msg: `${r.cupon} · ${r.cobrador} · ${r.cantidad} prendas · ${soles2(r.importe)}` }); pitido(true)
+    } catch (ex) { setAviso({ ok: false, msg: ex.message }); pitido(false) }
+  }
+  const mios = hechos.filter((h) => h.ficha === ficha)
+  return (
+    <>
+      <Encabezado titulo="Registro de cupones" descripcion="Lea primero la ficha del costurero (o del módulo) y luego sus cupones, uno tras otro. Con lector de código de barras o tecleando los números: es la misma casilla." />
+      <div className="tarjeta"><form className="fila" onSubmit={leer}>
+        <label style={{ maxWidth: 200 }}>Fecha de producción<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label style={{ flex: 3 }}>Ficha o cupón<input autoFocus inputMode="numeric" value={texto} placeholder="0007  ·  0012-007-02-7" onChange={(e) => setTexto(e.target.value)}
+          style={{ fontSize: 22, letterSpacing: 2 }} /></label>
+        <button>Registrar</button></form>
+        {aviso && <div className={aviso.ok ? 'ok' : 'error'} style={{ fontSize: 16 }}>{aviso.msg}</div>}
+      </div>
+      <div className="grilla"><Indicador valor={ficha || '—'} rotulo="Ficha en curso" /><Indicador valor={mios.length} rotulo="Cupones de esta ficha en la sesión" />
+        <Indicador valor={mios.reduce((s, h) => s + h.cantidad, 0).toLocaleString('es-PE')} rotulo="Prendas" />
+        <Indicador valor={soles2(mios.reduce((s, h) => s + Number(h.importe), 0))} rotulo="Destajo" /></div>
+      <Tabla filas={hechos} columnas={[{ campo: 'cupon', titulo: 'Cupón' }, { campo: 'cobrador', titulo: 'Cobra' }, { campo: 'orden', titulo: 'Orden' },
+        { campo: 'paquete', titulo: 'Paquete', num: true }, { campo: 'color', titulo: 'Color' }, { campo: 'talla', titulo: 'Talla' }, { campo: 'tramo_nombre', titulo: 'Tramo' },
+        { campo: 'cantidad', titulo: 'Prendas', num: true }, { campo: 'importe', titulo: 'Importe', num: true, ver: (h) => soles2(h.importe) }]} />
+    </>
+  )
+}
+
+export function HorasDia() {
+  const [fecha, setFecha] = useState(hoyLocal())
+  const ops = (useDatos('/confeccion/operarios', null, []).datos || []).filter((o) => o.activo)
+  const { datos } = useDatos('/confeccion/asistencia', { fecha }, [fecha])
+  const [h, setH] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  const actual = h || Object.fromEntries((datos || []).map((x) => [x.ficha, x.horas]))
+  const guardar = async () => {
+    setErr(null); setOk(false)
+    const horas = Object.entries(actual).filter(([, v]) => Number(v) > 0).map(([f, v]) => ({ ficha: Number(f), horas: v }))
+    try { await api('/confeccion/asistencia', { metodo: 'PUT', cuerpo: { fecha, horas } }); setH(null); setOk(true) } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Horas del día" descripcion="Horas trabajadas por cada costurero: con ellas se reparte el destajo de los módulos y se mide la eficiencia." />
+      <Error error={err} />{ok && <div className="ok">Horas guardadas.</div>}
+      <div className="tarjeta">
+        <div className="fila"><label style={{ maxWidth: 220 }}>Fecha<input type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setH(null) }} /></label>
+          <button type="button" className="secundario" onClick={() => setH(Object.fromEntries(ops.map((o) => [o.ficha, actual[o.ficha] || '8'])))}>Todos con 8 horas</button></div>
+        <table className="matriz"><thead><tr><th className="n">Ficha</th><th>Operario</th><th>Línea</th><th>Pago</th><th className="n">Horas</th></tr></thead>
+          <tbody>{ops.map((o) => <tr key={o.id}><td className="n">{o.ficha}</td><td>{o.nombre}</td><td>{o.linea || '—'}</td><td>{o.pago}</td>
+            <td className="n"><input style={{ width: 80, textAlign: 'right' }} value={actual[o.ficha] || ''} placeholder="0" onChange={(e) => setH({ ...actual, [o.ficha]: e.target.value })} /></td></tr>)}</tbody></table>
+        <div className="acciones" style={{ marginTop: 12 }}><button type="button" onClick={guardar}>Guardar horas</button></div>
+      </div>
+    </>
+  )
+}
+
+const lunes = () => { const d = new Date(hoyLocal() + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
+const mas = (f, n) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+
+export function Destajo() {
+  const [desde, setDesde] = useState(lunes())
+  const [hasta, setHasta] = useState(mas(lunes(), 5))
+  const { datos, error } = useDatos('/confeccion/destajo', { desde, hasta }, [desde, hasta])
+  return (
+    <>
+      <Encabezado titulo="Destajo de la semana" descripcion="Lo que gana cada costurero por sus cupones, más su parte del módulo repartida por horas. La eficiencia compara los minutos producidos con los minutos trabajados." />
+      <div className="tarjeta"><div className="fila">
+        <label style={{ maxWidth: 200 }}>Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label style={{ maxWidth: 200 }}>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
+        <button type="button" className="secundario" onClick={() => { setDesde(mas(desde, -7)); setHasta(mas(hasta, -7)) }}>← Semana anterior</button>
+        <button type="button" className="secundario" onClick={() => { setDesde(mas(desde, 7)); setHasta(mas(hasta, 7)) }}>Semana siguiente →</button></div></div>
+      <Error error={error} />
+      {datos && <>
+        <div className="grilla"><Indicador valor={soles2(datos.total)} rotulo="Total del destajo" /><Indicador valor={datos.operarios.length} rotulo="Costureros" />
+          <Indicador valor={datos.operarios.reduce((s, o) => s + o.prendas, 0).toLocaleString('es-PE')} rotulo="Prendas por cupón propio" />
+          <Indicador valor={datos.modulos.reduce((s, m) => s + m.prendas, 0).toLocaleString('es-PE')} rotulo="Prendas de módulos" /></div>
+        <Tabla filas={datos.operarios} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero' }, { campo: 'linea', titulo: 'Línea' },
+          { campo: 'horas', titulo: 'Horas', num: true }, { campo: 'cupones', titulo: 'Cupones', num: true }, { campo: 'prendas', titulo: 'Prendas', num: true },
+          { campo: 'importe', titulo: 'Por cupones', num: true, ver: (o) => soles2(o.importe) }, { campo: 'importe_modulo', titulo: 'Parte del módulo', num: true, ver: (o) => soles2(o.importe_modulo) },
+          { campo: 'total', titulo: 'Total', num: true, ver: (o) => <b>{soles2(o.total)}</b> },
+          { campo: 'eficiencia', titulo: 'Eficiencia', num: true, ver: (o) => (o.eficiencia === null ? '—' : `${o.eficiencia} %`) }]} />
+        {datos.modulos.length > 0 && <><h3>Módulos</h3>
+          <Tabla filas={datos.modulos} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Módulo' }, { campo: 'cupones', titulo: 'Cupones', num: true },
+            { campo: 'prendas', titulo: 'Prendas', num: true }, { campo: 'horas', titulo: 'Horas del equipo', num: true }, { campo: 'importe', titulo: 'Destajo', num: true, ver: (m) => soles2(m.importe) },
+            { campo: 'por_repartir', titulo: 'Sin repartir (faltan horas)', num: true, ver: (m) => soles2(m.por_repartir) }]} /></>}
+      </>}
+    </>
   )
 }

@@ -407,3 +407,10 @@
 - Pruebas adaptadas (documentado): orden de las líneas de la orden por las tallas del modelo (test_post_confeccion_ordenes); equivalencia con DDL v0.21. Nuevas: 20. Backend 541 de 541; recorrido de pantalla sin errores (guía con 15 paquetes de 100 y 3 avíos).
 - Pendiente nuevo: P-66 (muestra real de OC y hoja de especificaciones del taller piloto para el bloque 4.3b).
 - Sigue: 4.3b cuando llegue la muestra; mientras, 4.4 (ticket del paquete y liquidación y devolución de avíos).
+
+## 2026-11-28 · Confección bloque 4.4: cupones, sistemas de costura y destajo (D-116)
+
+- Pablo: control con código de barras o manual, lo más simple posible para liquidar a cada costurero, que se sistematicen sin darse cuenta; dos formas de coser (una operación por costurero y prenda completa, que llaman modular). Decidió: cupones como método principal dejando abierto el parte diario (C-10), reparto del módulo por horas (C-11), sistema por orden (C-12).
+- Hecho: contrato v0.5 (§5 reescrita); migración 0014 (DDL v0.22, diccionario v0.22); fichas, tramos, ticket PDF con cupones, registro por escaneo o tecleo, horas del día, destajo semanal con reparto y eficiencia; pantallas.
+- Pruebas adaptadas (documentado): ficha en operarios y ficha y sistema en líneas (lineas y operarios GET/POST/PUT), sistema en la orden (test_post_confeccion_ordenes), equivalencia con DDL v0.22. Nuevas: 36. Backend 577 de 577. Recorrido de pantalla sin errores: tickets de 5 cupones por paquete, cupones escaneados con rechazo del repetido y del mal digitado, destajo de la semana.
+- Sigue: 4.5 (liquidación y devolución de saldos de avíos; calidad interna); 4.3b espera P-66.
