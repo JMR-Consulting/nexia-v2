@@ -199,7 +199,9 @@ export function PlanCuentas() {
       <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Cuenta', ver: (c) => c.imputable ? c.codigo : <b>{c.codigo}</b> },
         { campo: 'nombre', titulo: 'Nombre', ver: (c) => <span style={{ paddingLeft: (c.nivel - 2) * 12 }}>{c.imputable ? c.nombre : <b>{c.nombre}</b>}</span> },
         { campo: 'naturaleza', titulo: 'Naturaleza' }, { campo: 'pide_anexo', titulo: 'Anexo' }, { campo: 'cc', titulo: 'C. costo', ver: (c) => (c.pide_centro_costo ? 'sí' : '') },
-        { campo: 'mov', titulo: 'Movimiento', ver: (c) => (c.imputable ? 'sí' : 'agrupa') }]} />
+        { campo: 'mov', titulo: 'Movimiento', ver: (c) => (c.imputable ? 'sí' : 'agrupa') },
+        { campo: 'cif_fijo', titulo: 'CIF', ver: (c) => (c.imputable && c.codigo.startsWith('6') && !c.codigo.startsWith('69')
+          ? <button type="button" className="secundario" title="En un centro CIF: fijo (alquiler, depreciación, supervisión) o variable" onClick={async () => { await api(`/contabilidad/cuentas/${c.codigo}/cif`, { metodo: 'PUT', cuerpo: { cif_fijo: !c.cif_fijo } }); cargar() }}>{c.cif_fijo ? 'Fijo' : 'Variable'}</button> : '') }]} />
     </>
   )
 }

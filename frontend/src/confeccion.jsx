@@ -206,7 +206,7 @@ export function ParametrosTaller() {
   const [f, setF] = useState(null)
   const [err, setErr] = useState(null)
   const [ok, setOk] = useState(false)
-  const actual = f || (datos && { costo_minuto: datos.costo_minuto || '', eficiencia: datos.eficiencia || '', margen: datos.margen || '' })
+  const actual = f || (datos && { costo_minuto: datos.costo_minuto || '', eficiencia: datos.eficiencia || '', margen: datos.margen || '', cargas: datos.cargas || '0' })
   if (!actual) return <Error error={error} />
   const guardar = async (e) => {
     e.preventDefault(); setErr(null); setOk(false)
@@ -221,6 +221,7 @@ export function ParametrosTaller() {
         <label>Costo minuto S/<input required value={actual.costo_minuto} placeholder="0.2500" onChange={set('costo_minuto')} /></label>
         <label>Eficiencia esperada %<input required value={actual.eficiencia} placeholder="70" onChange={set('eficiencia')} /></label>
         <label>Margen objetivo %<input required value={actual.margen} placeholder="20" onChange={set('margen')} /></label>
+        <label>Cargas sociales sobre el destajo %<input required value={actual.cargas} placeholder="45" onChange={set('cargas')} /></label>
       </div>
       {datos?.actualizado_en && <p className="nota" style={{ margin: 0 }}>Última actualización: {datos.actualizado_en.slice(0, 16).replace('T', ' ')}</p>}</div>
       <div className="acciones pie"><button>Guardar</button></div>

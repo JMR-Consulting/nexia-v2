@@ -111,13 +111,13 @@ def cambiar_operario(conn: Connection, i: str, d: dict) -> dict | None:
 
 # ---- Bloque 4.2: parámetros para cotizar y orden de servicio (D-114) ----
 def parametros(conn: Connection) -> dict | None:
-    return fila(conn, 'SELECT costo_minuto, eficiencia, margen, actualizado_en::text AS actualizado_en FROM conf_parametro')
+    return fila(conn, 'SELECT costo_minuto, eficiencia, margen, cargas, actualizado_en::text AS actualizado_en FROM conf_parametro')
 
 
 def fijar_parametros(conn: Connection, d: dict) -> None:
-    valor(conn, """INSERT INTO conf_parametro (empresa_id, costo_minuto, eficiencia, margen) VALUES (app_empresa_id(), :costo_minuto, :eficiencia, :margen)
+    valor(conn, """INSERT INTO conf_parametro (empresa_id, costo_minuto, eficiencia, margen, cargas) VALUES (app_empresa_id(), :costo_minuto, :eficiencia, :margen, :cargas)
                    ON CONFLICT (empresa_id) DO UPDATE SET costo_minuto = EXCLUDED.costo_minuto, eficiencia = EXCLUDED.eficiencia,
-                   margen = EXCLUDED.margen, actualizado_en = clock_timestamp() RETURNING empresa_id""", **d)
+                   margen = EXCLUDED.margen, cargas = EXCLUDED.cargas, actualizado_en = clock_timestamp() RETURNING empresa_id""", **d)
 
 
 def tasa_igv(conn: Connection, fecha: str):
@@ -475,3 +475,29 @@ def calidad(conn: Connection, desde: str, hasta: str) -> dict:
     tipos = filas(conn, """SELECT defecto, sum(cantidad)::int AS cantidad FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
                            GROUP BY defecto ORDER BY 2 DESC, 1""", d=desde, h=hasta)
     return {'cobradores': cob, 'defectos': tipos}
+
+
+# ---- D-119: imputación de la mano de obra directa a las órdenes (costos) ----
+def marcar_imputados(conn: Connection, doc: str, desde: str, hasta: str) -> int:
+    """Toma (y bloquea) los cupones del periodo aún no imputados de destajo y de módulos; los de jornal no son mano de obra directa."""
+    return valor(conn, """WITH x AS (UPDATE conf_avance a SET imputacion_id = CAST(:doc AS uuid)
+                                     WHERE a.imputacion_id IS NULL AND a.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                                     AND (a.operario_id IS NULL OR EXISTS (SELECT 1 FROM conf_operario p WHERE p.empresa_id = a.empresa_id
+                                                                           AND p.id = a.operario_id AND p.pago = 'destajo')) RETURNING 1)
+                          SELECT count(*) FROM x""", doc=doc, d=desde, h=hasta)
+
+
+def imputados(conn: Connection, doc: str) -> list[dict]:
+    return filas(conn, """SELECT o.objeto_costo_id::text AS objeto_id, d.serie || '-' || d.numero AS orden, count(*)::int AS cupones, sum(a.cantidad)::int AS prendas,
+                                 sum(a.cantidad * t.minutos)::numeric(14,3) AS minutos, round(sum(a.cantidad * t.tarifa), 2)::numeric(14,2) AS destajo
+                          FROM conf_avance a JOIN conf_tramo t ON t.empresa_id = a.empresa_id AND t.orden_id = a.orden_id AND t.numero = a.tramo
+                          JOIN conf_orden o ON o.empresa_id = a.empresa_id AND o.documento_id = a.orden_id
+                          JOIN documento d ON d.empresa_id = o.empresa_id AND d.id = o.documento_id
+                          WHERE a.imputacion_id = CAST(:doc AS uuid) GROUP BY o.objeto_costo_id, d.serie, d.numero ORDER BY d.numero""", doc=doc)
+
+
+def crear_imputacion(conn: Connection, fecha: str) -> tuple[str, str]:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'LMO' RETURNING id::text""", f=fecha)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'LMO')", d=doc)
+    return doc, valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)

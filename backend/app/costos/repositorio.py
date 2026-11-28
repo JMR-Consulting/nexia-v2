@@ -16,7 +16,8 @@ def exigir_permiso(conn: Connection) -> None:
 
 
 def objetos(conn: Connection, estado: str | None) -> list[dict]:
-    return filas(conn, OBJETO + " WHERE t.modulo = 'costos' AND (CAST(:e AS text) IS NULL OR o.estado = :e) ORDER BY o.codigo", e=estado)
+    # órdenes y proyectos de Costos y órdenes del taller (Confección); los pools de CIF son internos del reparto
+    return filas(conn, OBJETO + " WHERE t.codigo <> 'pool_cif' AND (CAST(:e AS text) IS NULL OR o.estado = :e) ORDER BY o.codigo", e=estado)
 
 
 def objeto(conn: Connection, objeto_id: str) -> dict | None:
@@ -54,3 +55,68 @@ def movimientos(conn: Connection, objeto_id: str) -> list[dict]:
                           JOIN componente_costo c ON c.empresa_id = m.empresa_id AND c.id = m.componente_id
                           JOIN documento d ON d.empresa_id = oc.empresa_id AND d.id = oc.documento_id
                           WHERE m.objeto_costo_id = CAST(:o AS uuid) ORDER BY oc.registrado_en, m.linea""", o=objeto_id)
+
+
+# ---- D-119: reparto del CIF por minutos estándar ----
+def pools(conn: Connection, periodo: str) -> list[dict]:
+    return filas(conn, """SELECT o.id::text AS id, cc.codigo AS centro,
+                                 coalesce(sum(m.importe) FILTER (WHERE k.codigo = 'cif_fijo'), 0)::numeric(18,2) AS fijo,
+                                 coalesce(sum(m.importe) FILTER (WHERE k.codigo = 'cif_variable'), 0)::numeric(18,2) AS variable
+                          FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id
+                          LEFT JOIN centro_costo cc ON cc.empresa_id = o.empresa_id AND cc.id = o.centro_costo_id
+                          LEFT JOIN movimiento_costo m ON m.empresa_id = o.empresa_id AND m.objeto_costo_id = o.id
+                          LEFT JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+                          WHERE t.codigo = 'pool_cif' AND o.codigo LIKE 'CIF-%' AND right(o.codigo, 7) = :p GROUP BY o.id, cc.codigo ORDER BY cc.codigo""", p=periodo)
+
+
+def bases_minutos(conn: Connection, periodo: str) -> list[dict]:
+    """Minutos estándar del periodo por orden: la cantidad de la mano de obra directa imputada (D-119)."""
+    return filas(conn, """SELECT o.id::text AS id, o.codigo, coalesce(o.nombre, o.codigo) AS nombre, sum(m.cantidad)::numeric(14,3) AS minutos
+                          FROM movimiento_costo m JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
+                          JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+                          JOIN objeto_costo o ON o.empresa_id = m.empresa_id AND o.id = m.objeto_costo_id
+                          WHERE op.periodo = :p AND op.tipo = 'acumulacion' AND k.codigo = 'mano_obra' AND m.cantidad > 0 AND o.estado = 'abierto'
+                          GROUP BY o.id HAVING sum(m.cantidad) > 0 ORDER BY o.codigo""", p=periodo)
+
+
+def crear_documento(conn: Connection, fecha: str) -> str:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'DCI' RETURNING id::text""", f=fecha)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'DCI')", d=doc)
+    return doc
+
+
+def distribuir(conn: Connection, clave: str, doc: str, periodo: str, origen: str, componente: str, destinos: list[dict]) -> None:
+    import json
+    valor(conn, """SELECT costo_transferir(:k, 'distribucion', CAST(:d AS uuid), NULL, :p, CAST(:o AS uuid), (SELECT id FROM componente_costo WHERE codigo = :c),
+                                           CAST(:x AS jsonb), 'minutos', NULL)::text""", k=clave, d=doc, p=periodo, o=origen, c=componente, x=json.dumps(destinos))
+
+
+def baja(conn: Connection, clave: str, doc: str, periodo: str, objeto: str, importe) -> None:
+    valor(conn, "SELECT costo_salida_importe(:k, 'baja', CAST(:d AS uuid), NULL, :p, CAST(:o AS uuid), CAST(:i AS numeric), NULL)::text",
+          k=clave, d=doc, p=periodo, o=objeto, i=str(importe))
+
+
+def resumen_cif(conn: Connection, periodo: str) -> dict:
+    pool = filas(conn, """SELECT cc.codigo AS centro, k.codigo AS componente,
+                                 coalesce(sum(m.importe) FILTER (WHERE op.tipo = 'acumulacion'), 0)::numeric(18,2) AS acumulado,
+                                 coalesce(-sum(m.importe) FILTER (WHERE op.tipo = 'distribucion'), 0)::numeric(18,2) AS asignado,
+                                 coalesce(-sum(m.importe) FILTER (WHERE op.tipo = 'baja'), 0)::numeric(18,2) AS no_absorbido,
+                                 coalesce(sum(m.importe), 0)::numeric(18,2) AS saldo
+                          FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id
+                          JOIN movimiento_costo m ON m.empresa_id = o.empresa_id AND m.objeto_costo_id = o.id
+                          JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
+                          JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+                          LEFT JOIN centro_costo cc ON cc.empresa_id = o.empresa_id AND cc.id = o.centro_costo_id
+                          WHERE t.codigo = 'pool_cif' AND right(o.codigo, 7) = :p GROUP BY cc.codigo, k.codigo ORDER BY 1, 2""", p=periodo)
+    ordenes = filas(conn, """SELECT o.codigo, coalesce(o.nombre, o.codigo) AS nombre,
+                                    coalesce(sum(m.cantidad) FILTER (WHERE k.codigo = 'mano_obra' AND op.tipo = 'acumulacion'), 0)::numeric(14,3) AS minutos,
+                                    coalesce(sum(m.importe) FILTER (WHERE k.codigo = 'mano_obra'), 0)::numeric(18,2) AS mano_obra,
+                                    coalesce(sum(m.importe) FILTER (WHERE k.codigo = 'cif_variable'), 0)::numeric(18,2) AS cif_variable,
+                                    coalesce(sum(m.importe) FILTER (WHERE k.codigo = 'cif_fijo'), 0)::numeric(18,2) AS cif_fijo
+                             FROM movimiento_costo m JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
+                             JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+                             JOIN objeto_costo o ON o.empresa_id = m.empresa_id AND o.id = m.objeto_costo_id JOIN tipo_objeto_costo t ON t.id = o.tipo_id
+                             WHERE op.periodo = :p AND t.codigo <> 'pool_cif' AND k.codigo IN ('mano_obra', 'cif_variable', 'cif_fijo')
+                             GROUP BY o.id ORDER BY o.codigo""", p=periodo)
+    return {'pool': pool, 'ordenes': ordenes}

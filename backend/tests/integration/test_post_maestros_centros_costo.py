@@ -7,7 +7,7 @@ def test_crea_el_centro_de_costo_con_su_cuenta_de_destino(cliente, url_admin_bd)
                      json={'codigo': 'AUD', 'nombre': 'Auditoría', 'destino': 'administracion', 'cuenta_destino': '941101'})
     cuerpo = r.json()
     assert r.status_code == 201
-    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'AUD', 'nombre': 'Auditoría', 'destino': 'administracion', 'cuenta_destino': '941101'}
+    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'AUD', 'nombre': 'Auditoría', 'destino': 'administracion', 'cuenta_destino': '941101', 'cif': False}
     assert ejecutar(url_admin_bd, 'SELECT empresa_id::text, codigo, cuenta_destino FROM centro_costo WHERE id = %s', (cuerpo['id'],)) == [(e['id'], 'AUD', '941101')]
 
 

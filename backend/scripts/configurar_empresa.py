@@ -145,7 +145,8 @@ PLANTILLAS_ALMACENES = {
 }
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
-TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV')
+TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO')
+TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
 
@@ -177,6 +178,9 @@ def completar(conn, e):
         if cont and not k.fetchone():
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
+    # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
+    k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
+                 WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
     for rol in ('jefe_taller', 'digitador'):
         k.execute("INSERT INTO rol (empresa_id, codigo) SELECT %s, %s WHERE NOT EXISTS (SELECT 1 FROM rol WHERE empresa_id = %s AND codigo = %s) RETURNING id",
                   (e, rol, e, rol))
@@ -189,12 +193,12 @@ def completar(conn, e):
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION]:
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES}.items():

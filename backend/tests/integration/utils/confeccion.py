@@ -82,3 +82,16 @@ def recibida(cliente, url: str, e: dict, t: str, sistema: str = 'linea') -> dict
     if sistema != 'linea':
         cliente.put(f"/api/confeccion/ordenes/{o['id']}/tramos", headers=h, json={'sistema': sistema})
     return o
+
+
+def con_cupones(cliente, url: str, e: dict, t: str, cargas: str = '50') -> dict:
+    """Orden recibida (ver recibida) con cargas sociales al %; Ana (ficha 1, destajo) cobra el tramo 1 de los paquetes 1 (24) y 2 (25):
+    49 prendas, 98 minutos y S/ 14.70 de destajo; Rosa (ficha 3, jornal) cobra el tramo 2 del paquete 1, que no es mano de obra directa."""
+    o = recibida(cliente, url, e, t)
+    ejecutar(url, "UPDATE conf_parametro SET cargas = %s WHERE empresa_id = %s RETURNING 1", (cargas, e['id']))
+    operario(url, e, 1, 'Ana')
+    operario(url, e, 3, 'Rosa', pago='jornal')
+    h = {'Authorization': f'Bearer {t}'}
+    for ficha, codigo in ((1, '0001001015'), (1, '0001002013'), (3, '0001001023')):
+        cliente.post('/api/confeccion/cupones', headers=h, json={'ficha': ficha, 'codigo': codigo, 'fecha': '2026-11-20'})
+    return o

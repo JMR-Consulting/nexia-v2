@@ -1,7 +1,7 @@
 """Contabilidad: plan de cuentas, periodos, asientos manuales, extorno y libros (diario, mayor, balance de comprobación)."""
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -14,6 +14,7 @@ from app.comun.exportar import Reporte
 from app.comun.sesion import token_actual
 from app.contabilidad import repositorio as repo
 from app.db import transaccion
+from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/contabilidad', tags=['contabilidad'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -30,6 +31,11 @@ class CuentaNueva(Estricto):
     naturaleza: Literal['deudora', 'acreedora']
     pide_anexo: Literal['tercero', 'objeto_costo', 'trabajador', 'documento'] | None = None
     pide_centro_costo: bool = False
+    cif_fijo: bool = False          # D-119: en un centro CIF, la cuenta es costo indirecto fijo
+
+
+class CifFijo(Estricto):
+    cif_fijo: bool
 
 
 class PeriodoNuevo(Estricto):
@@ -326,3 +332,46 @@ def registrar_documento(datos: DocumentoPlantilla, token: str = Depends(token_ac
             raise ErrorNegocio(409, 'SIN_ASIENTO', 'los datos no generan asiento con la plantilla vigente')
         # P-50: con un proveedor o cliente de RUC no activo o no habido se registra, pero la respuesta lleva el aviso
         return {**repo.asiento(conn, a), 'avisos': repo.avisos_tercero(conn, datos.tercero_id)}
+
+
+# ---- D-119: cuentas de CIF fijo y CIF del periodo para Costos ----
+@router.put('/cuentas/{codigo}/cif')
+def marcar_cif_fijo(d: CifFijo, codigo: str = Path(pattern=r'^[0-9]{2,6}$'), token: str = Depends(token_actual)):
+    """Marca la cuenta como costo indirecto fijo (alquiler, depreciación, sueldos de supervisión); sin marca, el CIF es variable."""
+    with transaccion(token) as conn:
+        c = repo.marcar_cif_fijo(conn, codigo, d.cif_fijo)
+        if c is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'cuenta inexistente')
+        return c
+
+
+@router.post('/cif', status_code=201)
+def llevar_cif(d: PeriodoNuevo, token: str = Depends(token_actual)):
+    """Lleva a Costos el CIF del periodo: gastos contabilizados con los centros CIF, fijo y variable. Si ya se llevó, solo lleva el aumento."""
+    a, m = int(d.periodo[:4]), int(d.periodo[5:])
+    fin = (date(a + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    hoy = date.today().isoformat()
+    fecha = min(fin, hoy) if f'{d.periodo}-01' <= hoy else fin
+    with transaccion(token) as conn:
+        repo.exigir_permiso_asiento(conn)
+        if not eventos.habilitado(conn, 'costos', fecha):
+            raise ErrorNegocio(409, 'SIN_COSTOS', 'el módulo Costos no está activo')
+        centros = repo.cif_contable(conn, d.periodo)
+        lineas, resumen = [], []
+        for c in centros:
+            objeto = repo.pool(conn, c['centro_id'], c['centro'], c['nombre'], d.periodo)
+            ya = repo.acumulado_pool(conn, objeto)
+            fila = {'centro': c['centro'], 'fijo': c['fijo'], 'variable': c['variable'], 'llevado_antes': ya.get('cif_fijo', Decimal('0.00')) + ya.get('cif_variable', Decimal('0.00'))}
+            for comp, total in (('cif_fijo', c['fijo']), ('cif_variable', c['variable'])):
+                delta = total - ya.get(comp, Decimal('0'))
+                if delta < 0:
+                    raise ErrorNegocio(409, 'CIF_MENOR', f"el {comp.replace('_', ' ')} del centro {c['centro']} bajó a {total} después de llevarse a Costos: revise los asientos del periodo")
+                if delta > 0:
+                    lineas.append({'linea': len(lineas) + 1, 'objeto_id': objeto, 'fuente': 'cif', 'componente': comp, 'importe': str(delta)})
+            resumen.append(fila)
+        if not lineas:
+            raise ErrorNegocio(409, 'SIN_CAMBIOS', f'no hay CIF nuevo del periodo {d.periodo}: los gastos de los centros CIF ya se llevaron a Costos o no hay')
+        doc, registro = repo.crear_documento_cif(conn, fecha)
+        eventos.publicar(conn, 'contabilidad.cif', doc, {'costos': lineas, 'glosa': f'CIF del periodo {d.periodo}'}, fecha, solo=('costos',))
+        return {'registro': registro, 'periodo': d.periodo, 'centros': resumen, 'llevado': sum((Decimal(x['importe']) for x in lineas), Decimal('0.00'))}
+

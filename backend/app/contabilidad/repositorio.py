@@ -11,14 +11,14 @@ from app.db import fila, filas, valor
 
 
 def cuentas(conn: Connection) -> list[dict]:
-    return filas(conn, """SELECT codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo
+    return filas(conn, """SELECT codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo, cif_fijo
                           FROM cuenta ORDER BY codigo""")
 
 
 def crear_cuenta(conn: Connection, d: dict) -> dict:
-    return fila(conn, """INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo)
-                         VALUES (app_empresa_id(), :codigo, :nombre, :naturaleza, :padre, :pide_anexo, :pide_centro_costo)
-                         RETURNING codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo""", **d)
+    return fila(conn, """INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo, cif_fijo)
+                         VALUES (app_empresa_id(), :codigo, :nombre, :naturaleza, :padre, :pide_anexo, :pide_centro_costo, :cif_fijo)
+                         RETURNING codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo, cif_fijo""", **d)
 
 
 def periodos(conn: Connection) -> list[dict]:
@@ -193,3 +193,47 @@ def asiento_por_clave(conn: Connection, tipo_evento: str, clave: str) -> str | N
 
 def empresa_actual(conn: Connection) -> dict:
     return fila(conn, 'SELECT razon_social, ruc FROM empresa WHERE id = app_empresa_id()')
+
+
+# ---- D-119: CIF del periodo para Costos ----
+def marcar_cif_fijo(conn: Connection, codigo: str, fijo: bool) -> dict | None:
+    return fila(conn, """UPDATE cuenta SET cif_fijo = :f WHERE codigo = :c
+                         RETURNING codigo, nombre, naturaleza, nivel, padre_codigo, imputable, activa, pide_anexo, pide_centro_costo, cif_fijo""", c=codigo, f=fijo)
+
+
+def cif_contable(conn: Connection, periodo: str) -> list[dict]:
+    """Gastos (clase 6 sin 69) contabilizados en el periodo con centros de costo marcados como CIF, por centro: fijo si la cuenta está marcada."""
+    return filas(conn, """SELECT c.id::text AS centro_id, c.codigo AS centro, c.nombre,
+                                 coalesce(sum(l.cargo - l.abono) FILTER (WHERE cu.cif_fijo), 0)::numeric(18,2) AS fijo,
+                                 coalesce(sum(l.cargo - l.abono) FILTER (WHERE NOT cu.cif_fijo), 0)::numeric(18,2) AS variable
+                          FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                          JOIN cuenta cu ON cu.empresa_id = l.empresa_id AND cu.id = l.cuenta_id
+                          JOIN centro_costo c ON c.empresa_id = l.empresa_id AND c.id = l.centro_costo_id
+                          WHERE c.cif AND a.estado <> 'borrador' AND a.periodo = :p AND cu.codigo LIKE '6%' AND cu.codigo NOT LIKE '69%'
+                          GROUP BY c.id ORDER BY c.codigo""", p=periodo)
+
+
+def pool(conn: Connection, centro_id: str, centro: str, nombre: str, periodo: str) -> str:
+    """Objeto de costo transitorio que junta el CIF del centro en el periodo (se reparte por completo antes del cierre)."""
+    codigo = f'CIF-{centro}-{periodo}'
+    return valor(conn, "SELECT id::text FROM objeto_costo WHERE codigo = :c", c=codigo) or valor(conn, """
+        INSERT INTO objeto_costo (empresa_id, tipo_id, codigo, nombre, centro_costo_id)
+        SELECT app_empresa_id(), t.id, :c, :n, CAST(:ce AS uuid) FROM tipo_objeto_costo t WHERE t.empresa_id IS NULL AND t.codigo = 'pool_cif' RETURNING id::text""",
+        c=codigo, n=f'CIF {nombre} {periodo}'[:200], ce=centro_id)
+
+
+def acumulado_pool(conn: Connection, objeto_id: str) -> dict[str, object]:
+    return {r['componente']: r['importe'] for r in filas(conn, """SELECT k.codigo AS componente, sum(m.importe)::numeric(18,2) AS importe FROM movimiento_costo m
+        JOIN operacion_costo o ON o.empresa_id = m.empresa_id AND o.id = m.operacion_id JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+        WHERE m.objeto_costo_id = CAST(:o AS uuid) AND o.tipo = 'acumulacion' GROUP BY k.codigo""", o=objeto_id)}
+
+
+def crear_documento_cif(conn: Connection, fecha: str) -> tuple[str, str]:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'CIF' RETURNING id::text""", f=fecha)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'CIF')", d=doc)
+    return doc, valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)
+
+
+def exigir_permiso_asiento(conn: Connection) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.asiento.registrar')")

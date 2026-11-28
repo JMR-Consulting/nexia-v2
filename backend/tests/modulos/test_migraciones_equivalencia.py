@@ -10,10 +10,10 @@ import psycopg2
 from psycopg2 import sql
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DDL_APROBADO = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.24.sql')
+DDL_APROBADO = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.25.sql')
 DDL_BASE = os.path.join(RAIZ, '..', 'docs', 'fase-1', 'DDL_FASE2_v0.9.sql')
 DDL_MIGRACION = os.path.join(RAIZ, 'migrations', 'sql', '0001_esquema_fase2.sql')
-MIGRACIONES = [os.path.join(RAIZ, 'migrations', 'sql', x) for x in ('0002_motor_plantillas.sql', '0003_padron_sunat.sql', '0004_alta_usuarios.sql', '0005_compras_base.sql', '0006_motor_lineas.sql', '0007_compras_registro.sql', '0008_sire.sql', '0009_ventas_registro.sql', '0010_kardex_costos.sql', '0011_confeccion_maestros.sql', '0012_confeccion_ordenes.sql', '0013_confeccion_recepcion.sql', '0014_confeccion_cupones.sql', '0015_confeccion_avios_calidad.sql', '0016_seguridad_operativa.sql')]
+MIGRACIONES = [os.path.join(RAIZ, 'migrations', 'sql', x) for x in ('0002_motor_plantillas.sql', '0003_padron_sunat.sql', '0004_alta_usuarios.sql', '0005_compras_base.sql', '0006_motor_lineas.sql', '0007_compras_registro.sql', '0008_sire.sql', '0009_ventas_registro.sql', '0010_kardex_costos.sql', '0011_confeccion_maestros.sql', '0012_confeccion_ordenes.sql', '0013_confeccion_recepcion.sql', '0014_confeccion_cupones.sql', '0015_confeccion_avios_calidad.sql', '0016_seguridad_operativa.sql', '0017_costos_mano_obra_cif.sql')]
 CATALOGO = {
     'columnas': """SELECT table_name, column_name, data_type, is_nullable, coalesce(column_default, ''), coalesce(generation_expression, '')
                    FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'alembic_version' ORDER BY 1, 2""",
@@ -48,7 +48,7 @@ def _catalogo(url):
 
 
 def test_ddl_de_la_migracion_es_el_ddl_aprobado():
-    """0001 es el DDL v0.9 fusionado a main sin cambios (D-069); el DDL v0.24 termina con las migraciones posteriores, en orden."""
+    """0001 es el DDL v0.9 fusionado a main sin cambios (D-069); el DDL v0.25 termina con las migraciones posteriores, en orden."""
     with open(DDL_BASE, encoding='utf-8') as a, open(DDL_MIGRACION, encoding='utf-8') as b:
         assert a.read() == b.read()
     with open(DDL_APROBADO, encoding='utf-8') as a:

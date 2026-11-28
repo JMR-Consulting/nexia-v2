@@ -7,17 +7,17 @@ def test_crear_cuenta_con_padre_registrado(cliente, url_admin_bd):
                      json={'codigo': '104103', 'nombre': 'Cuenta corriente Banco de la Nación', 'naturaleza': 'deudora'})
     assert r.status_code == 201
     assert r.json() == {'codigo': '104103', 'nombre': 'Cuenta corriente Banco de la Nación', 'naturaleza': 'deudora', 'nivel': 6, 'padre_codigo': '104',
-                        'imputable': True, 'activa': True, 'pide_anexo': None, 'pide_centro_costo': False}
+                        'imputable': True, 'activa': True, 'pide_anexo': None, 'pide_centro_costo': False, 'cif_fijo': False}
     assert ejecutar(url_admin_bd, "SELECT padre_codigo, imputable FROM cuenta WHERE empresa_id = %s AND codigo = '104103'", (e['id'],)) == [('104', True)]
 
 
 def test_cuenta_que_pide_anexo_y_centro_de_costo(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.post('/api/contabilidad/cuentas', headers=cabecera(token(cliente, e['admin'])),
-                     json={'codigo': '633102', 'nombre': 'Servicio de teñido a terceros', 'naturaleza': 'deudora', 'pide_anexo': 'tercero', 'pide_centro_costo': True})
+                     json={'codigo': '633102', 'nombre': 'Servicio de teñido a terceros', 'naturaleza': 'deudora', 'pide_anexo': 'tercero', 'pide_centro_costo': True, 'cif_fijo': False})
     assert r.status_code == 201
     assert r.json() == {'codigo': '633102', 'nombre': 'Servicio de teñido a terceros', 'naturaleza': 'deudora', 'nivel': 6, 'padre_codigo': '633',
-                        'imputable': True, 'activa': True, 'pide_anexo': 'tercero', 'pide_centro_costo': True}
+                        'imputable': True, 'activa': True, 'pide_anexo': 'tercero', 'pide_centro_costo': True, 'cif_fijo': False}
 
 
 def test_cuenta_duplicada_responde_409(cliente, url_admin_bd):

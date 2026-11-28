@@ -18,8 +18,8 @@ def acumular(conn: Connection, evento_id: str, tipo: str) -> dict:
         # una fuente económica se reconoce una sola vez (I7): la línea del documento es la fuente
         fuente = str(uuid.uuid5(ESPACIO, f"{e['documento']}:{c['linea']}"))
         valor(conn, """SELECT costo_acumular(:k, CAST(:d AS uuid), CAST(:e AS uuid), :p, :ft, CAST(:fi AS uuid), CAST(:o AS uuid),
-                                             (SELECT id FROM componente_costo WHERE codigo = :comp), CAST(:i AS numeric), NULL, NULL)""",
+                                             (SELECT id FROM componente_costo WHERE codigo = :comp), CAST(:i AS numeric), CAST(:q AS numeric), NULL)""",
               k=f"costo:{e['documento']}:{c['linea']}", d=e['documento'], e=evento_id, p=e['fecha'][:7], ft=c['fuente'], fi=fuente,
-              o=c['objeto_id'], comp=c['componente'], i=c['importe'])
+              o=c['objeto_id'], comp=c['componente'], i=c['importe'], q=c.get('cantidad'))
     valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'costos')", e=evento_id)
     return {'operaciones': len(e['costos'] or [])}

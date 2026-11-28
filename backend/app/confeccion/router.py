@@ -1,6 +1,6 @@
 """NEXIA Confección (D-113): maestros del taller. Operaciones con minutos estándar y tarifa de destajo, modelos con su ruta y
 tallas, líneas de costura y operarios a destajo o jornal (C-2). El permiso confeccion.maestro.administrar lo exige la base."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -13,6 +13,7 @@ from app.comun.sesion import token_actual
 from app.confeccion import calculo, tickets
 from app.confeccion import repositorio as repo
 from app.db import transaccion
+from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/confeccion', tags=['confeccion'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -214,6 +215,7 @@ class Parametros(Estricto):
     costo_minuto: Decimal = Field(gt=0, max_digits=10, decimal_places=4)
     eficiencia: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
     margen: Decimal = Field(ge=0, lt=100, max_digits=5, decimal_places=2)
+    cargas: Decimal = Field(default=Decimal('0'), ge=0, le=100, max_digits=5, decimal_places=2)   # % de cargas sociales sobre el destajo (D-119)
 
 
 class Cotizacion(Estricto):
@@ -266,7 +268,7 @@ def _modelo_listo(conn, modelo_id: str) -> dict:
 @router.get('/parametros')
 def ver_parametros(token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return repo.parametros(conn) or {'costo_minuto': None, 'eficiencia': None, 'margen': None, 'actualizado_en': None}
+        return repo.parametros(conn) or {'costo_minuto': None, 'eficiencia': None, 'margen': None, 'cargas': None, 'actualizado_en': None}
 
 
 @router.put('/parametros')
@@ -716,3 +718,41 @@ def ver_calidad(desde: date, hasta: date = Query(), token: str = Depends(token_a
         raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta dos meses')
     with transaccion(token) as conn:
         return {'desde': desde.isoformat(), 'hasta': hasta.isoformat(), **repo.calidad(conn, desde.isoformat(), hasta.isoformat())}
+
+
+# ---- D-119: mano de obra directa a las órdenes ----
+class Periodo(Estricto):
+    periodo: str = Field(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')
+
+
+def limites(periodo: str) -> tuple[str, str]:
+    a, m = int(periodo[:4]), int(periodo[5:])
+    fin = (date(a + (m == 12), m % 12 + 1, 1) - timedelta(days=1))
+    return f'{periodo}-01', fin.isoformat()
+
+
+@router.post('/mano-obra', status_code=201)
+def imputar_mano_obra(d: Periodo, token: str = Depends(token_actual)):
+    """Lleva a cada orden (libro de costos, componente mano de obra) sus cupones del periodo aún no imputados: cantidad × tarifa
+    × (1 + % de cargas sociales), con los minutos estándar como cantidad, base del reparto del CIF. Cada cupón se imputa una vez."""
+    desde, hasta = limites(d.periodo)
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        if not eventos.habilitado(conn, 'costos', hasta):
+            raise ErrorNegocio(409, 'SIN_COSTOS', 'el módulo Costos no está activo: la mano de obra se imputa a las órdenes desde Costos')
+        p = _parametros(conn)
+        hoy = date.today().isoformat()
+        fecha = min(hasta, hoy) if desde <= hoy else hasta
+        doc, registro = repo.crear_imputacion(conn, fecha)
+        if not repo.marcar_imputados(conn, doc, desde, hasta):
+            raise ErrorNegocio(409, 'SIN_PENDIENTES', f'no hay cupones de destajo del periodo {d.periodo} pendientes de imputar')
+        filas = repo.imputados(conn, doc)
+        factor = 1 + p['cargas'] / 100
+        for f in filas:
+            f['cargas'] = (f['destajo'] * factor).quantize(Decimal('0.01')) - f['destajo']
+            f['importe'] = f['destajo'] + f['cargas']
+        costos = [{'linea': n, 'objeto_id': f['objeto_id'], 'fuente': 'destajo', 'componente': 'mano_obra', 'importe': str(f['importe']), 'cantidad': str(f['minutos'])}
+                  for n, f in enumerate(filas, 1) if f['importe'] > 0]
+        eventos.publicar(conn, 'confeccion.mano_obra', doc, {'costos': costos, 'glosa': f'Mano de obra directa del taller {d.periodo}'}, fecha, solo=('costos',))
+        return {'registro': registro, 'periodo': d.periodo, 'cargas': p['cargas'], 'ordenes': [{k: f[k] for k in ('orden', 'cupones', 'prendas', 'minutos', 'destajo', 'cargas', 'importe')} for f in filas],
+                'total': sum((f['importe'] for f in filas), Decimal('0.00'))}

@@ -72,7 +72,7 @@ def crear_almacen(conn: Connection, d: dict) -> dict:
     return fila(conn, ALMACEN + ' HAVING a.id = CAST(:a AS uuid)', a=a)
 
 
-CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino FROM centro_costo"
+CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino, cif FROM centro_costo"
 RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion,
                   c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta, c.cuenta_costo_venta
            FROM rubro r LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id"""
@@ -94,13 +94,13 @@ def centro(conn: Connection, centro_id: str) -> dict | None:
 
 
 def crear_centro(conn: Connection, d: dict) -> dict:
-    n = fila(conn, """INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cuenta_destino)
-                      VALUES (app_empresa_id(), :codigo, :nombre, :destino, :cuenta_destino) RETURNING id::text AS id""", **d)
+    n = fila(conn, """INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cuenta_destino, cif)
+                      VALUES (app_empresa_id(), :codigo, :nombre, :destino, :cuenta_destino, :cif) RETURNING id::text AS id""", **d)
     return centro(conn, n['id'])
 
 
 def cambiar_centro(conn: Connection, centro_id: str, d: dict) -> dict | None:
-    n = fila(conn, """UPDATE centro_costo SET nombre = :nombre, destino = :destino, cuenta_destino = :cuenta_destino
+    n = fila(conn, """UPDATE centro_costo SET nombre = :nombre, destino = :destino, cuenta_destino = :cuenta_destino, cif = :cif
                       WHERE id = CAST(:i AS uuid) RETURNING id::text AS id""", i=centro_id, **d)
     return centro(conn, n['id']) if n else None
 

@@ -2,7 +2,7 @@ import { CompraNueva, Compras } from './compras.jsx'
 import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
-import { OrdenDetalle, Ordenes } from './costos.jsx'
+import { ManoObraCif, OrdenDetalle, Ordenes } from './costos.jsx'
 import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,7 +21,7 @@ const MENU = [
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
-  { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['costos', 'Resumen de costos del periodo']] },
+  { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
@@ -66,10 +66,11 @@ function Pagina({ ruta, ir, sesion }) {
         ...[['cuenta_compra', 'Cuenta de compra', '602101'], ['cuenta_existencia', 'Cuenta de existencia', '241101'], ['cuenta_consumo', 'Cuenta de consumo', '621101'], ['cuenta_variacion', 'Cuenta de variación', '612101'], ['cuenta_venta', 'Cuenta de venta', '702111']]
           .map(([campo, titulo, ejemplo]) => ({ campo, titulo, ejemplo, patron: '[0-9]{6}' }))]} />
     case 'unidades': return <Maestro nombre="unidades" titulo="Unidades de medida" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('magnitud', 'Magnitud')]} />
-    case 'centros': return <Maestro nombre="centros_costo" titulo="Centros de costo" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('destino', 'Destino'), c('cuenta_destino', 'Cuenta de destino')]}
+    case 'centros': return <Maestro nombre="centros_costo" titulo="Centros de costo" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('destino', 'Destino'), c('cuenta_destino', 'Cuenta de destino'), c('cif', 'CIF', { ver: (x) => (x.cif ? 'sí' : '') })]}
       campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, patron: '[A-Z0-9_]{1,12}', ejemplo: 'AUD' }, { campo: 'nombre', titulo: 'Nombre', requerido: true, ancho: true },
         { campo: 'destino', titulo: 'Destino', tipo: 'opciones', requerido: true, opciones: [['produccion', 'Producción'], ['administracion', 'Administración'], ['ventas', 'Ventas'], ['financiero', 'Financiero']] },
-        { campo: 'cuenta_destino', titulo: 'Cuenta de destino', ejemplo: '941101', patron: '[0-9]{6}' }]} />
+        { campo: 'cuenta_destino', titulo: 'Cuenta de destino', ejemplo: '941101', patron: '[0-9]{6}' },
+        { campo: 'cif', titulo: 'Costos indirectos de producción (CIF)', tipo: 'casilla' }]} />
     case 'almacenes': return <Maestro nombre="almacenes" titulo="Almacenes" columnas={[c('codigo', 'Código'), c('tipo', 'Tipo'), c('ubicaciones', 'Ubicaciones', { num: true })]} />
     case 'documentos': return <Documentos ir={ir} />
     case 'documento': return <Trazabilidad id={id} ir={ir} />
@@ -96,6 +97,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'vale-salida': return <ValeSalida ir={ir} />
     case 'inventario-inicial': return <InventarioInicial ir={ir} />
     case 'ordenes': return <Ordenes ir={ir} />
+    case 'mano-obra-cif': return <ManoObraCif />
     case 'ordenes-servicio': return <OrdenesServicio ir={ir} />
     case 'orden-servicio': return id === 'nueva' ? <OrdenServicioNueva ir={ir} /> : <OrdenServicioDetalle id={id} ir={ir} />
     case 'recepcion-orden': return <RecepcionNueva id={id} ir={ir} />

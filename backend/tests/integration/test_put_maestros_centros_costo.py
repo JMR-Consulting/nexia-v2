@@ -13,7 +13,7 @@ def test_cambia_nombre_destino_y_cuenta_sin_tocar_el_codigo(cliente, url_admin_b
     r = cliente.put(f'/api/maestros/centros_costo/{cid}', headers=cabecera(token(cliente, e['admin'])),
                     json={'nombre': 'Administración general', 'destino': 'administracion', 'cuenta_destino': '941101'})
     assert r.status_code == 200
-    assert r.json() == {'id': cid, 'codigo': 'ADM', 'nombre': 'Administración general', 'destino': 'administracion', 'cuenta_destino': '941101'}
+    assert r.json() == {'id': cid, 'codigo': 'ADM', 'nombre': 'Administración general', 'destino': 'administracion', 'cuenta_destino': '941101', 'cif': False}
     assert ejecutar(url_admin_bd, 'SELECT codigo, nombre, cuenta_destino FROM centro_costo WHERE id = %s', (cid,)) == [('ADM', 'Administración general', '941101')]
     assert ejecutar(url_admin_bd, "SELECT nombre FROM centro_costo WHERE empresa_id = %s AND codigo = 'VEN'", (e['id'],)) == [('Ventas',)]
 

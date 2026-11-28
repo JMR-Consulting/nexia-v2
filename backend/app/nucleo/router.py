@@ -2,7 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun.errores import ErrorNegocio
 from app.comun.ruc import ruc_valido
@@ -104,6 +104,13 @@ class CentroCambio(Estricto):
     nombre: str = Field(min_length=1, max_length=80)
     destino: Literal['produccion', 'administracion', 'ventas', 'financiero']
     cuenta_destino: str | None = CUENTA
+    cif: bool = False          # D-119: centro de costos indirectos de producción (solo con destino producción)
+
+    @model_validator(mode='after')
+    def cif_de_produccion(self):
+        if self.cif and self.destino != 'produccion':
+            raise ValueError('un centro CIF tiene destino producción')
+        return self
 
 
 class CentroNuevo(CentroCambio):
