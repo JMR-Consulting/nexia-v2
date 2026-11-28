@@ -1,0 +1,100 @@
+"""Almacenes: SQL del módulo. El kárdex (movimiento_inventario, existencia, item_promedio) es de la plataforma y solo se
+escribe con inv_registrar; el libro de costos, con costo_acumular (D-108, D-109)."""
+from sqlalchemy.engine import Connection
+
+from app.db import fila, filas, valor
+
+
+def exigir_permiso(conn: Connection) -> None:
+    valor(conn, "SELECT _exigir_permiso('almacenes.movimiento.registrar')")
+
+
+def ubicaciones(conn: Connection, codigos: list[str]) -> dict[str, str]:
+    """Ubicación general de cada almacén por su código (D-108: una ubicación por almacén mientras no se usen estantes)."""
+    return {r['codigo']: r['id'] for r in filas(conn, """SELECT a.codigo, u.id::text AS id FROM almacen a
+                                                       JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id AND u.codigo = 'GENERAL'
+                                                       WHERE a.codigo = ANY(:c)""", c=codigos)}
+
+
+def items(conn: Connection, ids: list[str]) -> dict[str, dict]:
+    return {r['id']: r for r in filas(conn, """SELECT i.id::text AS id, i.codigo, i.descripcion, i.unidad_base, r.afecta_almacen, r.codigo AS rubro
+                                               FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                                               WHERE i.id = ANY(CAST(:ids AS uuid[]))""", ids=ids)}
+
+
+def lote_general(conn: Connection, item_id: str, fecha: str) -> str:
+    """Lote único del ítem (D-108: valuación al promedio por almacén; el control por lote o partida llega con Textil y Manufactura)."""
+    return valor(conn, """WITH n AS (INSERT INTO lote (empresa_id, item_id, codigo, origen, fecha)
+                                    VALUES (app_empresa_id(), CAST(:i AS uuid), 'GENERAL', 'compra', CAST(:f AS date))
+                                    ON CONFLICT (empresa_id, item_id, codigo) DO NOTHING RETURNING id)
+                          SELECT id::text FROM n UNION ALL SELECT id::text FROM lote WHERE item_id = CAST(:i AS uuid) AND codigo = 'GENERAL' LIMIT 1""",
+                 i=item_id, f=fecha)
+
+
+def registrar(conn: Connection, clave: str, documento: str, evento: str, tipo: str, lote: str, origen: str | None, destino: str | None,
+              objeto: str | None, cantidad, unidad: str, costo, fecha: str) -> dict:
+    m = valor(conn, """SELECT inv_registrar(:k, CAST(:d AS uuid), CAST(:e AS uuid), :t, CAST(:l AS uuid), CAST(:o AS uuid), CAST(:x AS uuid),
+                                            CAST(:obj AS uuid), :c, :u, :costo, CAST(:f AS date))::text""",
+              k=clave, d=documento, e=evento, t=tipo, l=lote, o=origen, x=destino, obj=objeto, c=cantidad, u=unidad, costo=costo, f=fecha)
+    return fila(conn, 'SELECT id::text AS id, costo_total, cantidad_base FROM movimiento_inventario WHERE id = CAST(:m AS uuid)', m=m)
+
+
+def componente(conn: Connection, codigo: str) -> str | None:
+    return valor(conn, 'SELECT id::text FROM componente_costo WHERE codigo = :c', c=codigo)
+
+
+def acumular(conn: Connection, clave: str, documento: str, evento: str, periodo: str, fuente_tipo: str, fuente_id: str, objeto: str,
+             componente_id: str, importe, cantidad, movimiento: str | None) -> None:
+    valor(conn, """SELECT costo_acumular(:k, CAST(:d AS uuid), CAST(:e AS uuid), :p, :ft, CAST(:fi AS uuid), CAST(:o AS uuid), CAST(:c AS uuid),
+                                         :i, :q, CAST(:m AS uuid))""",
+          k=clave, d=documento, e=evento, p=periodo, ft=fuente_tipo, fi=fuente_id, o=objeto, c=componente_id, i=importe, q=cantidad, m=movimiento)
+
+
+def objeto(conn: Connection, objeto_id: str) -> dict | None:
+    return fila(conn, 'SELECT id::text AS id, codigo, estado FROM objeto_costo WHERE id = CAST(:o AS uuid)', o=objeto_id)
+
+
+def documento(conn: Connection, tipo: str, fecha: str, glosa_ref: str | None = None) -> str:
+    d = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                       SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = :t RETURNING id::text""", f=fecha, t=tipo)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', :t)", d=d, t=tipo)
+    return d
+
+
+def registro(conn: Connection, documento_id: str) -> str:
+    return valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=documento_id)
+
+
+def existencias(conn: Connection, almacen: str | None) -> list[dict]:
+    """Saldo por ítem y almacén: cantidad y valor al promedio (item_promedio) o por lote (identificación específica)."""
+    return filas(conn, """SELECT i.id::text AS item_id, i.codigo AS item, i.descripcion, i.unidad_base AS unidad, a.codigo AS almacen,
+                                 sum(e.cantidad_base) AS cantidad,
+                                 coalesce(max(p.costo_total), sum(e.costo_total)) AS costo_total
+                          FROM existencia e JOIN lote l ON l.empresa_id = e.empresa_id AND l.id = e.lote_id
+                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                          JOIN ubicacion u ON u.empresa_id = e.empresa_id AND u.id = e.ubicacion_id
+                          JOIN almacen a ON a.empresa_id = u.empresa_id AND a.id = u.almacen_id
+                          LEFT JOIN item_promedio p ON p.empresa_id = e.empresa_id AND p.item_id = i.id AND p.almacen_id = a.id
+                          WHERE e.cantidad_base > 0 AND (CAST(:a AS text) IS NULL OR a.codigo = :a)
+                          GROUP BY i.id, i.codigo, i.descripcion, i.unidad_base, a.codigo ORDER BY a.codigo, i.codigo""", a=almacen)
+
+
+def kardex(conn: Connection, item_id: str, almacen: str, hasta: str) -> list[dict]:
+    """Movimientos del ítem en el almacén, en orden de registro (formato 13.1: entradas, salidas y saldo)."""
+    return filas(conn, """SELECT m.fecha::text AS fecha, m.tipo, d.serie || '-' || d.numero AS documento, td.codigo AS tipo_documento,
+                                 CASE WHEN ud.almacen_id = a.id THEN m.cantidad_base ELSE 0 END AS entrada_cantidad,
+                                 CASE WHEN ud.almacen_id = a.id THEN m.costo_total ELSE 0 END AS entrada_costo,
+                                 CASE WHEN uo.almacen_id = a.id THEN m.cantidad_base ELSE 0 END AS salida_cantidad,
+                                 CASE WHEN uo.almacen_id = a.id THEN m.costo_total ELSE 0 END AS salida_costo
+                          FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          JOIN documento d ON d.empresa_id = m.empresa_id AND d.id = m.documento_id
+                          JOIN tipo_documento td ON td.empresa_id = d.empresa_id AND td.id = d.tipo_documento_id
+                          JOIN almacen a ON a.empresa_id = m.empresa_id AND a.codigo = :a
+                          LEFT JOIN ubicacion uo ON uo.empresa_id = m.empresa_id AND uo.id = m.ubicacion_origen_id
+                          LEFT JOIN ubicacion ud ON ud.empresa_id = m.empresa_id AND ud.id = m.ubicacion_destino_id
+                          WHERE l.item_id = CAST(:i AS uuid) AND (uo.almacen_id = a.id OR ud.almacen_id = a.id) AND m.fecha <= CAST(:h AS date)
+                          ORDER BY m.fecha, m.registrado_en""", i=item_id, a=almacen, h=hasta)
+
+
+def empresa(conn: Connection) -> dict:
+    return fila(conn, 'SELECT razon_social, ruc FROM empresa WHERE id = app_empresa_id()')

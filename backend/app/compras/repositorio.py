@@ -64,9 +64,9 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                            :percepcion_importe, :retencion_cuarta, CAST(:referencia_id AS uuid), :motivo, :origen)
                    RETURNING documento_id""", d=d, **cab)
     for n, x in enumerate(lineas, 1):
-        valor(conn, """INSERT INTO compra_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id)
+        valor(conn, """INSERT INTO compra_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id, objeto_costo_id)
                        VALUES (app_empresa_id(), CAST(:d AS uuid), :n, CAST(:item_id AS uuid), :descripcion, :cantidad, :afectacion, :base, :igv,
-                               CAST(:centro_costo_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
+                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid), CAST(:objeto_costo_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
     return d
 
 
@@ -91,7 +91,7 @@ def compras(conn: Connection, periodo: str) -> list[dict]:
 
 
 def lineas_para_evento(conn: Connection, documento_id: str) -> list[dict]:
-    return filas(conn, """SELECT l.base, l.igv, i.rubro_id::text AS rubro_id, r.afecta_almacen, cc.codigo AS cc, cc.cuenta_destino
+    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.objeto_costo_id::text AS objeto_costo_id, l.base, l.igv, i.rubro_id::text AS rubro_id, r.afecta_almacen, cc.codigo AS cc, cc.cuenta_destino
                           FROM compra_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                           JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
@@ -150,3 +150,14 @@ def tercero_por_documento(conn: Connection, documento: str) -> str | None:
 def crear_proveedor(conn: Connection, tipo: str, documento: str, nombre: str) -> str:
     return valor(conn, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_proveedor)
                           VALUES (app_empresa_id(), :t, :d, :n, true) RETURNING id::text""", t=tipo, d=documento, n=nombre)
+
+
+def ubicaciones(conn: Connection, codigos: list[str]) -> dict[str, str]:
+    """Ubicación general de cada almacén (D-108)."""
+    return {r['codigo']: r['id'] for r in filas(conn, """SELECT a.codigo, u.id::text AS id FROM almacen a
+                                                       JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id AND u.codigo = 'GENERAL'
+                                                       WHERE a.codigo = ANY(:c)""", c=codigos)}
+
+
+def objetos_abiertos(conn: Connection, ids: list[str]) -> set[str]:
+    return {r['id'] for r in filas(conn, "SELECT id::text AS id FROM objeto_costo WHERE id = ANY(CAST(:i AS uuid[])) AND estado = 'abierto'", i=ids)}

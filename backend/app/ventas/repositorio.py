@@ -34,7 +34,7 @@ def cliente(conn: Connection, tercero_id: str) -> dict | None:
 
 def items(conn: Connection, ids: list[str]) -> dict[str, dict]:
     """Ítem con su rubro y la cuenta de venta del rubro (D-107): el rubro decide la cuenta del ingreso."""
-    return {r['id']: r for r in filas(conn, """SELECT i.id::text AS id, i.descripcion, i.rubro_id::text AS rubro_id, r.codigo AS rubro, rc.cuenta_venta
+    return {r['id']: r for r in filas(conn, """SELECT i.id::text AS id, i.descripcion, i.rubro_id::text AS rubro_id, r.codigo AS rubro, rc.cuenta_venta, r.afecta_almacen, rc.cuenta_costo_venta, rc.cuenta_existencia
                                                FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                                                LEFT JOIN rubro_cuenta rc ON rc.empresa_id = r.empresa_id AND rc.rubro_id = r.id
                                                WHERE i.id = ANY(CAST(:ids AS uuid[]))""", ids=ids)}
@@ -65,9 +65,9 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                            :detraccion_codigo, :detraccion_importe, CAST(:referencia_id AS uuid), :motivo, :origen)
                    RETURNING documento_id""", d=d, **cab)
     for n, x in enumerate(lineas, 1):
-        valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id)
+        valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id)
                        VALUES (app_empresa_id(), CAST(:d AS uuid), :n, CAST(:item_id AS uuid), :descripcion, :cantidad, :afectacion, :base, :igv,
-                               CAST(:centro_costo_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
+                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
     return d
 
 
@@ -92,7 +92,7 @@ def ventas(conn: Connection, periodo: str) -> list[dict]:
 
 
 def lineas_para_evento(conn: Connection, documento_id: str) -> list[dict]:
-    return filas(conn, """SELECT l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc
+    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc
                           FROM venta_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
                           WHERE l.documento_id = CAST(:d AS uuid) ORDER BY l.linea""", d=documento_id)
@@ -150,3 +150,10 @@ def tercero_por_documento(conn: Connection, documento: str) -> str | None:
 def crear_cliente(conn: Connection, tipo: str, documento: str, nombre: str) -> str:
     return valor(conn, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente)
                           VALUES (app_empresa_id(), :t, :d, :n, true) RETURNING id::text""", t=tipo, d=documento, n=nombre)
+
+
+def ubicaciones(conn: Connection, codigos: list[str]) -> dict[str, str]:
+    """Ubicación general de cada almacén (D-108)."""
+    return {r['codigo']: r['id'] for r in filas(conn, """SELECT a.codigo, u.id::text AS id FROM almacen a
+                                                       JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id AND u.codigo = 'GENERAL'
+                                                       WHERE a.codigo = ANY(:c)""", c=codigos)}

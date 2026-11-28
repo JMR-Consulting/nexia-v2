@@ -212,3 +212,58 @@ def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/compras', json={'tipo': '01', 'proveedor_id': str(uuid.uuid4())})
     assert r.status_code == 401
     assert r.json() == {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'}
+
+
+def test_con_almacenes_la_compra_de_un_bien_ingresa_al_kardex_valorizado(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    c = almacenes.comprar(cliente, t, m, '10', '500.00')
+    assert (c['estado'], c['total']) == ('confirmado', '590.00')
+    assert ejecutar(url_admin_bd, """SELECT m.tipo, m.cantidad_base::text, m.costo_total::text, m.evento_id IS NOT NULL FROM movimiento_inventario m
+                                     WHERE m.documento_id = %s""", (c['id'],)) == [('ingreso', '10.000000', '500.00', True)]
+    assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('601111', '500.00', '0.00', None), ('401111', '90.00', '0.00', None),
+                                                             ('421201', '0.00', '590.00', None), ('201111', '500.00', '0.00', None),
+                                                             ('611111', '0.00', '500.00', None)]
+
+
+def test_con_almacenes_el_bien_sin_almacen_no_se_registra(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    r = cliente.post('/api/compras', headers=cabecera(token(cliente, e['admin'])), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001',
+                     'numero': '1', 'fecha_emision': '2026-11-02', 'lineas': [{'item_id': m['mochila'], 'cantidad': '1', 'base': '10.00'}]})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'indique el almacén de la línea 1: es un bien que ingresa al kárdex'})
+    r = cliente.post('/api/compras', headers=cabecera(token(cliente, e['admin'])), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001',
+                     'numero': '1', 'fecha_emision': '2026-11-02', 'lineas': [{'item_id': m['mochila'], 'cantidad': '1', 'base': '10.00', 'almacen': 'OTRO'}]})
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'almacén inexistente: OTRO'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_sin_almacenes_la_linea_no_lleva_almacen(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e, activo=False)
+    r = cliente.post('/api/compras', headers=cabecera(token(cliente, e['admin'])), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001',
+                     'numero': '1', 'fecha_emision': '2026-11-02', 'lineas': [{'item_id': m['mochila'], 'cantidad': '1', 'base': '10.00', 'almacen': 'PRINCIPAL'}]})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el módulo Almacenes no está activo: la línea no lleva almacén'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM movimiento_inventario WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_servicio_imputado_a_un_proyecto_entra_al_libro_de_costos(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    o = almacenes.objeto(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001', 'numero': '7',
+                     'fecha_emision': '2026-11-10', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '300.00', 'centro_costo': 'ADM', 'objeto_id': o}]})
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, m.importe::text, oc.fuente_tipo FROM movimiento_costo m
+                                     JOIN operacion_costo oc ON oc.id = m.operacion_id JOIN componente_costo c ON c.id = m.componente_id
+                                     WHERE m.objeto_costo_id = %s""", (o,)) == [('servicio', '300.00', 'compra')]
+    ejecutar(url_admin_bd, "UPDATE objeto_costo SET estado = 'cerrado' WHERE id = %s RETURNING id", (o,))
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001', 'numero': '8',
+                     'fecha_emision': '2026-11-10', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '300.00', 'centro_costo': 'ADM', 'objeto_id': o}]})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la orden o proyecto de costo no existe o está cerrado'})

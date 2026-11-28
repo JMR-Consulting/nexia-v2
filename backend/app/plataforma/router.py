@@ -32,7 +32,7 @@ def kardex(limite: int = Query(default=200, ge=1, le=1000), token: str = Depends
         return repo.kardex(conn, limite)
 
 
-@router.get('/costos/objetos')
+@router.get('/costos/balance')
 def costos(periodo: str = Query(pattern=PERIODO_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return repo.costos(conn, periodo)

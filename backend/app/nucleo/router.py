@@ -117,6 +117,7 @@ class RubroCambio(Estricto):
     cuenta_consumo: str | None = CUENTA
     cuenta_variacion: str | None = CUENTA
     cuenta_venta: str | None = CUENTA
+    cuenta_costo_venta: str | None = CUENTA
 
 
 class RubroNuevo(RubroCambio):
@@ -160,6 +161,19 @@ def cambiar_centro(datos: CentroCambio, centro_id: str = Path(pattern=UUID_RE), 
     with transaccion(token) as conn:
         _cuentas(conn, datos.cuenta_destino)
         return _existe(repo.cambiar_centro(conn, centro_id, datos.model_dump()), 'centro de costo')
+
+
+class AlmacenNuevo(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    codigo: str = Field(pattern=r'^[A-Z0-9_-]{1,20}$')
+    nombre: str = Field(min_length=1, max_length=120)
+    tipo: Literal['propio', 'en_tercero', 'saldos', 'segundas', 'tienda', 'transito'] = 'propio'
+
+
+@router.post('/maestros/almacenes', status_code=201)
+def crear_almacen(datos: AlmacenNuevo, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.crear_almacen(conn, datos.model_dump())
 
 
 @router.post('/maestros/rubros', status_code=201)

@@ -35,6 +35,7 @@ class Linea(Estricto):
     afectacion: Literal['10', '20', '30', '40'] = '10'
     base: Decimal = IMPORTE
     centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_]{1,12}$')
+    almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
 
 
 class VentaNueva(Estricto):
@@ -77,7 +78,9 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     v = repo.venta(conn, documento_id)
     repo.confirmar(conn, documento_id, TIPOS[tipo])
     lineas = repo.lineas_para_evento(conn, documento_id)
-    datos = {**calculo.datos_evento(tipo, v['motivo'], v, lineas), 'glosa': f"{v['tipo_nombre']} {v['serie']}-{v['numero']} · {v['cliente_nombre']}"[:200]}
+    kardex = [{'linea': x['linea'], 'tipo': 'venta', 'item_id': x['item_id'], 'ubicacion_id': x['ubicacion_id'], 'cantidad': str(x['cantidad'])}
+              for x in lineas if x['ubicacion_id']]
+    datos = {**calculo.datos_evento(tipo, v['motivo'], v, lineas), **({'kardex': kardex} if kardex else {}), 'glosa': f"{v['tipo_nombre']} {v['serie']}-{v['numero']} · {v['cliente_nombre']}"[:200]}
     _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, v['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:
@@ -113,9 +116,26 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
             raise ErrorNegocio(422, 'DATOS', f'el rubro {sin_cuenta[0]} no tiene cuenta de venta: complétela en «Rubros»')
     if repo.existe(conn, d.tipo, d.serie, numero):
         raise ErrorNegocio(409, 'EXISTE', f'el comprobante {d.serie}-{numero} ya está registrado')
+    ub = {}
+    con_almacen = eventos.habilitado(conn, 'almacenes', (d.fecha_contable or d.fecha_emision).isoformat())
+    pedidos = sorted({x.almacen for x in d.lineas if x.almacen})
+    if pedidos and not con_almacen:
+        raise ErrorNegocio(422, 'DATOS', 'el módulo Almacenes no está activo: la línea no lleva almacén')
+    if con_almacen and d.tipo in ('01', '03'):
+        sin = [x for x in d.lineas if items[x.item_id]['afecta_almacen'] and not x.almacen]
+        if sin:
+            raise ErrorNegocio(422, 'DATOS', f'indique el almacén de la línea {d.lineas.index(sin[0]) + 1}: es un bien que ingresa al kárdex')
+        ub = repo.ubicaciones(conn, pedidos)
+        if set(pedidos) - set(ub):
+            raise ErrorNegocio(404, 'NO_EXISTE', f'almacén inexistente: {sorted(set(pedidos) - set(ub))[0]}')
+    if ub and eventos.habilitado(conn, 'contabilidad', (d.fecha_contable or d.fecha_emision).isoformat()):
+        sin = sorted({items[x.item_id]['rubro'] for x in d.lineas if x.almacen and not (items[x.item_id]['cuenta_costo_venta'] and items[x.item_id]['cuenta_existencia'])})
+        if sin:
+            raise ErrorNegocio(422, 'DATOS', f'el rubro {sin[0]} no tiene cuenta de costo de ventas o de existencias: complétela en «Rubros»')
     igv = repo.tasa(conn, 'igv', 'general', fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
-               'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None}
+               'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
+               'ubicacion_id': ub.get(x.almacen)}
               for x in d.lineas]
     tot = calculo.totales(lineas, igv['tasa'])
     if tot['total'] <= 0:

@@ -201,3 +201,33 @@ def test_descripcion_con_html_se_guarda_como_texto(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/ventas', json={'tipo': '01', 'cliente_id': str(uuid.uuid4())})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_con_almacenes_la_venta_descarga_el_kardex_y_genera_el_costo_de_ventas(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '10', '500.00', '1', '2026-11-02')
+    almacenes.comprar(cliente, t, m, '10', '700.00', '2', '2026-11-03')
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-05',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '4', 'base': '400.00', 'almacen': 'PRINCIPAL'}]})
+    v = r.json()
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT tipo, cantidad_base::text, costo_total::text FROM movimiento_inventario WHERE documento_id = %s', (v['id'],)) == [
+        ('venta', '4.000000', '240.00')]
+    assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '472.00', '0.00', None), ('401111', '0.00', '72.00', None),
+                                                             ('701111', '0.00', '400.00', None), ('691111', '240.00', '0.00', None),
+                                                             ('201111', '0.00', '240.00', None)]
+
+
+def test_con_almacenes_no_se_vende_mas_de_lo_que_hay(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '2', '100.00')
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-05',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '3', 'base': '300.00', 'almacen': 'PRINCIPAL'}]})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'NX082', 'mensaje': 'existencia insuficiente: hay 2.000000, se pide 3.000000'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id = %s', (e['id'],)) == [(0,)]

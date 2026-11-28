@@ -2,7 +2,7 @@
 from sqlalchemy.engine import Connection
 
 from app.comun.sunat import aviso_sunat
-from app.db import fila, filas
+from app.db import fila, filas, valor
 
 COLS_TERCERO = ("t.id::text AS id, t.tipo_documento, t.numero_documento, t.nombre, t.es_cliente, t.es_proveedor, t.es_trabajador, t.es_taller, "
                 "p.estado AS sunat_estado, p.condicion AS sunat_condicion")
@@ -54,21 +54,31 @@ def maestro(conn: Connection, nombre: str) -> list[dict]:
         'items': ITEM + ' ORDER BY i.codigo',
         'unidades': "SELECT codigo, nombre, magnitud FROM unidad ORDER BY codigo",
         'centros_costo': CENTRO + ' ORDER BY codigo',
-        'almacenes': """SELECT a.id::text AS id, a.codigo, a.tipo, count(u.id) AS ubicaciones FROM almacen a
-                        LEFT JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id GROUP BY a.id, a.codigo, a.tipo ORDER BY a.codigo""",
+        'almacenes': ALMACEN + ' ORDER BY a.codigo',
     }
     return filas(conn, consultas[nombre])
 
 
 # Mantenimiento de maestros (D-098). El permiso nucleo.maestro.administrar (y contabilidad.plan.administrar para las cuentas
 # del rubro) lo exige la base con sus triggers; aquí solo SQL parametrizado.
+ALMACEN = """SELECT a.id::text AS id, a.codigo, coalesce(a.nombre, a.codigo) AS nombre, a.tipo, count(u.id) AS ubicaciones FROM almacen a
+             LEFT JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id GROUP BY a.id"""
+
+
+def crear_almacen(conn: Connection, d: dict) -> dict:
+    """Almacén con su ubicación GENERAL (D-108: los movimientos van a esa ubicación mientras no se usen estantes)."""
+    a = valor(conn, "INSERT INTO almacen (empresa_id, codigo, nombre, tipo) VALUES (app_empresa_id(), :codigo, :nombre, :tipo) RETURNING id::text", **d)
+    valor(conn, "INSERT INTO ubicacion (empresa_id, almacen_id, codigo) VALUES (app_empresa_id(), CAST(:a AS uuid), 'GENERAL') RETURNING id", a=a)
+    return fila(conn, ALMACEN + ' HAVING a.id = CAST(:a AS uuid)', a=a)
+
+
 CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino FROM centro_costo"
 RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion,
-                  c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta
+                  c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta, c.cuenta_costo_venta
            FROM rubro r LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id"""
 ITEM = """SELECT i.id::text AS id, i.codigo, i.descripcion, i.tipo, i.unidad_base, i.rubro_id::text AS rubro_id, r.codigo AS rubro
           FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id"""
-CUENTAS_RUBRO = ('cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion', 'cuenta_venta')
+CUENTAS_RUBRO = ('cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion', 'cuenta_venta', 'cuenta_costo_venta')
 
 
 def cuenta_imputable(conn: Connection, codigo: str) -> bool:
@@ -103,11 +113,11 @@ def _cuentas_rubro(conn: Connection, rubro_id: str, d: dict) -> None:
     """Cuentas contables del rubro (compra 60, existencia 2x, consumo 6x, variación 61, venta 70). Sin cuentas y sin fila previa no se crea nada."""
     if not any(d.get(k) for k in CUENTAS_RUBRO) and not fila(conn, "SELECT 1 AS si FROM rubro_cuenta WHERE rubro_id = CAST(:r AS uuid)", r=rubro_id):
         return
-    fila(conn, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion, cuenta_venta)
-                  VALUES (app_empresa_id(), CAST(:r AS uuid), :cuenta_compra, :cuenta_existencia, :cuenta_consumo, :cuenta_variacion, :cuenta_venta)
+    fila(conn, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
+                  VALUES (app_empresa_id(), CAST(:r AS uuid), :cuenta_compra, :cuenta_existencia, :cuenta_consumo, :cuenta_variacion, :cuenta_venta, :cuenta_costo_venta)
                   ON CONFLICT (empresa_id, rubro_id) DO UPDATE SET cuenta_compra = EXCLUDED.cuenta_compra, cuenta_existencia = EXCLUDED.cuenta_existencia,
                      cuenta_consumo = EXCLUDED.cuenta_consumo, cuenta_variacion = EXCLUDED.cuenta_variacion,
-                     cuenta_venta = EXCLUDED.cuenta_venta
+                     cuenta_venta = EXCLUDED.cuenta_venta, cuenta_costo_venta = EXCLUDED.cuenta_costo_venta
                   RETURNING rubro_id""", r=rubro_id, **{k: d.get(k) for k in CUENTAS_RUBRO})
 
 

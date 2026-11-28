@@ -116,9 +116,13 @@ CUENTAS_FASE3 = [
     ('709101', 'Devoluciones sobre ventas - terceros', 'deudora', 'tercero', False),
     ('741101', 'Descuentos, rebajas y bonificaciones concedidos', 'deudora', None, False),
     ('772101', 'Rendimientos ganados - cuentas por cobrar comerciales', 'acreedora', None, False),
+    ('691111', 'Costo de ventas - mercaderías - terceros', 'deudora', None, False),
+    ('201111', 'Mercaderías - costo', 'deudora', None, False),
+    ('656101', 'Suministros', 'deudora', None, True),
 ]
 
 AGRUPADORES_FASE3 = {
+    '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
     '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',

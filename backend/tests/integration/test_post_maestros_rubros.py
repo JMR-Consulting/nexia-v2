@@ -1,6 +1,6 @@
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
-CUENTAS = {'cuenta_compra': '602101', 'cuenta_existencia': '241101', 'cuenta_consumo': '621101', 'cuenta_variacion': '612101', 'cuenta_venta': '701111'}
+CUENTAS = {'cuenta_compra': '602101', 'cuenta_existencia': '241101', 'cuenta_consumo': '621101', 'cuenta_variacion': '612101', 'cuenta_venta': '701111', 'cuenta_costo_venta': '692111'}
 
 
 def test_crea_el_rubro_con_sus_cuentas(cliente, url_admin_bd):
@@ -10,7 +10,7 @@ def test_crea_el_rubro_con_sus_cuentas(cliente, url_admin_bd):
     cuerpo = r.json()
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'codigo': 'HIL', 'nombre': 'Hilados', 'afecta_almacen': True, 'metodo_valuacion': 'promedio', **CUENTAS}
-    assert ejecutar(url_admin_bd, """SELECT r.empresa_id::text, c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta
+    assert ejecutar(url_admin_bd, """SELECT r.empresa_id::text, c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta, c.cuenta_costo_venta
                                      FROM rubro r JOIN rubro_cuenta c ON c.rubro_id = r.id WHERE r.id = %s""", (cuerpo['id'],)) == [(e['id'], *CUENTAS.values())]
 
 
@@ -20,7 +20,7 @@ def test_rubro_de_servicios_sin_cuentas_no_crea_fila_de_cuentas(cliente, url_adm
     cuerpo = r.json()
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'codigo': 'SRV', 'nombre': 'Servicios', 'afecta_almacen': False, 'metodo_valuacion': 'promedio',
-                      'cuenta_compra': None, 'cuenta_existencia': None, 'cuenta_consumo': None, 'cuenta_variacion': None, 'cuenta_venta': None}
+                      'cuenta_compra': None, 'cuenta_existencia': None, 'cuenta_consumo': None, 'cuenta_variacion': None, 'cuenta_venta': None, 'cuenta_costo_venta': None}
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM rubro_cuenta WHERE rubro_id = %s', (cuerpo['id'],)) == [(0,)]
 
 

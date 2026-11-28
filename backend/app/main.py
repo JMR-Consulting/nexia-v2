@@ -14,7 +14,11 @@ from app.comun.errores import ErrorNegocio, manejar_db, manejar_negocio
 from app.config import configuracion
 from app.compras.router import router as compras
 from app.ventas.router import router as ventas
+import app.almacenes.consumidor  # noqa: F401,E402  (Almacenes registra el kárdex de los eventos)
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
+import app.costos.consumidor  # noqa: F401,E402  (Costos acumula lo imputado a órdenes y proyectos)
+from app.almacenes.router import router as almacenes
+from app.costos.router import router as costos
 from app.contabilidad.router import router as contabilidad
 from app.nucleo.router import router as nucleo
 from app.nucleo.sire_router import router as sire
@@ -43,7 +47,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, sire):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, sire):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

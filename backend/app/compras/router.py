@@ -34,6 +34,8 @@ class Linea(Estricto):
     afectacion: Literal['10', '20', '30'] = '10'
     base: Decimal = IMPORTE
     centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_]{1,12}$')
+    almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
+    objeto_id: str | None = Field(default=None, pattern=UUID_RE)
 
 
 class CompraNueva(Estricto):
@@ -76,7 +78,13 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     c = repo.compra(conn, documento_id)
     repo.confirmar(conn, documento_id, TIPOS[tipo])
     lineas = repo.lineas_para_evento(conn, documento_id)
-    datos = {**calculo.datos_evento(tipo, c, lineas), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200]}
+    tc = Decimal(c['tipo_cambio'] or 1)
+    kardex = [{'linea': x['linea'], 'tipo': 'ingreso', 'item_id': x['item_id'], 'ubicacion_id': x['ubicacion_id'], 'cantidad': str(x['cantidad']),
+               'costo': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))} for x in lineas if x['ubicacion_id']]
+    costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
+               'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))}
+              for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]
+    datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200]}
     _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, c['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:
@@ -103,9 +111,29 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
     sin_cc = sorted({x.centro_costo for x in d.lineas if x.centro_costo} - set(cc))
     if sin_cc:
         raise ErrorNegocio(404, 'NO_EXISTE', f'centro de costo inexistente: {sin_cc[0]}')
+    ub = {}
+    con_almacen = eventos.habilitado(conn, 'almacenes', (d.fecha_contable or d.fecha_emision).isoformat())
+    pedidos = sorted({x.almacen for x in d.lineas if x.almacen})
+    if pedidos and not con_almacen:
+        raise ErrorNegocio(422, 'DATOS', 'el módulo Almacenes no está activo: la línea no lleva almacén')
+    if con_almacen and d.tipo in ('01', '03'):
+        sin = [x for x in d.lineas if items[x.item_id]['afecta_almacen'] and not x.almacen]
+        if sin:
+            raise ErrorNegocio(422, 'DATOS', f'indique el almacén de la línea {d.lineas.index(sin[0]) + 1}: es un bien que ingresa al kárdex')
+        ub = repo.ubicaciones(conn, pedidos)
+        if set(pedidos) - set(ub):
+            raise ErrorNegocio(404, 'NO_EXISTE', f'almacén inexistente: {sorted(set(pedidos) - set(ub))[0]}')
+    objetos = sorted({x.objeto_id for x in d.lineas if x.objeto_id})
+    if objetos:
+        abiertos = repo.objetos_abiertos(conn, objetos)
+        if set(objetos) - abiertos:
+            raise ErrorNegocio(422, 'DATOS', 'la orden o proyecto de costo no existe o está cerrado')
+        if any(x.objeto_id and x.almacen for x in d.lineas):
+            raise ErrorNegocio(422, 'DATOS', 'el bien que ingresa al almacén se imputa a la orden con el vale de salida, no en la compra')
     igv = repo.tasa(conn, 'igv', 'general', fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
-               'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None}
+               'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
+               'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id}
               for x in d.lineas]
     tot = calculo.totales(d.tipo, lineas, igv['tasa'])
     if tot['total'] <= 0:

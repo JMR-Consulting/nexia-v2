@@ -12,6 +12,8 @@ from sqlalchemy.engine import Connection
 from app.db import valor
 
 CONSUMIDORES: dict[str, Callable[[Connection, str, str], dict]] = {}
+# Orden de ejecución: primero lo físico y el costo (kárdex, libro de costos), al final Contabilidad, que lee sus hechos (D-108)
+PRIORIDAD = {'almacenes': 0, 'costos': 1, 'contabilidad': 9}
 
 
 def suscribir(modulo: str):
@@ -28,7 +30,7 @@ def habilitado(conn: Connection, modulo: str, fecha: str) -> bool:
 def publicar(conn: Connection, tipo: str, documento_id: str, datos: dict, fecha: str) -> tuple[str, dict]:
     """Publica el evento del documento para los módulos suscriptores habilitados y los ejecuta. Devuelve el id del evento
     y el resultado de cada consumidor (p. ej. {'contabilidad': {'asiento_id': ...}})."""
-    destinos = [m for m in CONSUMIDORES if habilitado(conn, m, fecha)]
+    destinos = sorted((m for m in CONSUMIDORES if habilitado(conn, m, fecha)), key=lambda m: PRIORIDAD.get(m, 5))
     ev = str(valor(conn, """SELECT evento_publicar(:t, 1, 'documento', CAST(:d AS uuid), CAST(:d AS uuid), CAST(:x AS jsonb), CAST(:m AS text[]))""",
                    t=tipo, d=documento_id, x=json.dumps(datos), m=destinos))
     return ev, {m: CONSUMIDORES[m](conn, ev, tipo) for m in destinos}

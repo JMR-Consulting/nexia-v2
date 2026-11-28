@@ -22,7 +22,8 @@ ROLES = {
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
-                 'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar'],
+                 'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
+                 'almacenes.movimiento.registrar', 'costos.objeto.administrar'],
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
                    'costos.operacion.compensar', 'documentos.evento.descartar', 'plataforma.licencia.administrar'],
     'consulta': [],
@@ -123,6 +124,21 @@ PLANTILLAS_VENTAS = {
     'ventas.nota_debito': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea'),
                            _D('abono', '772101', 'base_interes'), _D('abono', '759101', 'base_otros')],
 }
+# Kárdex (D-108): el costo de la venta sale del kárdex contra la existencia del rubro; la salida a una orden o proyecto (D-109)
+# va al consumo del rubro con el centro de costo de la orden y a su destino 9x contra 791101.
+def _K(lado, regla, tipo, cc=None, fija=None):
+    return (lado, regla, fija, 'costo', 'kardex', None, None, cc, None, [tipo])
+
+
+_COSTO_VENTA = [_K('cargo', 'rubro_costo_venta', 'venta'), _K('abono', 'rubro_existencia', 'venta')]
+for _t in ('ventas.factura', 'ventas.boleta'):
+    PLANTILLAS_VENTAS[_t] = PLANTILLAS_VENTAS[_t] + _COSTO_VENTA
+PLANTILLAS_ALMACENES = {
+    'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
+                         _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
+}
+COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
+TIPOS_ALMACEN = ('SII', 'VS')
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
 
@@ -154,18 +170,21 @@ def completar(conn, e):
         if cont and not k.fetchone():
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
-    for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar')):
+    for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar'),
+                   ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA]:
+    for cod, nat in COMPONENTES:
+        k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN]:
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, f'{modulo}.comprobante.registrar'))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, 'almacenes.movimiento.registrar' if modulo == 'almacenes' else f'{modulo}.comprobante.registrar'))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue
@@ -173,10 +192,10 @@ def completar(conn, e):
             continue                                                   # plan sin esas cuentas: no se instala
         k.execute("INSERT INTO plantilla_asiento (empresa_id, tipo_evento) VALUES (%s,%s) RETURNING id", (e, tipo)); p = k.fetchone()[0]
         k.execute("INSERT INTO plantilla_version (empresa_id, plantilla_id, version, vigencia) VALUES (%s,%s,1,'[2000-01-01,)') RETURNING id", (e, p)); v = k.fetchone()[0]
-        for i, (lado, rc, fija, ri, hecho, dato, signo, rcc, cc) in enumerate(lineas, 1):
+        for i, (lado, rc, fija, ri, hecho, dato, signo, rcc, cc, *filtro) in enumerate(lineas, 1):
             k.execute("""INSERT INTO plantilla_linea (empresa_id, plantilla_version_id, orden, lado, regla_cuenta, cuenta_fija, regla_importe, hecho, dato,
-                         filtro_signo, regla_centro_costo, centro_costo_codigo) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                      (e, v, i, lado, rc, fija, ri, hecho, dato, signo, rcc, cc))
+                         filtro_signo, regla_centro_costo, centro_costo_codigo, filtro_tipo) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      (e, v, i, lado, rc, fija, ri, hecho, dato, signo, rcc, cc, filtro[0] if filtro else None))
         k.execute("UPDATE plantilla_version SET publicada = true WHERE id = %s", (v,))
 
 
