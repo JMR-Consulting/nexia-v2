@@ -20,7 +20,7 @@ from plan_pcge_referencia import AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTA
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
-                      'nucleo.maestro.administrar', 'nucleo.sire.administrar'],
+                      'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar'],
@@ -174,7 +174,8 @@ def completar(conn, e):
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
     for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar'),
-                   ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar')):
+                   ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar'),
+                   ('administrador', 'confeccion.maestro.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:

@@ -385,3 +385,10 @@
 - Hecho: contrato funcional v0.1 (borrador) con cliente objetivo, dolores y beneficios, modalidades, flujo de la orden, mano de obra, costeo por minuto, contabilidad opcional, tablero, documentos y ocho bloques. Pendiente P-64 (decisiones C-1 a C-7).
 
 - 28/11: Pablo validó C-1 (ambos, servicio primero), C-2 (destajo + jornal), C-3 (parte diario digitado) y C-6 (él coordina el taller piloto). Contrato v0.2 con la guía de levantamiento (§13).
+
+## 2026-11-28 · Confección bloque 4.1: maestros del taller (D-113)
+
+- Pablo: C-4 el taller no corta, recibe piezas en paquetes con avíos (hilo, botones, twill tapes); C-5 contabilidad opcional; C-7 detracción 10 %; «inicia».
+- Hecho: migración 0011 (DDL v0.19, diccionario v0.19); app/confeccion; pantallas Modelos (con ruta de operaciones ordenable y totales de minutos y destajo por prenda), Operaciones de costura y Operarios y líneas; arranque local ofrece activar Confección en la empresa de prueba. Contrato v0.3.
+- Pruebas adaptadas (documentado): permisos del administrador con confeccion.maestro.administrar; equivalencia con DDL v0.19. Nuevas: 49. Backend 493 de 493.
+- Sigue: bloque 4.2 (orden de servicio con matriz talla × color, precio y entrega; cotizador con costo minuto).

@@ -3,6 +3,7 @@ import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
 import { OrdenDetalle, Ordenes } from './costos.jsx'
+import { ModeloFicha, Modelos, Operaciones, Operarios } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
@@ -16,6 +17,7 @@ import './estilos.css'
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
+  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
@@ -27,9 +29,10 @@ const MENU = [
   { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
 // Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
-const PADRE = { asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
+const PADRE = { modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
 
 const ICONOS = {
+  taller: 'M6 3h12l-2 5H8zM8 8v13h8V8M10 12h4M10 16h4',
   inicio: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', ventas: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',
   compras: 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
   almacen: 'M3 9l9-5 9 5v11H3zM7 20v-7h10v7M7 16h10', costos: 'M4 19V9M10 19V5M16 19v-8M22 19H2',
@@ -93,6 +96,10 @@ function Pagina({ ruta, ir, sesion }) {
     case 'vale-salida': return <ValeSalida ir={ir} />
     case 'inventario-inicial': return <InventarioInicial ir={ir} />
     case 'ordenes': return <Ordenes ir={ir} />
+    case 'modelos': return <Modelos ir={ir} />
+    case 'modelo': return <ModeloFicha id={id} ir={ir} />
+    case 'operaciones': return <Operaciones />
+    case 'operarios': return <Operarios />
     case 'orden': return <OrdenDetalle id={id} ir={ir} />
     case 'diario': return <Diario />
     case 'mayor': return <Mayor />

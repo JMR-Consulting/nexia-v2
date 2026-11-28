@@ -194,6 +194,15 @@ def main():
                      VALUES (%s, 'almacenes', %s, 'activo', %s, daterange(%s, NULL))""", demo)
         c.commit()
         print('  Almacenes activo: aparece «Almacén» en el menú.')
+    # D-113: y el módulo Confección para probar los maestros del taller (se pregunta una sola vez)
+    k.execute("""SELECT e.id, m.fecha_corte, lower(m.vigencia) FROM empresa e JOIN modulo_empresa m ON m.empresa_id = e.id AND m.modulo = 'contabilidad'
+                 WHERE e.ruc = '20555555551' AND NOT EXISTS (SELECT 1 FROM modulo_empresa a WHERE a.empresa_id = e.id AND a.modulo = 'confeccion')""")
+    demo = k.fetchone()
+    if demo and preguntar('\n¿Activar el módulo Confección (taller: modelos, operaciones, operarios) en la empresa de prueba? (S/N)', 'S').strip().upper() == 'S':
+        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
+                     VALUES (%s, 'confeccion', 'confeccion', 'activo', %s, daterange(%s, NULL))""", demo)
+        c.commit()
+        print('  Confección activo: aparece «Taller» en el menú.')
     padron_sunat(c)
     c.close()
     # D-106: llave local que cifra las credenciales SIRE; se crea una vez y queda solo en esta PC (no se copia ni se versiona)
