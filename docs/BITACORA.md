@@ -422,3 +422,9 @@
 - Pruebas adaptadas (documentado): equivalencia con DDL v0.23. Nuevas: 19. Backend 596 de 596.
 - Pendiente nuevo: P-67 (descuento del destajo por reproceso o segunda).
 - Sigue: manuales de usuario por módulo; luego 4.6 (planilla del destajo), según P-67.
+
+## 2026-11-28 · Manuales de usuario por módulo
+
+- Pablo: «necesito un manual por módulo».
+- Hecho: 9 manuales .docx (acceso y configuración, maestros, compras, ventas, almacén, costos, contabilidad, control, taller) con pantallazos reales, pasos, reglas que controla el sistema y mensajes frecuentes; fuentes en docs/manuales (sin credenciales: el script de capturas las lee de variables de entorno).
+- Corregido al redactar el manual del taller: la pantalla de registro de cupones no permitía indicar la cantidad de un paquete dividido (el backend sí); se agregó la casilla «Prendas (solo paquete dividido)».

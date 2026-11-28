@@ -591,6 +591,7 @@ export function RegistroCupones() {
   const [texto, setTexto] = useState('')
   const [hechos, setHechos] = useState([])
   const [aviso, setAviso] = useState(null)
+  const [parcial, setParcial] = useState('')
   const leer = async (e) => {
     e.preventDefault()
     const v = texto.replace(/\D/g, '')
@@ -599,8 +600,8 @@ export function RegistroCupones() {
     if (v.length !== 10) { setAviso({ ok: false, msg: 'Lea una ficha (hasta 4 dígitos) o un cupón (10 dígitos)' }); pitido(false); return }
     if (!ficha) { setAviso({ ok: false, msg: 'Primero lea la ficha del operario o del módulo' }); pitido(false); return }
     try {
-      const r = await api('/confeccion/cupones', { metodo: 'POST', cuerpo: { ficha, codigo: v, fecha } })
-      setHechos([r, ...hechos]); setAviso({ ok: true, msg: `${r.cupon} · ${r.cobrador} · ${r.cantidad} prendas · ${soles2(r.importe)}` }); pitido(true)
+      const r = await api('/confeccion/cupones', { metodo: 'POST', cuerpo: { ficha, codigo: v, fecha, ...(Number(parcial) > 0 ? { cantidad: Number(parcial) } : {}) } })
+      setParcial(''); setHechos([r, ...hechos]); setAviso({ ok: true, msg: `${r.cupon} · ${r.cobrador} · ${r.cantidad} prendas · ${soles2(r.importe)}` }); pitido(true)
     } catch (ex) { setAviso({ ok: false, msg: ex.message }); pitido(false) }
   }
   const mios = hechos.filter((h) => h.ficha === ficha)
@@ -611,6 +612,7 @@ export function RegistroCupones() {
         <label style={{ maxWidth: 200 }}>Fecha de producción<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
         <label style={{ flex: 3 }}>Ficha o cupón<input autoFocus inputMode="numeric" value={texto} placeholder="0007  ·  0012-007-02-7" onChange={(e) => setTexto(e.target.value)}
           style={{ fontSize: 22, letterSpacing: 2 }} /></label>
+        <label style={{ maxWidth: 190 }}>Prendas (solo paquete dividido)<input inputMode="numeric" value={parcial} placeholder="todas" onChange={(e) => setParcial(e.target.value.replace(/\D/g, ''))} /></label>
         <button>Registrar</button></form>
         {aviso && <div className={aviso.ok ? 'ok' : 'error'} style={{ fontSize: 16 }}>{aviso.msg}</div>}
       </div>
