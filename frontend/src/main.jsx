@@ -1,25 +1,42 @@
 import { CompraNueva, Compras } from './compras.jsx'
 import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
+import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
+import { OrdenDetalle, Ordenes } from './costos.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, fijarToken, soles, tokenActual } from './api.js'
+import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
 import { Login, SelectorEmpresa } from './acceso.jsx'
 import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import './estilos.css'
 
-// Menú: cada entrada declara el módulo que la habilita; lo no contratado no se muestra (D-053)
+// Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
+// muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 const MENU = [
-  { grupo: 'General', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
-  { grupo: 'Seguridad', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos']] },
-  { grupo: 'Maestros', modulo: 'nucleo', items: [['terceros', 'Terceros'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['unidades', 'Unidades de medida'], ['centros', 'Centros de costo'], ['almacenes', 'Almacenes']] },
-  { grupo: 'Plataforma', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Kárdex'], ['costos', 'Libro de costos'], ['conciliacion', 'Conciliación'], ['auditoria', 'Auditoría']] },
-  { grupo: 'Compras', modulo: 'compras', items: [['compras', 'Comprobantes de compra'], ['compra-nueva', 'Registrar compra'], ['sire-compras', 'Conciliación SIRE']] },
-  { grupo: 'Ventas', modulo: 'ventas', items: [['ventas', 'Comprobantes de venta'], ['venta-nueva', 'Registrar venta'], ['sire-ventas', 'Conciliación SIRE']] },
-  { grupo: 'Contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Documento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'], ['plantillas', 'Plantillas de asiento'], ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['periodos', 'Periodos']] },
+  { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
+  { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
+  { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
+  { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
+  { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['costos', 'Resumen de costos del periodo']] },
+  { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
+    ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
+  { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
+  { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
+  { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
+// Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
+const PADRE = { asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
+
+const ICONOS = {
+  inicio: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', ventas: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',
+  compras: 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  almacen: 'M3 9l9-5 9 5v11H3zM7 20v-7h10v7M7 16h10', costos: 'M4 19V9M10 19V5M16 19v-8M22 19H2',
+  contabilidad: 'M5 3h11l4 4v14H5zM9 12h7M9 16h7M9 8h3', maestros: 'M4 6h16M4 12h16M4 18h10',
+  control: 'M12 3l8 3v6c0 4.4-3.4 8.1-8 9-4.6-.9-8-4.6-8-9V6zM9 12l2 2 4-4', configuracion: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.5-1.5M5.5 18.5 7 17M17 17l1.5 1.5M5.5 5.5 7 7',
+}
+const Icono = ({ nombre }) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={ICONOS[nombre]} /></svg>
 
 function useRuta() {
   const leer = () => window.location.hash.replace(/^#\/?/, '') || 'tablero'
@@ -54,7 +71,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'documentos': return <Documentos ir={ir} />
     case 'documento': return <Trazabilidad id={id} ir={ir} />
     case 'kardex': return <Consulta titulo="Kárdex" ruta="/kardex" columnas={[c('fecha', 'Fecha'), c('item', 'Ítem'), c('lote', 'Lote'), c('valoracion', 'Valora en'), c('tipo', 'Movimiento'), c('cantidad_base', 'Cantidad', { num: true }), c('unidad_base', 'Unidad'), c('costo_total', 'Costo', { num: true, ver: (k) => soles(k.costo_total) })]} />
-    case 'costos': return <Consulta titulo="Libro de costos" ruta="/costos/objetos" conPeriodo nota="Saldo de cada objeto de costo: lo acumulado, recibido, transferido, vendido y dado de baja en el periodo." columnas={[c('objeto', 'Objeto'), c('tipo', 'Tipo'), ...['saldo_inicial', 'acumulado', 'recibido', 'transferido', 'vendido', 'bajas', 'saldo_final'].map((k) => c(k, k.replace('_', ' '), { num: true, ver: (x) => soles(x[k]) }))]} />
+    case 'costos': return <Consulta titulo="Libro de costos" ruta="/costos/balance" conPeriodo nota="Saldo de cada objeto de costo: lo acumulado, recibido, transferido, vendido y dado de baja en el periodo." columnas={[c('objeto', 'Objeto'), c('tipo', 'Tipo'), ...['saldo_inicial', 'acumulado', 'recibido', 'transferido', 'vendido', 'bajas', 'saldo_final'].map((k) => c(k, k.replace('_', ' '), { num: true, ver: (x) => soles(x[k]) }))]} />
     case 'conciliacion': return <Consulta titulo="Conciliación kárdex · costos · contabilidad" ruta="/conciliacion" conPeriodo nota="Por objeto, por fuente (evento) y por cuenta de material. Toda diferencia distinta de cero es una alerta." columnas={[c('control', 'Control'), c('clave', 'Clave'), c('libro', 'Libro de costos', { num: true, ver: (x) => soles(x.libro) }), c('contabilidad', 'Contabilidad', { num: true, ver: (x) => soles(x.contabilidad) }), c('kardex', 'Kárdex', { num: true, ver: (x) => soles(x.kardex) }), c('diferencia', 'Diferencia', { num: true, ver: (x) => <b style={{ color: Number(x.diferencia) ? '#b42318' : undefined }}>{soles(x.diferencia)}</b> })]} />
     case 'auditoria': return <Consulta titulo="Auditoría" ruta="/auditoria" columnas={[c('registrado_en', 'Cuándo'), c('origen', 'Origen'), c('usuario', 'Usuario'), c('tabla', 'Tabla'), c('operacion', 'Operación'), c('registro_id', 'Registro')]} />
     case 'asientos': return <Asientos ir={ir} />
@@ -71,6 +88,12 @@ function Pagina({ ruta, ir, sesion }) {
     case 'sire-ventas': return <SireConciliacion ir={ir} libro="ventas" />
     case 'sire-credenciales': return <SireCredenciales ir={ir} />
     case 'diferencia-cambio': return <DiferenciaCambio ir={ir} />
+    case 'existencias': return <Existencias ir={ir} />
+    case 'kardex-valorizado': return <KardexValorizado id={id} ir={ir} />
+    case 'vale-salida': return <ValeSalida ir={ir} />
+    case 'inventario-inicial': return <InventarioInicial ir={ir} />
+    case 'ordenes': return <Ordenes ir={ir} />
+    case 'orden': return <OrdenDetalle id={id} ir={ir} />
     case 'diario': return <Diario />
     case 'mayor': return <Mayor />
     case 'balance': return <Balance />
@@ -86,7 +109,7 @@ function App() {
   const [sesion, setSesion] = useState(null)
   const [error, setError] = useState(null)
   const [ruta, ir] = useRuta()
-  const cargarSesion = () => api('/auth/sesion').then((s) => { setSesion(s); setEstado('dentro') }).catch((ex) => { setError(ex); salirLocal() })
+  const cargarSesion = () => api('/auth/sesion').then((s) => { sesionActual.modulos = s.modulos; setSesion(s); setEstado('dentro') }).catch((ex) => { setError(ex); salirLocal() })
   const salirLocal = () => { fijarToken(null); setSesion(null); setEstado('login') }
   const salir = async () => { try { await api('/auth/logout', { metodo: 'POST' }) } catch { /* ya vencida */ } salirLocal() }
   useEffect(() => { if (estado === 'cargando') cargarSesion() }, [estado])
@@ -96,28 +119,45 @@ function App() {
   if (!sesion) return <div className="contenido"><Error error={error} />Cargando…</div>
   const habilitado = (m) => sesion.modulos.find((x) => x.codigo === m)?.habilitado
   const base = ruta.split('/')[0]
+  const actual = PADRE[base] || base
+  const menu = MENU.filter((g) => habilitado(g.modulo))
+  const grupo = menu.find((g) => g.items.some(([r]) => r === actual))
+  const pagina = grupo?.items.find(([r]) => r === actual)?.[1]
+  const iniciales = sesion.usuario.nombre.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
+  const noContratados = sesion.modulos.filter((m) => m.capa === 'modulo' && !m.habilitado).map((m) => m.nombre)
   return (
     <div className="marco">
       <nav className="lateral">
-        <div className="marca">NEX<b>.</b>IA <small style={{ fontWeight: 400, fontSize: 12 }}>v2</small></div>
-        {MENU.filter((g) => habilitado(g.modulo)).map((g) => (
-          <div key={g.grupo}><h4>{g.grupo}</h4>{g.items.map(([r, t]) => <a key={r} href={`#/${r}`} className={base === r || (r === 'asientos' && base.startsWith('asiento')) || (r === 'documentos' && base === 'documento') ? 'activo' : ''}>{t}</a>)}</div>
-        ))}
-        {sesion.modulos.filter((m) => m.capa === 'modulo' && !m.habilitado && m.codigo !== 'contabilidad').length > 0 && (
-          <><h4>No contratados</h4><div className="bloqueado">{sesion.modulos.filter((m) => m.capa === 'modulo' && !m.habilitado).map((m) => m.nombre).join(', ')}</div></>
-        )}
+        <div className="marca">NEX<b>.</b>IA <small>v2</small></div>
+        <div className="menu">
+          {menu.map((g) => <Grupo key={g.grupo} g={g} abierto={g === grupo} actual={actual} />)}
+        </div>
+        {noContratados.length > 0 && <div className="no-contratados" title={noContratados.join(', ')}>{noContratados.length} módulos no contratados</div>}
       </nav>
       <main>
         <header className="cabecera">
-          <div><span className="empresa">{sesion.empresa.razon_social}</span> <small style={{ color: '#66708a' }}>RUC {sesion.empresa.ruc}</small></div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span>{sesion.usuario.nombre}</span>
-            <button className="secundario" onClick={async () => { try { setEmpresas(await api('/auth/empresas')); setSesion(null); setEstado('empresa') } catch (ex) { setError(ex) } }}>Cambiar empresa</button>
+          <div className="migas">{grupo && <><span>{grupo.grupo}</span><span className="sep">›</span></>}<b>{pagina || 'NEX.IA'}</b></div>
+          <div className="sesion">
+            <div className="empresa-chip"><b>{sesion.empresa.razon_social}</b><small>RUC {sesion.empresa.ruc}</small></div>
+            <button className="enlace" onClick={async () => { try { setEmpresas(await api('/auth/empresas')); setSesion(null); setEstado('empresa') } catch (ex) { setError(ex) } }}>Cambiar empresa</button>
+            <span className="avatar" title={sesion.usuario.nombre}>{iniciales}</span>
             <button className="secundario" onClick={salir}>Salir</button>
           </div>
         </header>
         <section className="contenido"><Pagina ruta={ruta} ir={ir} sesion={sesion} /></section>
       </main>
+    </div>
+  )
+}
+
+function Grupo({ g, abierto, actual }) {
+  const [ver, setVer] = useState(abierto)
+  useEffect(() => { setVer(abierto) }, [abierto])
+  if (g.items.length === 1) return <a href={`#/${g.items[0][0]}`} className={`grupo-solo ${abierto ? 'activo' : ''}`}><Icono nombre={g.icono} />{g.items[0][1]}</a>
+  return (
+    <div className={`grupo ${ver ? 'abierto' : ''}`}>
+      <button className="grupo-titulo" onClick={() => setVer(!ver)}><Icono nombre={g.icono} /><span>{g.grupo}</span><span className="flecha">›</span></button>
+      {ver && <div className="grupo-items">{g.items.map(([r, t]) => <a key={r} href={`#/${r}`} className={actual === r ? 'activo' : ''}>{t}</a>)}</div>}
     </div>
   )
 }

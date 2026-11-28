@@ -363,3 +363,13 @@
 - Pruebas adaptadas (documentado): rubros con `cuenta_venta` (alta y cambio), plantillas iniciales 11 en lugar de 7, lector SIRE con la exportación aparte del no gravado, conciliación movida a núcleo. Nuevas: 49 (registro, confirmación, consultas, catálogos, conciliación RVIE, borrador desde SIRE y cálculo). Backend 394 de 394; recorrido sin fallas con una factura de venta registrada desde la pantalla y su asiento (121201 / 401111 / 704101).
 - Pendiente nuevo: P-60 (confirmar el mapeo de motivos de NC y ND a cuentas).
 - Sigue: 3.7 tesorería mínima (cobros y pagos con detracción, retención y percepción; P-57) o 3.3 kárdex de compras y costo de ventas, según decida Pablo; 3.6 espera P-51.
+
+## 2026-11-28 · Kárdex, costos por orden y rediseño de pantallas (D-108, D-109, D-110)
+
+- Pablo: «Vamos con el Kardex y el sistema de costos, comienza a programar y todas las actualizaciones al final cuando prenda mi pc, además necesito que la pantalla sea más ordenada y moderna».
+- Hecho: migración 0010 (DDL v0.18, diccionario v0.18); módulos app/almacenes (consumidor de eventos, saldo inicial, vale de salida, existencias, kárdex 13.1 con Excel y PDF) y app/costos (órdenes y proyectos, libro por componente, cierre, consumidor de imputaciones); compras y ventas con almacén por línea; compras con orden o proyecto por línea; costo de ventas desde el kárdex; orden de despacho de eventos; almacenes en maestros con su ubicación general.
+- Pantallas: menú por áreas con íconos, cabecera con migas, tablero con accesos directos, formularios por bloques, estilo nuevo; Existencias, Kárdex valorizado, Vale de salida, Inventario inicial, Órdenes y proyectos.
+- Corregido en el camino: el vale de salida fallaba con un error técnico del motor (NX141) si el centro de costo de la orden no tenía cuenta de destino; ahora se avisa antes, en lenguaje del usuario.
+- Pruebas adaptadas (documentado): permisos del contador y del administrador (almacenes.movimiento.registrar, costos.objeto.administrar), plantillas iniciales 12 (almacenes.salida; ventas con 2 líneas de costo de ventas), rubros con cuenta_costo_venta, equivalencia con DDL v0.18. Nuevas: 48. Backend 442 de 442; recorrido sin fallas con inventario inicial, orden de costo y vale de salida desde las pantallas.
+- Pendientes nuevos: P-61 (devoluciones con kárdex), P-62 (cuentas de destino por defecto), P-63 (mano de obra, CIF y producción).
+- Sigue: copiar a la PC de Pablo cuando la encienda; luego tesorería mínima o lo que Pablo decida.

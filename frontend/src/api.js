@@ -62,3 +62,7 @@ export const soles = (v) => (v === null || v === undefined ? '' : Number(v).toLo
 // fecha local (Lima), no UTC: después de las 19:00 la fecha UTC ya es el día siguiente
 export const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 export const periodoActual = () => hoyLocal().slice(0, 7)
+
+// Módulos habilitados de la sesión vigente (los fija App al cargar la sesión): las pantallas muestran solo lo contratado
+export const sesionActual = { modulos: [] }
+export const activo = (m) => sesionActual.modulos.some((x) => x.codigo === m && x.habilitado)

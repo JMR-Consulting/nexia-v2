@@ -91,6 +91,12 @@ def salida(d: Salida, token: str = Depends(token_actual)):
         if o['estado'] != 'abierto':
             raise ErrorNegocio(409, 'ESTADO', f"la orden {o['codigo']} está {o['estado']}")
         fecha = d.fecha.isoformat()
+        if eventos.habilitado(conn, 'contabilidad', fecha):              # el asiento de consumo necesita sus cuentas: se avisa antes
+            sin = repo.rubros_sin_cuentas_de_consumo(conn, [x.item_id for x in d.lineas])
+            if sin:
+                raise ErrorNegocio(422, 'DATOS', f'el rubro {sin[0]} no tiene cuenta de consumo o de existencias: complétela en «Rubros»')
+            if not o['cuenta_destino']:
+                raise ErrorNegocio(422, 'DATOS', f"el centro de costo {o['centro']} de la orden no tiene cuenta de destino (9x): complétela en «Centros de costo»")
         doc = repo.documento(conn, 'VS', fecha)
         kardex = [{'linea': n, 'tipo': 'consumo', 'item_id': x.item_id, 'ubicacion_id': ub, 'cantidad': str(x.cantidad), 'objeto_id': d.objeto_id}
                   for n, x in enumerate(d.lineas, 1)]

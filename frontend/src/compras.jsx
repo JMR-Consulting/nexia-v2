@@ -1,10 +1,10 @@
 // Compras con alcance registro (D-103): lista por periodo, registro de comprobantes recibidos y confirmación de borradores.
 import { useState } from 'react'
-import { api, hoyLocal, periodoActual, soles } from './api.js'
-import { Error, Tabla, useDatos } from './comunes.jsx'
+import { activo, api, hoyLocal, periodoActual, soles } from './api.js'
+import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
 
 const hoy = hoyLocal
-const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '' }
+const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '', almacen: '', objeto_id: '' }
 
 export function Compras({ ir }) {
   const [periodo, setPeriodo] = useState(periodoActual())
@@ -38,6 +38,8 @@ export function CompraNueva({ ir }) {
   const terceros = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_proveedor)
   const items = useDatos('/maestros/items', null, []).datos || []
   const centros = useDatos('/maestros/centros_costo', null, []).datos || []
+  const almacenes = useDatos('/maestros/almacenes', null, []).datos || []
+  const ordenes = useDatos('/costos/objetos', { estado: 'abierto' }, []).datos || []
   const compras = useDatos('/compras', { periodo: periodoActual() }, []).datos || []
   const [f, setF] = useState({ tipo: '01', proveedor_id: '', serie: '', numero: '', fecha_emision: hoy(), fecha_vencimiento: '', moneda: 'PEN', tipo_cambio: '',
     detraccion_codigo: '', percepcion: '', suspension_cuarta: false, referencia_id: '', motivo: '', borrador: false })
@@ -60,20 +62,22 @@ export function CompraNueva({ ir }) {
   }
   if (hecha) {
     return (
-      <>
+      <div className="tarjeta exito">
         <h2>Compra registrada: {hecha.serie}-{hecha.numero}</h2>
         {hecha.avisos.map((a) => <div key={a} className="aviso grave">{a}</div>)}
         <p>{hecha.tipo_nombre} de {hecha.proveedor_nombre} · total {soles(hecha.total)} · {hecha.estado}{hecha.registro ? ` · ${hecha.registro}` : ''}
           {hecha.detraccion_importe && <> · detracción {soles(hecha.detraccion_importe)}</>}{hecha.retencion_cuarta && <> · retención de cuarta {soles(hecha.retencion_cuarta)}</>}</p>
         <div className="fila">{hecha.asiento_id && <button onClick={() => ir(`asiento/${hecha.asiento_id}`)}>Ver asiento</button>}
           <button className="secundario" onClick={() => ir('compras')}>Volver a compras</button></div>
-      </>
+      </div>
     )
   }
   return (
     <form onSubmit={enviar}>
-      <h2>Registrar compra</h2>
+      <Encabezado titulo="Registrar compra" descripcion="Comprobante recibido del proveedor: el IGV, la detracción y las retenciones se calculan con las tasas vigentes y el asiento se genera al registrar." />
       <Error error={err} />
+      <div className="tarjeta">
+      <h3 className="titulo-bloque">Comprobante</h3>
       <div className="fila">
         <label>Tipo<select value={f.tipo} onChange={set('tipo')}>{(cat?.tipos || []).map((t) => <option key={t.codigo} value={t.codigo}>{t.codigo} · {t.descripcion}</option>)}</select></label>
         <label style={{ flex: 1 }}>Proveedor<select required value={f.proveedor_id} onChange={set('proveedor_id')}><option value="" disabled>— elegir —</option>
@@ -101,7 +105,9 @@ export function CompraNueva({ ir }) {
             {((f.tipo === '07' ? cat?.motivos_nota_credito : cat?.motivos_nota_debito) || []).map((m) => <option key={m.codigo} value={m.codigo}>{m.codigo} · {m.descripcion}</option>)}</select></label>
         </div>
       )}
-      <h3>Líneas</h3>
+      </div>
+      <div className="tarjeta">
+      <h3 className="titulo-bloque">Detalle</h3>
       {lineas.map((l, i) => (
         <div className="fila" key={i}>
           <label style={{ flex: 2 }}>Producto o servicio<select required value={l.item_id} onChange={setLinea(i, 'item_id')}><option value="" disabled>— elegir —</option>
@@ -111,11 +117,17 @@ export function CompraNueva({ ir }) {
           <label>Valor de venta<input required value={l.base} placeholder="0.00" onChange={setLinea(i, 'base')} /></label>
           <label>Centro de costo<select value={l.centro_costo} onChange={setLinea(i, 'centro_costo')}><option value="">—</option>
             {centros.map((c) => <option key={c.id} value={c.codigo}>{c.codigo} · {c.nombre}</option>)}</select></label>
+          {activo('almacenes') && <label>Almacén<select value={l.almacen} onChange={setLinea(i, 'almacen')}><option value="">—</option>
+            {almacenes.map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>}
+          {ordenes.length > 0 && <label>Orden o proyecto<select value={l.objeto_id} onChange={setLinea(i, 'objeto_id')}><option value="">—</option>
+            {ordenes.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select></label>}
           {lineas.length > 1 && <button type="button" className="secundario" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>Quitar</button>}
         </div>
       ))}
-      <div className="fila"><button type="button" className="secundario" onClick={() => setLineas([...lineas, { ...lineaVacia }])}>Agregar línea</button></div>
-      <p>Valor de venta {soles(base.toFixed(2))} · IGV estimado {soles(igv.toFixed(2))} · Total estimado <b>{soles((base + igv).toFixed(2))}</b></p>
+      <div className="fila"><button type="button" className="secundario" onClick={() => setLineas([...lineas, { ...lineaVacia }])}>+ Agregar línea</button></div>
+      </div>
+      <div className="totales"><span>Valor de venta <b>{soles(base.toFixed(2))}</b></span><span>IGV <b>{soles(igv.toFixed(2))}</b></span>
+        <span className="total">Total <b>{soles((base + igv).toFixed(2))}</b></span></div>
       <div className="fila">
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={f.borrador} onChange={set('borrador')} />Guardar como borrador (sin asiento)</label>
         <button>Registrar</button><button type="button" className="secundario" onClick={() => ir('compras')}>Cancelar</button>

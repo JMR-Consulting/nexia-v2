@@ -1,30 +1,37 @@
 import { useEffect, useState } from 'react'
 import { api, descargar, periodoActual, soles, hoyLocal } from './api.js'
-import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
+import { Encabezado, Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
 export function Tablero({ sesion }) {
   const [periodo, setPeriodo] = useState(periodoActual())
   const { datos, error } = useDatos('/tablero', { periodo }, [periodo])
+  const activo = (m) => sesion.modulos.some((x) => x.codigo === m && x.habilitado)
   const ind = (rotulo, valor, alerta) => <div className={`tarjeta indicador ${alerta ? 'alerta' : ''}`}><div className="valor">{valor ?? '—'}</div><div className="rotulo">{rotulo}</div></div>
+  const accesos = [['ventas', 'venta-nueva', 'Registrar venta', 'Factura, boleta o nota emitida'], ['compras', 'compra-nueva', 'Registrar compra', 'Comprobante del proveedor'],
+    ['almacenes', 'existencias', 'Ver existencias', 'Stock valorizado por almacén'], ['costos', 'ordenes', 'Órdenes y proyectos', 'Costo acumulado por orden'],
+    ['contabilidad', 'asientos', 'Asientos', 'Revisar y registrar asientos'], ['contabilidad', 'balance', 'Balance de comprobación', 'Saldos del periodo']].filter(([m]) => activo(m))
   return (
     <>
-      <h2>Tablero</h2>
-      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Encabezado titulo={`Hola, ${sesion.usuario.nombre.split(' ')[0]}`} descripcion={`${sesion.empresa.razon_social} · resumen del periodo y accesos directos a lo que más se usa.`}>
+        <label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+      </Encabezado>
       <Error error={error} />
       {datos && (
         <div className="grilla">
-          {ind('Asientos contabilizados del periodo', datos.asientos_periodo)}
+          {ind('Asientos contabilizados', datos.asientos_periodo)}
           {ind('Documentos del periodo', datos.documentos_periodo)}
-          {ind('Terceros registrados', datos.terceros)}
+          {ind('Clientes y proveedores', datos.terceros)}
           {ind('Periodos contables abiertos', datos.periodos_abiertos)}
-          {ind('Eventos pendientes o en error', datos.eventos_pendientes, datos.eventos_pendientes > 0)}
+          {ind('Eventos pendientes o con error', datos.eventos_pendientes, datos.eventos_pendientes > 0)}
           {ind('Diferencias de conciliación', datos.diferencias_conciliacion, datos.diferencias_conciliacion > 0)}
         </div>
       )}
+      <h3>Accesos directos</h3>
+      <div className="accesos">{accesos.map(([, r, t, d]) => <a key={r} className="tarjeta acceso-directo" href={`#/${r}`}><b>{t}</b><span>{d}</span></a>)}</div>
       <div className="tarjeta">
-        <b>Módulos contratados</b>
-        <p>{sesion.modulos.filter((m) => m.capa === 'modulo' && m.habilitado).map((m) => m.nombre).join(' · ') || 'Ninguno'}</p>
-        <small style={{ color: '#66708a' }}>Núcleo y plataforma siempre activos. Los módulos no contratados no aparecen en el menú.</small>
+        <h3 className="titulo-bloque">Módulos contratados</h3>
+        <div>{sesion.modulos.filter((m) => m.capa === 'modulo' && m.habilitado).map((m) => <span key={m.codigo} className="etiqueta confirmado" style={{ marginRight: 6 }}>{m.nombre}</span>)}</div>
+        <p className="nota" style={{ margin: '10px 0 0' }}>Núcleo y plataforma siempre activos. Los módulos no contratados no aparecen en el menú.</p>
       </div>
     </>
   )

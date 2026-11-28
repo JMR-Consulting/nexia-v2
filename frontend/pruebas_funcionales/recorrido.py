@@ -199,6 +199,37 @@ def main(url, correo, clave, capturas=None):
                 fallas.append(('ventas', 'el asiento de la venta no tiene las cuentas esperadas', [texto[:300]]))
             elif capturas:
                 pg.screenshot(path=f'{capturas}/recorrido_venta_asiento.png')
+        # D-108, D-109: con Almacenes activo, inventario inicial, orden de costo y vale de salida desde las pantallas
+        if pg.locator('nav >> text=Almacén').count():
+            cod = sufijo[:6].upper()
+            pg.evaluate("""async (cod) => { const h = {'Content-Type': 'application/json', Authorization: 'Bearer ' + sessionStorage.getItem('nexia_token')};
+                const r = await (await fetch('/api/maestros/rubros', {method: 'POST', headers: h, body: JSON.stringify({codigo: 'SU' + cod, nombre: 'Suministros',
+                  afecta_almacen: true, cuenta_existencia: '241101', cuenta_consumo: '656101'})})).json();
+                await fetch('/api/maestros/items', {method: 'POST', headers: h, body: JSON.stringify({codigo: 'PAP-' + cod, descripcion: 'Papel bond A4', tipo: 'otro',
+                  unidad_base: 'NIU', rubro_id: r.id})});
+                await fetch('/api/maestros/almacenes', {method: 'POST', headers: h, body: JSON.stringify({codigo: 'A' + cod, nombre: 'Almacén del recorrido'})}) }""", cod)
+            pg.goto(f'{url}/#/ordenes'); pg.wait_for_timeout(1000)
+            pg.click('button:has-text("Nueva orden o proyecto")'); pg.fill('label:has-text("Código") input', f'PRY-{cod}')
+            pg.fill('label:has-text("Nombre") input', 'Proyecto del recorrido'); pg.click('button:has-text("Crear")'); pg.wait_for_timeout(1000)
+            pg.goto(f'{url}/#/inventario-inicial'); pg.wait_for_timeout(1000)
+            pg.locator('label:has-text("Almacén") select').select_option(f'A{cod}')
+            pg.locator('label:has-text("Producto") select').select_option(label=f'PAP-{cod} · Papel bond A4')
+            pg.fill('label:has-text("Cantidad") input', '10'); pg.fill('label:has-text("Valor total") input', '120.00')
+            pg.click('button:has-text("Registrar")'); pg.wait_for_timeout(1500)
+            if 'Inventario inicial registrado' not in pg.locator('main').inner_text():
+                fallas.append(('almacen', 'no se registró el inventario inicial', pg.locator('.error').all_inner_texts()))
+            pg.goto(f'{url}/#/vale-salida'); pg.wait_for_timeout(1000)
+            pg.locator('label:has-text("Almacén") select').select_option(f'A{cod}')
+            pg.locator('label:has-text("Orden o proyecto") select').select_option(label=f'PRY-{cod} · Proyecto del recorrido')
+            pg.locator('label:has-text("Producto") select').select_option(label=f'PAP-{cod} · Papel bond A4')
+            pg.fill('label:has-text("Cantidad") input', '3'); pg.click('button:has-text("Registrar")'); pg.wait_for_timeout(1500)
+            texto = pg.locator('main').inner_text()
+            if f'Costo cargado a PRY-{cod}: S/ 36.00' not in texto.replace('\n', ' '):
+                fallas.append(('almacen', 'el vale de salida no cargó el costo a la orden', [texto[:300]] + pg.locator('.error').all_inner_texts()))
+            else:
+                pg.goto(f'{url}/#/ordenes'); pg.wait_for_timeout(1000); pg.click(f'text=PRY-{cod}'); pg.wait_for_timeout(1000)
+                if capturas:
+                    pg.screenshot(path=f'{capturas}/recorrido_orden_costo.png')
         # alta de proveedor con el padrón de SUNAT (D-095): el RUC 20131312955 debe estar cargado en el padrón de la base de prueba
         pg.goto(f'{url}/#/terceros'); pg.wait_for_timeout(700)
         pg.click('text=Nuevo tercero'); pg.fill('label:has-text("Número") input', '20131312955'); pg.wait_for_timeout(1200)
@@ -230,7 +261,7 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
     print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; factura de compra registrada con su asiento; '
-          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado, aviso de proveedor no habido, conciliación SIRE con borrador y factura de venta con su asiento; fallas: {fallas or "ninguna"}')
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado, aviso de proveedor no habido, conciliación SIRE con borrador factura de venta con su asiento, inventario inicial y vale de salida a una orden de costo; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

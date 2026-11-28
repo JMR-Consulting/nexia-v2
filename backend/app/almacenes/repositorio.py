@@ -51,7 +51,15 @@ def acumular(conn: Connection, clave: str, documento: str, evento: str, periodo:
 
 
 def objeto(conn: Connection, objeto_id: str) -> dict | None:
-    return fila(conn, 'SELECT id::text AS id, codigo, estado FROM objeto_costo WHERE id = CAST(:o AS uuid)', o=objeto_id)
+    return fila(conn, """SELECT o.id::text AS id, o.codigo, o.estado, cc.codigo AS centro, cc.cuenta_destino FROM objeto_costo o
+                         LEFT JOIN centro_costo cc ON cc.empresa_id = o.empresa_id AND cc.id = o.centro_costo_id WHERE o.id = CAST(:o AS uuid)""", o=objeto_id)
+
+
+def rubros_sin_cuentas_de_consumo(conn: Connection, ids: list[str]) -> list[str]:
+    return [r['codigo'] for r in filas(conn, """SELECT DISTINCT r.codigo FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                                                 LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id
+                                                 WHERE i.id = ANY(CAST(:i AS uuid[])) AND (c.cuenta_consumo IS NULL OR c.cuenta_existencia IS NULL)
+                                                 ORDER BY 1""", i=ids)]
 
 
 def documento(conn: Connection, tipo: str, fecha: str, glosa_ref: str | None = None) -> str:

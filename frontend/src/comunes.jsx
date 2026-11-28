@@ -7,6 +7,7 @@ export function useDatos(ruta, params, deps = []) {
   const [error, setError] = useState(null)
   const [cargando, setCargando] = useState(true)
   const cargar = () => {
+    if (!ruta) { setDatos(null); setCargando(false); return }
     setCargando(true); setError(null)
     api(ruta, { params }).then(setDatos).catch(setError).finally(() => setCargando(false))
   }
@@ -42,4 +43,17 @@ export function Tabla({ columnas, filas, alClic, total }) {
   )
 }
 
-export const Etiqueta = ({ valor }) => <span className={`etiqueta ${valor}`}>{valor}</span>
+export const Etiqueta = ({ valor }) => <span className={`etiqueta ${valor}`}>{valor ? valor[0].toUpperCase() + valor.slice(1).replaceAll('_', ' ') : ''}</span>
+
+// Encabezado de página: título, explicación breve en lenguaje del negocio y acciones a la derecha
+export function Encabezado({ titulo, descripcion, children }) {
+  return (
+    <div className="encabezado">
+      <div><h2>{titulo}</h2>{descripcion && <p>{descripcion}</p>}</div>
+      {children && <div className="acciones">{children}</div>}
+    </div>
+  )
+}
+
+// Tarjeta de indicador: valor grande con su rótulo
+export const Indicador = ({ valor, rotulo, tono }) => <div className={`tarjeta indicador ${tono || ''}`}><div className="valor">{valor}</div><div className="rotulo">{rotulo}</div></div>
