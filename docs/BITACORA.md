@@ -373,3 +373,8 @@
 - Pruebas adaptadas (documentado): permisos del contador y del administrador (almacenes.movimiento.registrar, costos.objeto.administrar), plantillas iniciales 12 (almacenes.salida; ventas con 2 líneas de costo de ventas), rubros con cuenta_costo_venta, equivalencia con DDL v0.18. Nuevas: 48. Backend 442 de 442; recorrido sin fallas con inventario inicial, orden de costo y vale de salida desde las pantallas.
 - Pendientes nuevos: P-61 (devoluciones con kárdex), P-62 (cuentas de destino por defecto), P-63 (mano de obra, CIF y producción).
 - Sigue: copiar a la PC de Pablo cuando la encienda; luego tesorería mínima o lo que Pablo decida.
+
+## 2026-11-28 · Devoluciones con kárdex (D-111)
+
+- Pablo: la NC con devolución de bienes afecta el costo, al mismo costo que ingresaron; P-62 se deja igual; P-63 correcto; P-60 lo configura él.
+- Hecho: NC de compra por anulación o devolución compensa el ingreso a su costo histórico; NC de venta reingresa el bien al costo con que salió y extorna el costo de ventas. Pruebas adaptadas: plantilla de NC de ventas con 6 líneas (documentado). Nuevas: 2.

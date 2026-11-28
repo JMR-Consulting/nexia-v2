@@ -267,3 +267,18 @@ def test_servicio_imputado_a_un_proyecto_entra_al_libro_de_costos(cliente, url_a
     r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001', 'numero': '8',
                      'fecha_emision': '2026-11-10', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '300.00', 'centro_costo': 'ADM', 'objeto_id': o}]})
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la orden o proyecto de costo no existe o está cerrado'})
+
+
+def test_nota_de_credito_por_devolucion_saca_el_bien_al_costo_con_que_entro(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    c = almacenes.comprar(cliente, t, m, '10', '500.00', '1', '2026-11-02')
+    almacenes.comprar(cliente, t, m, '10', '800.00', '2', '2026-11-03')
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '1', 'fecha_emision': '2026-11-04',
+                     'referencia_id': c['id'], 'motivo': '07', 'lineas': [{'item_id': m['mochila'], 'cantidad': '2', 'base': '100.00'}]})
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, """SELECT m.tipo, m.cantidad_base::text, m.costo_total::text FROM movimiento_inventario m
+                                     WHERE m.compensa_movimiento_id IS NOT NULL AND m.empresa_id = %s""", (e['id'],)) == [('compensacion', '2.000000', '100.00')]
+    assert ejecutar(url_admin_bd, 'SELECT cantidad_base::text, costo_total::text FROM item_promedio WHERE item_id = %s', (m['mochila'],)) == [('18.000000', '1200.00')]

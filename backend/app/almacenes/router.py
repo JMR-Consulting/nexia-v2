@@ -17,7 +17,7 @@ router = APIRouter(prefix='/api/almacenes', tags=['almacenes'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 CODIGO = Field(pattern=r'^[A-Z0-9_-]{1,20}$')
 NOMBRES = {'ingreso': 'Ingreso', 'venta': 'Venta', 'consumo': 'Salida a consumo', 'devolucion': 'Devolución', 'ajuste_mas': 'Ajuste (+)',
-           'ajuste_menos': 'Ajuste (−)', 'perdida': 'Pérdida', 'transferencia': 'Transferencia', 'compensacion': 'Compensación', 'custodia': 'Custodia'}
+           'ajuste_menos': 'Ajuste (−)', 'perdida': 'Pérdida', 'transferencia': 'Transferencia', 'compensacion': 'Devolución al proveedor', 'custodia': 'Custodia'}
 
 
 class Estricto(BaseModel):

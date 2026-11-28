@@ -15,7 +15,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('compras.nota_debito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
                 ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
                 ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
-                ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 4),
+                ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 6),
                 ('ventas.nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5)]
     assert cuerpo == [{'id': x['id'], 'tipo_evento': t, 'version': 1, 'vigente_desde': '2000-01-01', 'publicada': True, 'datos': d, 'n_lineas': n}
                       for x, (t, d, n) in zip(cuerpo, esperado)] and len(cuerpo) == len(esperado)

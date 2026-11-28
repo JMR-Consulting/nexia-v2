@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy.engine import Connection
 
 from app.almacenes import repositorio as repo
+from app.comun.errores import ErrorNegocio
 from app.db import fila, valor
 from app.plataforma.eventos import suscribir
 
@@ -15,6 +16,9 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
                       FROM evento e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id WHERE e.id = CAST(:e AS uuid)""", e=evento_id)
     movimientos = []
     for k in e['kardex'] or []:
+        if k['tipo'].startswith('devolucion_'):
+            movimientos.append(_devolucion(conn, e, evento_id, k))
+            continue
         item = repo.items(conn, [k['item_id']])[k['item_id']]
         lote = repo.lote_general(conn, k['item_id'], e['fecha'])
         entra = k['tipo'] in ('ingreso', 'ajuste_mas')
@@ -27,3 +31,22 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
         movimientos.append(m)
     valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'almacenes')", e=evento_id)
     return {'movimientos': movimientos}
+
+
+def _devolucion(conn: Connection, e: dict, evento_id: str, k: dict) -> dict:
+    """D-111: devolución al mismo costo. Compra: se compensa el ingreso original a su costo histórico (172). Venta: el bien
+    reingresa al almacén de donde salió, al costo unitario con que salió."""
+    compra = k['tipo'] == 'devolucion_compra'
+    o = repo.movimiento_original(conn, k['referencia_id'], k['item_id'], 'ingreso' if compra else 'venta')
+    item = repo.items(conn, [k['item_id']])[k['item_id']]
+    if o is None:
+        raise ErrorNegocio(422, 'DATOS', f"el comprobante que se modifica no movió {item['codigo']} en el almacén: la devolución no se puede valorizar")
+    cantidad = Decimal(k['cantidad'])
+    if compra:
+        n = repo.contar_devoluciones(conn, k['referencia_id']) + 1          # clave propia de cada devolución del mismo comprobante
+        return repo.compensar(conn, f'devolucion:{n}', o['id'], cantidad)
+    if repo.devuelto(conn, k['referencia_id'], k['item_id']) + cantidad > o['cantidad_base']:
+        raise ErrorNegocio(422, 'DATOS', f"se devolvería más {item['codigo']} del que salió con el comprobante ({o['cantidad_base']})")
+    costo = o['costo_total'] if cantidad == o['cantidad_base'] else (o['costo_total'] * cantidad / o['cantidad_base']).quantize(Decimal('0.01'))
+    return repo.registrar(conn, f"kardex:{e['documento']}:{k['linea']}", e['documento'], evento_id, 'ingreso',
+                          repo.lote_general(conn, k['item_id'], e['fecha']), None, o['ubicacion'], None, cantidad, item['unidad_base'], costo, e['fecha'])

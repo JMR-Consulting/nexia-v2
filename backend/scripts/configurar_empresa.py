@@ -133,6 +133,9 @@ def _K(lado, regla, tipo, cc=None, fija=None):
 _COSTO_VENTA = [_K('cargo', 'rubro_costo_venta', 'venta'), _K('abono', 'rubro_existencia', 'venta')]
 for _t in ('ventas.factura', 'ventas.boleta'):
     PLANTILLAS_VENTAS[_t] = PLANTILLAS_VENTAS[_t] + _COSTO_VENTA
+# D-111: la devolución de una venta reingresa el bien al costo con que salió y extorna su costo de ventas
+PLANTILLAS_VENTAS['ventas.nota_credito'] = PLANTILLAS_VENTAS['ventas.nota_credito'] + [_K('cargo', 'rubro_existencia', 'ingreso'),
+                                                                                         _K('abono', 'rubro_costo_venta', 'ingreso')]
 PLANTILLAS_ALMACENES = {
     'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
                          _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],

@@ -106,3 +106,29 @@ def kardex(conn: Connection, item_id: str, almacen: str, hasta: str) -> list[dic
 
 def empresa(conn: Connection) -> dict:
     return fila(conn, 'SELECT razon_social, ruc FROM empresa WHERE id = app_empresa_id()')
+
+
+def movimiento_original(conn: Connection, documento_id: str, item_id: str, tipo: str) -> dict | None:
+    """Movimiento con que el bien entró (compra) o salió (venta) en el comprobante que la nota modifica."""
+    return fila(conn, """SELECT m.id::text AS id, m.cantidad_base, m.costo_total, coalesce(m.ubicacion_destino_id, m.ubicacion_origen_id)::text AS ubicacion,
+                                (SELECT coalesce(sum(x.cantidad_base), 0) FROM movimiento_inventario x WHERE x.compensa_movimiento_id = m.id) AS compensado
+                         FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                         WHERE m.documento_id = CAST(:d AS uuid) AND l.item_id = CAST(:i AS uuid) AND m.tipo = :t ORDER BY m.registrado_en LIMIT 1""",
+                d=documento_id, i=item_id, t=tipo)
+
+
+def devuelto(conn: Connection, referencia: str, item_id: str):
+    """Cantidad del ítem ya reingresada por notas de crédito que modifican la misma venta (lo dice el evento de cada nota)."""
+    return valor(conn, """SELECT coalesce(sum(m.cantidad_base), 0) FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          JOIN evento ev ON ev.empresa_id = m.empresa_id AND ev.id = m.evento_id
+                          WHERE m.tipo = 'ingreso' AND l.item_id = CAST(:i AS uuid) AND ev.datos -> 'kardex' @> CAST(:r AS jsonb)""",
+                 i=item_id, r='[{"tipo": "devolucion_venta", "referencia_id": "%s"}]' % referencia)
+
+
+def compensar(conn: Connection, clave: str, movimiento: str, cantidad) -> dict:
+    m = valor(conn, 'SELECT inv_compensar(:k, CAST(:m AS uuid), :c)::text', k=clave, m=movimiento, c=cantidad)
+    return fila(conn, 'SELECT id::text AS id, costo_total, cantidad_base FROM movimiento_inventario WHERE id = CAST(:m AS uuid)', m=m)
+
+
+def contar_devoluciones(conn: Connection, referencia: str) -> int:
+    return valor(conn, "SELECT count(*) FROM movimiento_inventario WHERE clave_idempotente LIKE :k", k=f'devolucion:{referencia}:%')

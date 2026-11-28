@@ -19,6 +19,7 @@ router = APIRouter(prefix='/api/compras', tags=['compras'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 PERIODO_RE = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
 IMPORTE = Field(ge=0, max_digits=16, decimal_places=2)
+DEVOLUCION = ('01', '06', '07')
 TIPOS = {'01': 'FC', '02': 'RH', '03': 'BC', '07': 'NCC', '08': 'NDC'}
 EVENTOS = {'01': 'compras.factura', '02': 'compras.honorarios', '03': 'compras.boleta', '07': 'compras.nota_credito', '08': 'compras.nota_debito'}
 
@@ -81,6 +82,11 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     tc = Decimal(c['tipo_cambio'] or 1)
     kardex = [{'linea': x['linea'], 'tipo': 'ingreso', 'item_id': x['item_id'], 'ubicacion_id': x['ubicacion_id'], 'cantidad': str(x['cantidad']),
                'costo': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))} for x in lineas if x['ubicacion_id']]
+    # D-111: la nota de crédito por devolución (catálogo 09: 01 anulación, 06 total, 07 por ítem) mueve el almacén al mismo costo
+    # con que el bien entró (compra) o salió (venta); el almacén es el del comprobante que modifica
+    if tipo == '07' and c['motivo'] in DEVOLUCION and eventos.habilitado(conn, 'almacenes', c['fecha_contable']):
+        kardex += [{'linea': x['linea'], 'tipo': 'devolucion_compra', 'item_id': x['item_id'], 'cantidad': str(x['cantidad']), 'referencia_id': c['referencia_id']}
+                   for x in lineas if x['afecta_almacen']]
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
                'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))}
               for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]

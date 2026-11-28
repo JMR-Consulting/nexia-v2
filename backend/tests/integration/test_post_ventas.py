@@ -231,3 +231,26 @@ def test_con_almacenes_no_se_vende_mas_de_lo_que_hay(cliente, url_admin_bd):
                      'lineas': [{'item_id': m['mochila'], 'cantidad': '3', 'base': '300.00', 'almacen': 'PRINCIPAL'}]})
     assert (r.status_code, r.json()) == (409, {'codigo': 'NX082', 'mensaje': 'existencia insuficiente: hay 2.000000, se pide 3.000000'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_nota_de_credito_por_devolucion_reingresa_al_costo_con_que_salio(cliente, url_admin_bd):
+    from tests.integration.utils import almacenes
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '10', '500.00', '1', '2026-11-02')
+    f = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-05',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '4', 'base': '400.00', 'almacen': 'PRINCIPAL'}]}).json()
+    almacenes.comprar(cliente, t, m, '10', '800.00', '2', '2026-11-06')
+    nc = lambda numero, cantidad: cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '07', 'cliente_id': m['cliente'], 'serie': 'FC01', 'numero': numero,
+                                               'fecha_emision': '2026-11-07', 'referencia_id': f['id'], 'motivo': '07',
+                                               'lineas': [{'item_id': m['mochila'], 'cantidad': cantidad, 'base': '100.00'}]})
+    r = nc('1', '1')
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT tipo, cantidad_base::text, costo_total::text FROM movimiento_inventario WHERE documento_id = %s', (r.json()['id'],)) == [
+        ('ingreso', '1.000000', '50.00')]
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('709101', '100.00', '0.00', None), ('401111', '18.00', '0.00', None),
+                                                                    ('121201', '0.00', '118.00', None), ('201111', '50.00', '0.00', None),
+                                                                    ('691111', '0.00', '50.00', None)]
+    r = nc('2', '4')
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'se devolvería más MOC-01 del que salió con el comprobante (4.000000)'})

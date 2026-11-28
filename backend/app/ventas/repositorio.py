@@ -92,8 +92,9 @@ def ventas(conn: Connection, periodo: str) -> list[dict]:
 
 
 def lineas_para_evento(conn: Connection, documento_id: str) -> list[dict]:
-    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc
+    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc, r.afecta_almacen
                           FROM venta_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                          JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
                           WHERE l.documento_id = CAST(:d AS uuid) ORDER BY l.linea""", d=documento_id)
 
