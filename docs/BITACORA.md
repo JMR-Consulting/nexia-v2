@@ -383,3 +383,5 @@
 
 - Pablo: incidir en el sistema modular de confecciones, muy detallado y de alto beneficio para talleres de Lima, en especial del Cono Norte.
 - Hecho: contrato funcional v0.1 (borrador) con cliente objetivo, dolores y beneficios, modalidades, flujo de la orden, mano de obra, costeo por minuto, contabilidad opcional, tablero, documentos y ocho bloques. Pendiente P-64 (decisiones C-1 a C-7).
+
+- 28/11: Pablo validó C-1 (ambos, servicio primero), C-2 (destajo + jornal), C-3 (parte diario digitado) y C-6 (él coordina el taller piloto). Contrato v0.2 con la guía de levantamiento (§13).
