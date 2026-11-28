@@ -150,3 +150,9 @@ tr.clic { cursor: pointer; } tr.clic:hover td { background: var(--azul-suave); }
 .acceso-directo:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(16, 24, 40, .08); }
 .acceso-directo b { color: var(--marino); }
 .acceso-directo span { color: var(--tenue); font-size: 13px; }
+
+table.matriz { box-shadow: none; }
+table.matriz input { padding: 6px 8px; }
+.etiqueta.registrada { background: var(--azul-suave); color: var(--marino-2); }
+.etiqueta.en_proceso { background: var(--oro-suave); color: #8a6700; }
+.etiqueta.despachada { background: var(--verde-suave); color: var(--verde); }

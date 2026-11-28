@@ -3,7 +3,7 @@ import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
 import { OrdenDetalle, Ordenes } from './costos.jsx'
-import { ModeloFicha, Modelos, Operaciones, Operarios } from './confeccion.jsx'
+import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
@@ -17,7 +17,7 @@ import './estilos.css'
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
-  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas']] },
+  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['ordenes-servicio', 'Órdenes de servicio'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
@@ -29,7 +29,7 @@ const MENU = [
   { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
 // Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
-const PADRE = { modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
+const PADRE = { 'orden-servicio': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
 
 const ICONOS = {
   taller: 'M6 3h12l-2 5H8zM8 8v13h8V8M10 12h4M10 16h4',
@@ -96,6 +96,9 @@ function Pagina({ ruta, ir, sesion }) {
     case 'vale-salida': return <ValeSalida ir={ir} />
     case 'inventario-inicial': return <InventarioInicial ir={ir} />
     case 'ordenes': return <Ordenes ir={ir} />
+    case 'ordenes-servicio': return <OrdenesServicio ir={ir} />
+    case 'orden-servicio': return id === 'nueva' ? <OrdenServicioNueva ir={ir} /> : <OrdenServicioDetalle id={id} ir={ir} />
+    case 'parametros-taller': return <ParametrosTaller />
     case 'modelos': return <Modelos ir={ir} />
     case 'modelo': return <ModeloFicha id={id} ir={ir} />
     case 'operaciones': return <Operaciones />

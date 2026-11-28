@@ -23,7 +23,7 @@ ROLES = {
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
-                 'almacenes.movimiento.registrar', 'costos.objeto.administrar'],
+                 'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar'],
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
                    'costos.operacion.compensar', 'documentos.evento.descartar', 'plataforma.licencia.administrar'],
     'consulta': [],
@@ -142,6 +142,7 @@ PLANTILLAS_ALMACENES = {
 }
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
+TIPOS_CONFECCION = ('OSC',)
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
 
@@ -175,17 +176,17 @@ def completar(conn, e):
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
     for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar'),
                    ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar'),
-                   ('administrador', 'confeccion.maestro.administrar')):
+                   ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN]:
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION]:
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, 'almacenes.movimiento.registrar' if modulo == 'almacenes' else f'{modulo}.comprobante.registrar'))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES}.items():

@@ -1,7 +1,7 @@
 // NEXIA Confección (D-113): maestros del taller — operaciones con minutos y tarifa de destajo, modelos con su ruta y tallas,
 // líneas y operarios. Los minutos y tarifas se ajustan con el levantamiento del taller piloto (P-65).
 import { useState } from 'react'
-import { api } from './api.js'
+import { api, hoyLocal } from './api.js'
 import { Encabezado, Error, Etiqueta, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const MAQUINAS = { recta: 'Recta', remalladora: 'Remalladora', recubridora: 'Recubridora', atracadora: 'Atracadora', ojaladora: 'Ojaladora',
@@ -189,6 +189,168 @@ export function Operarios() {
         { campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Operario' }, { campo: 'dni', titulo: 'DNI' },
         { campo: 'pago', titulo: 'Pago', ver: (o) => (o.pago === 'jornal' ? `Jornal S/ ${o.jornal}` : 'Destajo') }, { campo: 'linea', titulo: 'Línea' },
         { campo: 'activo', titulo: 'Estado', ver: (o) => <Etiqueta valor={o.activo ? 'activo' : 'inactivo'} /> }]} />
+    </>
+  )
+}
+
+// ---- Bloque 4.2: parámetros del taller, orden de servicio con matriz talla × color y cotizador (D-114) ----
+const soles2 = (v) => (v === null || v === undefined ? '—' : `S/ ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+
+export function ParametrosTaller() {
+  const { datos, error, cargar } = useDatos('/confeccion/parametros', null, [])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  const actual = f || (datos && { costo_minuto: datos.costo_minuto || '', eficiencia: datos.eficiencia || '', margen: datos.margen || '' })
+  if (!actual) return <Error error={error} />
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null); setOk(false)
+    try { await api('/confeccion/parametros', { metodo: 'PUT', cuerpo: actual }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
+  }
+  const set = (k) => (e) => setF({ ...actual, [k]: e.target.value })
+  return (
+    <form onSubmit={guardar}>
+      <Encabezado titulo="Parámetros del taller" descripcion="Base del cotizador. Costo minuto: lo que cuesta al taller cada minuto de planta (planilla y gastos del mes ÷ minutos disponibles). Eficiencia: qué parte de esos minutos se convierte en prendas. Margen: lo que quiere ganar sobre el precio." />
+      <Error error={err} />{ok && <div className="ok">Parámetros guardados.</div>}
+      <div className="tarjeta"><div className="fila">
+        <label>Costo minuto S/<input required value={actual.costo_minuto} placeholder="0.2500" onChange={set('costo_minuto')} /></label>
+        <label>Eficiencia esperada %<input required value={actual.eficiencia} placeholder="70" onChange={set('eficiencia')} /></label>
+        <label>Margen objetivo %<input required value={actual.margen} placeholder="20" onChange={set('margen')} /></label>
+      </div>
+      {datos?.actualizado_en && <p className="nota" style={{ margin: 0 }}>Última actualización: {datos.actualizado_en.slice(0, 16).replace('T', ' ')}</p>}</div>
+      <div className="acciones pie"><button>Guardar</button></div>
+    </form>
+  )
+}
+
+const ESTADOS_OS = { registrada: 'Registrada', en_proceso: 'En proceso', despachada: 'Despachada', cerrada: 'Cerrada', anulada: 'Anulada' }
+
+export function OrdenesServicio({ ir }) {
+  const [estado, setEstado] = useState('')
+  const { datos, error } = useDatos('/confeccion/ordenes', { estado }, [estado])
+  const prendas = (datos || []).reduce((s, o) => s + o.prendas, 0)
+  const riesgo = (datos || []).filter((o) => ['registrada', 'en_proceso'].includes(o.estado) && o.dias_para_entrega <= 3).length
+  return (
+    <>
+      <Encabezado titulo="Órdenes de servicio" descripcion="Pedidos de los clientes por fecha de entrega: modelo, prendas por talla y color, precio y lo que falta para entregar.">
+        <button onClick={() => ir('orden-servicio/nueva')}>+ Nueva orden</button>
+      </Encabezado>
+      <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Órdenes" /><Indicador valor={prendas.toLocaleString('es-PE')} rotulo="Prendas" />
+        <Indicador valor={riesgo} rotulo="Entregan en 3 días o menos" tono={riesgo ? 'alerta' : ''} /></div>
+      <div className="pestanas">{[['', 'Todas'], ['registrada', 'Registradas'], ['en_proceso', 'En proceso'], ['despachada', 'Despachadas'], ['cerrada', 'Cerradas']].map(([v, t]) =>
+        <button key={t} className={estado === v ? 'activa' : ''} onClick={() => setEstado(v)}>{t}</button>)}</div>
+      <Error error={error} />
+      <Tabla filas={datos} alClic={(o) => ir(`orden-servicio/${o.id}`)} columnas={[
+        { campo: 'registro', titulo: 'Orden' }, { campo: 'cliente', titulo: 'Cliente' }, { campo: 'referencia', titulo: 'Pedido del cliente' },
+        { campo: 'modelo', titulo: 'Modelo' }, { campo: 'prendas', titulo: 'Prendas', num: true, ver: (o) => o.prendas.toLocaleString('es-PE') },
+        { campo: 'precio', titulo: 'Precio', num: true, ver: (o) => soles4(o.precio) }, { campo: 'fecha_entrega', titulo: 'Entrega' },
+        { campo: 'dias_para_entrega', titulo: 'Días', num: true, ver: (o) => <span style={{ color: o.dias_para_entrega <= 3 ? 'var(--rojo)' : undefined, fontWeight: 600 }}>{o.dias_para_entrega}</span> },
+        { campo: 'estado', titulo: 'Estado', ver: (o) => <Etiqueta valor={o.estado} /> }]} />
+    </>
+  )
+}
+
+function Cotizacion({ c }) {
+  if (!c) return null
+  return (
+    <div className="grilla">
+      <Indicador valor={`${min(c.minutos_prenda)} min`} rotulo={`Por prenda · ${Number(c.minutos_orden).toLocaleString('es-PE')} min la orden`} />
+      <Indicador valor={soles4(c.costo_prenda)} rotulo={`Costo por prenda · destajo ${soles4(c.destajo_prenda)}`} />
+      <Indicador valor={soles4(c.precio_minimo)} rotulo="Precio mínimo para el margen objetivo" />
+      {c.precio && <Indicador valor={`${c.margen_pct} %`} rotulo={`Margen · ${soles4(c.margen_prenda)} por prenda`} tono={c.cubre_margen ? '' : 'alerta'} />}
+      {c.precio && <Indicador valor={soles2(c.total)} rotulo={`Total con IGV · detracción 10 % ${soles2(c.detraccion)}`} />}
+    </div>
+  )
+}
+
+export function OrdenServicioNueva({ ir }) {
+  const modelos = (useDatos('/confeccion/modelos', null, []).datos || []).filter((m) => m.activo)
+  const clientes = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_cliente)
+  const hoy = hoyLocal()
+  const [f, setF] = useState({ cliente_id: '', modelo_id: '', referencia: '', precio: '', fecha_recepcion: hoy, fecha_entrega: '' })
+  const [colores, setColores] = useState([{ color: '', cant: {} }])
+  const [cot, setCot] = useState(null)
+  const [err, setErr] = useState(null)
+  const modelo = modelos.find((m) => m.id === f.modelo_id)
+  const tallas = modelo?.tallas || []
+  const total = colores.reduce((s, c) => s + tallas.reduce((t, x) => t + (Number(c.cant[x]) || 0), 0), 0)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const cotizar = async () => {
+    setErr(null)
+    try { setCot(await api('/confeccion/cotizar', { metodo: 'POST', cuerpo: { modelo_id: f.modelo_id, cantidad: total, ...(f.precio ? { precio: f.precio } : {}) } })) } catch (ex) { setErr(ex) }
+  }
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const lineas = colores.flatMap((c) => tallas.filter((t) => Number(c.cant[t]) > 0).map((t) => ({ color: c.color, talla: t, cantidad: Number(c.cant[t]) })))
+    try {
+      const o = await api('/confeccion/ordenes', { metodo: 'POST', cuerpo: { ...f, ...(f.referencia ? {} : { referencia: undefined }), lineas } })
+      ir(`orden-servicio/${o.id}`)
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <form onSubmit={enviar}>
+      <Encabezado titulo="Nueva orden de servicio" descripcion="Pedido del cliente: el modelo trae sus tallas y su ruta; anote las prendas por color y talla, el precio por prenda (sin IGV) y la entrega. Calcule la cotización antes de aceptar el precio." />
+      <Error error={err} />
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Pedido</h3>
+        <div className="fila">
+          <label style={{ flex: 2 }}>Cliente<select required value={f.cliente_id} onChange={set('cliente_id')}><option value="" disabled>— elegir —</option>
+            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.numero_documento})</option>)}</select></label>
+          <label style={{ flex: 2 }}>Modelo<select required value={f.modelo_id} onChange={(e) => { setF({ ...f, modelo_id: e.target.value }); setCot(null) }}><option value="" disabled>— elegir —</option>
+            {modelos.map((m) => <option key={m.id} value={m.id}>{m.codigo} · {m.nombre}</option>)}</select></label>
+          <label>Pedido del cliente<input value={f.referencia} placeholder="PO-4512" onChange={set('referencia')} /></label>
+        </div>
+        <div className="fila">
+          <label>Precio por prenda S/<input required value={f.precio} placeholder="1.3000" onChange={set('precio')} /></label>
+          <label>Recepción<input type="date" required value={f.fecha_recepcion} onChange={set('fecha_recepcion')} /></label>
+          <label>Entrega<input type="date" required value={f.fecha_entrega} onChange={set('fecha_entrega')} /></label>
+        </div>
+      </div>
+      {modelo && (
+        <div className="tarjeta">
+          <h3 className="titulo-bloque">Prendas por color y talla</h3>
+          <table className="matriz"><thead><tr><th>Color</th>{tallas.map((t) => <th key={t} className="n">{t}</th>)}<th className="n">Total</th><th /></tr></thead>
+            <tbody>{colores.map((c, i) => (
+              <tr key={i}>
+                <td><input required value={c.color} placeholder="Negro" onChange={(e) => setColores(colores.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))} /></td>
+                {tallas.map((t) => <td key={t} className="n"><input style={{ width: 80, textAlign: 'right' }} value={c.cant[t] || ''} placeholder="0"
+                  onChange={(e) => setColores(colores.map((x, j) => (j === i ? { ...x, cant: { ...x.cant, [t]: e.target.value } } : x)))} /></td>)}
+                <td className="n"><b>{tallas.reduce((s, t) => s + (Number(c.cant[t]) || 0), 0).toLocaleString('es-PE')}</b></td>
+                <td>{colores.length > 1 && <button type="button" className="peligro" onClick={() => setColores(colores.filter((_, j) => j !== i))}>Quitar</button>}</td>
+              </tr>))}
+              <tr className="total"><td>Total</td>{tallas.map((t) => <td key={t} className="n">{colores.reduce((s, c) => s + (Number(c.cant[t]) || 0), 0).toLocaleString('es-PE')}</td>)}
+                <td className="n">{total.toLocaleString('es-PE')}</td><td /></tr></tbody></table>
+          <div className="acciones" style={{ marginTop: 12 }}><button type="button" className="secundario" onClick={() => setColores([...colores, { color: '', cant: {} }])}>+ Agregar color</button>
+            <button type="button" className="secundario" disabled={!total} onClick={cotizar}>Calcular cotización</button></div>
+        </div>
+      )}
+      <Cotizacion c={cot} />
+      <div className="acciones pie"><button disabled={!total}>Registrar orden</button><button type="button" className="secundario" onClick={() => ir('ordenes-servicio')}>Cancelar</button></div>
+    </form>
+  )
+}
+
+export function OrdenServicioDetalle({ id, ir }) {
+  const { datos: o, error } = useDatos(`/confeccion/ordenes/${id}`, null, [id])
+  if (!o) return <Error error={error} />
+  const tallas = [...new Set(o.lineas.map((l) => l.talla))]
+  const colores = [...new Set(o.lineas.map((l) => l.color))]
+  const q = (c, t) => o.lineas.find((l) => l.color === c && l.talla === t)?.cantidad || 0
+  return (
+    <>
+      <Encabezado titulo={`${o.registro} · ${o.cliente}`} descripcion={`${o.modelo} ${o.modelo_nombre}${o.referencia ? ` · pedido ${o.referencia}` : ''} · recibida ${o.fecha_recepcion} · entrega ${o.fecha_entrega} (${o.dias_para_entrega} días)`}>
+        <Etiqueta valor={o.estado} /><button className="secundario" onClick={() => ir('ordenes-servicio')}>Volver</button>
+      </Encabezado>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Prendas por color y talla</h3>
+        <table className="matriz"><thead><tr><th>Color</th>{tallas.map((t) => <th key={t} className="n">{t}</th>)}<th className="n">Total</th></tr></thead>
+          <tbody>{colores.map((c) => <tr key={c}><td>{c}</td>{tallas.map((t) => <td key={t} className="n">{q(c, t).toLocaleString('es-PE')}</td>)}
+            <td className="n"><b>{tallas.reduce((s, t) => s + q(c, t), 0).toLocaleString('es-PE')}</b></td></tr>)}
+            <tr className="total"><td>Total</td>{tallas.map((t) => <td key={t} className="n">{colores.reduce((s, c) => s + q(c, t), 0).toLocaleString('es-PE')}</td>)}<td className="n">{o.prendas.toLocaleString('es-PE')}</td></tr></tbody></table>
+      </div>
+      <h3>Cotización al registrar</h3>
+      <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
+      <Cotizacion c={o.cotizacion} />
     </>
   )
 }

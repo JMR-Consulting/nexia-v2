@@ -22,3 +22,19 @@ def modelo(url: str, e: dict, codigo: str, operaciones: list[str]) -> str:
         ejecutar(url, """INSERT INTO conf_modelo_operacion (empresa_id, modelo_id, secuencia, operacion_id, minutos, tarifa)
                          SELECT %s, %s, %s, id, minutos, tarifa FROM conf_operacion WHERE id = %s RETURNING secuencia""", (e['id'], m, n, o))
     return m
+
+
+def parametros(url: str, e: dict, costo_minuto: str = '0.2500', eficiencia: str = '80', margen: str = '20') -> None:
+    ejecutar(url, "INSERT INTO conf_parametro (empresa_id, costo_minuto, eficiencia, margen) VALUES (%s,%s,%s,%s) RETURNING empresa_id",
+             (e['id'], costo_minuto, eficiencia, margen))
+
+
+def cliente(url: str, e: dict, ruc: str = '20100047218') -> str:
+    return ejecutar(url, "INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s,'6',%s,'Exportadora S.A.C.',true) RETURNING id::text",
+                    (e['id'], ruc))[0][0]
+
+
+def polo(url: str, e: dict) -> str:
+    """Modelo de 2 operaciones: 3.200 minutos y S/ 0.4500 de destajo por prenda; tallas S, M y L."""
+    return modelo(url, e, 'POLO-B01', [operacion(url, e, 'OP1', 'Cerrar costados', minutos='2.000', tarifa='0.3000'),
+                                         operacion(url, e, 'OP2', 'Pegar cuello', minutos='1.200', tarifa='0.1500')])

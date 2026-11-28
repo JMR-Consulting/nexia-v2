@@ -392,3 +392,10 @@
 - Hecho: migración 0011 (DDL v0.19, diccionario v0.19); app/confeccion; pantallas Modelos (con ruta de operaciones ordenable y totales de minutos y destajo por prenda), Operaciones de costura y Operarios y líneas; arranque local ofrece activar Confección en la empresa de prueba. Contrato v0.3.
 - Pruebas adaptadas (documentado): permisos del administrador con confeccion.maestro.administrar; equivalencia con DDL v0.19. Nuevas: 49. Backend 493 de 493.
 - Sigue: bloque 4.2 (orden de servicio con matriz talla × color, precio y entrega; cotizador con costo minuto).
+
+## 2026-11-28 · Confección bloque 4.2: orden de servicio y cotizador (D-114)
+
+- Pablo: «Servicio de confecciones es 10% del total en su detracción, y sigue con el 4.2».
+- Hecho: migración 0012 (DDL v0.20, diccionario v0.20); parámetros del taller; orden de servicio OSC con matriz color × talla, objeto de costo propio y cotización congelada al registrar; cotizador (costo por prenda, precio mínimo, margen, IGV, total, detracción 10 %); pantallas Órdenes de servicio, Nueva orden, detalle y Parámetros del taller.
+- Pruebas adaptadas (documentado): permisos del contador y de la sesión con confeccion.orden.registrar; equivalencia con DDL v0.20. Nuevas: 28. Backend 521 de 521; recorrido de pantalla sin errores (orden de 1,500 prendas, 2 colores × 4 tallas, cotización y registro).
+- Sigue: bloque 4.3 (recepción de paquetes cortados con avíos, contra la orden).
