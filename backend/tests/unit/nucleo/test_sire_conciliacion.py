@@ -1,6 +1,6 @@
 from decimal import Decimal as D
 
-from app.compras.conciliacion import conciliar
+from app.nucleo.sire_conciliacion import conciliar
 
 
 def _c(doc, serie, numero, total, **x):

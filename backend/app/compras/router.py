@@ -6,11 +6,12 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.compras import calculo, conciliacion
+from app.compras import calculo
 from app.compras import repositorio as repo
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
+from app.nucleo import sire_conciliacion as conciliacion
 from app.nucleo.repositorio import avisos_tercero
 from app.plataforma import eventos
 

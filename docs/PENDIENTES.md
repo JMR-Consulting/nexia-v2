@@ -88,6 +88,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-57 | Redondeo del depósito de detracción: hoy se calcula al céntimo (total en soles × tasa). Confirmar si se redondea al entero como exige el depósito en el Banco de la Nación | Pablo | Tesorería (bloque 3.7) | Abierto |
 | P-58 | Asiento manual: el anexo se escribe como identificador interno (contra §5); cambiarlo por un selector de terceros, objetos y documentos | Equipo | Interfaz | Abierto |
 | P-59 | Validar con SUNAT real el cliente SIRE (token, ticket, descarga) y el lector con archivos reales de propuesta RCE/RVIE; hoy probado solo con archivos armados según los títulos del manual | Pablo (credenciales vía pantalla, P-56) y equipo en Railway | Uso de SIRE en producción | Abierto |
+| P-60 | Confirmar la asignación de los motivos SUNAT de notas de crédito y débito emitidas a sus cuentas (D-107: devolución o anulación 709101; descuento, rebaja o bonificación 741101; intereses 772101; aumento de valor a la cuenta de venta; penalidades 759101) | Pablo | Ninguna (plantillas editables por versión) | Abierto |
 
 ## Resueltos
 

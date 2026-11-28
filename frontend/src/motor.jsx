@@ -1,6 +1,6 @@
 // Contabilidad · motor de plantillas (v0.10, obs. 382): plantillas, documento contable por plantilla y diferencia de cambio
 import { useState } from 'react'
-import { api, soles } from './api.js'
+import { api, soles, hoyLocal } from './api.js'
 import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
 const nombreEvento = (t) => t.replace(/^contabilidad\./, '').replaceAll('_', ' ')
@@ -57,7 +57,7 @@ function Resultado({ asiento, ir }) {
 }
 
 export function DocumentoPlantilla({ ir }) {
-  const hoy = new Date().toISOString().slice(0, 10)
+  const hoy = hoyLocal()
   const plantillas = (useDatos('/contabilidad/plantillas', null, []).datos || []).filter((p) => p.publicada && p.tipo_evento !== 'contabilidad.reexpresion' && p.datos.length)
   const terceros = useDatos('/terceros', null, []).datos || []
   const [f, setF] = useState({ tipo_evento: '', fecha: hoy, glosa: '', moneda: 'PEN', tipo_cambio: '', tercero_id: '' })

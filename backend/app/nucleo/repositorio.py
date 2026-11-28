@@ -64,11 +64,11 @@ def maestro(conn: Connection, nombre: str) -> list[dict]:
 # del rubro) lo exige la base con sus triggers; aquí solo SQL parametrizado.
 CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino FROM centro_costo"
 RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion,
-                  c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion
+                  c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta
            FROM rubro r LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id"""
 ITEM = """SELECT i.id::text AS id, i.codigo, i.descripcion, i.tipo, i.unidad_base, i.rubro_id::text AS rubro_id, r.codigo AS rubro
           FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id"""
-CUENTAS_RUBRO = ('cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion')
+CUENTAS_RUBRO = ('cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion', 'cuenta_venta')
 
 
 def cuenta_imputable(conn: Connection, codigo: str) -> bool:
@@ -100,13 +100,14 @@ def rubro(conn: Connection, rubro_id: str) -> dict | None:
 
 
 def _cuentas_rubro(conn: Connection, rubro_id: str, d: dict) -> None:
-    """Cuentas contables del rubro (compra 60, existencia 2x, consumo 6x, variación 61). Sin cuentas y sin fila previa no se crea nada."""
+    """Cuentas contables del rubro (compra 60, existencia 2x, consumo 6x, variación 61, venta 70). Sin cuentas y sin fila previa no se crea nada."""
     if not any(d.get(k) for k in CUENTAS_RUBRO) and not fila(conn, "SELECT 1 AS si FROM rubro_cuenta WHERE rubro_id = CAST(:r AS uuid)", r=rubro_id):
         return
-    fila(conn, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion)
-                  VALUES (app_empresa_id(), CAST(:r AS uuid), :cuenta_compra, :cuenta_existencia, :cuenta_consumo, :cuenta_variacion)
+    fila(conn, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion, cuenta_venta)
+                  VALUES (app_empresa_id(), CAST(:r AS uuid), :cuenta_compra, :cuenta_existencia, :cuenta_consumo, :cuenta_variacion, :cuenta_venta)
                   ON CONFLICT (empresa_id, rubro_id) DO UPDATE SET cuenta_compra = EXCLUDED.cuenta_compra, cuenta_existencia = EXCLUDED.cuenta_existencia,
-                     cuenta_consumo = EXCLUDED.cuenta_consumo, cuenta_variacion = EXCLUDED.cuenta_variacion
+                     cuenta_consumo = EXCLUDED.cuenta_consumo, cuenta_variacion = EXCLUDED.cuenta_variacion,
+                     cuenta_venta = EXCLUDED.cuenta_venta
                   RETURNING rubro_id""", r=rubro_id, **{k: d.get(k) for k in CUENTAS_RUBRO})
 
 

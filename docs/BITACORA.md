@@ -354,3 +354,12 @@
 - Pruebas adaptadas (documentado): permisos del administrador con `nucleo.sire.administrar` (sesión y roles); equivalencia con DDL v0.16. Nuevas: 34 (credenciales, propuestas, archivo, conciliación, borrador, lector y conciliación pura). Backend 345 de 345; recorrido sin fallas con la propuesta subida como archivo, una factura conciliada y otra creada en borrador.
 - No verificable aquí: la llamada real a SUNAT (P-59). En Railway se debe definir NEXIA_CLAVE_CIFRADO (mínimo 32 caracteres) antes de registrar credenciales.
 - Sigue: 3.5 Ventas (alcance registro, plantillas §4.2) con su conciliación RVIE.
+
+## 2026-11-27 · Registro de Ventas con asiento automático y conciliación RVIE (D-107)
+
+- Pablo: «Procede con ventas».
+- Hecho: migración 0009 (DDL v0.17, diccionario v0.17); módulo app/ventas (cálculo puro, repositorio, API); cuenta de venta del rubro y regla «rubro_venta» del motor; plantillas de ventas en `completar`; conciliación SIRE común en núcleo; pantallas «Comprobantes de venta», «Registrar venta» y «Conciliación SIRE» de ventas (la pantalla SIRE es una sola para ambos libros); campo «Cuenta de venta» en Rubros.
+- Corregido en el camino: las pantallas tomaban la fecha en UTC; después de las 19:00 de Lima proponían el día siguiente (registro de compras y ventas, periodo por defecto, extorno). Ahora usan la fecha local.
+- Pruebas adaptadas (documentado): rubros con `cuenta_venta` (alta y cambio), plantillas iniciales 11 en lugar de 7, lector SIRE con la exportación aparte del no gravado, conciliación movida a núcleo. Nuevas: 49 (registro, confirmación, consultas, catálogos, conciliación RVIE, borrador desde SIRE y cálculo). Backend 394 de 394; recorrido sin fallas con una factura de venta registrada desde la pantalla y su asiento (121201 / 401111 / 704101).
+- Pendiente nuevo: P-60 (confirmar el mapeo de motivos de NC y ND a cuentas).
+- Sigue: 3.7 tesorería mínima (cobros y pagos con detracción, retención y percepción; P-57) o 3.3 kárdex de compras y costo de ventas, según decida Pablo; 3.6 espera P-51.

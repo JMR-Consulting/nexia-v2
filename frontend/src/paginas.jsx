@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, descargar, periodoActual, soles } from './api.js'
+import { api, descargar, periodoActual, soles, hoyLocal } from './api.js'
 import { Error, Etiqueta, Tabla, useDatos } from './comunes.jsx'
 
 export function Tablero({ sesion }) {
@@ -232,7 +232,7 @@ export function Asientos({ ir }) {
 }
 
 export function AsientoNuevo({ ir }) {
-  const hoy = new Date().toISOString().slice(0, 10)
+  const hoy = hoyLocal()
   const [cab, setCab] = useState({ fecha: hoy, glosa: '' })
   const linea = () => ({ cuenta: '', cargo: '', abono: '', centro_costo: '', anexo_tipo: '', anexo_id: '' })
   const [lineas, setLineas] = useState([linea(), linea()])
@@ -289,7 +289,7 @@ export function AsientoDetalle({ id, ir }) {
   const { datos: a, error, cargar } = useDatos(`/contabilidad/asientos/${id}`, null, [id])
   const [err, setErr] = useState(null)
   const extornar = async () => {
-    const fecha = window.prompt('Fecha del extorno (AAAA-MM-DD)', new Date().toISOString().slice(0, 10)); if (!fecha) return
+    const fecha = window.prompt('Fecha del extorno (AAAA-MM-DD)', hoyLocal()); if (!fecha) return
     const glosa = window.prompt('Motivo del extorno', `Extorno de ${a.glosa}`); if (!glosa) return
     setErr(null)
     try { const e = await api(`/contabilidad/asientos/${id}/extorno`, { metodo: 'POST', cuerpo: { fecha, glosa } }); ir(`asiento/${e.id}`) } catch (ex) { setErr(ex) }

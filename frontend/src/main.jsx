@@ -1,4 +1,6 @@
-import { CompraNueva, Compras, SireCompras, SireCredenciales } from './compras.jsx'
+import { CompraNueva, Compras } from './compras.jsx'
+import { SireConciliacion, SireCredenciales } from './sire.jsx'
+import { VentaNueva, Ventas } from './ventas.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, soles, tokenActual } from './api.js'
@@ -15,6 +17,7 @@ const MENU = [
   { grupo: 'Maestros', modulo: 'nucleo', items: [['terceros', 'Terceros'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['unidades', 'Unidades de medida'], ['centros', 'Centros de costo'], ['almacenes', 'Almacenes']] },
   { grupo: 'Plataforma', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Kárdex'], ['costos', 'Libro de costos'], ['conciliacion', 'Conciliación'], ['auditoria', 'Auditoría']] },
   { grupo: 'Compras', modulo: 'compras', items: [['compras', 'Comprobantes de compra'], ['compra-nueva', 'Registrar compra'], ['sire-compras', 'Conciliación SIRE']] },
+  { grupo: 'Ventas', modulo: 'ventas', items: [['ventas', 'Comprobantes de venta'], ['venta-nueva', 'Registrar venta'], ['sire-ventas', 'Conciliación SIRE']] },
   { grupo: 'Contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Documento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'], ['plantillas', 'Plantillas de asiento'], ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['periodos', 'Periodos']] },
 ]
 
@@ -36,11 +39,11 @@ function Pagina({ ruta, ir, sesion }) {
     case 'items': return <Items />
     case 'rubros': return <Maestro nombre="rubros" titulo="Rubros" nota="El código, la valuación y si afecta almacén se fijan al crear. Las cuentas deben ser imputables (6 dígitos)."
       columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') }),
-        c('cuenta_compra', 'Compra'), c('cuenta_existencia', 'Existencia'), c('cuenta_consumo', 'Consumo'), c('cuenta_variacion', 'Variación')]}
+        c('cuenta_compra', 'Compra'), c('cuenta_existencia', 'Existencia'), c('cuenta_consumo', 'Consumo'), c('cuenta_variacion', 'Variación'), c('cuenta_venta', 'Venta')]}
       campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, patron: '[A-Z0-9_]{1,12}', ejemplo: 'HIL' }, { campo: 'nombre', titulo: 'Nombre', requerido: true, ancho: true },
         { campo: 'afecta_almacen', titulo: 'Afecta almacén', tipo: 'casilla', alta: true },
         { campo: 'metodo_valuacion', titulo: 'Valuación', tipo: 'opciones', alta: true, requerido: true, defecto: 'promedio', opciones: [['promedio', 'Promedio'], ['identificacion_especifica', 'Identificación específica']] },
-        ...[['cuenta_compra', 'Cuenta de compra', '602101'], ['cuenta_existencia', 'Cuenta de existencia', '241101'], ['cuenta_consumo', 'Cuenta de consumo', '621101'], ['cuenta_variacion', 'Cuenta de variación', '612101']]
+        ...[['cuenta_compra', 'Cuenta de compra', '602101'], ['cuenta_existencia', 'Cuenta de existencia', '241101'], ['cuenta_consumo', 'Cuenta de consumo', '621101'], ['cuenta_variacion', 'Cuenta de variación', '612101'], ['cuenta_venta', 'Cuenta de venta', '702111']]
           .map(([campo, titulo, ejemplo]) => ({ campo, titulo, ejemplo, patron: '[0-9]{6}' }))]} />
     case 'unidades': return <Maestro nombre="unidades" titulo="Unidades de medida" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('magnitud', 'Magnitud')]} />
     case 'centros': return <Maestro nombre="centros_costo" titulo="Centros de costo" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('destino', 'Destino'), c('cuenta_destino', 'Cuenta de destino')]}
@@ -62,7 +65,10 @@ function Pagina({ ruta, ir, sesion }) {
     case 'documento-contable': return <DocumentoPlantilla ir={ir} />
     case 'compras': return <Compras ir={ir} />
     case 'compra-nueva': return <CompraNueva ir={ir} />
-    case 'sire-compras': return <SireCompras ir={ir} />
+    case 'sire-compras': return <SireConciliacion ir={ir} libro="compras" />
+    case 'ventas': return <Ventas ir={ir} />
+    case 'venta-nueva': return <VentaNueva ir={ir} />
+    case 'sire-ventas': return <SireConciliacion ir={ir} libro="ventas" />
     case 'sire-credenciales': return <SireCredenciales ir={ir} />
     case 'diferencia-cambio': return <DiferenciaCambio ir={ir} />
     case 'diario': return <Diario />

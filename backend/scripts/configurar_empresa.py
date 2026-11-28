@@ -114,6 +114,17 @@ PLANTILLAS_COMPRAS = {
 TIPOS_COMPRA = {'FC': ('01', 'compras.factura'), 'RH': ('02', 'compras.honorarios'), 'BC': ('03', 'compras.boleta'),
                 'NCC': ('07', 'compras.nota_credito'), 'NDC': ('08', 'compras.nota_debito')}
 
+# Ventas (contrato v0.2 §4.2, validado por Pablo, P-55; D-107). Ingreso por línea a la cuenta de venta del rubro; notas por concepto.
+PLANTILLAS_VENTAS = {
+    'ventas.factura': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea')],
+    'ventas.boleta': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea')],
+    'ventas.nota_credito': [_D('cargo', '709101', 'base_devolucion'), _D('cargo', '741101', 'base_descuento'), _D('cargo', '401111', 'igv'),
+                            _D('abono', '121201', 'total')],
+    'ventas.nota_debito': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea'),
+                           _D('abono', '772101', 'base_interes'), _D('abono', '759101', 'base_otros')],
+}
+TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
+
 
 def completar(conn, e):
     """Configuración de la v0.10 (motor de plantillas), idempotente: también completa empresas creadas antes.
@@ -146,15 +157,15 @@ def completar(conn, e):
     for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
-    for codigo, (_, _evento) in TIPOS_COMPRA.items():
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA]:
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
-            k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,'compras','{}') RETURNING id", (e, codigo))
+            k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','compras.comprobante.registrar',false)", (e, t))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, f'{modulo}.comprobante.registrar'))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

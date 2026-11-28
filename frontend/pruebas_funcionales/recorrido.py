@@ -167,7 +167,7 @@ def main(url, correo, clave, capturas=None):
         pg.goto(f'{url}/#/sire-compras'); pg.wait_for_timeout(1000)
         pg.set_input_files('input[type=file]', files=[{'name': 'propuesta.txt', 'mimeType': 'text/plain', 'buffer': archivo.encode('utf-8')}]); pg.wait_for_timeout(1500)
         texto = pg.locator('.contenido').inner_text()
-        if 'Archivo: 2 comprobantes' not in texto or 'Conciliados 1' not in texto.replace('\n', ' '):
+        if 'Archivo: 2 comprobantes, 2 nuevos' not in texto or 'Falta en NEX.IA' not in texto:
             fallas.append(('sire', 'la propuesta SIRE no se cargó o no concilió la factura registrada', [texto[:400]]))
         else:
             pg.click('button:has-text("Crear borrador")'); pg.wait_for_timeout(1500)
@@ -175,6 +175,30 @@ def main(url, correo, clave, capturas=None):
                 fallas.append(('sire', 'no se creó el borrador desde la propuesta', pg.locator('.error').all_inner_texts()))
             elif capturas:
                 pg.screenshot(path=f'{capturas}/recorrido_sire_conciliacion.png')
+        # D-107: factura de venta registrada desde la pantalla, con el ingreso en la cuenta de venta del rubro
+        pg.evaluate("""async ([ruc, suf]) => { const t = sessionStorage.getItem('nexia_token');
+            const h = {'Content-Type': 'application/json', Authorization: 'Bearer ' + t};
+            const r = await (await fetch('/api/maestros/rubros', {method: 'POST', headers: h, body: JSON.stringify({codigo: 'VS' + suf.slice(0, 6).toUpperCase(),
+              nombre: 'Servicios vendidos', afecta_almacen: false, cuenta_venta: '704101'})})).json();
+            await fetch('/api/maestros/items', {method: 'POST', headers: h, body: JSON.stringify({codigo: 'VS-' + suf, descripcion: 'Consultoría tributaria',
+              tipo: 'servicio', unidad_base: 'ZZ', rubro_id: r.id})});
+            await fetch('/api/terceros', {method: 'POST', headers: h, body: JSON.stringify({tipo_documento: '6', numero_documento: ruc,
+              nombre: 'Cliente del recorrido', es_cliente: true})}) }""", [ruc_cli := ruc_valido_al_azar(), sufijo])
+        pg.goto(f'{url}/#/venta-nueva'); pg.wait_for_timeout(1200)
+        pg.locator('label:has-text("Cliente") select').select_option(label=f'Cliente del recorrido ({ruc_cli})')
+        pg.fill('label:has-text("Serie") input', 'F001'); pg.fill('label:has-text("Número") input', sufijo_num)
+        pg.locator('label:has-text("Producto o servicio") select').select_option(label=f'VS-{sufijo} · Consultoría tributaria')
+        pg.fill('label:has-text("Valor de venta") input', '2000.00')
+        pg.click('button:has-text("Registrar")'); pg.wait_for_timeout(1500)
+        if 'Venta registrada' not in pg.locator('h2').first.inner_text():
+            fallas.append(('ventas', 'no se registró la factura de venta', ' '.join(pg.locator('.error').all_inner_texts())))
+        else:
+            pg.click('text=Ver asiento'); pg.wait_for_timeout(1000)
+            texto = pg.locator('main').inner_text()
+            if not all(x in texto for x in ('121201', '401111', '704101', '2,360.00')):
+                fallas.append(('ventas', 'el asiento de la venta no tiene las cuentas esperadas', [texto[:300]]))
+            elif capturas:
+                pg.screenshot(path=f'{capturas}/recorrido_venta_asiento.png')
         # alta de proveedor con el padrón de SUNAT (D-095): el RUC 20131312955 debe estar cargado en el padrón de la base de prueba
         pg.goto(f'{url}/#/terceros'); pg.wait_for_timeout(700)
         pg.click('text=Nuevo tercero'); pg.fill('label:has-text("Número") input', '20131312955'); pg.wait_for_timeout(1200)
@@ -206,7 +230,7 @@ def main(url, correo, clave, capturas=None):
             fallas.append(('diferencia-cambio', 'no se informó la ausencia de saldos en ME', pg.locator('.error').all_inner_texts()))
         b.close()
     print(f'{vistas} pantallas recorridas; rol {codigo} creado desde la interfaz; rechazo de permiso sensible mostrado; permiso revocado; usuario creado y rol quitado; rubro, ítem (alta y edición) y centro de costo desde la pantalla; diario en Excel y balance en PDF descargados; factura de compra registrada con su asiento; '
-          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado, aviso de proveedor no habido y conciliación SIRE con borrador; fallas: {fallas or "ninguna"}')
+          f'documento por plantilla con asiento generado; diferencia de cambio sin saldos informada; alta de tercero con padrón SUNAT, RUC inválido rechazado, aviso de proveedor no habido, conciliación SIRE con borrador y factura de venta con su asiento; fallas: {fallas or "ninguna"}')
     return 1 if fallas else 0
 
 

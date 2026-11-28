@@ -26,14 +26,15 @@ def cargar(conn: Connection, libro: str, filas: list[dict], origen: str) -> int:
     for f in filas:
         nuevos += valor(conn, """INSERT INTO sire_comprobante (empresa_id, libro, periodo, tipo_documento_contraparte, documento_contraparte,
                                      nombre_contraparte, tipo_comprobante, serie, numero, fecha_emision, moneda, tipo_cambio, base_gravada, igv,
-                                     no_gravado, otros, total, origen)
+                                     no_gravado, exportacion, otros, total, origen)
                                  VALUES (app_empresa_id(), :libro, :periodo, :tipo_documento_contraparte, :documento_contraparte, :nombre_contraparte,
                                          :tipo_comprobante, :serie, :numero, :fecha_emision, :moneda, :tipo_cambio, :base_gravada, :igv, :no_gravado,
-                                         :otros, :total, :origen)
+                                         :exportacion, :otros, :total, :origen)
                                  ON CONFLICT (empresa_id, libro, documento_contraparte, tipo_comprobante, serie, numero) DO UPDATE SET
                                    periodo = EXCLUDED.periodo, nombre_contraparte = EXCLUDED.nombre_contraparte, fecha_emision = EXCLUDED.fecha_emision,
                                    moneda = EXCLUDED.moneda, tipo_cambio = EXCLUDED.tipo_cambio, base_gravada = EXCLUDED.base_gravada,
-                                   igv = EXCLUDED.igv, no_gravado = EXCLUDED.no_gravado, otros = EXCLUDED.otros, total = EXCLUDED.total,
+                                   igv = EXCLUDED.igv, no_gravado = EXCLUDED.no_gravado,
+                                   exportacion = EXCLUDED.exportacion, otros = EXCLUDED.otros, total = EXCLUDED.total,
                                    origen = EXCLUDED.origen, cargado_en = clock_timestamp()
                                  RETURNING (xmax = 0)::int""", libro=libro, origen=origen, **f)
     return nuevos

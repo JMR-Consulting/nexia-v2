@@ -36,7 +36,7 @@ IMPORTES = {
                 'no_gravado': [['valoradqng']],
                 'otros': [['isc'], ['icbper'], ['otrostribcargos', 'otrostributoscargos']]},
     'ventas': {'base_gravada': [['bigravada']], 'igv': [['igvipm']],
-               'no_gravado': [['valorfacturadoexportacion'], ['mtoexonerado'], ['mtoinafecto']],
+               'exportacion': [['valorfacturadoexportacion']], 'no_gravado': [['mtoexonerado'], ['mtoinafecto']],
                'otros': [['isc'], ['icbper'], ['otrostributos']]},
 }
 # columnas que, si existen, se restan (descuentos del RVIE)
@@ -122,6 +122,7 @@ def leer(contenido: bytes, libro: str) -> list[dict]:
                 fila[campo] -= sum((_importe(c[i]) for i in restas.get(campo, []) if i < len(c)), Decimal('0.00'))
         except ValueError as ex:
             raise ValueError(f'línea {n}: {ex}') from ex
+        fila.setdefault('exportacion', Decimal('0.00'))                # el RCE no la tiene
         if fila['tipo_cambio'] in (None, Decimal('0.00')) or fila['moneda'] == 'PEN':
             fila['tipo_cambio'] = None
         salida.append(fila)

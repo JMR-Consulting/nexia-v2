@@ -116,6 +116,7 @@ class RubroCambio(Estricto):
     cuenta_existencia: str | None = CUENTA
     cuenta_consumo: str | None = CUENTA
     cuenta_variacion: str | None = CUENTA
+    cuenta_venta: str | None = CUENTA
 
 
 class RubroNuevo(RubroCambio):

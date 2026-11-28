@@ -1,0 +1,203 @@
+import uuid
+
+from tests.integration.utils.compras import lineas_asiento
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, ruc_padron, token, usuario_con_rol
+from tests.integration.utils.ventas import maestros
+
+FIN = 'según el padrón de SUNAT: verifique antes de registrar operaciones con este contribuyente'
+
+
+def _factura(m, **extra):
+    return {'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '00000123', 'fecha_emision': '2026-11-10',
+            'lineas': [{'item_id': m['polo'], 'cantidad': '100', 'base': '1000.00'}], **extra}
+
+
+def test_factura_registra_la_venta_y_su_asiento_con_la_cuenta_de_venta_del_rubro(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, fecha_vencimiento='2026-12-10'))
+    v = r.json()
+    assert r.status_code == 201
+    assert v == {'id': v['id'], 'tipo_interno': 'FV', 'tipo': '01', 'tipo_nombre': 'Factura', 'registro': 'FV-1', 'serie': 'F001', 'numero': '123',
+                 'fecha_emision': '2026-11-10', 'fecha_vencimiento': '2026-12-10', 'fecha_contable': '2026-11-10', 'moneda': 'PEN', 'tipo_cambio': None,
+                 'estado': 'confirmado', 'origen': 'registro', 'base_gravada': '1000.00', 'base_exonerada': '0.00', 'base_inafecta': '0.00',
+                 'base_exportacion': '0.00', 'igv': '180.00', 'total': '1180.00', 'detraccion_codigo': None, 'detraccion_importe': None,
+                 'referencia_id': None, 'motivo': None, 'cliente_id': m['cliente'], 'cliente_documento': '20131312955', 'cliente_nombre': 'Cliente S.A.C.',
+                 'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '100.000000',
+                             'afectacion': '10', 'base': '1000.00', 'igv': '180.00', 'centro_costo': None}],
+                 'asiento_id': v['asiento_id'], 'avisos': []}
+    assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '1180.00', '0.00', None), ('401111', '0.00', '180.00', None),
+                                                             ('702111', '0.00', '1000.00', None)]
+    assert ejecutar(url_admin_bd, 'SELECT glosa, documento_id::text FROM asiento WHERE id = %s', (v['asiento_id'],)) == [
+        ('Factura F001-123 · Cliente S.A.C.', v['id'])]
+
+
+def test_exportacion_de_bienes_y_servicio_gravado_en_dolares(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, moneda='USD', tipo_cambio='3.750', lineas=[
+        {'item_id': m['polo'], 'cantidad': '500', 'afectacion': '40', 'base': '2000.00'},
+        {'item_id': m['servicio'], 'cantidad': '1', 'base': '100.00', 'centro_costo': 'ADM'}]))
+    v = r.json()
+    assert r.status_code == 201
+    assert (v['base_exportacion'], v['base_gravada'], v['igv'], v['total'], v['tipo_cambio']) == ('2000.00', '100.00', '18.00', '2118.00', '3.750000')
+    assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '7942.50', '0.00', None), ('401111', '0.00', '67.50', None),
+                                                             ('702111', '0.00', '7500.00', None), ('704101', '0.00', '375.00', None)]
+
+
+def test_detraccion_informativa_sobre_el_minimo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, detraccion_codigo='025'))
+    assert (r.status_code, r.json()['detraccion_codigo'], r.json()['detraccion_importe']) == (201, '025', '118.00')
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='124', detraccion_codigo='025',
+                                                                       lineas=[{'item_id': m['polo'], 'cantidad': '1', 'base': '500.00'}]))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la operación no supera S/ 700.00: no corresponde detracción'})
+
+
+def test_notas_de_credito_por_devolucion_y_por_descuento(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    f = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m)).json()
+    nc = lambda numero, motivo, base: cliente.post('/api/ventas', headers=cabecera(t), json={
+        'tipo': '07', 'cliente_id': m['cliente'], 'serie': 'FC01', 'numero': numero, 'fecha_emision': '2026-11-15', 'referencia_id': f['id'], 'motivo': motivo,
+        'lineas': [{'item_id': m['polo'], 'cantidad': '1', 'base': base}]})
+    r = nc('1', '07', '100.00')
+    assert (r.status_code, r.json()['registro'], r.json()['referencia_id']) == (201, 'NCV-1', f['id'])
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('709101', '100.00', '0.00', None), ('401111', '18.00', '0.00', None),
+                                                                    ('121201', '0.00', '118.00', None)]
+    r = nc('2', '04', '50.00')
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('741101', '50.00', '0.00', None), ('401111', '9.00', '0.00', None),
+                                                                    ('121201', '0.00', '59.00', None)]
+    r = nc('3', '06', '2000.00')
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la nota de crédito no puede superar el total del comprobante que modifica'})
+
+
+def test_notas_de_debito_por_intereses_y_por_aumento_de_valor(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    f = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m)).json()
+    nd = lambda numero, motivo, afectacion: cliente.post('/api/ventas', headers=cabecera(t), json={
+        'tipo': '08', 'cliente_id': m['cliente'], 'serie': 'FD01', 'numero': numero, 'fecha_emision': '2026-11-20', 'referencia_id': f['id'], 'motivo': motivo,
+        'lineas': [{'item_id': m['polo'], 'cantidad': '1', 'afectacion': afectacion, 'base': '20.00'}]}).json()
+    assert lineas_asiento(url_admin_bd, nd('1', '01', '30')['asiento_id']) == [('121201', '20.00', '0.00', None), ('772101', '0.00', '20.00', None)]
+    assert lineas_asiento(url_admin_bd, nd('2', '02', '10')['asiento_id']) == [('121201', '23.60', '0.00', None), ('401111', '0.00', '3.60', None),
+                                                                              ('702111', '0.00', '20.00', None)]
+
+
+def test_el_mismo_comprobante_no_se_registra_dos_veces(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m))
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='123'))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'EXISTE', 'mensaje': 'el comprobante F001-123 ya está registrado'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id = %s', (e['id'],)) == [(1,)]
+
+
+def test_rubro_sin_cuenta_de_venta_no_se_registra(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, lineas=[{'item_id': m['otro'], 'cantidad': '1', 'base': '10.00'}]))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el rubro OTR no tiene cuenta de venta: complétela en «Rubros»'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_cliente_no_habido_se_registra_con_aviso(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    ruc = ruc_padron()
+    ejecutar(url_admin_bd, "INSERT INTO padron_sunat (ruc, razon_social, estado, condicion) VALUES (%s, 'X S.A.C.', 'ACTIVO', 'NO HABIDO')", (ruc,))
+    m = maestros(url_admin_bd, e, ruc)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m))
+    assert (r.status_code, r.json()['avisos']) == (201, [f'RUC {ruc} con domicilio NO HABIDO {FIN}'])
+
+
+def test_con_el_modulo_completo_el_registro_manual_esta_desactivado(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    ejecutar(url_admin_bd, "UPDATE modulo_empresa SET alcance = 'completo' WHERE empresa_id = %s AND modulo = 'ventas'", (e['id'],))
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'NX147', 'mensaje': 'el registro contable de ventas está desactivado: la empresa tiene el módulo completo de Ventas'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_sin_contabilidad_la_venta_se_registra_sin_asiento(cliente, url_admin_bd):
+    # D-013: Ventas funciona con Contabilidad apagada (y sin exigir la cuenta de venta)
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    ejecutar(url_admin_bd, "UPDATE modulo_empresa SET estado = 'suspendido' WHERE empresa_id = %s AND modulo = 'contabilidad'", (e['id'],))
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, lineas=[{'item_id': m['otro'], 'cantidad': '1', 'base': '10.00'}]))
+    assert (r.status_code, r.json()['estado'], r.json()['asiento_id']) == (201, 'confirmado', None)
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_con_ventas_apagado_no_se_escribe(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    ejecutar(url_admin_bd, "UPDATE modulo_empresa SET estado = 'suspendido' WHERE empresa_id = %s AND modulo = 'ventas'", (e['id'],))
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'NX145', 'mensaje': 'el módulo ventas está suspendido para la empresa: no se escribe en venta'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_borrador_no_genera_asiento(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, borrador=True))
+    assert (r.status_code, r.json()['estado'], r.json()['registro'], r.json()['asiento_id']) == (201, 'borrador', None, None)
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_sin_permiso_de_registrar_ventas_no_queda_nada(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))), json=_factura(m))
+    assert (r.status_code, r.json()) == (403, {'codigo': 'NX011', 'mensaje': 'se requiere el permiso ventas.comprobante.registrar (367)'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_cliente_e_item_de_otra_empresa_responden_404(cliente, url_admin_bd):
+    a = empresa(url_admin_bd)
+    b = empresa(url_admin_bd)
+    ma = maestros(url_admin_bd, a)
+    mb = maestros(url_admin_bd, b)
+    t = token(cliente, a['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(ma, cliente_id=mb['cliente']))
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'cliente inexistente'})
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(ma, lineas=[{'item_id': mb['polo'], 'cantidad': '1', 'base': '10.00'}]))
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': f"ítem inexistente: {mb['polo']}"})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id IN (%s, %s)', (a['id'], b['id'])) == [(0,)]
+
+
+def test_datos_incoherentes_responden_422(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, tipo='03', lineas=[{'item_id': m['polo'], 'cantidad': '1', 'afectacion': '40', 'base': '10.00'}]))
+    assert r.status_code == 422
+    assert r.json() == {'codigo': 'DATOS', 'mensaje': 'datos inválidos', 'detalle': [{'campo': '', 'error': 'Value error, la exportación se factura: no va en boleta'}]}
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, lineas=[], empresa_id=e['id'], serie="F'1", numero='123456789'))
+    assert r.status_code == 422
+    assert r.json() == {'codigo': 'DATOS', 'mensaje': 'datos inválidos', 'detalle': [
+        {'campo': 'serie', 'error': "String should match pattern '^[A-Z0-9]{4}$'"},
+        {'campo': 'numero', 'error': "String should match pattern '^[0-9]{1,8}$'"},
+        {'campo': 'lineas', 'error': 'List should have at least 1 item after validation, not 0'},
+        {'campo': 'empresa_id', 'error': 'Extra inputs are not permitted'}]}
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='0'))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el número del comprobante debe ser mayor que cero'})
+
+
+def test_descripcion_con_html_se_guarda_como_texto(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])),
+                     json=_factura(m, lineas=[{'item_id': m['polo'], 'descripcion': '<script>x()</script>', 'cantidad': '1', 'base': '10.00'}]))
+    assert (r.status_code, r.json()['lineas'][0]['descripcion']) == (201, '<script>x()</script>')
+
+
+def test_sin_token_responde_401(cliente):
+    r = cliente.post('/api/ventas', json={'tipo': '01', 'cliente_id': str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
