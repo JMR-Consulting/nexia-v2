@@ -1,7 +1,7 @@
 // NEXIA Confección (D-113): maestros del taller — operaciones con minutos y tarifa de destajo, modelos con su ruta y tallas,
 // líneas y operarios. Los minutos y tarifas se ajustan con el levantamiento del taller piloto (P-65).
 import { useState } from 'react'
-import { api, descargar, hoyLocal } from './api.js'
+import { api, descargar, hoyLocal, soles as importe } from './api.js'
 import { Encabezado, Error, Etiqueta, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const MAQUINAS = { recta: 'Recta', remalladora: 'Remalladora', recubridora: 'Recubridora', atracadora: 'Atracadora', ojaladora: 'Ojaladora',
@@ -338,7 +338,7 @@ export function OrdenServicioNueva({ ir }) {
 }
 
 export function OrdenServicioDetalle({ id, ir }) {
-  const { datos: o, error } = useDatos(`/confeccion/ordenes/${id}`, null, [id])
+  const { datos: o, error, cargar } = useDatos(`/confeccion/ordenes/${id}`, null, [id])
   const orden = useDatos(o ? `/confeccion/modelos/${o.modelo_id}` : null, null, [o?.modelo_id]).datos?.tallas || []
   if (!o) return <Error error={error} />
   const tallas = [...new Set(o.lineas.map((l) => l.talla))].sort((a, b) => orden.indexOf(a) - orden.indexOf(b))
@@ -360,6 +360,7 @@ export function OrdenServicioDetalle({ id, ir }) {
       <ReposicionesOrden o={o} />
       <TramosOrden o={o} />
       <AviosOrden o={o} />
+      <EntregaOrden o={o} recargar={cargar} />
       <h3>Cotización al registrar</h3>
       <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
       <Cotizacion c={o.cotizacion} />
@@ -941,6 +942,109 @@ function ReposicionesOrden({ o }) {
             <button>Registrar llegada</button><button type="button" className="secundario" onClick={() => setLlegada(null)}>Cancelar</button></form>}
         </div>
       ))}
+    </>
+  )
+}
+
+
+// ---- Bloque 4.7: auditoría del cliente, salida de prendas y factura (D-122) ----
+const sol = (v) => `S/ ${importe(v)}`
+
+function EntregaOrden({ o, recargar }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/entrega`, null, [o.id, o.estado])
+  const [aud, setAud] = useState(null)
+  const [sal, setSal] = useState(null)
+  const [fac, setFac] = useState(null)
+  const [err, setErr] = useState(null)
+  const periodo = (fac?.fecha || hoyLocal()).slice(0, 7)
+  const vent = useDatos(fac ? `/ventas?periodo=${periodo}` : null, null, [fac && periodo])
+  const ventas = vent.datos
+  if (!datos) return <Error error={error} />
+  const listo = async (fn) => {
+    setErr(null)
+    try { await fn(); setAud(null); setSal(null); setFac(null); cargar(); recargar() } catch (ex) { setErr(ex) }
+  }
+  const auditar = (e) => { e.preventDefault(); listo(() => api(`/confeccion/ordenes/${o.id}/auditorias`, { metodo: 'POST', cuerpo: {
+    fecha: aud.fecha, auditor: aud.auditor, muestra: Number(aud.muestra), resultado: aud.resultado, ...(aud.observacion ? { observacion: aud.observacion } : {}),
+    defectos: aud.defectos.filter((d) => d.codigo).map((d) => ({ codigo: d.codigo.replace(/\D/g, ''), cantidad: Number(d.cantidad), defecto: d.defecto, accion: d.accion,
+      ...(d.ficha ? { ficha: Number(d.ficha) } : {}), ...(d.importe_cliente ? { importe_cliente: d.importe_cliente } : {}) })) } })) }
+  const despachar = (e) => { e.preventDefault(); listo(() => api(`/confeccion/ordenes/${o.id}/salidas`, { metodo: 'POST', cuerpo: {
+    guia: sal.guia, emisor: sal.emisor, fecha: sal.fecha, ...(sal.recibe ? { recibe: sal.recibe } : {}),
+    lineas: Object.entries(sal.cant).filter(([, v]) => Number(v) > 0).map(([k, v]) => { const [color, talla] = k.split('|'); return { color, talla, cantidad: Number(v) } }) } })) }
+  const facturar = (e) => { e.preventDefault(); listo(() => api(`/confeccion/ordenes/${o.id}/facturas`, { metodo: 'POST', cuerpo: { documento_id: fac.documento_id, prendas: Number(fac.prendas) } })) }
+  const defecto = () => ({ codigo: '', ficha: '', cantidad: '1', defecto: 'costura_salida', accion: 'reproceso', importe_cliente: '' })
+  const setD = (i, k, v) => setAud({ ...aud, defectos: aud.defectos.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })
+  const p = datos.prendas
+  const libres = p.despachadas - p.facturadas
+  const comprobantes = (ventas || []).filter((v) => v.cliente_id === o.cliente_id && ['FV', 'BV'].includes(v.tipo_interno) && v.estado === 'confirmado'
+    && !datos.facturas.some((f) => f.documento_id === v.id))
+  return (
+    <>
+      <Encabezado titulo="Auditoría del cliente, salida y factura" descripcion="El auditor del cliente revisa una muestra. Con la auditoría aprobada las prendas útiles salen con la guía; los defectos que observa quedan a cargo de quien cosió el cupón y, si el cliente los descuenta, ese importe es el que se descuenta en la planilla.">
+        {['en_proceso', 'en_auditoria', 'observada'].includes(o.estado) && !aud && <button onClick={() => setAud({ fecha: hoyLocal(), auditor: '', muestra: '', resultado: 'aprobada', observacion: '', defectos: [] })}>+ Registrar auditoría</button>}
+        {o.estado === 'aprobada' && !sal && <button onClick={() => setSal({ guia: '', emisor: 'taller', fecha: hoyLocal(), recibe: '', cant: {} })}>+ Salida de prendas</button>}
+        {['aprobada', 'despachada'].includes(o.estado) && libres > 0 && !fac && <button className="secundario" onClick={() => setFac({ fecha: hoyLocal(), documento_id: '', prendas: String(libres) })}>Vincular factura</button>}
+      </Encabezado>
+      <Error error={err} />
+      <div className="tarjeta"><div className="fila">
+        <div><span className="nota">Prendas útiles</span><h3 style={{ margin: 0 }}>{p.utiles.toLocaleString('es-PE')}</h3></div>
+        <div><span className="nota">Despachadas</span><h3 style={{ margin: 0 }}>{p.despachadas.toLocaleString('es-PE')}</h3></div>
+        <div><span className="nota">Por despachar</span><h3 style={{ margin: 0 }}>{(p.utiles - p.despachadas).toLocaleString('es-PE')}</h3></div>
+        <div><span className="nota">Facturadas</span><h3 style={{ margin: 0 }}>{p.facturadas.toLocaleString('es-PE')}</h3></div></div></div>
+      {aud && (
+        <form className="tarjeta" onSubmit={auditar}>
+          <div className="fila"><label>Fecha<input type="date" value={aud.fecha} onChange={(e) => setAud({ ...aud, fecha: e.target.value })} /></label>
+            <label style={{ flex: 2 }}>Auditor del cliente<input required value={aud.auditor} onChange={(e) => setAud({ ...aud, auditor: e.target.value })} /></label>
+            <label style={{ maxWidth: 120 }}>Muestra<input required value={aud.muestra} placeholder="prendas" onChange={(e) => setAud({ ...aud, muestra: e.target.value })} /></label>
+            <label>Resultado<select value={aud.resultado} onChange={(e) => setAud({ ...aud, resultado: e.target.value })}><option value="aprobada">Aprobada</option><option value="observada">Observada (a reproceso)</option></select></label></div>
+          <label>Observación<input value={aud.observacion} onChange={(e) => setAud({ ...aud, observacion: e.target.value })} /></label>
+          {aud.defectos.map((d, i) => (
+            <div className="fila" key={i}>
+              <label style={{ flex: 2 }}>Cupón<input required value={d.codigo} placeholder="0001-002-01-3" onChange={(e) => setD(i, 'codigo', e.target.value)} /></label>
+              <label style={{ maxWidth: 90 }}>Ficha<input value={d.ficha} placeholder="si cobraron dos" onChange={(e) => setD(i, 'ficha', e.target.value)} /></label>
+              <label style={{ maxWidth: 90 }}>Prendas<input required value={d.cantidad} onChange={(e) => setD(i, 'cantidad', e.target.value)} /></label>
+              <label>Defecto<select value={d.defecto} onChange={(e) => setD(i, 'defecto', e.target.value)}>{Object.entries(DEFECTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <label>Acción<select value={d.accion} onChange={(e) => setD(i, 'accion', e.target.value)}><option value="reproceso">Reproceso</option><option value="segunda">Segunda</option></select></label>
+              <label style={{ maxWidth: 130 }}>Descuento del cliente S/<input value={d.importe_cliente} placeholder="opcional" onChange={(e) => setD(i, 'importe_cliente', e.target.value)} /></label>
+              <button type="button" className="peligro" onClick={() => setAud({ ...aud, defectos: aud.defectos.filter((_, j) => j !== i) })}>Quitar</button>
+            </div>))}
+          <div className="acciones"><button type="button" className="secundario" onClick={() => setAud({ ...aud, defectos: [...aud.defectos, defecto()] })}>+ Defecto observado</button>
+            <button>Registrar auditoría</button><button type="button" className="secundario" onClick={() => setAud(null)}>Cancelar</button></div>
+        </form>
+      )}
+      {datos.auditorias.map((a) => (
+        <div className="tarjeta" key={a.numero}>
+          <h3 className="titulo-bloque" style={{ margin: 0 }}>Auditoría {a.numero} · {a.fecha} · {a.auditor} · muestra {a.muestra} <Etiqueta valor={a.resultado} /></h3>
+          {a.observacion && <p className="nota">{a.observacion}</p>}
+          {a.defectos.length > 0 && <table className="matriz"><thead><tr><th>Paquete</th><th>Tramo</th><th>Cosió</th><th className="n">Prendas</th><th>Defecto</th><th>Acción</th><th className="n">Descuento del cliente</th></tr></thead>
+            <tbody>{a.defectos.map((d, i) => <tr key={i}><td>{d.paquete}</td><td>{d.tramo}</td><td>{d.cobrador}</td><td className="n">{d.cantidad}</td><td>{DEFECTOS[d.defecto]}</td><td>{d.accion}</td>
+              <td className="n">{d.importe_cliente ? sol(d.importe_cliente) : 'tarifa'}</td></tr>)}</tbody></table>}
+        </div>))}
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Saldo por despachar</h3>
+        <table className="matriz"><thead><tr><th>Color</th><th>Talla</th><th className="n">Útiles</th><th className="n">Despachadas</th><th className="n">Por despachar</th>{sal && <th className="n">Sale ahora</th>}</tr></thead>
+          <tbody>{datos.saldo.map((x) => { const k = `${x.color}|${x.talla}`; return <tr key={k}><td>{x.color}</td><td>{x.talla}</td><td className="n">{x.utiles}</td><td className="n">{x.despachadas}</td><td className="n"><b>{x.por_despachar}</b></td>
+            {sal && <td className="n">{x.por_despachar > 0 && <input style={{ width: 80, textAlign: 'right' }} value={sal.cant[k] || ''} placeholder="0" onChange={(e) => setSal({ ...sal, cant: { ...sal.cant, [k]: e.target.value } })} />}</td>}</tr> })}</tbody></table>
+        {sal && <form className="fila" onSubmit={despachar} style={{ marginTop: 10 }}>
+          <label>Guía<input required value={sal.guia} placeholder="T001-125" onChange={(e) => setSal({ ...sal, guia: e.target.value.toUpperCase() })} /></label>
+          <label>La emite<select value={sal.emisor} onChange={(e) => setSal({ ...sal, emisor: e.target.value })}><option value="taller">El taller</option><option value="cliente">El cliente</option></select></label>
+          <label>Fecha<input type="date" value={sal.fecha} onChange={(e) => setSal({ ...sal, fecha: e.target.value })} /></label>
+          <label>Recibe<input value={sal.recibe} onChange={(e) => setSal({ ...sal, recibe: e.target.value })} /></label>
+          <button type="button" className="secundario" onClick={() => setSal({ ...sal, cant: Object.fromEntries(datos.saldo.filter((x) => x.por_despachar > 0).map((x) => [`${x.color}|${x.talla}`, String(x.por_despachar)])) })}>Todo el saldo</button>
+          <button>Registrar salida</button><button type="button" className="secundario" onClick={() => setSal(null)}>Cancelar</button></form>}
+        {datos.salidas.length > 0 && <p className="nota">Salidas: {datos.salidas.map((s) => `${s.registro} guía ${s.guia} (${s.fecha}, ${s.lineas.reduce((t, l) => t + l.cantidad, 0)} prendas)`).join(' · ')}</p>}
+      </div>
+      {fac && (
+        <form className="tarjeta fila" onSubmit={facturar}>
+          <label>Mes de la factura<input type="date" value={fac.fecha} onChange={(e) => setFac({ ...fac, fecha: e.target.value, documento_id: '' })} /></label>
+          <label style={{ flex: 3 }}>Factura registrada en Ventas<select required value={fac.documento_id} onChange={(e) => setFac({ ...fac, documento_id: e.target.value })}>
+            <option value="">{vent.error ? 'Sin acceso a Ventas: la factura se registra en el módulo Ventas' : ventas ? (comprobantes.length ? 'Elija el comprobante' : 'No hay comprobantes confirmados del cliente en ese mes') : 'Cargando…'}</option>
+            {comprobantes.map((v) => <option key={v.id} value={v.id}>{v.serie}-{v.numero} · {v.fecha_emision} · {sol(v.total)}{v.detraccion_importe ? ` · detracción ${sol(v.detraccion_importe)}` : ''}</option>)}</select></label>
+          <label style={{ maxWidth: 120 }}>Prendas<input required value={fac.prendas} onChange={(e) => setFac({ ...fac, prendas: e.target.value })} /></label>
+          <button>Vincular</button><button type="button" className="secundario" onClick={() => setFac(null)}>Cancelar</button>
+        </form>
+      )}
+      {datos.facturas.length > 0 && <p className="nota">Facturas: {datos.facturas.map((f) => `${f.registro} (${f.fecha}, ${f.prendas} prendas)`).join(' · ')}</p>}
     </>
   )
 }

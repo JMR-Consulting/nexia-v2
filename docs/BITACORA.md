@@ -457,3 +457,11 @@
 - Hecho: contrato v0.8; migración 0019 (DDL v0.27, diccionario v0.27); solicitud de reposición, llegada con guía, efecto en prendas útiles en todo el taller, PDF para el cliente, pantalla en el detalle de la orden.
 - Pruebas adaptadas (documentado): el control de lo recibido trae faltantes y repuestas (test_post_confeccion_orden_recepciones); equivalencia con DDL v0.27. Nuevas: 17. Backend 672 de 672.
 - Sigue: 4.7, pendiente de la respuesta de Pablo sobre Ventas en la edición Confección (P-36).
+
+## 2026-11-28 · Confección bloque 4.7: auditoría del cliente, salida de prendas y factura (D-122)
+
+- Pablo: «sigamos avanzando»; regla del 28/11: las prendas se aprueban con la auditoría del cliente y recién entonces el cliente las recoge.
+- Hecho: contrato v0.9; migración 0020 (DDL v0.28, diccionario v0.28); auditoría del cliente con defectos por cupón a cargo de quien cosió (el descuento del cliente pasa a la planilla); salida de prendas GSC solo con la orden aprobada y sin pasar de las útiles; vínculo de la factura de Ventas (con su detracción) por prendas; estados aprobada/observada, despachada y facturada; pantalla en el detalle de la orden. La resolución de quién cosió el cupón se extrajo a una función común para calidad interna y auditoría.
+- Hallazgo: en la siembra de P-36, Ventas es adicional en la edición Confección; sin Ventas el taller no puede vincular su factura. Pendiente nuevo P-70 (Pablo).
+- Pruebas adaptadas (documentado): equivalencia con DDL v0.28. Nuevas: 20. Backend 692 de 692.
+- Sigue: 4.8 (costeo real, cierre de la orden y tablero) con P-69; P-70.

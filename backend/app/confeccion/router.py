@@ -688,22 +688,7 @@ def registrar_defecto(d: Defecto, token: str = Depends(token_actual)):
     """Defecto de calidad leído desde el cupón: queda a cargo de quien cobró ese cupón (paquete y tramo)."""
     with transaccion(token) as conn:
         repo.exigir_permiso_produccion(conn)
-        leido = calculo.leer_cupon(d.codigo)
-        if leido is None:
-            raise ErrorNegocio(422, 'CODIGO', f'el código {d.codigo} está mal digitado: revise los números')
-        x = repo.cupon(conn, *leido)
-        if x is None:
-            raise ErrorNegocio(404, 'NO_EXISTE', f'el cupón {tickets.legible(d.codigo)} no es de una orden abierta, o su paquete o tramo no existe')
-        quienes = repo.cosido_por(conn, x['paquete_id'], x['tramo'])
-        if not quienes:
-            raise ErrorNegocio(409, 'SIN_COBRO', f'el cupón {tickets.legible(d.codigo)} aún no está registrado: no se sabe quién lo cosió')
-        if d.ficha is None and len(quienes) > 1:
-            raise ErrorNegocio(422, 'DATOS', 'el cupón lo cobraron ' + ' y '.join(f"{q['nombre']} (ficha {q['ficha']})" for q in quienes) + ': indique la ficha')
-        q = quienes[0] if d.ficha is None else next((q for q in quienes if q['ficha'] == d.ficha), None)
-        if q is None:
-            raise ErrorNegocio(422, 'DATOS', f'la ficha {d.ficha} no cobró el cupón {tickets.legible(d.codigo)}')
-        if d.cantidad > q['cantidad'] - repo.defectos_de(conn, x['paquete_id'], x['tramo'], q['id']):
-            raise ErrorNegocio(422, 'DATOS', f"{q['nombre']} cosió {q['cantidad']} prendas de ese cupón: los defectos no pueden pasar de esa cantidad")
+        x, q = _quien_cosio(conn, d.codigo, d.ficha, d.cantidad)
         repo.registrar_defecto(conn, {'orden_id': x['orden_id'], 'paquete_id': x['paquete_id'], 'tramo': x['tramo'], 'cantidad': d.cantidad,
                                       'operario_id': q['id'] if q['tipo'] == 'operario' else None, 'linea_id': q['id'] if q['tipo'] == 'modulo' else None,
                                       'defecto': d.defecto, 'accion': d.accion, 'fecha': d.fecha.isoformat(), 'observacion': d.observacion})
@@ -1019,3 +1004,156 @@ def pdf_reposicion(reposicion_id: str = Path(pattern=UUID_RE), token: str = Depe
         cab = _no_existe(repo.reposicion_cabecera(conn, reposicion_id), 'solicitud de reposición')
         return Response(content=tickets.solicitud_reposicion(repo.empresa_actual(conn), {**cab, **repo.reposicion(conn, reposicion_id)}), media_type='application/pdf',
                         headers={'Content-Disposition': f'inline; filename="reposicion_{cab["registro"]}.pdf"', 'Cache-Control': 'no-store'})
+
+
+
+def _quien_cosio(conn, codigo: str, ficha: int | None, cantidad: int) -> tuple[dict, dict]:
+    """Cupón (paquete y tramo) y quién lo cobró; si lo cobraron dos se exige la ficha; los defectos no pasan de lo cosido."""
+    leido = calculo.leer_cupon(codigo)
+    if leido is None:
+        raise ErrorNegocio(422, 'CODIGO', f'el código {codigo} está mal digitado: revise los números')
+    x = repo.cupon(conn, *leido)
+    if x is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', f'el cupón {tickets.legible(codigo)} no es de una orden abierta, o su paquete o tramo no existe')
+    quienes = repo.cosido_por(conn, x['paquete_id'], x['tramo'])
+    if not quienes:
+        raise ErrorNegocio(409, 'SIN_COBRO', f'el cupón {tickets.legible(codigo)} aún no está registrado: no se sabe quién lo cosió')
+    if ficha is None and len(quienes) > 1:
+        raise ErrorNegocio(422, 'DATOS', 'el cupón lo cobraron ' + ' y '.join(f"{q['nombre']} (ficha {q['ficha']})" for q in quienes) + ': indique la ficha')
+    q = quienes[0] if ficha is None else next((q for q in quienes if q['ficha'] == ficha), None)
+    if q is None:
+        raise ErrorNegocio(422, 'DATOS', f'la ficha {ficha} no cobró el cupón {tickets.legible(codigo)}')
+    if cantidad > q['cantidad'] - repo.defectos_de(conn, x['paquete_id'], x['tramo'], q['id']):
+        raise ErrorNegocio(422, 'DATOS', f"{q['nombre']} cosió {q['cantidad']} prendas de ese cupón: los defectos no pueden pasar de esa cantidad")
+    return x, q
+
+
+# ---- Bloque 4.7: auditoría del cliente, salida de prendas y factura (D-122) ----
+class DefectoCliente(Estricto):
+    codigo: str = Field(pattern=r'^[0-9]{10}$')
+    ficha: int | None = Field(default=None, ge=1, le=9999)
+    cantidad: int = Field(gt=0, le=100_000)
+    defecto: DEFECTO
+    accion: Literal['reproceso', 'segunda']
+    importe_cliente: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)   # lo que descuenta el cliente (P-67)
+
+
+class Auditoria(Estricto):
+    fecha: date
+    auditor: str = Field(min_length=1, max_length=80)
+    muestra: int = Field(gt=0, le=100_000)
+    resultado: Literal['aprobada', 'observada']
+    observacion: str | None = Field(default=None, min_length=1, max_length=300)
+    defectos: list[DefectoCliente] = Field(default=[], max_length=200)
+
+
+class LineaSalida(Estricto):
+    color: str = Field(min_length=1, max_length=40)
+    talla: str = Field(min_length=1, max_length=8)
+    cantidad: int = Field(gt=0, le=1_000_000)
+
+
+class Salida(Estricto):
+    guia: str = Field(pattern=r'^[A-Za-z0-9]{4}-[0-9]{1,8}$')
+    emisor: Literal['taller', 'cliente']
+    fecha: date
+    recibe: str | None = Field(default=None, min_length=1, max_length=80)
+    lineas: list[LineaSalida] = Field(min_length=1, max_length=400)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.guia = self.guia.upper()
+        for x in self.lineas:
+            x.color, x.talla = x.color.strip().upper(), x.talla.strip().upper()
+        if len({(x.color, x.talla) for x in self.lineas}) < len(self.lineas):
+            raise ValueError('cada color y talla va una sola vez')
+        return self
+
+
+class FacturaOrden(Estricto):
+    documento_id: str = Field(pattern=UUID_RE)
+    prendas: int = Field(gt=0, le=1_000_000)
+
+
+def _entrega(conn, orden_id: str) -> dict:
+    saldo = repo.saldo_salida(conn, orden_id)
+    for x in saldo:
+        x['por_despachar'] = x['utiles'] - x['despachadas']
+    f = repo.facturas(conn, orden_id)
+    return {'estado': repo.estado_orden(conn, orden_id), 'auditorias': repo.auditorias(conn, orden_id), 'salidas': [{k: v for k, v in s.items() if k != 'id'} for s in repo.salidas(conn, orden_id)],
+            'saldo': saldo, 'facturas': f, 'prendas': {'utiles': sum(x['utiles'] for x in saldo), 'despachadas': sum(x['despachadas'] for x in saldo),
+                                                       'facturadas': sum(x['prendas'] for x in f)}}
+
+
+@router.get('/ordenes/{orden_id}/entrega')
+def ver_entrega(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Auditorías del cliente, salidas de prendas, saldo por despachar por color y talla, y facturas de la orden."""
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        return _entrega(conn, orden_id)
+
+
+@router.post('/ordenes/{orden_id}/auditorias', status_code=201)
+def registrar_auditoria(d: Auditoria, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Resultado de la auditoría del cliente. Sus defectos quedan a cargo de quien cosió el cupón; si el cliente descuenta, ese
+    importe es el que la planilla descuenta al costurero (P-67). Aprobada: las prendas pueden salir; observada: a reproceso."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado not in ('en_proceso', 'en_auditoria', 'observada'):
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: la auditoría va con la costura en proceso u observada')
+        aid = repo.crear_auditoria(conn, orden_id, {'fecha': d.fecha.isoformat(), 'auditor': d.auditor, 'muestra': d.muestra, 'resultado': d.resultado, 'observacion': d.observacion})
+        for f in d.defectos:
+            x, q = _quien_cosio(conn, f.codigo, f.ficha, f.cantidad)
+            if x['orden_id'] != orden_id:
+                raise ErrorNegocio(422, 'DATOS', f'el cupón {tickets.legible(f.codigo)} es de la orden {x["orden"]}')
+            repo.registrar_defecto(conn, {'orden_id': orden_id, 'paquete_id': x['paquete_id'], 'tramo': x['tramo'], 'cantidad': f.cantidad,
+                                          'operario_id': q['id'] if q['tipo'] == 'operario' else None, 'linea_id': q['id'] if q['tipo'] == 'modulo' else None,
+                                          'defecto': f.defecto, 'accion': f.accion, 'fecha': d.fecha.isoformat(), 'observacion': f'Auditoría del cliente: {d.auditor}'[:200],
+                                          'origen': 'cliente', 'importe_cliente': f.importe_cliente, 'auditoria_id': aid})
+        repo.fijar_estado(conn, orden_id, d.resultado)
+        return _entrega(conn, orden_id)
+
+
+@router.post('/ordenes/{orden_id}/salidas', status_code=201)
+def registrar_salida(d: Salida, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Salida de prendas cuando el cliente las recoge: solo con la auditoría aprobada y sin pasar de las útiles por color y talla."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado != 'aprobada':
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: las prendas salen solo con la auditoría del cliente aprobada')
+        saldo = {(x['color'], x['talla']): x['utiles'] - x['despachadas'] for x in repo.saldo_salida(conn, orden_id)}
+        for x in d.lineas:
+            if (x.color, x.talla) not in saldo:
+                raise ErrorNegocio(422, 'DATOS', f'el color {x.color} talla {x.talla} no está en la orden')
+            if x.cantidad > saldo[(x.color, x.talla)]:
+                raise ErrorNegocio(422, 'DATOS', f'de {x.color} {x.talla} quedan {saldo[(x.color, x.talla)]} prendas por despachar')
+        repo.crear_salida(conn, orden_id, {'guia': d.guia, 'emisor': d.emisor, 'fecha': d.fecha.isoformat(), 'recibe': d.recibe}, [x.model_dump() for x in d.lineas])
+        if sum(saldo.values()) == sum(x.cantidad for x in d.lineas):
+            repo.fijar_estado(conn, orden_id, 'despachada')
+        return _entrega(conn, orden_id)
+
+
+@router.post('/ordenes/{orden_id}/facturas', status_code=201)
+def vincular_factura(d: FacturaOrden, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Vincula a la orden la factura del servicio registrada en Ventas, con las prendas que factura; facturado todo lo despachado, la orden queda facturada."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado not in ('aprobada', 'despachada'):
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: se factura lo despachado')
+        doc = repo.documento_venta(conn, d.documento_id)
+        o = repo.orden(conn, orden_id)
+        if doc is None or doc['tipo'] not in ('FV', 'BV') or doc['estado'] != 'confirmado':
+            raise ErrorNegocio(422, 'DATOS', 'el documento no es una factura o boleta de venta confirmada')
+        if doc['tercero_id'] != o['cliente_id']:
+            raise ErrorNegocio(422, 'DATOS', f"el comprobante {doc['registro']} no es del cliente {o['cliente']}")
+        e = _entrega(conn, orden_id)
+        libres = e['prendas']['despachadas'] - e['prendas']['facturadas']
+        if d.prendas > libres:
+            raise ErrorNegocio(422, 'DATOS', f'quedan {libres} prendas despachadas sin facturar')
+        repo.vincular_factura(conn, orden_id, d.documento_id, d.prendas)
+        if estado == 'despachada' and d.prendas == libres:
+            repo.fijar_estado(conn, orden_id, 'facturada')
+        return _entrega(conn, orden_id)

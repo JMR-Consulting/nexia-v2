@@ -95,3 +95,11 @@ def con_cupones(cliente, url: str, e: dict, t: str, cargas: str = '50') -> dict:
     for ficha, codigo in ((1, '0001001015'), (1, '0001002013'), (3, '0001001023')):
         cliente.post('/api/confeccion/cupones', headers=h, json={'ficha': ficha, 'codigo': codigo, 'fecha': '2026-11-20'})
     return o
+
+
+def aprobada(cliente, url: str, e: dict, t: str) -> dict:
+    """Orden con cupones (ver con_cupones) y auditoría del cliente aprobada: 74 prendas útiles (NEGRO S 24, NEGRO M 25, BLANCO L 25)."""
+    o = con_cupones(cliente, url, e, t)
+    cliente.post(f"/api/confeccion/ordenes/{o['id']}/auditorias", headers={'Authorization': f'Bearer {t}'},
+                 json={'fecha': '2026-11-25', 'auditor': 'María Torres', 'muestra': 20, 'resultado': 'aprobada'})
+    return o
