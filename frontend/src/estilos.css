@@ -159,3 +159,6 @@ table.matriz input { padding: 6px 8px; }
 .etiqueta.recibida { background: var(--azul-suave); color: var(--marino-2); }
 .etiqueta.en_auditoria, .etiqueta.observada { background: var(--oro-suave); color: #8a6700; }
 .etiqueta.aprobada, .etiqueta.facturada { background: var(--verde-suave); color: var(--verde); }
+.etiqueta.pendiente { background: var(--oro-suave); color: #8a6700; }
+.etiqueta.parcial { background: var(--azul-suave); color: var(--marino-2); }
+.etiqueta.atendida { background: var(--verde-suave); color: var(--verde); }

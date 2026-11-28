@@ -914,3 +914,108 @@ def registrar_ajuste(d: AjusteNuevo, token: str = Depends(token_actual)):
             raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no trabaja a destajo: sus adelantos y descuentos van en la planilla general")
         return repo.crear_ajuste(conn, {'operario_id': o['id'], 'tipo': d.tipo, 'motivo': d.motivo or 'adelanto', 'fecha': d.fecha.isoformat(),
                                         'importe': d.importe, 'detalle': d.detalle})
+
+
+# ---- Bloque 4.3c: reposición de piezas (D-121) ----
+class LineaReposicion(Estricto):
+    paquete: int = Field(ge=1, le=999)
+    pieza: str = Field(min_length=1, max_length=30)
+    motivo: Literal['fallada', 'faltante']
+    cantidad: int = Field(gt=0, le=100_000)
+
+
+class ReposicionNueva(Estricto):
+    fecha: date
+    observacion: str | None = Field(default=None, min_length=1, max_length=300)
+    lineas: list[LineaReposicion] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        for x in self.lineas:
+            x.pieza = x.pieza.strip().upper()
+        if len({(x.paquete, x.pieza, x.motivo) for x in self.lineas}) < len(self.lineas):
+            raise ValueError('cada paquete, pieza y motivo va una sola vez')
+        return self
+
+
+class LlegadaReposicion(Estricto):
+    linea: int = Field(ge=1, le=500)
+    cantidad: int = Field(gt=0, le=100_000)
+
+
+class EntregaReposicion(Estricto):
+    guia: str = Field(pattern=r'^[A-Za-z0-9]{4}-[0-9]{1,8}$')
+    fecha: date
+    lineas: list[LlegadaReposicion] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.guia = self.guia.upper()
+        if len({x.linea for x in self.lineas}) < len(self.lineas):
+            raise ValueError('cada línea va una sola vez')
+        return self
+
+
+ABIERTA = ('recibida', 'en_proceso', 'en_auditoria', 'observada')
+
+
+@router.post('/ordenes/{orden_id}/reposiciones', status_code=201)
+def pedir_reposicion(d: ReposicionNueva, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Pide al cliente la reposición de piezas falladas en la recepción o faltantes detectadas después; la faltante resta del paquete en el acto."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado not in ABIERTA:
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: no pide reposiciones')
+        paq = repo.paquetes_orden(conn, orden_id)
+        pedidas = {}
+        lineas = []
+        for x in d.lineas:
+            p = paq.get(x.paquete)
+            if p is None:
+                raise ErrorNegocio(422, 'DATOS', f'el paquete {x.paquete} no es de esta orden')
+            if x.motivo == 'fallada':
+                pedidas[x.paquete] = pedidas.get(x.paquete, 0) + x.cantidad
+                libre = p['falladas'] - p['falladas_pedidas'] - pedidas[x.paquete] + x.cantidad
+                if x.cantidad > libre:
+                    raise ErrorNegocio(422, 'DATOS', f'el paquete {x.paquete} tiene {libre} prendas falladas sin pedir')
+            elif x.cantidad > p['recibidas'] - p['falladas'] - p['faltantes']:
+                raise ErrorNegocio(422, 'DATOS', f"el paquete {x.paquete} tiene {p['recibidas'] - p['falladas'] - p['faltantes']} prendas útiles: no pueden faltar más")
+            else:
+                p['faltantes'] += x.cantidad
+            lineas.append({'p': p['id'], 'pieza': x.pieza, 'motivo': x.motivo, 'cantidad': x.cantidad})
+        rid = repo.crear_reposicion(conn, orden_id, d.fecha.isoformat(), d.observacion, lineas)
+        return {**repo.reposicion_cabecera(conn, rid), **repo.reposicion(conn, rid)}
+
+
+@router.get('/ordenes/{orden_id}/reposiciones')
+def ver_reposiciones(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        return repo.reposiciones(conn, orden_id)
+
+
+@router.post('/reposiciones/{reposicion_id}/entregas', status_code=201)
+def recibir_reposicion(d: EntregaReposicion, reposicion_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Llegada de piezas repuestas con la guía del cliente: suma a las prendas útiles de cada paquete."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        cab = _no_existe(repo.reposicion_cabecera(conn, reposicion_id), 'solicitud de reposición')
+        lineas = repo.lineas_reposicion(conn, reposicion_id)
+        for x in d.lineas:
+            ln = lineas.get(x.linea)
+            if ln is None:
+                raise ErrorNegocio(422, 'DATOS', f'la línea {x.linea} no es de la solicitud {cab["registro"]}')
+            if x.cantidad > ln['solicitada'] - ln['recibida']:
+                raise ErrorNegocio(422, 'DATOS', f"a la línea {x.linea} le faltan {ln['solicitada'] - ln['recibida']} piezas")
+        repo.recibir_reposicion(conn, reposicion_id, d.guia, d.fecha.isoformat(), [{'linea': x.linea, 'cantidad': x.cantidad, 'paquete_id': lineas[x.linea]['paquete_id']} for x in d.lineas])
+        return {**cab, **repo.reposicion(conn, reposicion_id)}
+
+
+@router.get('/reposiciones/{reposicion_id}/pdf')
+def pdf_reposicion(reposicion_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Solicitud de reposición en PDF para enviarla al cliente."""
+    with transaccion(token) as conn:
+        cab = _no_existe(repo.reposicion_cabecera(conn, reposicion_id), 'solicitud de reposición')
+        return Response(content=tickets.solicitud_reposicion(repo.empresa_actual(conn), {**cab, **repo.reposicion(conn, reposicion_id)}), media_type='application/pdf',
+                        headers={'Content-Disposition': f'inline; filename="reposicion_{cab["registro"]}.pdf"', 'Cache-Control': 'no-store'})

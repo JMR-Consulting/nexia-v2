@@ -357,6 +357,7 @@ export function OrdenServicioDetalle({ id, ir }) {
             <tr className="total"><td>Total</td>{tallas.map((t) => <td key={t} className="n">{colores.reduce((s, c) => s + q(c, t), 0).toLocaleString('es-PE')}</td>)}<td className="n">{o.prendas.toLocaleString('es-PE')}</td></tr></tbody></table>
       </div>
       <RecepcionesOrden o={o} ir={ir} />
+      <ReposicionesOrden o={o} />
       <TramosOrden o={o} />
       <AviosOrden o={o} />
       <h3>Cotización al registrar</h3>
@@ -425,9 +426,9 @@ function RecepcionesOrden({ o, ir }) {
       <div className="tarjeta">
         <h3 className="titulo-bloque">Prendas: pedido contra recibido</h3>
         <table className="matriz"><thead><tr><th>Color</th><th>Talla</th><th className="n">Pedido</th><th className="n">Según guía</th><th className="n">Recibidas</th>
-          <th className="n">Falladas</th><th className="n">Útiles</th><th className="n">Diferencia</th></tr></thead>
+          <th className="n">Falladas</th><th className="n">Faltantes</th><th className="n">Repuestas</th><th className="n">Útiles</th><th className="n">Diferencia</th></tr></thead>
           <tbody>{c.prendas.map((x) => <tr key={x.color + x.talla}><td>{x.color}</td><td>{x.talla}</td><td className="n">{cant(x.pedido)}</td><td className="n">{cant(x.guia)}</td>
-            <td className="n">{cant(x.recibidas)}</td><td className="n">{cant(x.falladas)}</td><td className="n"><b>{cant(x.utiles)}</b></td><td className="n">{dif(x.diferencia)}</td></tr>)}</tbody></table>
+            <td className="n">{cant(x.recibidas)}</td><td className="n">{cant(x.falladas)}</td><td className="n">{cant(x.faltantes)}</td><td className="n">{cant(x.repuestas)}</td><td className="n"><b>{cant(x.utiles)}</b></td><td className="n">{dif(x.diferencia)}</td></tr>)}</tbody></table>
       </div>
       {c.avios.length > 0 && (
         <div className="tarjeta">
@@ -864,6 +865,82 @@ export function PlanillaDetalle({ id, ir }) {
       </Encabezado>
       <Error error={err} />
       <Tabla filas={p.lineas} columnas={COLS_PLANILLA} />
+    </>
+  )
+}
+
+// ---- Bloque 4.3c: reposición de piezas (D-121) ----
+const PIEZAS = ['DELANTERO', 'ESPALDA', 'MANGA', 'CUELLO', 'PUÑO', 'BOLSILLO', 'PRETINA', 'CAPUCHA', 'TAPETA', 'BOTAPIE']
+
+function ReposicionesOrden({ o }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/reposiciones`, null, [o.id])
+  const recep = useDatos(`/confeccion/ordenes/${o.id}/recepciones`, null, [o.id]).datos
+  const [nueva, setNueva] = useState(null)
+  const [llegada, setLlegada] = useState(null)
+  const [err, setErr] = useState(null)
+  const paquetes = (recep?.recepciones || []).flatMap((r) => r.paquetes)
+  if (!datos) return <Error error={error} />
+  const abierta = ['recibida', 'en_proceso', 'en_auditoria', 'observada'].includes(o.estado)
+  const fila = () => ({ paquete: paquetes[0]?.numero || '', pieza: '', motivo: 'faltante', cantidad: '' })
+  const pedir = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      await api(`/confeccion/ordenes/${o.id}/reposiciones`, { metodo: 'POST', cuerpo: { fecha: nueva.fecha, ...(nueva.observacion ? { observacion: nueva.observacion } : {}),
+        lineas: nueva.lineas.map((l) => ({ paquete: Number(l.paquete), pieza: l.pieza, motivo: l.motivo, cantidad: Number(l.cantidad) })) } })
+      setNueva(null); cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const recibir = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      await api(`/confeccion/reposiciones/${llegada.id}/entregas`, { metodo: 'POST', cuerpo: { guia: llegada.guia, fecha: llegada.fecha,
+        lineas: Object.entries(llegada.cant).filter(([, v]) => Number(v) > 0).map(([linea, v]) => ({ linea: Number(linea), cantidad: Number(v) })) } })
+      setLlegada(null); cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const setL = (i, k, v) => setNueva({ ...nueva, lineas: nueva.lineas.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })
+  return (
+    <>
+      <Encabezado titulo="Reposición de piezas" descripcion="Piezas falladas en la recepción o faltantes detectadas al coser que se piden al cliente. La faltante resta del paquete en el acto; la pieza repuesta vuelve a sumar.">
+        {abierta && !nueva && paquetes.length > 0 && <button onClick={() => setNueva({ fecha: hoyLocal(), observacion: '', lineas: [fila()] })}>+ Pedir reposición</button>}
+      </Encabezado>
+      <Error error={err} />
+      <datalist id="piezas">{PIEZAS.map((p) => <option key={p} value={p} />)}</datalist>
+      {nueva && (
+        <form className="tarjeta" onSubmit={pedir}>
+          <div className="fila"><label>Fecha<input type="date" value={nueva.fecha} onChange={(e) => setNueva({ ...nueva, fecha: e.target.value })} /></label>
+            <label style={{ flex: 3 }}>Observación<input value={nueva.observacion} onChange={(e) => setNueva({ ...nueva, observacion: e.target.value })} /></label></div>
+          {nueva.lineas.map((l, i) => (
+            <div className="fila" key={i}>
+              <label>Paquete<select value={l.paquete} onChange={(e) => setL(i, 'paquete', e.target.value)}>{paquetes.map((p) => <option key={p.numero} value={p.numero}>N.° {p.numero} · {p.color} {p.talla}</option>)}</select></label>
+              <label>Pieza<input required list="piezas" value={l.pieza} placeholder="MANGA" onChange={(e) => setL(i, 'pieza', e.target.value.toUpperCase())} /></label>
+              <label>Motivo<select value={l.motivo} onChange={(e) => setL(i, 'motivo', e.target.value)}><option value="faltante">Faltante</option><option value="fallada">Fallada en la recepción</option></select></label>
+              <label style={{ maxWidth: 120 }}>Cantidad<input required value={l.cantidad} onChange={(e) => setL(i, 'cantidad', e.target.value)} /></label>
+              {nueva.lineas.length > 1 && <button type="button" className="peligro" onClick={() => setNueva({ ...nueva, lineas: nueva.lineas.filter((_, j) => j !== i) })}>Quitar</button>}
+            </div>))}
+          <div className="acciones"><button type="button" className="secundario" onClick={() => setNueva({ ...nueva, lineas: [...nueva.lineas, fila()] })}>+ Agregar pieza</button>
+            <button>Registrar solicitud</button><button type="button" className="secundario" onClick={() => setNueva(null)}>Cancelar</button></div>
+        </form>
+      )}
+      {datos.map((r) => (
+        <div className="tarjeta" key={r.id}>
+          <div className="fila" style={{ justifyContent: 'space-between' }}>
+            <h3 className="titulo-bloque" style={{ margin: 0 }}>{r.registro} · {r.fecha} <Etiqueta valor={r.estado} /></h3>
+            <div className="acciones"><button type="button" className="secundario" onClick={() => descargar(`/confeccion/reposiciones/${r.id}/pdf`).catch(setErr)}>PDF para el cliente</button>
+              {r.estado !== 'atendida' && <button type="button" onClick={() => setLlegada({ id: r.id, guia: '', fecha: hoyLocal(), cant: {} })}>Registrar llegada</button>}</div></div>
+          <table className="matriz"><thead><tr><th>Paquete</th><th>Color y talla</th><th>Pieza</th><th>Motivo</th><th className="n">Solicitada</th><th className="n">Recibida</th><th className="n">Pendiente</th>
+            {llegada?.id === r.id && <th className="n">Llega ahora</th>}</tr></thead>
+            <tbody>{r.lineas.map((l) => <tr key={l.linea}><td>{l.paquete}</td><td>{l.color} · {l.talla}</td><td>{l.pieza}</td><td>{l.motivo}</td>
+              <td className="n">{l.solicitada}</td><td className="n">{l.recibida}</td><td className="n"><b>{l.pendiente}</b></td>
+              {llegada?.id === r.id && <td className="n">{l.pendiente > 0 && <input style={{ width: 80, textAlign: 'right' }} value={llegada.cant[l.linea] || ''} placeholder="0"
+                onChange={(e) => setLlegada({ ...llegada, cant: { ...llegada.cant, [l.linea]: e.target.value } })} />}</td>}</tr>)}</tbody></table>
+          {r.entregas.length > 0 && <p className="nota">Llegadas: {r.entregas.map((x) => `guía ${x.guia} (${x.fecha})`).join(' · ')}</p>}
+          {llegada?.id === r.id && <form className="fila" onSubmit={recibir} style={{ marginTop: 10 }}>
+            <label>Guía del cliente<input required value={llegada.guia} placeholder="EG01-77" onChange={(e) => setLlegada({ ...llegada, guia: e.target.value.toUpperCase() })} /></label>
+            <label>Fecha<input type="date" value={llegada.fecha} onChange={(e) => setLlegada({ ...llegada, fecha: e.target.value })} /></label>
+            <button>Registrar llegada</button><button type="button" className="secundario" onClick={() => setLlegada(null)}>Cancelar</button></form>}
+        </div>
+      ))}
     </>
   )
 }

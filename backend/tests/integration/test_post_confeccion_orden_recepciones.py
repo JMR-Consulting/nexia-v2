@@ -24,9 +24,9 @@ def test_registra_la_guia_del_cliente_con_paquetes_y_avios_y_controla_lo_recibid
         'avios': [{'item_id': o['boton'], 'codigo': 'BOT-18', 'descripcion': 'Botón 18L', 'unidad': 'NIU', 'cantidad_guia': '3000.0000', 'recibida': '2900.0000'},
                   {'item_id': o['hilo'], 'codigo': 'HIL-NEG', 'descripcion': 'Hilo poliéster negro 40/2', 'unidad': 'NIU', 'cantidad_guia': '21.0000', 'recibida': '21.0000'}]}
     assert x['control'] == {'prendas': [
-        {'color': 'BLANCO', 'talla': 'L', 'pedido': 200, 'guia': 0, 'recibidas': 0, 'falladas': 0, 'utiles': 0, 'diferencia': -200},
-        {'color': 'NEGRO', 'talla': 'S', 'pedido': 300, 'guia': 300, 'recibidas': 300, 'falladas': 4, 'utiles': 296, 'diferencia': -4},
-        {'color': 'NEGRO', 'talla': 'M', 'pedido': 500, 'guia': 500, 'recibidas': 498, 'falladas': 0, 'utiles': 498, 'diferencia': -2}], 'avios': [
+        {'color': 'BLANCO', 'talla': 'L', 'pedido': 200, 'guia': 0, 'recibidas': 0, 'falladas': 0, 'faltantes': 0, 'repuestas': 0, 'utiles': 0, 'diferencia': -200},
+        {'color': 'NEGRO', 'talla': 'S', 'pedido': 300, 'guia': 300, 'recibidas': 300, 'falladas': 4, 'faltantes': 0, 'repuestas': 0, 'utiles': 296, 'diferencia': -4},
+        {'color': 'NEGRO', 'talla': 'M', 'pedido': 500, 'guia': 500, 'recibidas': 498, 'falladas': 0, 'faltantes': 0, 'repuestas': 0, 'utiles': 498, 'diferencia': -2}], 'avios': [
         {'item_id': o['boton'], 'codigo': 'BOT-18', 'descripcion': 'Botón 18L', 'unidad': 'NIU', 'consumo': '3.0000', 'merma': '0.00', 'esperado': '3000.0000',
          'guia': '3000.0000', 'recibido': '2900.0000', 'diferencia': '-100.0000'},
         {'item_id': o['hilo'], 'codigo': 'HIL-NEG', 'descripcion': 'Hilo poliéster negro 40/2', 'unidad': 'NIU', 'consumo': '0.0200', 'merma': '5.00', 'esperado': '21.0000',

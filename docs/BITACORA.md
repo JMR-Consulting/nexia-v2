@@ -450,3 +450,10 @@
 - Hecho: contrato v0.7; migración 0018 (DDL v0.26, diccionario v0.26); planilla con vista previa, cierre único, saldo negativo a la semana siguiente, módulos repartidos por horas netos de sus defectos; adelantos y descuentos; boletas en PDF; pantalla. Corregido en el recorrido: los descuentos en cero se mostraban como «S/ -0.00».
 - Pruebas adaptadas (documentado): permiso nuevo del contador en test_get_seguridad_roles y test_get_auth_sesion; equivalencia con DDL v0.26. Nuevas: 26. Backend 655 de 655.
 - Sigue: 4.7 (auditoría del cliente, guía de salida y factura con detracción; los descuentos del cliente pasarán solos a la planilla).
+
+## 2026-11-28 · Confección bloque 4.3c: reposición de piezas (D-121)
+
+- Pablo: los talleres no suelen tener las piezas completas y piden reposición; las prendas se aprueban con la auditoría del cliente y luego el cliente las recoge.
+- Hecho: contrato v0.8; migración 0019 (DDL v0.27, diccionario v0.27); solicitud de reposición, llegada con guía, efecto en prendas útiles en todo el taller, PDF para el cliente, pantalla en el detalle de la orden.
+- Pruebas adaptadas (documentado): el control de lo recibido trae faltantes y repuestas (test_post_confeccion_orden_recepciones); equivalencia con DDL v0.27. Nuevas: 17. Backend 672 de 672.
+- Sigue: 4.7, pendiente de la respuesta de Pablo sobre Ventas en la edición Confección (P-36).

@@ -99,3 +99,50 @@ def boletas(empresa: dict, p: dict) -> bytes:
         lienzo.drawCentredString(x1 - 39 * mm, y - alto_b + 13 * mm, 'Recibí conforme')
     lienzo.save()
     return buf.getvalue()
+
+
+def solicitud_reposicion(empresa: dict, r: dict) -> bytes:
+    """Solicitud de reposición de piezas al cliente (D-121): una hoja A4 con las piezas por paquete, color y talla."""
+    buf = io.BytesIO()
+    lienzo = Canvas(buf, pagesize=A4)
+    lienzo.setTitle(f"Reposición {r['registro']}")
+    ancho, alto = A4
+    x0, x1, y = MARGEN, ancho - MARGEN, alto - MARGEN
+    lienzo.setFont('Helvetica-Bold', 13)
+    lienzo.drawString(x0, y - 6 * mm, empresa['razon_social'])
+    lienzo.setFont('Helvetica', 9)
+    lienzo.drawString(x0, y - 11 * mm, f"RUC {empresa['ruc']}")
+    lienzo.setFont('Helvetica-Bold', 12)
+    lienzo.drawRightString(x1, y - 6 * mm, f"Solicitud de reposición de piezas {r['registro']}")
+    lienzo.setFont('Helvetica', 9)
+    lienzo.drawRightString(x1, y - 11 * mm, f"Fecha {r['fecha']}")
+    y -= 22 * mm
+    for t in (f"Cliente: {r['cliente']} (RUC {r['ruc']})", f"Orden de servicio {r['orden']}" + (f" · pedido {r['referencia']}" if r['referencia'] else '') + f" · modelo {r['modelo']} {r['modelo_nombre']}"):
+        lienzo.drawString(x0, y, t); y -= 5 * mm
+    if r['observacion']:
+        lienzo.drawString(x0, y, f"Observación: {r['observacion'][:110]}"); y -= 5 * mm
+    y -= 4 * mm
+    cols = [(x0, 'Paquete'), (x0 + 22 * mm, 'Color'), (x0 + 62 * mm, 'Talla'), (x0 + 80 * mm, 'Pieza'), (x0 + 120 * mm, 'Motivo')]
+    lienzo.setFont('Helvetica-Bold', 9)
+    for cx, t in cols:
+        lienzo.drawString(cx, y, t)
+    lienzo.drawRightString(x1 - 25 * mm, y, 'Solicitada'); lienzo.drawRightString(x1, y, 'Pendiente')
+    lienzo.line(x0, y - 2 * mm, x1, y - 2 * mm)
+    lienzo.setFont('Helvetica', 9)
+    for ln in r['lineas']:
+        y -= 6 * mm
+        if y < MARGEN + 30 * mm:
+            lienzo.showPage(); y = alto - MARGEN; lienzo.setFont('Helvetica', 9)
+        for (cx, _), v in zip(cols, (str(ln['paquete']), ln['color'], ln['talla'], ln['pieza'], 'Fallada en la recepción' if ln['motivo'] == 'fallada' else 'Faltante')):
+            lienzo.drawString(cx, y, v[:24])
+        lienzo.drawRightString(x1 - 25 * mm, y, str(ln['solicitada'])); lienzo.drawRightString(x1, y, str(ln['pendiente']))
+    y -= 8 * mm
+    lienzo.setFont('Helvetica-Bold', 10)
+    lienzo.drawRightString(x1, y, f"Total pendiente: {sum(x['pendiente'] for x in r['lineas'])} piezas")
+    lienzo.setFont('Helvetica', 9)
+    lienzo.line(x0, MARGEN + 15 * mm, x0 + 70 * mm, MARGEN + 15 * mm)
+    lienzo.drawCentredString(x0 + 35 * mm, MARGEN + 10 * mm, 'Taller')
+    lienzo.line(x1 - 70 * mm, MARGEN + 15 * mm, x1, MARGEN + 15 * mm)
+    lienzo.drawCentredString(x1 - 35 * mm, MARGEN + 10 * mm, 'Recibí (cliente)')
+    lienzo.save()
+    return buf.getvalue()

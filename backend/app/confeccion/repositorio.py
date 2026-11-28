@@ -245,8 +245,9 @@ def recepciones(conn: Connection, orden_id: str) -> list[dict]:
 def control_prendas(conn: Connection, orden_id: str) -> list[dict]:
     return filas(conn, """SELECT l.color, l.talla, l.cantidad AS pedido, coalesce(sum(p.cantidad_guia), 0)::int AS guia,
                                  coalesce(sum(p.recibidas), 0)::int AS recibidas, coalesce(sum(p.falladas), 0)::int AS falladas,
-                                 coalesce(sum(p.recibidas - p.falladas), 0)::int AS utiles,
-                                 (coalesce(sum(p.recibidas - p.falladas), 0) - l.cantidad)::int AS diferencia
+                                 coalesce(sum(p.faltantes), 0)::int AS faltantes, coalesce(sum(p.repuestas), 0)::int AS repuestas,
+                                 coalesce(sum(p.recibidas - p.falladas - p.faltantes + p.repuestas), 0)::int AS utiles,
+                                 (coalesce(sum(p.recibidas - p.falladas - p.faltantes + p.repuestas), 0) - l.cantidad)::int AS diferencia
                           FROM conf_orden_linea l LEFT JOIN conf_paquete p ON p.empresa_id = l.empresa_id AND p.orden_id = l.documento_id
                                AND p.color = l.color AND p.talla = l.talla
                           JOIN conf_orden c ON c.empresa_id = l.empresa_id AND c.documento_id = l.documento_id
@@ -307,8 +308,8 @@ def con_avance(conn: Connection, orden_id: str) -> bool:
 
 
 def paquetes_ticket(conn: Connection, orden_id: str) -> list[dict]:
-    return filas(conn, """SELECT numero, color, talla, recibidas - falladas AS cantidad FROM conf_paquete
-                          WHERE orden_id = CAST(:o AS uuid) AND recibidas > falladas ORDER BY numero""", o=orden_id)
+    return filas(conn, """SELECT numero, color, talla, recibidas - falladas - faltantes + repuestas AS cantidad FROM conf_paquete
+                          WHERE orden_id = CAST(:o AS uuid) AND recibidas - falladas - faltantes + repuestas > 0 ORDER BY numero""", o=orden_id)
 
 
 def numero_orden(conn: Connection, orden_id: str) -> int:
@@ -326,7 +327,7 @@ def cobrador(conn: Connection, ficha: int) -> dict | None:
 def cupon(conn: Connection, orden: int, paquete: int, tramo: int) -> dict | None:
     """Orden abierta más reciente cuyo número termina en esos 4 dígitos; con su paquete y su tramo, bloqueado el paquete."""
     return fila(conn, """SELECT o.documento_id::text AS orden_id, d.serie || '-' || d.numero AS orden, o.estado, o.sistema,
-                                p.id::text AS paquete_id, p.numero AS paquete, p.color, p.talla, p.recibidas - p.falladas AS utiles,
+                                p.id::text AS paquete_id, p.numero AS paquete, p.color, p.talla, p.recibidas - p.falladas - p.faltantes + p.repuestas AS utiles,
                                 t.numero AS tramo, t.nombre AS tramo_nombre, t.minutos, t.tarifa
                          FROM conf_orden o JOIN documento d ON d.empresa_id = o.empresa_id AND d.id = o.documento_id
                          JOIN conf_paquete p ON p.empresa_id = o.empresa_id AND p.orden_id = o.documento_id AND p.numero = :p
@@ -397,7 +398,7 @@ def destajo_modulos(conn: Connection, desde: str, hasta: str) -> list[dict]:
 def liquidacion_avios(conn: Connection, orden_id: str) -> list[dict]:
     """Por avío: recibido − consumo estándar (útiles × consumo) − merma permitida = saldo a devolver, contra lo devuelto. Un saldo negativo es
     avío que el cliente no envió completo: no se devuelve nada y la diferencia se mide contra cero."""
-    return filas(conn, """WITH o AS (SELECT c.documento_id, c.modelo_id, (SELECT coalesce(sum(p.recibidas - p.falladas), 0) FROM conf_paquete p
+    return filas(conn, """WITH o AS (SELECT c.documento_id, c.modelo_id, (SELECT coalesce(sum(p.recibidas - p.falladas - p.faltantes + p.repuestas), 0) FROM conf_paquete p
                                                                           WHERE p.orden_id = c.documento_id) AS utiles
                                     FROM conf_orden c WHERE c.documento_id = CAST(:o AS uuid)),
                                r AS (SELECT a.item_id, sum(a.recibida) AS recibido FROM conf_recepcion_avio a JOIN conf_recepcion x
@@ -617,3 +618,71 @@ def planilla(conn: Connection, i: str) -> dict | None:
 
 def empresa_actual(conn: Connection) -> dict:
     return fila(conn, 'SELECT ruc, razon_social FROM empresa WHERE id = app_empresa_id()')
+
+
+# ---- Bloque 4.3c: reposición de piezas (D-121) ----
+def paquetes_orden(conn: Connection, orden_id: str) -> dict[int, dict]:
+    """Paquetes de la orden, bloqueados, con lo ya pedido por piezas falladas."""
+    return {r['numero']: r for r in filas(conn, """SELECT p.id::text AS id, p.numero, p.color, p.talla, p.recibidas, p.falladas, p.faltantes, p.repuestas,
+        coalesce((SELECT sum(l.solicitada) FROM conf_reposicion_linea l WHERE l.empresa_id = p.empresa_id AND l.paquete_id = p.id AND l.motivo = 'fallada'), 0)::int AS falladas_pedidas
+        FROM conf_paquete p WHERE p.orden_id = CAST(:o AS uuid) ORDER BY p.numero FOR UPDATE""", o=orden_id)}
+
+
+def crear_reposicion(conn: Connection, orden_id: str, fecha: str, observacion: str | None, lineas: list[dict]) -> str:
+    cliente = valor(conn, 'SELECT cliente_id::text FROM conf_orden WHERE documento_id = CAST(:o AS uuid)', o=orden_id)
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:c AS uuid) FROM tipo_documento WHERE codigo = 'SRP' RETURNING id::text""",
+                  f=fecha, c=cliente)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'SRP')", d=doc)
+    valor(conn, """INSERT INTO conf_reposicion (empresa_id, documento_id, orden_id, fecha, observacion)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:o AS uuid), CAST(:f AS date), :obs) RETURNING documento_id""", d=doc, o=orden_id, f=fecha, obs=observacion)
+    for n, x in enumerate(lineas, 1):
+        valor(conn, """INSERT INTO conf_reposicion_linea (empresa_id, reposicion_id, linea, paquete_id, pieza, motivo, solicitada)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), :n, CAST(:p AS uuid), :pieza, :motivo, :cantidad) RETURNING linea""", d=doc, n=n, **x)
+        if x['motivo'] == 'faltante':
+            valor(conn, 'UPDATE conf_paquete SET faltantes = faltantes + :c WHERE id = CAST(:p AS uuid) RETURNING faltantes', c=x['cantidad'], p=x['p'])
+    return doc
+
+
+def reposiciones(conn: Connection, orden_id: str) -> list[dict]:
+    rs = filas(conn, """SELECT r.documento_id::text AS id, d.serie || '-' || d.numero AS registro, r.fecha::text AS fecha, r.observacion
+                        FROM conf_reposicion r JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.documento_id
+                        WHERE r.orden_id = CAST(:o AS uuid) ORDER BY r.fecha, d.numero""", o=orden_id)
+    for r in rs:
+        r.update(reposicion(conn, r['id']))
+    return rs
+
+
+def reposicion(conn: Connection, rid: str) -> dict:
+    lineas = filas(conn, """SELECT l.linea, p.numero AS paquete, p.color, p.talla, l.pieza, l.motivo, l.solicitada, l.recibida, l.solicitada - l.recibida AS pendiente
+                            FROM conf_reposicion_linea l JOIN conf_paquete p ON p.empresa_id = l.empresa_id AND p.id = l.paquete_id
+                            WHERE l.reposicion_id = CAST(:r AS uuid) ORDER BY l.linea""", r=rid)
+    entregas = filas(conn, "SELECT guia, fecha::text AS fecha FROM conf_reposicion_entrega WHERE reposicion_id = CAST(:r AS uuid) ORDER BY fecha, guia", r=rid)
+    pendiente = sum(x['pendiente'] for x in lineas)
+    estado = 'atendida' if pendiente == 0 else ('parcial' if any(x['recibida'] for x in lineas) else 'pendiente')
+    return {'estado': estado, 'lineas': lineas, 'entregas': entregas}
+
+
+def reposicion_cabecera(conn: Connection, rid: str) -> dict | None:
+    return fila(conn, """SELECT r.documento_id::text AS id, r.orden_id::text AS orden_id, d.serie || '-' || d.numero AS registro, r.fecha::text AS fecha, r.observacion,
+                                od.serie || '-' || od.numero AS orden, t.nombre AS cliente, t.numero_documento AS ruc, m.codigo AS modelo, m.nombre AS modelo_nombre, o.referencia
+                         FROM conf_reposicion r JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.documento_id
+                         JOIN conf_orden o ON o.empresa_id = r.empresa_id AND o.documento_id = r.orden_id
+                         JOIN documento od ON od.empresa_id = o.empresa_id AND od.id = o.documento_id
+                         JOIN tercero t ON t.empresa_id = o.empresa_id AND t.id = o.cliente_id
+                         JOIN conf_modelo m ON m.empresa_id = o.empresa_id AND m.id = o.modelo_id
+                         WHERE r.documento_id = CAST(:r AS uuid)""", r=rid)
+
+
+def lineas_reposicion(conn: Connection, rid: str) -> dict[int, dict]:
+    return {r['linea']: r for r in filas(conn, """SELECT linea, paquete_id::text AS paquete_id, solicitada, recibida FROM conf_reposicion_linea
+                                                   WHERE reposicion_id = CAST(:r AS uuid) ORDER BY linea FOR UPDATE""", r=rid)}
+
+
+def recibir_reposicion(conn: Connection, rid: str, guia: str, fecha: str, lineas: list[dict]) -> None:
+    valor(conn, """INSERT INTO conf_reposicion_entrega (empresa_id, reposicion_id, guia, fecha) VALUES (app_empresa_id(), CAST(:r AS uuid), :g, CAST(:f AS date))
+                   RETURNING id""", r=rid, g=guia, f=fecha)
+    for x in lineas:
+        valor(conn, """UPDATE conf_reposicion_linea SET recibida = recibida + :c WHERE reposicion_id = CAST(:r AS uuid) AND linea = :l RETURNING linea""",
+              c=x['cantidad'], r=rid, l=x['linea'])
+        valor(conn, 'UPDATE conf_paquete SET repuestas = repuestas + :c WHERE id = CAST(:p AS uuid) RETURNING repuestas', c=x['cantidad'], p=x['paquete_id'])
