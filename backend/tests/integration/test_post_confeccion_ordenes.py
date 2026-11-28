@@ -19,7 +19,7 @@ def test_registra_la_orden_con_su_matriz_cotizacion_y_objeto_de_costo(cliente, u
         'registro': 'OSC-1', 'estado': 'registrada', 'cliente_id': c, 'cliente': 'Exportadora S.A.C.', 'modelo_id': m, 'modelo': 'POLO-B01', 'modelo_nombre': 'Polo básico',
         'referencia': 'PO-4512', 'precio': '1.3000', 'fecha_recepcion': '2026-11-28', 'fecha_entrega': '2026-12-12', 'prendas': 1000, 'minutos_prenda': '3.200',
         'destajo_prenda': '0.4500', 'costo_minuto': '0.2500', 'eficiencia': '80.00', 'costo_prenda': '1.0000',
-        'lineas': [{'color': 'BLANCO', 'talla': 'L', 'cantidad': 200}, {'color': 'NEGRO', 'talla': 'M', 'cantidad': 500}, {'color': 'NEGRO', 'talla': 'S', 'cantidad': 300}]}
+        'lineas': [{'color': 'BLANCO', 'talla': 'L', 'cantidad': 200}, {'color': 'NEGRO', 'talla': 'S', 'cantidad': 300}, {'color': 'NEGRO', 'talla': 'M', 'cantidad': 500}]}
     assert (o['cotizacion']['margen_pct'], o['cotizacion']['detraccion']) == ('23.08', '153.40')
     assert ejecutar(url_admin_bd, """SELECT t.codigo, oc.codigo, oc.estado, oc.referencia_id::text FROM objeto_costo oc JOIN tipo_objeto_costo t ON t.id = oc.tipo_id
                                      WHERE oc.id = %s""", (o['objeto_costo_id'],)) == [('orden_recibida', 'OSC-1', 'abierto', o['id'])]

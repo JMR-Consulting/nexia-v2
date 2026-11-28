@@ -164,5 +164,98 @@ def ordenes(conn: Connection, estado: str | None) -> list[dict]:
 def orden(conn: Connection, i: str) -> dict | None:
     o = fila(conn, ORDEN + ' WHERE o.documento_id = CAST(:i AS uuid)', i=i)
     if o:
-        o['lineas'] = filas(conn, 'SELECT color, talla, cantidad FROM conf_orden_linea WHERE documento_id = CAST(:i AS uuid) ORDER BY color, talla', i=i)
+        o['lineas'] = filas(conn, """SELECT l.color, l.talla, l.cantidad FROM conf_orden_linea l JOIN conf_orden c ON c.empresa_id = l.empresa_id AND c.documento_id = l.documento_id
+                                   JOIN conf_modelo m ON m.empresa_id = c.empresa_id AND m.id = c.modelo_id
+                                   WHERE l.documento_id = CAST(:i AS uuid) ORDER BY l.color, array_position(m.tallas, l.talla)""", i=i)
     return o
+
+
+# ---- Bloque 4.3: avíos por prenda del modelo y recepción de cortes y avíos del cliente (D-115) ----
+AVIO_MODELO = """SELECT a.item_id::text AS item_id, i.codigo, i.descripcion, i.unidad_base AS unidad, a.consumo, a.merma
+                 FROM conf_modelo_avio a JOIN item i ON i.empresa_id = a.empresa_id AND i.id = a.item_id"""
+
+
+def avios_modelo(conn: Connection, modelo_id: str) -> list[dict]:
+    return filas(conn, AVIO_MODELO + ' WHERE a.modelo_id = CAST(:m AS uuid) ORDER BY i.codigo', m=modelo_id)
+
+
+def modelo_existe(conn: Connection, i: str) -> bool:
+    return valor(conn, 'SELECT 1 FROM conf_modelo WHERE id = CAST(:i AS uuid)', i=i) is not None
+
+
+def items_avio(conn: Connection, ids: list[str]) -> dict[str, dict]:
+    return {r['id']: r for r in filas(conn, "SELECT id::text AS id, codigo, tipo FROM item WHERE id = ANY(CAST(:i AS uuid[]))", i=ids)}
+
+
+def fijar_avios(conn: Connection, modelo_id: str, avios: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM conf_modelo_avio WHERE modelo_id = CAST(:m AS uuid) RETURNING 1) SELECT count(*) FROM x', m=modelo_id)
+    for a in avios:
+        valor(conn, """INSERT INTO conf_modelo_avio (empresa_id, modelo_id, item_id, consumo, merma)
+                       VALUES (app_empresa_id(), CAST(:m AS uuid), CAST(:item_id AS uuid), :consumo, :merma) RETURNING item_id""", m=modelo_id, **a)
+
+
+def estado_orden(conn: Connection, orden_id: str) -> str | None:
+    return valor(conn, 'SELECT estado FROM conf_orden WHERE documento_id = CAST(:o AS uuid) FOR UPDATE', o=orden_id)
+
+
+def crear_recepcion(conn: Connection, orden_id: str, d: dict, paquetes: list[dict], avios: list[dict]) -> str:
+    cliente = valor(conn, 'SELECT cliente_id::text FROM conf_orden WHERE documento_id = CAST(:o AS uuid)', o=orden_id)
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:c AS uuid) FROM tipo_documento WHERE codigo = 'RMC' RETURNING id::text""",
+                  f=d['fecha'], c=cliente)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'RMC')", d=doc)
+    valor(conn, """INSERT INTO conf_recepcion (empresa_id, documento_id, orden_id, guia, fecha, observacion)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:o AS uuid), :guia, CAST(:fecha AS date), :observacion) RETURNING documento_id""",
+          d=doc, o=orden_id, **d)
+    base = valor(conn, 'SELECT coalesce(max(numero), 0) FROM conf_paquete WHERE orden_id = CAST(:o AS uuid)', o=orden_id)
+    for n, p in enumerate(paquetes, base + 1):
+        valor(conn, """INSERT INTO conf_paquete (empresa_id, orden_id, recepcion_id, numero, color, talla, cantidad_guia, recibidas, falladas)
+                       VALUES (app_empresa_id(), CAST(:o AS uuid), CAST(:d AS uuid), :n, :color, :talla, :cantidad_guia, :recibidas, :falladas) RETURNING id""",
+              o=orden_id, d=doc, n=n, **p)
+    for a in avios:
+        valor(conn, """INSERT INTO conf_recepcion_avio (empresa_id, recepcion_id, item_id, cantidad_guia, recibida)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:item_id AS uuid), :cantidad_guia, :recibida) RETURNING item_id""", d=doc, **a)
+    valor(conn, "UPDATE conf_orden SET estado = 'recibida' WHERE documento_id = CAST(:o AS uuid) AND estado = 'registrada' RETURNING 1", o=orden_id)
+    return doc
+
+
+def recepciones(conn: Connection, orden_id: str) -> list[dict]:
+    rs = filas(conn, """SELECT r.documento_id::text AS id, d.serie || '-' || d.numero AS registro, r.guia, r.fecha::text AS fecha, r.observacion
+                        FROM conf_recepcion r JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.documento_id
+                        WHERE r.orden_id = CAST(:o AS uuid) ORDER BY r.fecha, d.numero""", o=orden_id)
+    for r in rs:
+        r['paquetes'] = filas(conn, """SELECT numero, color, talla, cantidad_guia, recibidas, falladas FROM conf_paquete
+                                       WHERE recepcion_id = CAST(:r AS uuid) ORDER BY numero""", r=r['id'])
+        r['avios'] = filas(conn, """SELECT a.item_id::text AS item_id, i.codigo, i.descripcion, i.unidad_base AS unidad, a.cantidad_guia, a.recibida
+                                    FROM conf_recepcion_avio a JOIN item i ON i.empresa_id = a.empresa_id AND i.id = a.item_id
+                                    WHERE a.recepcion_id = CAST(:r AS uuid) ORDER BY i.codigo""", r=r['id'])
+    return rs
+
+
+def control_prendas(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT l.color, l.talla, l.cantidad AS pedido, coalesce(sum(p.cantidad_guia), 0)::int AS guia,
+                                 coalesce(sum(p.recibidas), 0)::int AS recibidas, coalesce(sum(p.falladas), 0)::int AS falladas,
+                                 coalesce(sum(p.recibidas - p.falladas), 0)::int AS utiles,
+                                 (coalesce(sum(p.recibidas - p.falladas), 0) - l.cantidad)::int AS diferencia
+                          FROM conf_orden_linea l LEFT JOIN conf_paquete p ON p.empresa_id = l.empresa_id AND p.orden_id = l.documento_id
+                               AND p.color = l.color AND p.talla = l.talla
+                          JOIN conf_orden c ON c.empresa_id = l.empresa_id AND c.documento_id = l.documento_id
+                          JOIN conf_modelo m ON m.empresa_id = c.empresa_id AND m.id = c.modelo_id
+                          WHERE l.documento_id = CAST(:o AS uuid) GROUP BY l.color, l.talla, l.cantidad, m.tallas
+                          ORDER BY l.color, array_position(m.tallas, l.talla)""", o=orden_id)
+
+
+def control_avios(conn: Connection, orden_id: str) -> list[dict]:
+    """Esperado = prendas pedidas × consumo × (1 + merma); los avíos recibidos que el modelo no lista van con esperado cero."""
+    return filas(conn, """WITH o AS (SELECT documento_id, modelo_id, (SELECT sum(cantidad) FROM conf_orden_linea l WHERE l.documento_id = c.documento_id) AS prendas
+                                    FROM conf_orden c WHERE c.documento_id = CAST(:o AS uuid)),
+                               r AS (SELECT a.item_id, sum(a.cantidad_guia) AS guia, sum(a.recibida) AS recibida FROM conf_recepcion_avio a
+                                     JOIN conf_recepcion x ON x.empresa_id = a.empresa_id AND x.documento_id = a.recepcion_id
+                                     WHERE x.orden_id = CAST(:o AS uuid) GROUP BY a.item_id),
+                               m AS (SELECT a.item_id, a.consumo, a.merma FROM conf_modelo_avio a JOIN o ON a.modelo_id = o.modelo_id)
+                          SELECT i.id::text AS item_id, i.codigo, i.descripcion, i.unidad_base AS unidad, m.consumo, m.merma,
+                                 round(coalesce(o.prendas * m.consumo * (1 + m.merma / 100), 0), 4) AS esperado,
+                                 coalesce(r.guia, 0)::numeric(14,4) AS guia, coalesce(r.recibida, 0)::numeric(14,4) AS recibido,
+                                 (coalesce(r.recibida, 0) - round(coalesce(o.prendas * m.consumo * (1 + m.merma / 100), 0), 4))::numeric(14,4) AS diferencia
+                          FROM (SELECT item_id FROM m UNION SELECT item_id FROM r) k CROSS JOIN o JOIN item i ON i.id = k.item_id
+                          LEFT JOIN m ON m.item_id = k.item_id LEFT JOIN r ON r.item_id = k.item_id ORDER BY i.codigo""", o=orden_id)

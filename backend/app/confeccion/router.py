@@ -18,6 +18,7 @@ UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 MAQUINA = Literal['recta', 'remalladora', 'recubridora', 'atracadora', 'ojaladora', 'botonera', 'collaretera', 'manual', 'plancha', 'otra']
 MINUTOS = Field(gt=0, max_digits=8, decimal_places=3)
 TARIFA = Field(ge=0, max_digits=10, decimal_places=4)
+ESTADO = Literal['registrada', 'recibida', 'en_proceso', 'en_auditoria', 'observada', 'aprobada', 'despachada', 'facturada', 'cerrada', 'anulada']
 
 
 class Estricto(BaseModel):
@@ -306,7 +307,7 @@ def _detalle(conn, i: str) -> dict:
 
 
 @router.get('/ordenes')
-def listar_ordenes(estado: Literal['registrada', 'en_proceso', 'despachada', 'cerrada', 'anulada'] | None = None, token: str = Depends(token_actual)):
+def listar_ordenes(estado: ESTADO | None = None, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return repo.ordenes(conn, estado)
 
@@ -315,3 +316,120 @@ def listar_ordenes(estado: Literal['registrada', 'en_proceso', 'despachada', 'ce
 def detalle_orden(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return _detalle(conn, orden_id)
+
+
+# ---- Bloque 4.3: avíos del modelo y recepción de cortes y avíos con la guía del cliente (D-115) ----
+CANTIDAD = Field(ge=0, max_digits=14, decimal_places=4)
+
+
+class AvioModelo(Estricto):
+    item_id: str = Field(pattern=UUID_RE)
+    consumo: Decimal = Field(gt=0, max_digits=12, decimal_places=4)
+    merma: Decimal = Field(default=Decimal('0'), ge=0, lt=100, max_digits=5, decimal_places=2)
+
+
+class AviosModelo(Estricto):
+    avios: list[AvioModelo] = Field(max_length=60)
+
+    @model_validator(mode='after')
+    def sin_repetir(self):
+        if len({a.item_id for a in self.avios}) < len(self.avios):
+            raise ValueError('cada avío va una sola vez en el modelo')
+        return self
+
+
+class PaqueteRecibido(Estricto):
+    color: str = Field(min_length=1, max_length=40)
+    talla: str = Field(min_length=1, max_length=8)
+    cantidad_guia: int = Field(gt=0, le=100_000)
+    recibidas: int = Field(ge=0, le=100_000)
+    falladas: int = Field(default=0, ge=0, le=100_000)
+
+
+class AvioRecibido(Estricto):
+    item_id: str = Field(pattern=UUID_RE)
+    cantidad_guia: Decimal = CANTIDAD
+    recibida: Decimal = CANTIDAD
+
+
+class RecepcionNueva(Estricto):
+    guia: str = Field(pattern=r'^[A-Za-z0-9]{4}-[0-9]{1,8}$')
+    fecha: date
+    observacion: str | None = Field(default=None, min_length=1, max_length=300)
+    paquetes: list[PaqueteRecibido] = Field(max_length=2000)
+    avios: list[AvioRecibido] = Field(default=[], max_length=60)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.guia = self.guia.upper()
+        if not self.paquetes and not self.avios:
+            raise ValueError('la recepción lleva paquetes de cortes, avíos o ambos')
+        for p in self.paquetes:
+            p.color, p.talla = p.color.strip().upper(), p.talla.strip().upper()
+            if p.falladas > p.recibidas:
+                raise ValueError(f'paquete {p.color} {p.talla}: las falladas no pueden pasar de las recibidas')
+        if len({a.item_id for a in self.avios}) < len(self.avios):
+            raise ValueError('cada avío va una sola vez en la recepción')
+        return self
+
+
+def _items_avio(conn, ids: list[str]) -> None:
+    items = repo.items_avio(conn, ids)
+    for i in ids:
+        if i not in items:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'ítem inexistente')
+        if items[i]['tipo'] not in ('hilo', 'avio'):
+            raise ErrorNegocio(422, 'DATOS', f"el ítem {items[i]['codigo']} no es hilo ni avío")
+
+
+@router.get('/modelos/{modelo_id}/avios')
+def ver_avios_modelo(modelo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        if not repo.modelo_existe(conn, modelo_id):
+            raise ErrorNegocio(404, 'NO_EXISTE', 'modelo inexistente')
+        return repo.avios_modelo(conn, modelo_id)
+
+
+@router.put('/modelos/{modelo_id}/avios')
+def fijar_avios_modelo(d: AviosModelo, modelo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Reemplaza los avíos por prenda del modelo (hilo, botones, twill tapes, etiquetas…) con su consumo y merma permitida."""
+    with transaccion(token) as conn:
+        if not repo.modelo_existe(conn, modelo_id):
+            raise ErrorNegocio(404, 'NO_EXISTE', 'modelo inexistente')
+        _items_avio(conn, [a.item_id for a in d.avios])
+        repo.fijar_avios(conn, modelo_id, [a.model_dump() for a in d.avios])
+        return repo.avios_modelo(conn, modelo_id)
+
+
+def _recepciones(conn, orden_id: str) -> dict:
+    return {'recepciones': repo.recepciones(conn, orden_id), 'control': {'prendas': repo.control_prendas(conn, orden_id), 'avios': repo.control_avios(conn, orden_id)}}
+
+
+@router.post('/ordenes/{orden_id}/recepciones', status_code=201)
+def registrar_recepcion(d: RecepcionNueva, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Cortes en paquetes y avíos que trae la guía del cliente: lo que dice la guía, lo recibido y lo fallado. Pasa la orden a «recibida»."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = repo.estado_orden(conn, orden_id)
+        if estado is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'orden de servicio inexistente')
+        if estado not in ('registrada', 'recibida', 'en_proceso'):
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: ya no recibe cortes ni avíos')
+        o = repo.orden(conn, orden_id)
+        lineas = {(x['color'], x['talla']) for x in o['lineas']}
+        for p in d.paquetes:
+            if (p.color, p.talla) not in lineas:
+                raise ErrorNegocio(422, 'DATOS', f'el color {p.color} talla {p.talla} no está en la orden {o["registro"]}')
+        _items_avio(conn, [a.item_id for a in d.avios])
+        cab = {'guia': d.guia, 'fecha': d.fecha.isoformat(), 'observacion': d.observacion}
+        repo.crear_recepcion(conn, orden_id, cab, [p.model_dump() for p in d.paquetes], [a.model_dump() for a in d.avios])
+        return _recepciones(conn, orden_id)
+
+
+@router.get('/ordenes/{orden_id}/recepciones')
+def ver_recepciones(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Recepciones de la orden y control: pedido contra recibido útil por color y talla; avíos esperados contra recibidos."""
+    with transaccion(token) as conn:
+        if repo.estado_orden(conn, orden_id) is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'orden de servicio inexistente')
+        return _recepciones(conn, orden_id)

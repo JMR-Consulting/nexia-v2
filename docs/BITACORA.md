@@ -399,3 +399,11 @@
 - Hecho: migración 0012 (DDL v0.20, diccionario v0.20); parámetros del taller; orden de servicio OSC con matriz color × talla, objeto de costo propio y cotización congelada al registrar; cotizador (costo por prenda, precio mínimo, margen, IGV, total, detracción 10 %); pantallas Órdenes de servicio, Nueva orden, detalle y Parámetros del taller.
 - Pruebas adaptadas (documentado): permisos del contador y de la sesión con confeccion.orden.registrar; equivalencia con DDL v0.20. Nuevas: 28. Backend 521 de 521; recorrido de pantalla sin errores (orden de 1,500 prendas, 2 colores × 4 tallas, cotización y registro).
 - Sigue: bloque 4.3 (recepción de paquetes cortados con avíos, contra la orden).
+
+## 2026-11-28 · Confección bloque 4.3: recorrido de la orden y recepción con la guía del cliente (D-115)
+
+- Pablo: la ruta empieza con la recepción, con la GR del cliente, de los cortes de tela y avíos, y termina con la auditoría del cliente conforme, la GR de salida y la factura; más el control de la devolución de avíos (saldos de hilo y demás). También: documentos básicos de entrada, la OC del cliente y la hoja de especificaciones.
+- Hecho: contrato v0.4 (§4 recorrido con estados, §9 documentos, §11 bloques replanteados, C-8, C-9); migración 0013 (DDL v0.21, diccionario v0.21); avíos por prenda del modelo; recepción RMC con paquetes y avíos; control de lo recibido; pantallas.
+- Pruebas adaptadas (documentado): orden de las líneas de la orden por las tallas del modelo (test_post_confeccion_ordenes); equivalencia con DDL v0.21. Nuevas: 20. Backend 541 de 541; recorrido de pantalla sin errores (guía con 15 paquetes de 100 y 3 avíos).
+- Pendiente nuevo: P-66 (muestra real de OC y hoja de especificaciones del taller piloto para el bloque 4.3b).
+- Sigue: 4.3b cuando llegue la muestra; mientras, 4.4 (ticket del paquete y liquidación y devolución de avíos).

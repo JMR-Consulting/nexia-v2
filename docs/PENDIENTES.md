@@ -94,6 +94,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-63 | Alcance de costos siguiente: mano de obra (desde Planillas o partes de horas), CIF y su distribución por base (minutos, kg, prendas), transferencia de la orden a producto terminado y costo de ventas desde la orden (Manufactura) | Pablo | Costeo de producción | Aprobado (Pablo, 28/11): siguiente alcance de costos |
 | P-64 | Decisiones abiertas del contrato de Confección: C-4 (corte propio o tela cortada), C-5 (contabilidad completa u opcional), C-7 (detracción del servicio). C-1, C-2, C-3 y C-6 validadas el 28/11 | Pablo | Bloques 4.3 a 4.8 | Resuelto (contrato v0.3, D-113) |
 | P-65 | Levantamiento del proceso real en el taller piloto del Cono Norte con la guía §13 del contrato v0.2 | Pablo (coordina el taller) | Ajuste de datos de referencia del bloque 4.1 | Abierto |
+| P-66 | Muestra real (foto o PDF) de una OC del cliente y de una hoja de especificaciones del taller piloto, para fijar los campos de la hoja: medidas por talla, tolerancias, indicaciones de costura y empaque | Pablo (taller piloto) | Bloque 4.3b |
 
 ## Resueltos
 

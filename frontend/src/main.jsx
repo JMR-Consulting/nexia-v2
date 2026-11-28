@@ -3,7 +3,7 @@ import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
 import { OrdenDetalle, Ordenes } from './costos.jsx'
-import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller } from './confeccion.jsx'
+import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
@@ -29,7 +29,7 @@ const MENU = [
   { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
 // Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
-const PADRE = { 'orden-servicio': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
+const PADRE = { 'orden-servicio': 'ordenes-servicio', 'recepcion-orden': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
 
 const ICONOS = {
   taller: 'M6 3h12l-2 5H8zM8 8v13h8V8M10 12h4M10 16h4',
@@ -98,6 +98,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'ordenes': return <Ordenes ir={ir} />
     case 'ordenes-servicio': return <OrdenesServicio ir={ir} />
     case 'orden-servicio': return id === 'nueva' ? <OrdenServicioNueva ir={ir} /> : <OrdenServicioDetalle id={id} ir={ir} />
+    case 'recepcion-orden': return <RecepcionNueva id={id} ir={ir} />
     case 'parametros-taller': return <ParametrosTaller />
     case 'modelos': return <Modelos ir={ir} />
     case 'modelo': return <ModeloFicha id={id} ir={ir} />

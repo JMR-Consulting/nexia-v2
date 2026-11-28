@@ -38,3 +38,27 @@ def polo(url: str, e: dict) -> str:
     """Modelo de 2 operaciones: 3.200 minutos y S/ 0.4500 de destajo por prenda; tallas S, M y L."""
     return modelo(url, e, 'POLO-B01', [operacion(url, e, 'OP1', 'Cerrar costados', minutos='2.000', tarifa='0.3000'),
                                          operacion(url, e, 'OP2', 'Pegar cuello', minutos='1.200', tarifa='0.1500')])
+
+
+def avio(url: str, e: dict, codigo: str, descripcion: str, tipo: str = 'avio') -> str:
+    """Ítem de hilo o avío del cliente (material ajeno: rubro sin almacén)."""
+    r = ejecutar(url, """INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'AJENO','Material del cliente',false,'promedio')
+                         ON CONFLICT (empresa_id, codigo) DO UPDATE SET nombre = EXCLUDED.nombre RETURNING id::text""", (e['id'],))[0][0]
+    return ejecutar(url, "INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,%s,%s,%s,'NIU',%s) RETURNING id::text",
+                    (e['id'], codigo, descripcion, tipo, r))[0][0]
+
+
+def orden(cliente, url: str, e: dict, t: str) -> dict:
+    """Orden OSC de 1,000 polos POLO-B01: NEGRO S 300, NEGRO M 500, BLANCO L 200; hilo 1 cono cada 50 prendas (+5 %) y 3 botones por prenda."""
+    parametros(url, e)
+    m = polo(url, e)
+    hilo, boton = avio(url, e, 'HIL-NEG', 'Hilo poliéster negro 40/2', 'hilo'), avio(url, e, 'BOT-18', 'Botón 18L')
+    ejecutar(url, "INSERT INTO conf_modelo_avio (empresa_id, modelo_id, item_id, consumo, merma) VALUES (%s,%s,%s,0.02,5),(%s,%s,%s,3,0) RETURNING item_id",
+             (e['id'], m, hilo, e['id'], m, boton))
+    o = cliente.post('/api/confeccion/ordenes', headers={'Authorization': f'Bearer {t}'}, json={
+        'cliente_id': cliente_(url, e), 'modelo_id': m, 'precio': '1.3000', 'fecha_recepcion': '2026-11-28', 'fecha_entrega': '2026-12-12',
+        'lineas': [{'color': 'NEGRO', 'talla': 'S', 'cantidad': 300}, {'color': 'NEGRO', 'talla': 'M', 'cantidad': 500}, {'color': 'BLANCO', 'talla': 'L', 'cantidad': 200}]}).json()
+    return {**o, 'hilo': hilo, 'boton': boton}
+
+
+cliente_ = cliente

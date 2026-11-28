@@ -95,6 +95,7 @@ export function ModeloFicha({ id, ir }) {
     } catch (ex) { setErr(ex) }
   }
   return (
+    <>
     <form onSubmit={guardar}>
       <Encabezado titulo={nuevo ? 'Nuevo modelo' : `${actual.codigo} · ${actual.nombre}`} descripcion="Ruta de operaciones en el orden en que se cose. Si no cambia los minutos o la tarifa, se toman los del catálogo." />
       <Error error={err} />
@@ -131,6 +132,8 @@ export function ModeloFicha({ id, ir }) {
         <Indicador valor={soles4(destajo)} rotulo="Destajo por prenda" /></div>
       <div className="acciones pie"><button>Guardar modelo</button><button type="button" className="secundario" onClick={() => ir('modelos')}>Volver</button></div>
     </form>
+    {!nuevo && <AviosModelo id={id} />}
+    </>
   )
 }
 
@@ -223,13 +226,13 @@ export function ParametrosTaller() {
   )
 }
 
-const ESTADOS_OS = { registrada: 'Registrada', en_proceso: 'En proceso', despachada: 'Despachada', cerrada: 'Cerrada', anulada: 'Anulada' }
+const ESTADOS_OS = { registrada: 'Registrada', recibida: 'Recibida', en_proceso: 'En proceso', en_auditoria: 'En auditoría', observada: 'Observada', aprobada: 'Aprobada', despachada: 'Despachada', facturada: 'Facturada', cerrada: 'Cerrada', anulada: 'Anulada' }
 
 export function OrdenesServicio({ ir }) {
   const [estado, setEstado] = useState('')
   const { datos, error } = useDatos('/confeccion/ordenes', { estado }, [estado])
   const prendas = (datos || []).reduce((s, o) => s + o.prendas, 0)
-  const riesgo = (datos || []).filter((o) => ['registrada', 'en_proceso'].includes(o.estado) && o.dias_para_entrega <= 3).length
+  const riesgo = (datos || []).filter((o) => ['registrada', 'recibida', 'en_proceso', 'en_auditoria', 'observada'].includes(o.estado) && o.dias_para_entrega <= 3).length
   return (
     <>
       <Encabezado titulo="Órdenes de servicio" descripcion="Pedidos de los clientes por fecha de entrega: modelo, prendas por talla y color, precio y lo que falta para entregar.">
@@ -237,7 +240,7 @@ export function OrdenesServicio({ ir }) {
       </Encabezado>
       <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Órdenes" /><Indicador valor={prendas.toLocaleString('es-PE')} rotulo="Prendas" />
         <Indicador valor={riesgo} rotulo="Entregan en 3 días o menos" tono={riesgo ? 'alerta' : ''} /></div>
-      <div className="pestanas">{[['', 'Todas'], ['registrada', 'Registradas'], ['en_proceso', 'En proceso'], ['despachada', 'Despachadas'], ['cerrada', 'Cerradas']].map(([v, t]) =>
+      <div className="pestanas">{[['', 'Todas'], ['registrada', 'Registradas'], ['recibida', 'Recibidas'], ['en_proceso', 'En proceso'], ['en_auditoria', 'En auditoría'], ['despachada', 'Despachadas'], ['cerrada', 'Cerradas']].map(([v, t]) =>
         <button key={t} className={estado === v ? 'activa' : ''} onClick={() => setEstado(v)}>{t}</button>)}</div>
       <Error error={error} />
       <Tabla filas={datos} alClic={(o) => ir(`orden-servicio/${o.id}`)} columnas={[
@@ -332,8 +335,9 @@ export function OrdenServicioNueva({ ir }) {
 
 export function OrdenServicioDetalle({ id, ir }) {
   const { datos: o, error } = useDatos(`/confeccion/ordenes/${id}`, null, [id])
+  const orden = useDatos(o ? `/confeccion/modelos/${o.modelo_id}` : null, null, [o?.modelo_id]).datos?.tallas || []
   if (!o) return <Error error={error} />
-  const tallas = [...new Set(o.lineas.map((l) => l.talla))]
+  const tallas = [...new Set(o.lineas.map((l) => l.talla))].sort((a, b) => orden.indexOf(a) - orden.indexOf(b))
   const colores = [...new Set(o.lineas.map((l) => l.color))]
   const q = (c, t) => o.lineas.find((l) => l.color === c && l.talla === t)?.cantidad || 0
   return (
@@ -348,9 +352,171 @@ export function OrdenServicioDetalle({ id, ir }) {
             <td className="n"><b>{tallas.reduce((s, t) => s + q(c, t), 0).toLocaleString('es-PE')}</b></td></tr>)}
             <tr className="total"><td>Total</td>{tallas.map((t) => <td key={t} className="n">{colores.reduce((s, c) => s + q(c, t), 0).toLocaleString('es-PE')}</td>)}<td className="n">{o.prendas.toLocaleString('es-PE')}</td></tr></tbody></table>
       </div>
+      <RecepcionesOrden o={o} ir={ir} />
       <h3>Cotización al registrar</h3>
       <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
       <Cotizacion c={o.cotizacion} />
     </>
+  )
+}
+
+// ---- Bloque 4.3: avíos por prenda del modelo y recepción de cortes y avíos con la guía del cliente (D-115) ----
+const cant = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-PE', { maximumFractionDigits: 4 }))
+const dif = (v) => <span style={{ color: Number(v) < 0 ? 'var(--rojo)' : Number(v) > 0 ? 'var(--verde)' : undefined, fontWeight: 600 }}>{Number(v) > 0 ? '+' : ''}{cant(v)}</span>
+
+function AviosModelo({ id }) {
+  const items = (useDatos('/maestros/items', null, []).datos || []).filter((i) => ['hilo', 'avio'].includes(i.tipo))
+  const { datos, cargar } = useDatos(`/confeccion/modelos/${id}/avios`, null, [id])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  const actual = f || (datos || []).map((a) => ({ item_id: a.item_id, consumo: a.consumo, merma: a.merma }))
+  const set = (i, k, v) => setF(actual.map((a, j) => (j === i ? { ...a, [k]: v } : a)))
+  const guardar = async () => {
+    setErr(null); setOk(false)
+    try { await api(`/confeccion/modelos/${id}/avios`, { metodo: 'PUT', cuerpo: { avios: actual } }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3 className="titulo-bloque">Avíos por prenda</h3>
+      <p className="nota" style={{ marginTop: 0 }}>Lo que el cliente debe enviar por cada prenda: con esto se controla lo recibido y se liquida la devolución de saldos. Los avíos se crean en Maestros › Ítems con tipo hilo o avío.</p>
+      <Error error={err} />{ok && <div className="ok">Avíos guardados.</div>}
+      {actual.map((a, i) => {
+        const it = items.find((x) => x.id === a.item_id) || {}
+        return (
+          <div className="fila" key={a.item_id}>
+            <label style={{ flex: 3 }}>Avío<input disabled value={`${it.codigo || ''} · ${it.descripcion || ''} (${it.unidad_base || ''})`} /></label>
+            <label>Consumo por prenda<input required value={a.consumo} onChange={(e) => set(i, 'consumo', e.target.value)} /></label>
+            <label>Merma permitida %<input value={a.merma} onChange={(e) => set(i, 'merma', e.target.value)} /></label>
+            <button type="button" className="peligro" onClick={() => setF(actual.filter((_, j) => j !== i))}>Quitar</button>
+          </div>
+        )
+      })}
+      <div className="fila"><label style={{ maxWidth: 420 }}>Agregar avío<select value="" onChange={(e) => e.target.value && setF([...actual, { item_id: e.target.value, consumo: '', merma: '0' }])}><option value="">— elegir —</option>
+        {items.filter((x) => !actual.some((a) => a.item_id === x.id)).map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label></div>
+      <div className="acciones"><button type="button" disabled={!f} onClick={guardar}>Guardar avíos</button></div>
+    </div>
+  )
+}
+
+function RecepcionesOrden({ o, ir }) {
+  const { datos, error } = useDatos(`/confeccion/ordenes/${o.id}/recepciones`, null, [o.id])
+  if (!datos) return <Error error={error} />
+  const c = datos.control
+  const falta = c.prendas.reduce((s, x) => s + Math.min(x.diferencia, 0), 0)
+  const fallas = c.prendas.reduce((s, x) => s + x.falladas, 0)
+  const aviosFalta = c.avios.filter((a) => Number(a.diferencia) < 0).length
+  return (
+    <>
+      <Encabezado titulo="Cortes y avíos recibidos del cliente" descripcion="Cada guía de remisión del cliente con sus paquetes de cortes y sus avíos. Reclame lo faltante o fallado antes de coser.">
+        {['registrada', 'recibida', 'en_proceso'].includes(o.estado) && <button onClick={() => ir(`recepcion-orden/${o.id}`)}>+ Registrar guía del cliente</button>}
+      </Encabezado>
+      <div className="grilla"><Indicador valor={datos.recepciones.length} rotulo="Guías recibidas" />
+        <Indicador valor={c.prendas.reduce((s, x) => s + x.utiles, 0).toLocaleString('es-PE')} rotulo={`Prendas útiles de ${o.prendas.toLocaleString('es-PE')} pedidas`} />
+        <Indicador valor={(-falta).toLocaleString('es-PE')} rotulo="Prendas por recibir" tono={falta ? 'alerta' : ''} />
+        <Indicador valor={fallas.toLocaleString('es-PE')} rotulo="Piezas falladas" tono={fallas ? 'alerta' : ''} />
+        <Indicador valor={aviosFalta} rotulo="Avíos incompletos" tono={aviosFalta ? 'alerta' : ''} /></div>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Prendas: pedido contra recibido</h3>
+        <table className="matriz"><thead><tr><th>Color</th><th>Talla</th><th className="n">Pedido</th><th className="n">Según guía</th><th className="n">Recibidas</th>
+          <th className="n">Falladas</th><th className="n">Útiles</th><th className="n">Diferencia</th></tr></thead>
+          <tbody>{c.prendas.map((x) => <tr key={x.color + x.talla}><td>{x.color}</td><td>{x.talla}</td><td className="n">{cant(x.pedido)}</td><td className="n">{cant(x.guia)}</td>
+            <td className="n">{cant(x.recibidas)}</td><td className="n">{cant(x.falladas)}</td><td className="n"><b>{cant(x.utiles)}</b></td><td className="n">{dif(x.diferencia)}</td></tr>)}</tbody></table>
+      </div>
+      {c.avios.length > 0 && (
+        <div className="tarjeta">
+          <h3 className="titulo-bloque">Avíos: esperado contra recibido</h3>
+          <table className="matriz"><thead><tr><th>Avío</th><th>Unidad</th><th className="n">Consumo por prenda</th><th className="n">Merma %</th><th className="n">Esperado</th>
+            <th className="n">Según guía</th><th className="n">Recibido</th><th className="n">Diferencia</th></tr></thead>
+            <tbody>{c.avios.map((a) => <tr key={a.item_id}><td>{a.codigo} · {a.descripcion}</td><td>{a.unidad}</td><td className="n">{cant(a.consumo)}</td><td className="n">{cant(a.merma)}</td>
+              <td className="n">{cant(a.esperado)}</td><td className="n">{cant(a.guia)}</td><td className="n"><b>{cant(a.recibido)}</b></td><td className="n">{dif(a.diferencia)}</td></tr>)}</tbody></table>
+        </div>
+      )}
+      {datos.recepciones.map((r) => (
+        <div className="tarjeta" key={r.id}>
+          <h3 className="titulo-bloque">{r.registro} · guía {r.guia} · {r.fecha}</h3>
+          {r.observacion && <p className="nota" style={{ marginTop: 0 }}>{r.observacion}</p>}
+          {r.paquetes.length > 0 && <p style={{ margin: '4px 0' }}>Paquetes {r.paquetes[0].numero} al {r.paquetes[r.paquetes.length - 1].numero}: {r.paquetes.map((p) =>
+            `N.° ${p.numero} ${p.color} ${p.talla} ${p.recibidas}${p.falladas ? ` (${p.falladas} falladas)` : ''}`).join(' · ')}</p>}
+          {r.avios.length > 0 && <p style={{ margin: '4px 0' }}>Avíos: {r.avios.map((a) => `${a.codigo} ${cant(a.recibida)} ${a.unidad}`).join(' · ')}</p>}
+        </div>
+      ))}
+    </>
+  )
+}
+
+export function RecepcionNueva({ id, ir }) {
+  const { datos: o, error } = useDatos(`/confeccion/ordenes/${id}`, null, [id])
+  const control = useDatos(`/confeccion/ordenes/${id}/recepciones`, null, [id]).datos
+  const items = (useDatos('/maestros/items', null, []).datos || []).filter((i) => ['hilo', 'avio'].includes(i.tipo))
+  const [f, setF] = useState({ guia: '', fecha: hoyLocal(), observacion: '' })
+  const [paquetes, setPaquetes] = useState([])
+  const [avios, setAvios] = useState(null)
+  const [tam, setTam] = useState('25')
+  const [err, setErr] = useState(null)
+  if (!o || !control) return <Error error={error} />
+  const aviosActual = avios || control.control.avios.map((a) => ({ item_id: a.item_id, cantidad_guia: '', recibida: '' }))
+  const generar = () => {
+    const n = Number(tam)
+    if (!n) return
+    setPaquetes(control.control.prendas.filter((x) => x.diferencia < 0).flatMap((x) => {
+      const r = []
+      for (let q = -x.diferencia; q > 0; q -= n) r.push({ color: x.color, talla: x.talla, cantidad_guia: String(Math.min(n, q)), recibidas: String(Math.min(n, q)), falladas: '0' })
+      return r
+    }))
+  }
+  const setP = (i, k, v) => setPaquetes(paquetes.map((p, j) => (j === i ? { ...p, [k]: v } : p)))
+  const setA = (i, k, v) => setAvios(aviosActual.map((a, j) => (j === i ? { ...a, [k]: v } : a)))
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      await api(`/confeccion/ordenes/${id}/recepciones`, { metodo: 'POST', cuerpo: { guia: f.guia, fecha: f.fecha, ...(f.observacion ? { observacion: f.observacion } : {}),
+        paquetes: paquetes.map((p) => ({ color: p.color, talla: p.talla, cantidad_guia: Number(p.cantidad_guia), recibidas: Number(p.recibidas), falladas: Number(p.falladas || 0) })),
+        avios: aviosActual.filter((a) => a.cantidad_guia !== '' || a.recibida !== '').map((a) => ({ item_id: a.item_id, cantidad_guia: a.cantidad_guia || '0', recibida: a.recibida || '0' })) } })
+      ir(`orden-servicio/${id}`)
+    } catch (ex) { setErr(ex) }
+  }
+  const tot = (k) => paquetes.reduce((s, p) => s + (Number(p[k]) || 0), 0)
+  const esperado = (itemId) => control.control.avios.find((a) => a.item_id === itemId)
+  return (
+    <form onSubmit={enviar}>
+      <Encabezado titulo={`Guía del cliente · ${o.registro} · ${o.cliente}`} descripcion={`${o.modelo} ${o.modelo_nombre}. Anote lo que dice la guía y lo que realmente llegó, paquete por paquete; las piezas falladas se reclaman al cliente.`} />
+      <Error error={err} />
+      <div className="tarjeta"><div className="fila">
+        <label>Guía de remisión del cliente<input required value={f.guia} placeholder="EG01-345" onChange={(e) => setF({ ...f, guia: e.target.value.toUpperCase() })} /></label>
+        <label>Fecha de recepción<input type="date" required value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+        <label style={{ flex: 2 }}>Observación<input value={f.observacion} placeholder="Faltó un paquete de talla M" onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label>
+      </div></div>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Paquetes de cortes</h3>
+        <div className="fila"><label style={{ maxWidth: 220 }}>Prendas por paquete<input value={tam} onChange={(e) => setTam(e.target.value)} /></label>
+          <button type="button" className="secundario" onClick={generar}>Armar paquetes con lo que falta recibir</button>
+          <button type="button" className="secundario" onClick={() => setPaquetes([...paquetes, { color: o.lineas[0].color, talla: o.lineas[0].talla, cantidad_guia: '', recibidas: '', falladas: '0' }])}>+ Agregar paquete</button></div>
+        {paquetes.length > 0 && <table className="matriz"><thead><tr><th>#</th><th>Color y talla</th><th className="n">Según guía</th><th className="n">Recibidas</th><th className="n">Falladas</th><th /></tr></thead>
+          <tbody>{paquetes.map((p, i) => (
+            <tr key={i}><td>{i + 1}</td>
+              <td><select value={`${p.color}|${p.talla}`} onChange={(e) => { const [c, t] = e.target.value.split('|'); setPaquetes(paquetes.map((x, j) => (j === i ? { ...x, color: c, talla: t } : x))) }}>
+                {o.lineas.map((l) => <option key={l.color + l.talla} value={`${l.color}|${l.talla}`}>{l.color} · {l.talla}</option>)}</select></td>
+              {['cantidad_guia', 'recibidas', 'falladas'].map((k) => <td key={k} className="n"><input style={{ width: 90, textAlign: 'right' }} required={k !== 'falladas'} value={p[k]} onChange={(e) => setP(i, k, e.target.value)} /></td>)}
+              <td><button type="button" className="peligro" onClick={() => setPaquetes(paquetes.filter((_, j) => j !== i))}>Quitar</button></td></tr>))}
+            <tr className="total"><td /><td>Total</td><td className="n">{tot('cantidad_guia').toLocaleString('es-PE')}</td><td className="n">{tot('recibidas').toLocaleString('es-PE')}</td><td className="n">{tot('falladas').toLocaleString('es-PE')}</td><td /></tr></tbody></table>}
+      </div>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Avíos</h3>
+        {aviosActual.length === 0 && <p className="nota" style={{ marginTop: 0 }}>El modelo no tiene avíos por prenda: regístrelos en la ficha del modelo o agregue uno aquí.</p>}
+        {aviosActual.length > 0 && <table className="matriz"><thead><tr><th>Avío</th><th className="n">Esperado</th><th className="n">Ya recibido</th><th className="n">Según guía</th><th className="n">Recibido</th><th /></tr></thead>
+          <tbody>{aviosActual.map((a, i) => {
+            const it = items.find((x) => x.id === a.item_id) || {}
+            const x = esperado(a.item_id)
+            return (<tr key={a.item_id}><td>{it.codigo} · {it.descripcion} ({it.unidad_base})</td><td className="n">{x ? cant(x.esperado) : '—'}</td><td className="n">{x ? cant(x.recibido) : '—'}</td>
+              <td className="n"><input style={{ width: 100, textAlign: 'right' }} value={a.cantidad_guia} onChange={(e) => setA(i, 'cantidad_guia', e.target.value)} /></td>
+              <td className="n"><input style={{ width: 100, textAlign: 'right' }} value={a.recibida} onChange={(e) => setA(i, 'recibida', e.target.value)} /></td>
+              <td><button type="button" className="peligro" onClick={() => setAvios(aviosActual.filter((_, j) => j !== i))}>Quitar</button></td></tr>)
+          })}</tbody></table>}
+        <div className="fila"><label style={{ maxWidth: 420 }}>Agregar avío<select value="" onChange={(e) => e.target.value && setAvios([...aviosActual, { item_id: e.target.value, cantidad_guia: '', recibida: '' }])}><option value="">— elegir —</option>
+          {items.filter((x) => !aviosActual.some((a) => a.item_id === x.id)).map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label></div>
+      </div>
+      <div className="acciones pie"><button>Registrar recepción</button><button type="button" className="secundario" onClick={() => ir(`orden-servicio/${id}`)}>Cancelar</button></div>
+    </form>
   )
 }
