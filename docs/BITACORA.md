@@ -378,3 +378,8 @@
 
 - Pablo: la NC con devolución de bienes afecta el costo, al mismo costo que ingresaron; P-62 se deja igual; P-63 correcto; P-60 lo configura él.
 - Hecho: NC de compra por anulación o devolución compensa el ingreso a su costo histórico; NC de venta reingresa el bien al costo con que salió y extorna el costo de ventas. Pruebas adaptadas: plantilla de NC de ventas con 6 líneas (documentado). Nuevas: 2.
+
+## 2026-11-28 · Fase 4: NEXIA Confección para talleres (D-112)
+
+- Pablo: incidir en el sistema modular de confecciones, muy detallado y de alto beneficio para talleres de Lima, en especial del Cono Norte.
+- Hecho: contrato funcional v0.1 (borrador) con cliente objetivo, dolores y beneficios, modalidades, flujo de la orden, mano de obra, costeo por minuto, contabilidad opcional, tablero, documentos y ocho bloques. Pendiente P-64 (decisiones C-1 a C-7).

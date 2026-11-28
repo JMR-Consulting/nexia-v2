@@ -92,6 +92,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-61 | Devoluciones con kárdex: la nota de crédito de compra o de venta todavía no mueve el almacén (la devolución física se registraría con un ajuste, aún no programado); definir si la NC por devolución debe reingresar o descargar el bien y a qué costo | Pablo | Uso de NC con bienes y Almacenes activo | Resuelto (D-111) |
 | P-62 | Cuentas de destino por defecto de los centros ADM (941101) y VEN (951101) en la configuración inicial; hoy el centro sin cuenta de destino impide el vale de salida y el sistema lo avisa | Pablo | Ninguna (se completa en «Centros de costo») | Cerrado: se deja igual (Pablo, 28/11) |
 | P-63 | Alcance de costos siguiente: mano de obra (desde Planillas o partes de horas), CIF y su distribución por base (minutos, kg, prendas), transferencia de la orden a producto terminado y costo de ventas desde la orden (Manufactura) | Pablo | Costeo de producción | Aprobado (Pablo, 28/11): siguiente alcance de costos |
+| P-64 | Validar las decisiones C-1 a C-7 del contrato de Confección (taller tipo, pago a operarios, registro de avance, corte, contabilidad, taller piloto del Cono Norte, detracción) | Pablo | Fase 4 (Confección) completa | Abierto |
 
 ## Resueltos
 
