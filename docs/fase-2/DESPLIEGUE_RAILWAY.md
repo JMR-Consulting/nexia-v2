@@ -46,5 +46,37 @@ Opcionales: `NEXIA_SUPERVISOR_CORREO`, `NEXIA_SUPERVISOR_CLAVE`, `NEXIA_EDICION`
 | Riesgo | Control |
 |---|---|
 | Cobro por consumo variable | tope de gasto en la cuenta; revisar el consumo la primera semana |
-| Pérdida de datos | respaldos de la base (Railway Backups) antes de cargar datos reales |
+| Pérdida de datos | servicio de respaldo diario fuera del servidor (§5) y, en plan Pro, respaldos del volumen de Railway; simulacro de restauración mensual |
 | Credenciales | solo en el panel de Railway; el rol de la API es `nexia_app`, sin permisos de dueño |
+
+## 5. Respaldos (D-118)
+
+Según el soporte de Railway (foro oficial, 2026), el plan Hobby no incluye respaldos del volumen ni recuperación a un punto en
+el tiempo; el plan Pro sí. Por eso NEX.IA trae su propio respaldo lógico fuera del servidor, que sirve en cualquier plan.
+
+| Paso | Acción |
+|---|---|
+| 1 | En el proyecto: New → Bucket (almacenamiento de Railway compatible con S3) o una cubeta S3 externa |
+| 2 | New → Empty Service «respaldo» → Settings → Source: el mismo repositorio, Dockerfile Path `Dockerfile.respaldo`; variable de construcción `PG_MAYOR` = versión mayor del Postgres del proyecto |
+| 3 | Variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NEXIA_RESPALDO_DESTINO=s3://<cubeta>/nexia`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL` (los da el bucket), `NEXIA_RESPALDO_DIAS=30` |
+| 4 | Settings → Cron Schedule `0 8 * * *` (03:00 de Lima; Railway usa UTC) |
+| 5 | Una vez al mes (y hoy, antes de cargar datos reales): ejecutar el mismo servicio con el comando `python3 scripts/respaldo_nube.py simulacro`; debe terminar con `"correcto": true` e informa el tiempo de recuperación y la antigüedad del respaldo |
+
+Cada respaldo es un `pg_dump` en formato custom con su huella SHA-256; se borran los de más de 30 días. La CI construye esta imagen y
+prueba respaldo y simulacro en cada cambio.
+
+## 6. Registro técnico y cabeceras de seguridad (D-118)
+
+| Tema | Comportamiento |
+|---|---|
+| Registro | Una línea JSON por petición a /api en Deploy Logs: fecha, id de petición, método, ruta sin parámetros, estado, milisegundos e IP. Nunca cuerpos, tokens, correos ni claves. Errores imprevistos con su traza y el mismo id |
+| Id de petición | Cabecera `X-Peticion-Id` en cada respuesta: cuando un usuario reporta un error, con ese id se ubica la línea |
+| Cabeceras | CSP restrictiva, X-Frame-Options DENY, nosniff, Referrer-Policy no-referrer; con `NEXIA_ENTORNO=produccion` además HSTS y sin /api/docs |
+| Límite de ingreso | 5 intentos por minuto por IP y correo, guardados en la base (sirve con varias réplicas y tras reinicios) |
+
+## 7. Roles del taller (D-118)
+
+| Rol | Puede |
+|---|---|
+| jefe_taller | Órdenes de servicio, recepciones, tramos y tickets, devolución de avíos, cupones, horas y calidad |
+| digitador | Solo cupones, horas y calidad |

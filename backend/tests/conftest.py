@@ -53,7 +53,8 @@ def url_admin_bd():
 def cliente():
     from fastapi.testclient import TestClient
 
-    from app.comun.limite import reiniciar
     from app.main import app
-    reiniciar()
+    c = psycopg2.connect(URL_BD); c.autocommit = True
+    c.cursor().execute('DELETE FROM intento_ingreso')   # cada prueba empieza sin intentos de ingreso previos
+    c.close()
     return TestClient(app)

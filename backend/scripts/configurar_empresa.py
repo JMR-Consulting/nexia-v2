@@ -23,7 +23,10 @@ ROLES = {
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
-                 'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar'],
+                 'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar'],
+    # D-118: taller. Jefe de taller: órdenes, recepciones, tramos, devoluciones y producción. Digitador: solo producción.
+    'jefe_taller': ['confeccion.orden.registrar', 'confeccion.produccion.registrar'],
+    'digitador': ['confeccion.produccion.registrar'],
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
                    'costos.operacion.compensar', 'documentos.evento.descartar', 'plataforma.licencia.administrar'],
     'consulta': [],
@@ -174,9 +177,14 @@ def completar(conn, e):
         if cont and not k.fetchone():
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
+    for rol in ('jefe_taller', 'digitador'):
+        k.execute("INSERT INTO rol (empresa_id, codigo) SELECT %s, %s WHERE NOT EXISTS (SELECT 1 FROM rol WHERE empresa_id = %s AND codigo = %s) RETURNING id",
+                  (e, rol, e, rol))
     for rol, p in (('contador', 'compras.comprobante.registrar'), ('contador', 'ventas.comprobante.registrar'), ('administrador', 'nucleo.sire.administrar'),
                    ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar'),
-                   ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar')):
+                   ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar'),
+                   ('contador', 'confeccion.produccion.registrar'), ('jefe_taller', 'confeccion.orden.registrar'),
+                   ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:

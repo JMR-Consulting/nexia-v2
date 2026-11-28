@@ -128,6 +128,10 @@ def exigir_permiso_orden(conn: Connection) -> None:
     valor(conn, "SELECT _exigir_permiso('confeccion.orden.registrar')")
 
 
+def exigir_permiso_produccion(conn: Connection) -> None:
+    valor(conn, "SELECT _exigir_permiso('confeccion.produccion.registrar')")
+
+
 def crear_orden(conn: Connection, d: dict, lineas: list[dict]) -> str:
     doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
                          SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:c AS uuid) FROM tipo_documento WHERE codigo = 'OSC' RETURNING id::text""",

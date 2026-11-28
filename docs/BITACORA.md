@@ -428,3 +428,11 @@
 - Pablo: «necesito un manual por módulo».
 - Hecho: 9 manuales .docx (acceso y configuración, maestros, compras, ventas, almacén, costos, contabilidad, control, taller) con pantallazos reales, pasos, reglas que controla el sistema y mensajes frecuentes; fuentes en docs/manuales (sin credenciales: el script de capturas las lee de variables de entorno).
 - Corregido al redactar el manual del taller: la pantalla de registro de cupones no permitía indicar la cantidad de un paquete dividido (el backend sí); se agregó la casilla «Prendas (solo paquete dividido)».
+
+## 2026-11-28 · Seguridad operativa y preparación del despliegue (D-118)
+
+- Pablo: «1. Proponer el rol del taller 2. ¿Qué es? Recomienda, arranca seguridad y despliegue».
+- Hecho: roles jefe_taller y digitador con el permiso nuevo de producción; límite de intentos de ingreso en la base (P-45 resuelto); registro técnico JSON por petición con id; cabeceras de seguridad; respaldo diario fuera del servidor con huella, retención y simulacro de restauración, más su imagen para el cron de Railway; la CI construye y prueba la imagen de respaldo y verifica las cabeceras. Guía de despliegue ampliada (§5 a §7).
+- Hallazgo (fuente: soporte de Railway en su foro): el plan Hobby no tiene respaldos del volumen; el Pro sí. Decisión de Pablo: P-68.
+- Pruebas adaptadas (documentado): la prueba unitaria del límite en memoria pasa a prueba de módulo contra la base, con las mismas exigencias y dos más (huella y privilegios); roles y permisos del contador en test_get_seguridad_roles y test_get_auth_sesion; equivalencia con DDL v0.24. Nuevas: 13. Backend 606 de 606.
+- Sigue: P-52 y P-68 (Pablo) para publicar; luego 4.6 o lo que Pablo decida.

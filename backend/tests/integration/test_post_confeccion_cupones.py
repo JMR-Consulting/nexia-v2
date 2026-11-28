@@ -103,3 +103,15 @@ def test_codigo_o_ficha_con_formato_invalido_responde_422(cliente, url_admin_bd)
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/confeccion/cupones', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_el_digitador_registra_cupones_pero_no_crea_ordenes(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    o = confeccion.recibida(cliente, url_admin_bd, e, token(cliente, e['admin']))
+    confeccion.operario(url_admin_bd, e, 1, 'Ana')
+    d = token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'digitador'))
+    r = cliente.post('/api/confeccion/cupones', headers=cabecera(d), json={'ficha': 1, 'codigo': '0001001015', 'fecha': '2026-11-30'})
+    assert (r.status_code, r.json()['cantidad']) == (201, 24)
+    r = cliente.put(f"/api/confeccion/ordenes/{o['id']}/tramos", headers=cabecera(d), json={'sistema': 'modular'})
+    assert (r.status_code, r.json()) == (403, {'codigo': 'NX011', 'mensaje': 'se requiere el permiso confeccion.orden.registrar (367)'})

@@ -536,7 +536,7 @@ def imprimir_tickets(orden_id: str = Path(pattern=UUID_RE), token: str = Depends
 def registrar_cupon(d: Cupon, token: str = Depends(token_actual)):
     """Un cupón escaneado o tecleado a nombre de la ficha que lo cobra. La cantidad sale del paquete; el importe, del tramo."""
     with transaccion(token) as conn:
-        repo.exigir_permiso_orden(conn)
+        repo.exigir_permiso_produccion(conn)
         c = repo.cobrador(conn, d.ficha)
         if c is None:
             raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario ni módulo con la ficha {d.ficha}')
@@ -580,7 +580,7 @@ def ver_asistencia(fecha: date, token: str = Depends(token_actual)):
 def fijar_asistencia(d: Asistencia, token: str = Depends(token_actual)):
     """Horas trabajadas por operario en el día (reemplaza las del día): base del reparto del módulo y de la eficiencia."""
     with transaccion(token) as conn:
-        repo.exigir_permiso_orden(conn)
+        repo.exigir_permiso_produccion(conn)
         ops = repo.operarios_por_ficha(conn, [h.ficha for h in d.horas])
         falta = next((h.ficha for h in d.horas if h.ficha not in ops), None)
         if falta:
@@ -685,7 +685,7 @@ def devolver_avios(d: DevolucionNueva, orden_id: str = Path(pattern=UUID_RE), to
 def registrar_defecto(d: Defecto, token: str = Depends(token_actual)):
     """Defecto de calidad leído desde el cupón: queda a cargo de quien cobró ese cupón (paquete y tramo)."""
     with transaccion(token) as conn:
-        repo.exigir_permiso_orden(conn)
+        repo.exigir_permiso_produccion(conn)
         leido = calculo.leer_cupon(d.codigo)
         if leido is None:
             raise ErrorNegocio(422, 'CODIGO', f'el código {d.codigo} está mal digitado: revise los números')

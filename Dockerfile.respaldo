@@ -1,0 +1,11 @@
+# NEX.IA v2 · servicio programado de respaldo (Railway cron): pg_dump de la misma versión mayor que la base + Python
+# PG_MAYOR debe coincidir con la versión del PostgreSQL del proyecto (Railway: ver la pestaña del servicio Postgres).
+ARG PG_MAYOR=18
+FROM postgres:${PG_MAYOR}-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-psycopg2 python3-boto3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY backend/scripts/respaldo.py backend/scripts/respaldo_nube.py ./scripts/
+USER postgres
+# Por defecto respalda; el simulacro mensual usa el mismo servicio con: python3 scripts/respaldo_nube.py simulacro
+CMD ["python3", "scripts/respaldo_nube.py", "respaldar"]

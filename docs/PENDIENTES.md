@@ -77,7 +77,6 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 
 | # | Pendiente | Quién | Detiene | Estado |
 |---|---|---|---|---|
-| P-45 | Límite de intentos de login en memoria del proceso: pasarlo a la base o a Redis antes de desplegar con varios procesos | Claude | Despliegue (fase 7) | Abierto |
 | P-46 | Cuentas PCGE a 6 dígitos para la corrección de errores de ejercicios anteriores (resultados acumulados, NIC 8; D-080) y para la reversión de la desvalorización de existencias (D-081). Se validan junto con el plan de referencia (P-23) | Pablo | Fases 3 y 4/6 | Abierto |
 | P-49 | El control NX122 (DDL v0.7) exige que el total declarado en las líneas de asiento del documento sea el total contabilizado; con asientos compuestos que genera el motor (comercial + costo), el módulo no conoce ese total de antemano. Rediseñarlo (por concepto o por hecho) junto con los contratos de fase 3 | Claude | Contratos de fase 3 (§8) | Abierto |
 | P-51 | Proveedor de facturación electrónica (OSE/PSE) para emitir desde NEX.IA (D-100) y, con su API, la consulta de RUC y DNI en línea sin costo adicional (Pablo, 25/11). Falta elegirlo y tener credenciales de prueba | Pablo | Emisión electrónica de Ventas (bloque 3.6) | Abierto |
@@ -96,6 +95,7 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-65 | Levantamiento del proceso real en el taller piloto del Cono Norte con la guía §13 del contrato v0.2 | Pablo (coordina el taller) | Ajuste de datos de referencia del bloque 4.1 | Abierto |
 | P-66 | Muestra real (foto o PDF) de una OC del cliente y de una hoja de especificaciones del taller piloto, para fijar los campos de la hoja: medidas por talla, tolerancias, indicaciones de costura y empaque | Pablo (taller piloto) | Bloque 4.3b |
 | P-67 | ¿El reproceso o la prenda de segunda se descuenta del destajo del costurero que la originó? ¿Cuánto (tarifa del tramo, costo de la prenda u otro)? | Pablo | Bloque 4.6 (planilla del destajo) |
+| P-68 | Plan de Railway para producción: Hobby (US$ 5 al mes de consumo mínimo; sin respaldos del volumen) o Pro (US$ 20 al mes; con respaldos del volumen y recuperación a un punto en el tiempo). En ambos va el respaldo diario propio a un bucket (Railway Bucket o S3 externo) | Pablo | Despliegue (P-52) |
 
 ## Resueltos
 
@@ -117,3 +117,4 @@ Estados: **Abierto** · **En curso** · **Resuelto**.
 | P-55 | Tasas y plantillas de Compras y Ventas | 27/11/2026 | Pablo: todas validadas (contrato v0.1 §3 y §4) |
 | P-50 | RUC de baja o no habido | 25/11/2026 | Pablo: se avisa, no se bloquea, y toda operación con ese tercero va acompañada del mensaje (D-095) |
 | P-47 | Instrucción cortada en §4.4 | 24/11/2026 | Superada por la instrucción de cierre y fusión del 24/11, que cubre §4.4 (comparación contra el oráculo) |
+| P-45 | Límite de intentos de ingreso en memoria | 28/11/2026 | Resuelto con D-118: en la base, compartido por réplicas |

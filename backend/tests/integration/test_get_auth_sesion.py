@@ -10,7 +10,7 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
                          'nucleo.maestro.administrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                          'nucleo.sire.administrar', 'almacenes.movimiento.registrar', 'costos.objeto.administrar',
-                         'confeccion.maestro.administrar', 'confeccion.orden.registrar'})
+                         'confeccion.maestro.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar'})
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):

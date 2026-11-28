@@ -1,28 +1,14 @@
-"""Límite de intentos por clave (ip + correo) en una ventana de 60 s, en memoria del proceso.
+"""Límite de intentos por clave (IP + correo) en una ventana de 60 s, guardado en la base (D-118, P-45).
 
-Suficiente para un proceso; con varias réplicas se reemplaza por un almacén compartido (fase de despliegue).
+Compartido por todas las réplicas del servidor y persistente ante reinicios. La base guarda solo la huella SHA-256 de la
+clave; la función ingreso_intento es de nexia_seguridad y la aplicación solo la ejecuta.
 """
-import threading
-import time
-from collections import defaultdict, deque
-
 from app.comun.errores import ErrorNegocio
-
-_intentos: dict[str, deque] = defaultdict(deque)
-_cerrojo = threading.Lock()
+from app.db import transaccion, valor
 
 
-def registrar_intento(clave: str, maximo: int, ventana: float = 60.0) -> None:
-    ahora = time.monotonic()
-    with _cerrojo:
-        q = _intentos[clave]
-        while q and ahora - q[0] > ventana:
-            q.popleft()
-        if len(q) >= maximo:
-            raise ErrorNegocio(429, 'LIMITE', 'demasiados intentos; espere un minuto')
-        q.append(ahora)
-
-
-def reiniciar() -> None:
-    with _cerrojo:
-        _intentos.clear()
+def registrar_intento(clave: str, maximo: int, ventana: int = 60) -> None:
+    with transaccion() as conn:
+        permitido = valor(conn, 'SELECT ingreso_intento(:c, :m, :v)', c=clave, m=maximo, v=ventana)
+    if not permitido:
+        raise ErrorNegocio(429, 'LIMITE', 'demasiados intentos; espere un minuto')

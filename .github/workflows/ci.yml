@@ -55,3 +55,14 @@ jobs:
           curl -sf localhost:8000/api/salud
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/api/auth/login -H 'Content-Type: application/json' -d '{"correo":"admin@ci.pe","clave":"Clave-CI-2026"}')" = 200
           curl -sf localhost:8000/ | grep -q 'id="raiz"'
+          curl -s -D - -o /dev/null localhost:8000/api/salud | grep -qi '^x-frame-options: DENY'
+          curl -s -D - -o /dev/null localhost:8000/ | grep -qi "^content-security-policy: default-src 'self'"
+      # respaldo programado: misma versión mayor que la base del servicio (16 en la CI), a una carpeta local y simulacro
+      - run: docker build -f Dockerfile.respaldo --build-arg PG_MAYOR=16 -t nexia-respaldo .
+      - run: |
+          mkdir -m 777 -p /tmp/respaldos
+          for accion in respaldar simulacro; do
+            docker run --rm --network host -v /tmp/respaldos:/respaldos -e DATABASE_URL=postgresql://postgres:ci_imagen@127.0.0.1:5432/railway \
+              -e NEXIA_RESPALDO_DESTINO=archivo:///respaldos nexia-respaldo python3 scripts/respaldo_nube.py $accion
+          done
+          ls -l /tmp/respaldos

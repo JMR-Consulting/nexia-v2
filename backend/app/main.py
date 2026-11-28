@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import DBAPIError
 
 from app.comun.errores import ErrorNegocio, manejar_db, manejar_negocio
+from app.comun.registro import configurar_registro, middleware
 from app.config import configuracion
 from app.compras.router import router as compras
 from app.ventas.router import router as ventas
@@ -33,7 +34,10 @@ ENCODERS_BY_TYPE[Decimal] = lambda d: format(d, 'f')   # importes como texto exa
 
 def crear_app() -> FastAPI:
     cfg = configuracion()
-    app = FastAPI(title='NEX.IA v2', version=VERSION, docs_url='/api/docs', openapi_url='/api/openapi.json')
+    configurar_registro()
+    produccion = cfg.entorno == 'produccion'
+    app = FastAPI(title='NEX.IA v2', version=VERSION, docs_url=None if produccion else '/api/docs', openapi_url=None if produccion else '/api/openapi.json')
+    app.middleware('http')(middleware(produccion))
     if cfg.origenes_cors:
         app.add_middleware(CORSMiddleware, allow_origins=cfg.origenes_cors, allow_methods=['*'], allow_headers=['*'])
     app.add_exception_handler(DBAPIError, manejar_db)
