@@ -443,3 +443,10 @@
 - Hecho: migración 0017 (DDL v0.25, diccionario v0.25); imputación de la mano de obra desde los cupones; CIF desde los asientos de los centros CIF (fijo por cuenta marcada); reparto por minutos con capacidad normal y no absorbido como gasto; pantalla Mano de obra y CIF; cargas en parámetros del taller; CIF en centros y plan de cuentas. Recorrido: 302.55 minutos, MO 63.29, CIF 2,450.00 (fijo 1,800 a 0.90 por minuto con capacidad de 2,000 minutos: 272.30 asignado y 1,527.70 no absorbido).
 - Pruebas adaptadas (documentado): cargas en parámetros, cif_fijo en cuentas, cif en centros de costo, equivalencia con DDL v0.25. Nuevas: 22. Backend 629 de 629.
 - Pendiente nuevo: P-69 (tratamiento contable del costeo por orden).
+
+## 2026-11-28 · Confección bloque 4.6: planilla semanal del destajo (D-120)
+
+- Pablo: «Sigamos desarrollando»; C-13: el reproceso y la segunda internos también se descuentan (además de los descuentos del cliente).
+- Hecho: contrato v0.7; migración 0018 (DDL v0.26, diccionario v0.26); planilla con vista previa, cierre único, saldo negativo a la semana siguiente, módulos repartidos por horas netos de sus defectos; adelantos y descuentos; boletas en PDF; pantalla. Corregido en el recorrido: los descuentos en cero se mostraban como «S/ -0.00».
+- Pruebas adaptadas (documentado): permiso nuevo del contador en test_get_seguridad_roles y test_get_auth_sesion; equivalencia con DDL v0.26. Nuevas: 26. Backend 655 de 655.
+- Sigue: 4.7 (auditoría del cliente, guía de salida y factura con detracción; los descuentos del cliente pasarán solos a la planilla).

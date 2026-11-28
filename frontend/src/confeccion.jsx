@@ -783,3 +783,87 @@ export function Calidad() {
     </>
   )
 }
+
+// ---- Bloque 4.6: planilla semanal del destajo (D-120) ----
+const menos = (v) => (Number(v) ? `- ${soles2(v)}` : '—')
+const COLS_PLANILLA = [{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero' }, { campo: 'horas', titulo: 'Horas', num: true },
+  { campo: 'cupones', titulo: 'Cupones', num: true }, { campo: 'destajo', titulo: 'Destajo', num: true, ver: (x) => soles2(x.destajo) },
+  { campo: 'parte_modulo', titulo: 'Parte del módulo', num: true, ver: (x) => (Number(x.parte_modulo) ? soles2(x.parte_modulo) : '—') },
+  { campo: 'descuento_defectos', titulo: 'Defectos', num: true, ver: (x) => menos(x.descuento_defectos) },
+  { campo: 'descuentos', titulo: 'Otros descuentos', num: true, ver: (x) => menos(x.descuentos) }, { campo: 'adelantos', titulo: 'Adelantos', num: true, ver: (x) => menos(x.adelantos) },
+  { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b style={{ color: Number(x.neto) < 0 ? 'var(--rojo)' : undefined }}>{soles2(x.neto)}</b> },
+  { campo: 'eficiencia', titulo: 'Eficiencia', num: true, ver: (x) => (x.eficiencia === null ? '—' : `${x.eficiencia} %`) }]
+
+export function PlanillaDestajo({ ir }) {
+  const [desde, setDesde] = useState(lunes())
+  const [hasta, setHasta] = useState(mas(lunes(), 5))
+  const previa = useDatos('/confeccion/planillas/previa', { desde, hasta }, [desde, hasta])
+  const lista = useDatos('/confeccion/planillas', null, [])
+  const ajustes = useDatos('/confeccion/ajustes', null, [])
+  const [a, setA] = useState({ ficha: '', tipo: 'adelanto', motivo: 'cliente', fecha: hoyLocal(), importe: '', detalle: '' })
+  const [err, setErr] = useState(null)
+  const recargar = () => { previa.cargar(); lista.cargar(); ajustes.cargar() }
+  const cerrar = async () => {
+    if (!window.confirm(`¿Cerrar la planilla del ${desde} al ${hasta}? Lo liquidado ya no se vuelve a pagar.`)) return
+    setErr(null)
+    try { const p = await api('/confeccion/planillas', { metodo: 'POST', cuerpo: { desde, hasta } }); recargar(); ir(`planilla/${p.id}`) } catch (ex) { setErr(ex) }
+  }
+  const ajustar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const cuerpo = { ficha: Number(a.ficha), tipo: a.tipo, fecha: a.fecha, importe: a.importe, ...(a.tipo === 'descuento' ? { motivo: a.motivo } : {}), ...(a.detalle ? { detalle: a.detalle } : {}) }
+    try { await api('/confeccion/ajustes', { metodo: 'POST', cuerpo }); setA({ ...a, ficha: '', importe: '', detalle: '' }); recargar() } catch (ex) { setErr(ex) }
+  }
+  const p = previa.datos
+  return (
+    <>
+      <Encabezado titulo="Planilla del destajo" descripcion="Liquidación semanal de cada costurero: sus cupones, su parte del módulo, los defectos que originó (a la tarifa del tramo), otros descuentos y adelantos. Es el pago de la producción; la planilla legal va en el módulo Planillas." />
+      <Error error={err || previa.error} />
+      <div className="tarjeta"><div className="fila">
+        <label style={{ maxWidth: 200 }}>Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label style={{ maxWidth: 200 }}>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
+        <button type="button" className="secundario" onClick={() => { setDesde(mas(desde, -7)); setHasta(mas(hasta, -7)) }}>← Semana anterior</button>
+        <button type="button" className="secundario" onClick={() => { setDesde(mas(desde, 7)); setHasta(mas(hasta, 7)) }}>Semana siguiente →</button>
+        <button type="button" disabled={!p?.lineas.length} onClick={cerrar}>Cerrar planilla</button></div>
+        <p className="nota" style={{ marginBottom: 0 }}>Vista previa: incluye todo lo pendiente de pago hasta la fecha final, también cupones atrasados de semanas anteriores.</p></div>
+      {p && <>
+        <div className="grilla"><Indicador valor={soles2(p.total)} rotulo="Total a pagar" /><Indicador valor={p.lineas.length} rotulo="Costureros" />
+          <Indicador valor={soles2(p.lineas.reduce((s, x) => s + Number(x.descuento_defectos), 0))} rotulo="Descuentos por defectos" />
+          <Indicador valor={soles2(p.lineas.reduce((s, x) => s + Number(x.adelantos), 0))} rotulo="Adelantos" /></div>
+        {p.modulos.some((m) => m.sin_horas) && <div className="error">Hay módulos sin horas registradas: regístrelas en «Horas del día» para repartir su destajo.</div>}
+        <Tabla filas={p.lineas} columnas={COLS_PLANILLA} />
+      </>}
+      <form className="tarjeta" onSubmit={ajustar}>
+        <h3 className="titulo-bloque">Adelantos y descuentos</h3>
+        <div className="fila">
+          <label style={{ maxWidth: 110 }}>Ficha<input required value={a.ficha} onChange={(e) => setA({ ...a, ficha: e.target.value })} /></label>
+          <label>Tipo<select value={a.tipo} onChange={(e) => setA({ ...a, tipo: e.target.value })}><option value="adelanto">Adelanto</option><option value="descuento">Descuento</option></select></label>
+          {a.tipo === 'descuento' && <label>Motivo<select value={a.motivo} onChange={(e) => setA({ ...a, motivo: e.target.value })}><option value="cliente">Defectos que descontó el cliente</option><option value="otro">Otro</option></select></label>}
+          <label>Fecha<input type="date" value={a.fecha} onChange={(e) => setA({ ...a, fecha: e.target.value })} /></label>
+          <label style={{ maxWidth: 140 }}>Importe S/<input required value={a.importe} onChange={(e) => setA({ ...a, importe: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Detalle<input value={a.detalle} onChange={(e) => setA({ ...a, detalle: e.target.value })} /></label>
+          <button>Registrar</button></div>
+        <Tabla filas={ajustes.datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero' },
+          { campo: 'tipo', titulo: 'Tipo' }, { campo: 'motivo', titulo: 'Motivo' }, { campo: 'detalle', titulo: 'Detalle' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles2(x.importe) }]} />
+      </form>
+      <h3>Planillas cerradas</h3>
+      <Tabla filas={lista.datos} alClic={(x) => ir(`planilla/${x.id}`)} columnas={[{ campo: 'registro', titulo: 'Planilla' }, { campo: 'desde', titulo: 'Desde' }, { campo: 'hasta', titulo: 'Hasta' },
+        { campo: 'costureros', titulo: 'Costureros', num: true }, { campo: 'total', titulo: 'Total pagado', num: true, ver: (x) => soles2(x.total) }]} />
+    </>
+  )
+}
+
+export function PlanillaDetalle({ id, ir }) {
+  const { datos: p, error } = useDatos(`/confeccion/planillas/${id}`, null, [id])
+  const [err, setErr] = useState(null)
+  if (!p) return <Error error={error} />
+  return (
+    <>
+      <Encabezado titulo={`Planilla ${p.registro}`} descripcion={`Del ${p.desde} al ${p.hasta} · ${p.costureros} costureros · total pagado ${soles2(p.total)}`}>
+        <button onClick={() => descargar(`/confeccion/planillas/${id}/boletas`).catch(setErr)}>Boletas en PDF</button>
+        <button className="secundario" onClick={() => ir('planilla-destajo')}>Volver</button>
+      </Encabezado>
+      <Error error={err} />
+      <Tabla filas={p.lineas} columnas={COLS_PLANILLA} />
+    </>
+  )
+}

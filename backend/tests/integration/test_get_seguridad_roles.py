@@ -12,7 +12,7 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
                       'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'seguridad.rol.administrar']},
         {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
-         'permisos': ['almacenes.movimiento.registrar', 'compras.comprobante.registrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
+         'permisos': ['almacenes.movimiento.registrar', 'compras.comprobante.registrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                       'contabilidad.periodo.cerrar', 'costos.objeto.administrar', 'costos.periodo.cerrar', 'documentos.documento.confirmar',
                       'ventas.comprobante.registrar']},
         {'id': ids['digitador'], 'codigo': 'digitador', 'usuarios': 0, 'permisos': ['confeccion.produccion.registrar']},

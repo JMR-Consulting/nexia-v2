@@ -756,3 +756,161 @@ def imputar_mano_obra(d: Periodo, token: str = Depends(token_actual)):
         eventos.publicar(conn, 'confeccion.mano_obra', doc, {'costos': costos, 'glosa': f'Mano de obra directa del taller {d.periodo}'}, fecha, solo=('costos',))
         return {'registro': registro, 'periodo': d.periodo, 'cargas': p['cargas'], 'ordenes': [{k: f[k] for k in ('orden', 'cupones', 'prendas', 'minutos', 'destajo', 'cargas', 'importe')} for f in filas],
                 'total': sum((f['importe'] for f in filas), Decimal('0.00'))}
+
+
+# ---- Bloque 4.6: planilla semanal del destajo (D-120) ----
+class AjusteNuevo(Estricto):
+    ficha: int = Field(ge=1, le=8999)
+    tipo: Literal['adelanto', 'descuento']
+    motivo: Literal['cliente', 'otro'] | None = None          # solo descuentos: por defectos que descontó el cliente u otro
+    fecha: date
+    importe: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    detalle: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if (self.tipo == 'descuento') != (self.motivo is not None):
+            raise ValueError('el descuento lleva motivo (cliente u otro); el adelanto no')
+        return self
+
+
+class PlanillaNueva(Estricto):
+    desde: date
+    hasta: date
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if self.hasta < self.desde or (self.hasta - self.desde).days > 30:
+            raise ValueError('la planilla va de una fecha a otra igual o posterior, de hasta 31 días')
+        return self
+
+
+CERO = Decimal('0.00')
+
+
+def _liquidar(conn, desde: str, hasta: str, planilla: str | None) -> dict:
+    """Liquidación por costurero a destajo: cupones propios, parte del módulo por horas (neta de sus defectos), defectos a la
+    tarifa del tramo (P-67), otros descuentos y adelantos. En la vista previa, lo pendiente hasta la fecha final."""
+    ops, mods, horas = repo.operarios_destajo(conn), repo.modulos(conn), repo.horas_periodo(conn, desde, hasta)
+    lineas = {i: {**o, 'horas': horas.get(i, CERO), 'cupones': 0, 'prendas': 0, 'minutos': Decimal('0.000'), 'destajo': CERO, 'parte_modulo': CERO,
+                  'minutos_modulo': Decimal('0.000'), 'descuento_defectos': CERO, 'descuentos': CERO, 'adelantos': CERO} for i, o in ops.items()}
+    modulo = {i: {**m, 'destajo': CERO, 'defectos': CERO, 'minutos': Decimal('0.000')} for i, m in mods.items()}
+    for c in repo.cupones_por_cobrador(conn, hasta, planilla):
+        if c['modulo']:
+            modulo[c['cobrador']].update(destajo=c['destajo'], minutos=c['minutos'])
+        elif c['cobrador'] in lineas:
+            lineas[c['cobrador']].update(cupones=c['cupones'], prendas=c['prendas'], minutos=c['minutos'], destajo=c['destajo'])
+    for d in repo.defectos_por_cobrador(conn, hasta, planilla):
+        if d['cobrador'] in modulo:
+            modulo[d['cobrador']]['defectos'] = d['importe']
+        elif d['cobrador'] in lineas:
+            lineas[d['cobrador']]['descuento_defectos'] = d['importe']
+    for a in repo.ajustes_por_operario(conn, hasta, planilla):
+        if a['cobrador'] in lineas:
+            lineas[a['cobrador']].update(adelantos=a['adelantos'], descuentos=a['descuentos'])
+    resumen_mod = []
+    for mid, m in modulo.items():
+        if not (m['destajo'] or m['defectos']):
+            continue
+        neto = m['destajo'] - m['defectos']
+        hs = {i: x['horas'] for i, x in lineas.items() if x['linea_id'] == mid and x['horas'] > 0}
+        partes, mins = calculo.repartir(neto, hs), calculo.repartir(m['minutos'], hs)
+        for i in partes:
+            lineas[i]['parte_modulo'], lineas[i]['minutos_modulo'] = partes[i], mins[i]
+        resumen_mod.append({'ficha': m['ficha'], 'codigo': m['codigo'], 'nombre': m['nombre'], 'destajo': m['destajo'], 'defectos': m['defectos'], 'neto': neto,
+                            'horas': sum(hs.values(), CERO), 'sin_horas': not hs})
+    salida = []
+    for i, x in sorted(lineas.items(), key=lambda kv: kv[1]['ficha']):
+        if not any((x['cupones'], x['parte_modulo'], x['descuento_defectos'], x['descuentos'], x['adelantos'])):
+            continue
+        x['neto'] = x['destajo'] + x['parte_modulo'] - x['descuento_defectos'] - x['descuentos'] - x['adelantos']
+        producidos = x['minutos'] + x['minutos_modulo']
+        x['eficiencia'] = (producidos / (x['horas'] * 60) * 100).quantize(Decimal('0.1')) if x['horas'] > 0 else None
+        x['minutos'] = producidos.quantize(Decimal('0.001'))
+        salida.append({k: x[k] for k in ('id', 'ficha', 'codigo', 'nombre', 'dni', 'horas', 'cupones', 'prendas', 'minutos', 'destajo', 'parte_modulo',
+                                          'descuento_defectos', 'descuentos', 'adelantos', 'neto', 'eficiencia')})
+    return {'desde': desde, 'hasta': hasta, 'lineas': salida, 'modulos': resumen_mod, 'total': sum((max(x['neto'], CERO) for x in salida), CERO)}
+
+
+def _sin_id(liq: dict) -> dict:
+    return {**liq, 'lineas': [{k: v for k, v in x.items() if k != 'id'} for x in liq['lineas']]}
+
+
+@router.get('/planillas/previa')
+def previa_planilla(desde: date, hasta: date = Query(), token: str = Depends(token_actual)):
+    """Vista previa de la planilla: lo pendiente de pago hasta la fecha final, sin cerrarla."""
+    if hasta < desde or (hasta - desde).days > 30:
+        raise ErrorNegocio(422, 'DATOS', 'la planilla va de una fecha a otra igual o posterior, de hasta 31 días')
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        return _sin_id(_liquidar(conn, desde.isoformat(), hasta.isoformat(), None))
+
+
+@router.post('/planillas', status_code=201)
+def cerrar_planilla(d: PlanillaNueva, token: str = Depends(token_actual)):
+    """Cierra la planilla: cada cupón, defecto y ajuste queda pagado una sola vez; un neto negativo pasa como descuento a la siguiente."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        ultima = repo.ultima_planilla(conn)
+        if ultima and d.desde.isoformat() <= ultima:
+            raise ErrorNegocio(409, 'SOLAPA', f'la planilla anterior llega al {ultima}: esta debe empezar después')
+        doc, registro = repo.crear_planilla(conn, d.desde.isoformat(), d.hasta.isoformat())
+        repo.marcar_planilla(conn, doc, d.hasta.isoformat())
+        liq = _liquidar(conn, d.desde.isoformat(), d.hasta.isoformat(), doc)
+        falta = [m['codigo'] for m in liq['modulos'] if m['sin_horas']]
+        if falta:
+            raise ErrorNegocio(409, 'SIN_HORAS', f"registre las horas de los integrantes del módulo {falta[0]} para repartir su destajo")
+        if not liq['lineas']:
+            raise ErrorNegocio(409, 'VACIA', 'no hay cupones, defectos ni ajustes pendientes hasta esa fecha')
+        for x in liq['lineas']:
+            if x['neto'] < 0:
+                repo.crear_ajuste(conn, {'operario_id': x['id'], 'tipo': 'descuento', 'motivo': 'saldo', 'fecha': (d.hasta + timedelta(days=1)).isoformat(),
+                                         'importe': -x['neto'], 'detalle': f'Saldo en contra de la planilla {registro}'})
+        repo.guardar_lineas(conn, doc, liq['lineas'], liq['total'])
+        return {'id': doc, 'registro': registro, **_sin_id(liq)}
+
+
+@router.get('/planillas')
+def listar_planillas(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        return repo.planillas(conn)
+
+
+@router.get('/planillas/{planilla_id}')
+def detalle_planilla(planilla_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        return _no_existe(repo.planilla(conn, planilla_id), 'planilla')
+
+
+@router.get('/planillas/{planilla_id}/boletas')
+def boletas_planilla(planilla_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """PDF A4 con la boleta de pago del destajo de cada costurero, para su firma de conformidad."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        p = _no_existe(repo.planilla(conn, planilla_id), 'planilla')
+        empresa = repo.empresa_actual(conn)
+        return Response(content=tickets.boletas(empresa, p), media_type='application/pdf',
+                        headers={'Content-Disposition': f'inline; filename="boletas_{p["registro"]}.pdf"', 'Cache-Control': 'no-store'})
+
+
+@router.get('/ajustes')
+def listar_ajustes(pendientes: bool = True, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        return repo.ajustes(conn, pendientes)
+
+
+@router.post('/ajustes', status_code=201)
+def registrar_ajuste(d: AjusteNuevo, token: str = Depends(token_actual)):
+    """Adelanto entregado al costurero o descuento (defectos que descontó el cliente, u otro); se liquida en la planilla siguiente."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        o = repo.operarios_por_ficha(conn, [d.ficha]).get(d.ficha)
+        if o is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario con la ficha {d.ficha}')
+        if d.ficha not in {x['ficha'] for x in repo.operarios_destajo(conn).values()}:
+            raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no trabaja a destajo: sus adelantos y descuentos van en la planilla general")
+        return repo.crear_ajuste(conn, {'operario_id': o['id'], 'tipo': d.tipo, 'motivo': d.motivo or 'adelanto', 'fecha': d.fecha.isoformat(),
+                                        'importe': d.importe, 'detalle': d.detalle})

@@ -23,7 +23,8 @@ ROLES = {
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
-                 'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar'],
+                 'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
+                 'confeccion.planilla.cerrar'],
     # D-118: taller. Jefe de taller: órdenes, recepciones, tramos, devoluciones y producción. Digitador: solo producción.
     'jefe_taller': ['confeccion.orden.registrar', 'confeccion.produccion.registrar'],
     'digitador': ['confeccion.produccion.registrar'],
@@ -145,7 +146,7 @@ PLANTILLAS_ALMACENES = {
 }
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
-TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO')
+TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD')
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
@@ -188,7 +189,7 @@ def completar(conn, e):
                    ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar'),
                    ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar'),
                    ('contador', 'confeccion.produccion.registrar'), ('jefe_taller', 'confeccion.orden.registrar'),
-                   ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar')):
+                   ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
