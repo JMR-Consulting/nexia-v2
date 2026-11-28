@@ -3,7 +3,7 @@
 Pedido de Pablo (28/11/2026): «Donde debemos incidir es en el sistema modular de confecciones, tenemos que hacerlo muy
 detallado y de alto beneficio para los talleres; hay clientes en Lima y en especial en el Cono Norte».
 
-v0.9 (28/11): bloque 4.7 hecho: auditoría del cliente con sus defectos a cargo de quien cosió el cupón (el importe que descuenta el cliente pasa a la planilla), salida de prendas solo con la auditoría aprobada y vínculo de la factura de Ventas con la orden. Ventas en la edición: P-70.
+v0.9 (28/11): bloque 4.7 hecho: auditoría del cliente con sus defectos a cargo de quien cosió el cupón (el importe que descuenta el cliente pasa a la planilla), salida de prendas solo con la auditoría aprobada y vínculo de la factura de Ventas con la orden. Ventas en la edición: aprobado por Pablo, incluida con alcance registro (D-123).
 
 v0.8 (28/11): Pablo: los talleres no suelen recibir las piezas completas y piden reposición (bloque 4.3c, hecho); las prendas
 quedan aprobadas recién con la auditoría del cliente conforme, y después el cliente las recoge (regla del bloque 4.7).
@@ -149,7 +149,7 @@ servicio, planilla semanal de destajo.
 | 4.4 | Sistemas de costura y tramos; ticket con cupones; fichas; registro por escaneo o tecleo; horas del día; destajo semanal con reparto del módulo y eficiencia | Hecho (D-116) |
 | 4.5 | Liquidación de avíos (recibido − consumo estándar de las prendas útiles − merma permitida = saldo a devolver) y devolución con guía del taller (DAV); calidad interna: defecto leído desde el cupón, a cargo de quien lo cobró, con tipo y acción (reproceso o segunda) | Hecho (D-117) |
 | 4.6 | Planilla semanal del destajo: cupones propios, parte del módulo por horas neta de sus defectos, defectos a la tarifa del tramo, descuentos del cliente y otros, adelantos; cierre que paga cada cosa una sola vez, saldo negativo a la semana siguiente; boletas en PDF para firma | Hecho (D-120) |
-| 4.7 | Auditoría del cliente (muestra, resultado, defectos por cupón con el descuento del cliente, que pasa al costurero); salida de prendas GSC con guía del taller o del cliente solo con la auditoría aprobada y sin pasar de las útiles; factura de Ventas (con su detracción) vinculada a la orden por prendas | Hecho (D-122); Ventas en la edición: P-70 |
+| 4.7 | Auditoría del cliente (muestra, resultado, defectos por cupón con el descuento del cliente, que pasa al costurero); salida de prendas GSC con guía del taller o del cliente solo con la auditoría aprobada y sin pasar de las útiles; factura de Ventas (con su detracción) vinculada a la orden por prendas | Hecho (D-122); Ventas con alcance registro en la edición (D-123) |
 | 4.8 | Costeo real y cierre de la orden; tablero del taller | — |
 
 Cada bloque sale con sus tablas migradas, API, pruebas, pantalla y presencia en el catálogo de la edición, según las reglas del proyecto.

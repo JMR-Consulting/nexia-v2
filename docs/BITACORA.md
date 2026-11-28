@@ -465,3 +465,10 @@
 - Hallazgo: en la siembra de P-36, Ventas es adicional en la edición Confección; sin Ventas el taller no puede vincular su factura. Pendiente nuevo P-70 (Pablo).
 - Pruebas adaptadas (documentado): equivalencia con DDL v0.28. Nuevas: 20. Backend 692 de 692.
 - Sigue: 4.8 (costeo real, cierre de la orden y tablero) con P-69; P-70.
+
+## 2026-11-28 · Ventas en la edición Confección (D-123, resuelve P-70)
+
+- Pablo: «Aprobado» (incluir Ventas con alcance registro en la edición Confección).
+- Hecho: migración 0021 (DDL v0.29, diccionario v0.29); la configuración activa Ventas con alcance registro en las empresas nuevas y en las ya configuradas de la edición.
+- Pruebas adaptadas (documentado): test_edicion_confeccion ahora espera Confección completo y Ventas registro como módulos activos; equivalencia con DDL v0.29. Nueva: el taller factura con detracción 025 y la orden queda facturada sin asientos. Backend 693 de 693.
+- Sigue: 4.8 con P-69.

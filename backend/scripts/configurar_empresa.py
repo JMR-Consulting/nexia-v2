@@ -56,8 +56,10 @@ def configurar(conn, ruc, razon, admin, clave_admin, nombre_admin='Administrador
         usuario(supervisor, clave_supervisor, 'Supervisor', ['supervisor'])
     k.execute("SELECT modulo FROM edicion_modulo WHERE edicion = %s AND incluido", (edicion,))
     for (m,) in k.fetchall():
-        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
-                     VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL))""", (e, m, edicion, date(anio, 1, 1), date(anio, 1, 1)))
+        # D-123: la edición Confección trae Ventas solo para registrar sus comprobantes (factura del servicio con detracción)
+        alcance = 'registro' if (edicion, m) in ALCANCE_REGISTRO else 'completo'
+        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
+                     VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),%s)""", (e, m, edicion, date(anio, 1, 1), date(anio, 1, 1), alcance))
     padres = set()
     for cod, nom, nat, anexo, cc in CUENTAS:
         for n in (2, 3):
@@ -146,6 +148,7 @@ PLANTILLAS_ALMACENES = {
 }
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
+ALCANCE_REGISTRO = {('confeccion', 'ventas')}
 TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC')
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
@@ -179,6 +182,14 @@ def completar(conn, e):
         if cont and not k.fetchone():
             k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                          VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, m, cont[0], cont[2], cont[1]))
+    # D-123: las empresas de la edición Confección ya configuradas reciben Ventas con alcance registro
+    k.execute("""SELECT edicion, lower(vigencia), fecha_corte FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'confeccion' AND estado = 'activo'
+                 AND edicion = 'confeccion'""", (e,))
+    conf = k.fetchone()
+    k.execute("SELECT 1 FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'ventas'", (e,))
+    if conf and not k.fetchone():
+        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
+                     VALUES (%s,'ventas',%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, conf[0], conf[2], conf[1]))
     # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
     k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
                  WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
