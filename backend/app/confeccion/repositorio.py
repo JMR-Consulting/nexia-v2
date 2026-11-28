@@ -387,3 +387,87 @@ def destajo_modulos(conn: Connection, desde: str, hasta: str) -> list[dict]:
                           FROM conf_avance x JOIN conf_tramo t ON t.empresa_id = x.empresa_id AND t.orden_id = x.orden_id AND t.numero = x.tramo
                           JOIN conf_linea l ON l.empresa_id = x.empresa_id AND l.id = x.linea_id
                           WHERE x.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY l.id ORDER BY l.ficha""", d=desde, h=hasta)
+
+
+# ---- Bloque 4.5: liquidación y devolución de avíos, calidad interna (D-117) ----
+def liquidacion_avios(conn: Connection, orden_id: str) -> list[dict]:
+    """Por avío: recibido − consumo estándar (útiles × consumo) − merma permitida = saldo a devolver, contra lo devuelto. Un saldo negativo es
+    avío que el cliente no envió completo: no se devuelve nada y la diferencia se mide contra cero."""
+    return filas(conn, """WITH o AS (SELECT c.documento_id, c.modelo_id, (SELECT coalesce(sum(p.recibidas - p.falladas), 0) FROM conf_paquete p
+                                                                          WHERE p.orden_id = c.documento_id) AS utiles
+                                    FROM conf_orden c WHERE c.documento_id = CAST(:o AS uuid)),
+                               r AS (SELECT a.item_id, sum(a.recibida) AS recibido FROM conf_recepcion_avio a JOIN conf_recepcion x
+                                     ON x.empresa_id = a.empresa_id AND x.documento_id = a.recepcion_id WHERE x.orden_id = CAST(:o AS uuid) GROUP BY a.item_id),
+                               v AS (SELECT a.item_id, sum(a.cantidad) AS devuelto FROM conf_devolucion_avio a JOIN conf_devolucion x
+                                     ON x.empresa_id = a.empresa_id AND x.documento_id = a.devolucion_id WHERE x.orden_id = CAST(:o AS uuid) GROUP BY a.item_id),
+                               m AS (SELECT a.item_id, a.consumo, a.merma FROM conf_modelo_avio a JOIN o ON a.modelo_id = o.modelo_id),
+                               k AS (SELECT item_id FROM m UNION SELECT item_id FROM r UNION SELECT item_id FROM v),
+                               b AS (SELECT k.item_id, coalesce(r.recibido, 0) AS recibido, round(o.utiles * coalesce(m.consumo, 0), 4) AS consumo,
+                                            round(o.utiles * coalesce(m.consumo, 0) * coalesce(m.merma, 0) / 100, 4) AS merma, coalesce(v.devuelto, 0) AS devuelto
+                                     FROM k CROSS JOIN o LEFT JOIN m ON m.item_id = k.item_id LEFT JOIN r ON r.item_id = k.item_id LEFT JOIN v ON v.item_id = k.item_id)
+                          SELECT i.id::text AS item_id, i.codigo, i.descripcion, i.unidad_base AS unidad, (SELECT utiles FROM o)::int AS prendas,
+                                 b.recibido::numeric(14,4) AS recibido, b.consumo::numeric(14,4) AS consumo, b.merma::numeric(14,4) AS merma,
+                                 (b.recibido - b.consumo - b.merma)::numeric(14,4) AS saldo, b.devuelto::numeric(14,4) AS devuelto,
+                                 (b.devuelto - greatest(b.recibido - b.consumo - b.merma, 0))::numeric(14,4) AS diferencia
+                          FROM b JOIN item i ON i.id = b.item_id ORDER BY i.codigo""", o=orden_id)
+
+
+def devoluciones(conn: Connection, orden_id: str) -> list[dict]:
+    ds = filas(conn, """SELECT v.documento_id::text AS id, d.serie || '-' || d.numero AS registro, v.guia, v.fecha::text AS fecha, v.observacion
+                        FROM conf_devolucion v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id
+                        WHERE v.orden_id = CAST(:o AS uuid) ORDER BY v.fecha, d.numero""", o=orden_id)
+    for x in ds:
+        x['avios'] = filas(conn, """SELECT a.item_id::text AS item_id, i.codigo, i.unidad_base AS unidad, a.cantidad FROM conf_devolucion_avio a
+                                    JOIN item i ON i.empresa_id = a.empresa_id AND i.id = a.item_id WHERE a.devolucion_id = CAST(:d AS uuid) ORDER BY i.codigo""", d=x['id'])
+    return ds
+
+
+def crear_devolucion(conn: Connection, orden_id: str, d: dict, avios: list[dict]) -> str:
+    cliente = valor(conn, 'SELECT cliente_id::text FROM conf_orden WHERE documento_id = CAST(:o AS uuid)', o=orden_id)
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:c AS uuid) FROM tipo_documento WHERE codigo = 'DAV' RETURNING id::text""",
+                  f=d['fecha'], c=cliente)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'DAV')", d=doc)
+    valor(conn, """INSERT INTO conf_devolucion (empresa_id, documento_id, orden_id, guia, fecha, observacion)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:o AS uuid), :guia, CAST(:fecha AS date), :observacion) RETURNING documento_id""",
+          d=doc, o=orden_id, **d)
+    for a in avios:
+        valor(conn, """INSERT INTO conf_devolucion_avio (empresa_id, devolucion_id, item_id, cantidad)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:item_id AS uuid), :cantidad) RETURNING item_id""", d=doc, **a)
+    return doc
+
+
+def cosido_por(conn: Connection, paquete_id: str, tramo: int) -> list[dict]:
+    return filas(conn, """SELECT coalesce(o.id, l.id)::text AS id, CASE WHEN o.id IS NULL THEN 'modulo' ELSE 'operario' END AS tipo,
+                                 coalesce(o.ficha, l.ficha) AS ficha, coalesce(o.nombre, l.nombre) AS nombre, sum(a.cantidad)::int AS cantidad
+                          FROM conf_avance a LEFT JOIN conf_operario o ON o.empresa_id = a.empresa_id AND o.id = a.operario_id
+                          LEFT JOIN conf_linea l ON l.empresa_id = a.empresa_id AND l.id = a.linea_id
+                          WHERE a.paquete_id = CAST(:p AS uuid) AND a.tramo = :t GROUP BY 1, 2, 3, 4 ORDER BY 3""", p=paquete_id, t=tramo)
+
+
+def defectos_de(conn: Connection, paquete_id: str, tramo: int, cobrador_id: str) -> int:
+    return valor(conn, """SELECT coalesce(sum(cantidad), 0)::int FROM conf_defecto WHERE paquete_id = CAST(:p AS uuid) AND tramo = :t
+                          AND coalesce(operario_id, linea_id) = CAST(:c AS uuid)""", p=paquete_id, t=tramo, c=cobrador_id)
+
+
+def registrar_defecto(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO conf_defecto (empresa_id, orden_id, paquete_id, tramo, operario_id, linea_id, cantidad, defecto, accion, fecha, observacion)
+                   VALUES (app_empresa_id(), CAST(:orden_id AS uuid), CAST(:paquete_id AS uuid), :tramo, CAST(:operario_id AS uuid), CAST(:linea_id AS uuid),
+                           :cantidad, :defecto, :accion, CAST(:fecha AS date), :observacion) RETURNING id""", **d)
+
+
+def calidad(conn: Connection, desde: str, hasta: str) -> dict:
+    cob = filas(conn, """WITH p AS (SELECT coalesce(operario_id, linea_id) AS c, sum(cantidad) AS prendas FROM conf_avance
+                                     WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY 1),
+                              f AS (SELECT coalesce(operario_id, linea_id) AS c, sum(cantidad) AS defectos,
+                                           sum(cantidad) FILTER (WHERE accion = 'reproceso') AS reprocesos, sum(cantidad) FILTER (WHERE accion = 'segunda') AS segundas
+                                    FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY 1)
+                         SELECT coalesce(o.ficha, l.ficha) AS ficha, coalesce(o.nombre, l.nombre) AS nombre, CASE WHEN o.id IS NULL THEN 'modulo' ELSE 'operario' END AS tipo,
+                                coalesce(p.prendas, 0)::int AS prendas, coalesce(f.defectos, 0)::int AS defectos, coalesce(f.reprocesos, 0)::int AS reprocesos,
+                                coalesce(f.segundas, 0)::int AS segundas,
+                                CASE WHEN coalesce(p.prendas, 0) > 0 THEN round(100.0 * coalesce(f.defectos, 0) / p.prendas, 1) END AS porcentaje
+                         FROM (SELECT c FROM p UNION SELECT c FROM f) k LEFT JOIN p ON p.c = k.c LEFT JOIN f ON f.c = k.c
+                         LEFT JOIN conf_operario o ON o.id = k.c LEFT JOIN conf_linea l ON l.id = k.c ORDER BY 1""", d=desde, h=hasta)
+    tipos = filas(conn, """SELECT defecto, sum(cantidad)::int AS cantidad FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                           GROUP BY defecto ORDER BY 2 DESC, 1""", d=desde, h=hasta)
+    return {'cobradores': cob, 'defectos': tipos}

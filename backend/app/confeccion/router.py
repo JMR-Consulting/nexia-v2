@@ -615,3 +615,104 @@ def liquidar_destajo(desde: date, hasta: date = Query(), token: str = Depends(to
             del o['id'], o['linea_id']
         return {'desde': desde.isoformat(), 'hasta': hasta.isoformat(), 'operarios': ops, 'modulos': mods,
                 'total': sum((o['total'] for o in ops), Decimal('0.00')) + sum((m['por_repartir'] for m in mods), Decimal('0.00'))}
+
+
+# ---- Bloque 4.5: liquidación y devolución de avíos, calidad interna (D-117) ----
+DEFECTO = Literal['costura_salida', 'puntada_saltada', 'fruncido', 'medida', 'mancha', 'rotura', 'pieza_cambiada', 'otro']
+
+
+class AvioDevuelto(Estricto):
+    item_id: str = Field(pattern=UUID_RE)
+    cantidad: Decimal = Field(gt=0, max_digits=14, decimal_places=4)
+
+
+class DevolucionNueva(Estricto):
+    guia: str = Field(pattern=r'^[A-Za-z0-9]{4}-[0-9]{1,8}$')
+    fecha: date
+    observacion: str | None = Field(default=None, min_length=1, max_length=300)
+    avios: list[AvioDevuelto] = Field(min_length=1, max_length=60)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.guia = self.guia.upper()
+        if len({a.item_id for a in self.avios}) < len(self.avios):
+            raise ValueError('cada avío va una sola vez en la devolución')
+        return self
+
+
+class Defecto(Estricto):
+    codigo: str = Field(pattern=r'^[0-9]{10}$')
+    ficha: int | None = Field(default=None, ge=1, le=9999)          # solo si el cupón lo cobraron dos
+    cantidad: int = Field(gt=0, le=100_000)
+    defecto: DEFECTO
+    accion: Literal['reproceso', 'segunda']
+    fecha: date
+    observacion: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+def _avios(conn, orden_id: str) -> dict:
+    return {'liquidacion': repo.liquidacion_avios(conn, orden_id), 'devoluciones': repo.devoluciones(conn, orden_id)}
+
+
+@router.get('/ordenes/{orden_id}/avios')
+def ver_liquidacion_avios(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Liquidación de avíos de la orden: recibido, consumo estándar, merma permitida, saldo a devolver, devuelto y diferencia."""
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        return _avios(conn, orden_id)
+
+
+@router.post('/ordenes/{orden_id}/devoluciones', status_code=201)
+def devolver_avios(d: DevolucionNueva, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Saldos de hilo y avíos devueltos al cliente con la guía del taller. No se devuelve más de lo que queda en custodia."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado in ('cerrada', 'anulada'):
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado}: no registra devoluciones')
+        liq = {x['item_id']: x for x in repo.liquidacion_avios(conn, orden_id)}
+        for a in d.avios:
+            x = liq.get(a.item_id)
+            if x is None or x['recibido'] == 0:
+                raise ErrorNegocio(422, 'DATOS', 'solo se devuelven avíos recibidos en esta orden')
+            if a.cantidad > x['recibido'] - x['devuelto']:
+                raise ErrorNegocio(422, 'DATOS', f"de {x['codigo']} quedan en custodia {(x['recibido'] - x['devuelto']).normalize():f} {x['unidad']}")
+        repo.crear_devolucion(conn, orden_id, {'guia': d.guia, 'fecha': d.fecha.isoformat(), 'observacion': d.observacion}, [a.model_dump() for a in d.avios])
+        return _avios(conn, orden_id)
+
+
+@router.post('/defectos', status_code=201)
+def registrar_defecto(d: Defecto, token: str = Depends(token_actual)):
+    """Defecto de calidad leído desde el cupón: queda a cargo de quien cobró ese cupón (paquete y tramo)."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        leido = calculo.leer_cupon(d.codigo)
+        if leido is None:
+            raise ErrorNegocio(422, 'CODIGO', f'el código {d.codigo} está mal digitado: revise los números')
+        x = repo.cupon(conn, *leido)
+        if x is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'el cupón {tickets.legible(d.codigo)} no es de una orden abierta, o su paquete o tramo no existe')
+        quienes = repo.cosido_por(conn, x['paquete_id'], x['tramo'])
+        if not quienes:
+            raise ErrorNegocio(409, 'SIN_COBRO', f'el cupón {tickets.legible(d.codigo)} aún no está registrado: no se sabe quién lo cosió')
+        if d.ficha is None and len(quienes) > 1:
+            raise ErrorNegocio(422, 'DATOS', 'el cupón lo cobraron ' + ' y '.join(f"{q['nombre']} (ficha {q['ficha']})" for q in quienes) + ': indique la ficha')
+        q = quienes[0] if d.ficha is None else next((q for q in quienes if q['ficha'] == d.ficha), None)
+        if q is None:
+            raise ErrorNegocio(422, 'DATOS', f'la ficha {d.ficha} no cobró el cupón {tickets.legible(d.codigo)}')
+        if d.cantidad > q['cantidad'] - repo.defectos_de(conn, x['paquete_id'], x['tramo'], q['id']):
+            raise ErrorNegocio(422, 'DATOS', f"{q['nombre']} cosió {q['cantidad']} prendas de ese cupón: los defectos no pueden pasar de esa cantidad")
+        repo.registrar_defecto(conn, {'orden_id': x['orden_id'], 'paquete_id': x['paquete_id'], 'tramo': x['tramo'], 'cantidad': d.cantidad,
+                                      'operario_id': q['id'] if q['tipo'] == 'operario' else None, 'linea_id': q['id'] if q['tipo'] == 'modulo' else None,
+                                      'defecto': d.defecto, 'accion': d.accion, 'fecha': d.fecha.isoformat(), 'observacion': d.observacion})
+        return {'cupon': tickets.legible(d.codigo), 'orden': x['orden'], 'paquete': x['paquete'], 'tramo_nombre': x['tramo_nombre'], 'ficha': q['ficha'],
+                'cobrador': q['nombre'], 'cantidad': d.cantidad, 'defecto': d.defecto, 'accion': d.accion}
+
+
+@router.get('/calidad')
+def ver_calidad(desde: date, hasta: date = Query(), token: str = Depends(token_actual)):
+    """Defectos del periodo por costurero o módulo (sobre sus prendas registradas) y por tipo de defecto."""
+    if hasta < desde or (hasta - desde).days > 62:
+        raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta dos meses')
+    with transaccion(token) as conn:
+        return {'desde': desde.isoformat(), 'hasta': hasta.isoformat(), **repo.calidad(conn, desde.isoformat(), hasta.isoformat())}

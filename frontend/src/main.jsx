@@ -3,7 +3,7 @@ import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
 import { OrdenDetalle, Ordenes } from './costos.jsx'
-import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo } from './confeccion.jsx'
+import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
@@ -17,7 +17,7 @@ import './estilos.css'
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
-  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
+  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
@@ -103,6 +103,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'cupones': return <RegistroCupones />
     case 'horas': return <HorasDia />
     case 'destajo': return <Destajo />
+    case 'calidad': return <Calidad />
     case 'modelos': return <Modelos ir={ir} />
     case 'modelo': return <ModeloFicha id={id} ir={ir} />
     case 'operaciones': return <Operaciones />

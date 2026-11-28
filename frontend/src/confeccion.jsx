@@ -357,6 +357,7 @@ export function OrdenServicioDetalle({ id, ir }) {
       </div>
       <RecepcionesOrden o={o} ir={ir} />
       <TramosOrden o={o} />
+      <AviosOrden o={o} />
       <h3>Cotización al registrar</h3>
       <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
       <Cotizacion c={o.cotizacion} />
@@ -681,6 +682,100 @@ export function Destajo() {
           <Tabla filas={datos.modulos} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Módulo' }, { campo: 'cupones', titulo: 'Cupones', num: true },
             { campo: 'prendas', titulo: 'Prendas', num: true }, { campo: 'horas', titulo: 'Horas del equipo', num: true }, { campo: 'importe', titulo: 'Destajo', num: true, ver: (m) => soles2(m.importe) },
             { campo: 'por_repartir', titulo: 'Sin repartir (faltan horas)', num: true, ver: (m) => soles2(m.por_repartir) }]} /></>}
+      </>}
+    </>
+  )
+}
+
+// ---- Bloque 4.5: liquidación y devolución de avíos, calidad interna (D-117) ----
+const DEFECTOS = { costura_salida: 'Costura salida', puntada_saltada: 'Puntada saltada', fruncido: 'Fruncido', medida: 'Medida fuera de tolerancia',
+  mancha: 'Mancha', rotura: 'Rotura', pieza_cambiada: 'Pieza cambiada', otro: 'Otro' }
+
+function AviosOrden({ o }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/avios`, null, [o.id])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  if (!datos) return <Error error={error} />
+  const abrir = () => setF({ guia: '', fecha: hoyLocal(), observacion: '', cant: Object.fromEntries(datos.liquidacion.filter((a) => Number(a.saldo) - Number(a.devuelto) > 0)
+    .map((a) => [a.item_id, String(Number((Number(a.saldo) - Number(a.devuelto)).toFixed(4)))])) })
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const avios = Object.entries(f.cant).filter(([, v]) => Number(v) > 0).map(([item_id, cantidad]) => ({ item_id, cantidad }))
+    try { await api(`/confeccion/ordenes/${o.id}/devoluciones`, { metodo: 'POST', cuerpo: { guia: f.guia, fecha: f.fecha, ...(f.observacion ? { observacion: f.observacion } : {}), avios } }); setF(null); cargar() }
+    catch (ex) { setErr(ex) }
+  }
+  if (!datos.liquidacion.length) return null
+  return (
+    <>
+      <Encabezado titulo="Liquidación de avíos" descripcion="Lo recibido menos el consumo estándar de las prendas útiles y la merma permitida es el saldo que se devuelve al cliente con la guía del taller. La diferencia negativa es lo que falta devolver o se consumió de más.">
+        {!f && !['cerrada', 'anulada'].includes(o.estado) && <button onClick={abrir}>+ Devolver saldos al cliente</button>}
+      </Encabezado>
+      <Error error={err} />
+      {f && (
+        <form className="tarjeta" onSubmit={enviar}>
+          <div className="fila">
+            <label>Guía de remisión del taller<input required value={f.guia} placeholder="T001-88" onChange={(e) => setF({ ...f, guia: e.target.value.toUpperCase() })} /></label>
+            <label>Fecha<input type="date" required value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+            <label style={{ flex: 2 }}>Observación<input value={f.observacion} onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label></div>
+          <table className="matriz"><thead><tr><th>Avío</th><th className="n">Saldo por devolver</th><th className="n">Se devuelve ahora</th></tr></thead>
+            <tbody>{datos.liquidacion.filter((a) => Number(a.recibido) > 0).map((a) => <tr key={a.item_id}><td>{a.codigo} · {a.descripcion} ({a.unidad})</td>
+              <td className="n">{cant(Number(a.saldo) - Number(a.devuelto))}</td>
+              <td className="n"><input style={{ width: 110, textAlign: 'right' }} value={f.cant[a.item_id] || ''} placeholder="0" onChange={(e) => setF({ ...f, cant: { ...f.cant, [a.item_id]: e.target.value } })} /></td></tr>)}</tbody></table>
+          <div className="acciones" style={{ marginTop: 10 }}><button>Registrar devolución</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button></div>
+        </form>
+      )}
+      <div className="tarjeta">
+        <table className="matriz"><thead><tr><th>Avío</th><th>Unidad</th><th className="n">Recibido</th><th className="n">Consumo estándar</th><th className="n">Merma permitida</th>
+          <th className="n">Saldo a devolver</th><th className="n">Devuelto</th><th className="n">Diferencia</th></tr></thead>
+          <tbody>{datos.liquidacion.map((a) => <tr key={a.item_id}><td>{a.codigo} · {a.descripcion}</td><td>{a.unidad}</td><td className="n">{cant(a.recibido)}</td>
+            <td className="n">{cant(a.consumo)}</td><td className="n">{cant(a.merma)}</td><td className="n">{Number(a.saldo) < 0 ? <span style={{ color: 'var(--rojo)', fontWeight: 600 }} title="El cliente envió menos de lo que se consume">falta {cant(-a.saldo)}</span> : <b>{cant(a.saldo)}</b>}</td><td className="n">{cant(a.devuelto)}</td>
+            <td className="n">{dif(a.diferencia)}</td></tr>)}</tbody></table>
+        <p className="nota" style={{ marginBottom: 0 }}>Base: {datos.liquidacion[0].prendas.toLocaleString('es-PE')} prendas útiles recibidas.
+          {datos.devoluciones.length > 0 && ` Devoluciones: ${datos.devoluciones.map((d) => `${d.registro} guía ${d.guia} (${d.fecha})`).join(' · ')}.`}</p>
+      </div>
+    </>
+  )
+}
+
+export function Calidad() {
+  const [desde, setDesde] = useState(lunes())
+  const [hasta, setHasta] = useState(mas(lunes(), 5))
+  const { datos, error, cargar } = useDatos('/confeccion/calidad', { desde, hasta }, [desde, hasta])
+  const [f, setF] = useState({ codigo: '', cantidad: '1', defecto: 'costura_salida', accion: 'reproceso', ficha: '', fecha: hoyLocal() })
+  const [aviso, setAviso] = useState(null)
+  const enviar = async (e) => {
+    e.preventDefault()
+    try {
+      const r = await api('/confeccion/defectos', { metodo: 'POST', cuerpo: { codigo: f.codigo.replace(/\D/g, ''), cantidad: Number(f.cantidad), defecto: f.defecto, accion: f.accion,
+        fecha: f.fecha, ...(f.ficha ? { ficha: Number(f.ficha) } : {}) } })
+      setAviso({ ok: true, msg: `${r.cupon} · ${r.cobrador} · ${r.cantidad} ${DEFECTOS[r.defecto].toLowerCase()} · ${r.accion}` }); pitido(true)
+      setF({ ...f, codigo: '', cantidad: '1', ficha: '' }); cargar()
+    } catch (ex) { setAviso({ ok: false, msg: ex.message }); pitido(false) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Calidad interna" descripcion="Lea el cupón de la operación con defecto: el sistema sabe quién la cosió. Así cada costurero ve sus reprocesos y segundas." />
+      <form className="tarjeta" onSubmit={enviar}>
+        <div className="fila">
+          <label style={{ flex: 2 }}>Cupón de la operación<input required autoFocus inputMode="numeric" value={f.codigo} placeholder="0012-007-02-7" onChange={(e) => setF({ ...f, codigo: e.target.value })} style={{ fontSize: 18 }} /></label>
+          <label>Prendas<input required value={f.cantidad} onChange={(e) => setF({ ...f, cantidad: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Defecto<select value={f.defecto} onChange={(e) => setF({ ...f, defecto: e.target.value })}>{Object.entries(DEFECTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Acción<select value={f.accion} onChange={(e) => setF({ ...f, accion: e.target.value })}><option value="reproceso">Reproceso</option><option value="segunda">Segunda</option></select></label>
+          <label>Ficha (si lo cosieron dos)<input value={f.ficha} onChange={(e) => setF({ ...f, ficha: e.target.value })} /></label>
+          <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <button>Registrar</button></div>
+        {aviso && <div className={aviso.ok ? 'ok' : 'error'}>{aviso.msg}</div>}
+      </form>
+      <div className="tarjeta"><div className="fila">
+        <label style={{ maxWidth: 200 }}>Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label style={{ maxWidth: 200 }}>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label></div></div>
+      <Error error={error} />
+      {datos && <>
+        <div className="grilla">{datos.defectos.map((d) => <Indicador key={d.defecto} valor={d.cantidad} rotulo={DEFECTOS[d.defecto]} tono="alerta" />)}
+          {!datos.defectos.length && <Indicador valor="0" rotulo="Defectos en el periodo" />}</div>
+        <Tabla filas={datos.cobradores} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero o módulo' },
+          { campo: 'prendas', titulo: 'Prendas', num: true }, { campo: 'defectos', titulo: 'Defectos', num: true }, { campo: 'reprocesos', titulo: 'Reprocesos', num: true },
+          { campo: 'segundas', titulo: 'Segundas', num: true }, { campo: 'porcentaje', titulo: '% defectos', num: true, ver: (c) => (c.porcentaje === null ? '—' : `${c.porcentaje} %`) }]} />
       </>}
     </>
   )

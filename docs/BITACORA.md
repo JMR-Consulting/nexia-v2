@@ -414,3 +414,11 @@
 - Hecho: contrato v0.5 (§5 reescrita); migración 0014 (DDL v0.22, diccionario v0.22); fichas, tramos, ticket PDF con cupones, registro por escaneo o tecleo, horas del día, destajo semanal con reparto y eficiencia; pantallas.
 - Pruebas adaptadas (documentado): ficha en operarios y ficha y sistema en líneas (lineas y operarios GET/POST/PUT), sistema en la orden (test_post_confeccion_ordenes), equivalencia con DDL v0.22. Nuevas: 36. Backend 577 de 577. Recorrido de pantalla sin errores: tickets de 5 cupones por paquete, cupones escaneados con rechazo del repetido y del mal digitado, destajo de la semana.
 - Sigue: 4.5 (liquidación y devolución de saldos de avíos; calidad interna); 4.3b espera P-66.
+
+## 2026-11-28 · Confección bloque 4.5: avíos y calidad interna (D-117)
+
+- Pablo: «Ok avancemos y además necesito un manual por módulo».
+- Hecho: contrato v0.6; migración 0015 (DDL v0.23, diccionario v0.23); liquidación de avíos y devolución con guía del taller; defectos por cupón y reporte de calidad; pantallas. Corregido en el recorrido: un avío enviado incompleto daba una diferencia positiva engañosa; ahora muestra «falta» y la diferencia se mide contra cero.
+- Pruebas adaptadas (documentado): equivalencia con DDL v0.23. Nuevas: 19. Backend 596 de 596.
+- Pendiente nuevo: P-67 (descuento del destajo por reproceso o segunda).
+- Sigue: manuales de usuario por módulo; luego 4.6 (planilla del destajo), según P-67.
