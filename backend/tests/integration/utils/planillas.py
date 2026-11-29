@@ -13,9 +13,19 @@ def activar(url: str, e: dict) -> None:
 
 
 def contrato(url: str, e: dict, dni: str, nombre: str, remuneracion: str = '3000.00', regimen: str = 'general', pension: str = 'ONP', afp: str | None = None,
-             comision: str | None = None, ingreso: str = '2025-01-01', centro: str = 'ADM', asignacion: bool = False, salud: str = 'essalud', pago: str = 'mensual') -> str:
+             comision: str | None = None, ingreso: str = '2025-01-01', centro: str = 'ADM', asignacion: bool = False, salud: str = 'essalud', pago: str = 'mensual',
+             modalidad: str = 'indeterminado', fin: str | None = None, causa: str | None = None) -> str:
     t = ejecutar(url, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_trabajador) VALUES (%s, '1', %s, %s, true)
                          ON CONFLICT (empresa_id, tipo_documento, numero_documento) DO UPDATE SET es_trabajador = true RETURNING id::text""", (e['id'], dni, nombre))[0][0]
-    return ejecutar(url, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, remuneracion, asignacion_familiar, pension, afp, comision, ingreso, salud, pago)
-                            SELECT %s, %s, %s, 'Operario', id, %s, %s, %s, %s, %s, %s, %s, %s FROM centro_costo WHERE empresa_id = %s AND codigo = %s RETURNING id::text""",
-                    (e['id'], t, regimen, remuneracion, asignacion, pension, afp, comision, ingreso, salud, pago, e['id'], centro))[0][0]
+    return ejecutar(url, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, remuneracion, asignacion_familiar, pension, afp, comision, ingreso, salud, pago,
+                                                      modalidad, fin, causa)
+                            SELECT %s, %s, %s, 'Operario', id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM centro_costo WHERE empresa_id = %s AND codigo = %s
+                            RETURNING id::text""",
+                    (e['id'], t, regimen, remuneracion, asignacion, pension, afp, comision, ingreso, salud, pago, modalidad, fin, causa, e['id'], centro))[0][0]
+
+
+def perfil(url: str, e: dict, remype: str | None = None, desde: str | None = None, sectores: tuple = ('comercio',), dias: int = 30) -> None:
+    """Perfil laboral de la empresa: domicilio y representante para los contratos y, si se indica, su acreditación en el REMYPE."""
+    ejecutar(url, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta)
+                     VALUES (%s, %s, %s, %s, 'Av. Los Próceres 123, Lima', 'Carla Ruiz Vega', '40111222', 'Gerente General', %s) RETURNING empresa_id""",
+             (e['id'], list(sectores), remype, desde, dias))

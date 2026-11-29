@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
-from app.planillas import boletas, calculo
+from app.planillas import boletas, calculo, contratos, modalidades
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
@@ -21,6 +21,11 @@ UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 PERIODO = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
 TASA = dict(gt=0, lt=1, max_digits=6, decimal_places=4)
 AFP = Literal['HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO']
+MODALIDAD = Literal['indeterminado', 'inicio_actividad', 'necesidad_mercado', 'reconversion', 'ocasional', 'suplencia', 'emergencia', 'especifico',
+                    'intermitente', 'temporada', 'exportacion']
+SECTOR = Literal['comercio', 'servicios', 'industria', 'textil', 'agrario', 'construccion', 'pesca', 'mineria', 'transporte', 'otros']
+# D-131: regímenes propios de un sector; se ofrecen cuando el sector está en el perfil, y se calculan cuando estén construidos
+REGIMEN_SECTOR = {'agrario': 'agrario (Ley 31110)', 'construccion': 'construcción civil (D. Leg. 727)'}
 
 
 class Estricto(BaseModel):
@@ -65,6 +70,26 @@ class Contrato(Estricto):
     cuspp: str | None = Field(default=None, pattern=r'^[0-9A-Z]{12}$')
     salud: Literal['essalud', 'sis'] = 'essalud'
     ingreso: date
+    # D-131: modalidad del contrato (TUO del D. Leg. 728), plazo, causa objetiva y condiciones para el documento
+    modalidad: MODALIDAD = 'indeterminado'
+    fin: date | None = None
+    causa: str | None = Field(default=None, min_length=20, max_length=2000)
+    funciones: str | None = Field(default=None, min_length=5, max_length=2000)
+    horas_semana: Decimal = Field(default=Decimal('48'), gt=0, le=48, max_digits=4, decimal_places=1)
+    prueba_meses: Literal[3, 6, 12] = 3
+    domicilio: str | None = Field(default=None, min_length=5, max_length=200)
+
+    @model_validator(mode='after')
+    def modalidad_coherente(self):
+        if self.modalidad == 'indeterminado' and (self.fin or self.causa):
+            raise ValueError('el contrato a plazo indeterminado no lleva fecha de fin ni causa objetiva')
+        if self.modalidad != 'indeterminado' and not self.causa:
+            raise ValueError('el contrato sujeto a modalidad lleva su causa objetiva (art. 72)')
+        if (self.modalidad in ('indeterminado', 'intermitente')) != (self.fin is None):
+            raise ValueError('el contrato sujeto a modalidad lleva su fecha de fin (salvo el intermitente)')
+        if self.fin and self.fin < self.ingreso:
+            raise ValueError('la fecha de fin no puede ser anterior al ingreso')
+        return self
 
     @model_validator(mode='after')
     def pension_coherente(self):
@@ -77,6 +102,35 @@ class Contrato(Estricto):
         if self.trabajador.tipo_documento == '1' and not (len(self.trabajador.numero_documento) == 8 and self.trabajador.numero_documento.isdigit()):
             raise ValueError('el DNI tiene 8 dígitos')
         return self
+
+
+class Perfil(Estricto):
+    sectores: list[SECTOR] = Field(min_length=1, max_length=5)
+    remype: Literal['micro', 'pequena'] | None = None
+    remype_desde: date | None = None
+    domicilio: str = Field(min_length=5, max_length=200)
+    representante: str = Field(min_length=3, max_length=150)
+    representante_documento: str = Field(pattern=r'^[0-9A-Z]{8,12}$')
+    representante_cargo: str = Field(min_length=3, max_length=80)
+    dias_alerta: int = Field(default=30, ge=1, le=120)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if (self.remype is None) != (self.remype_desde is None):
+            raise ValueError('la condición REMYPE va con su fecha de acreditación')
+        if len(set(self.sectores)) < len(self.sectores):
+            raise ValueError('cada sector va una sola vez')
+        return self
+
+
+class Prorroga(Estricto):
+    hasta: date
+    causa: str = Field(min_length=20, max_length=2000)
+
+
+class Registro(Estricto):
+    fecha: date
+    prorroga: int | None = Field(default=None, ge=1)
 
 
 class Cese(Estricto):
@@ -158,6 +212,8 @@ def crear_contrato(d: Contrato, token: str = Depends(token_actual)):
         centro = repo.centro_id(conn, d.centro_costo)
         if centro is None:
             raise ErrorNegocio(422, 'DATOS', f'el centro de costo {d.centro_costo} no existe')
+        _validar_regimen(conn, d)
+        _validar_plazo(d.modalidad, d.ingreso, d.fin)
         t = repo.trabajador(conn, d.trabajador.tipo_documento, d.trabajador.numero_documento)
         if t is None:
             tid = repo.crear_trabajador(conn, d.trabajador.tipo_documento, d.trabajador.numero_documento, d.trabajador.nombre)
@@ -166,7 +222,129 @@ def crear_contrato(d: Contrato, token: str = Depends(token_actual)):
             if not t['es_trabajador']:
                 repo.marcar_trabajador(conn, tid)
         x = d.model_dump(exclude={'trabajador', 'centro_costo'})
-        return repo.contrato(conn, repo.crear_contrato(conn, {**x, 'ingreso': d.ingreso.isoformat(), 'trabajador_id': tid, 'centro_id': centro}))
+        return repo.contrato(conn, repo.crear_contrato(conn, {**x, 'ingreso': d.ingreso.isoformat(), 'fin': d.fin.isoformat() if d.fin else None,
+                                                              'jornada': 'parcial' if d.horas_semana < 24 else 'completa', 'trabajador_id': tid, 'centro_id': centro}))
+
+
+# ---- D-131: perfil laboral de la empresa y contratos de trabajo ----
+def _regimenes(perfil: dict | None) -> list[str]:
+    """Regímenes que la empresa puede usar en sus contratos: el general siempre; el de la MYPE solo con su REMYPE."""
+    return ['general'] + ([perfil['remype']] if perfil and perfil['remype'] else [])
+
+
+def _validar_regimen(conn, d: Contrato) -> None:
+    if d.regimen == 'general':
+        return
+    p = repo.perfil(conn)
+    if p is None or not p['remype']:
+        raise ErrorNegocio(409, 'SIN_REMYPE', 'registre en el perfil laboral la acreditación de la empresa en el REMYPE para contratar en el régimen de la MYPE')
+    if p['remype'] != d.regimen:
+        raise ErrorNegocio(422, 'DATOS', f"la empresa está acreditada en el REMYPE como {'microempresa' if p['remype'] == 'micro' else 'pequeña empresa'}")
+    if d.ingreso < p['remype_desde']:
+        raise ErrorNegocio(422, 'DATOS', f"ingresó antes de la acreditación en el REMYPE ({p['remype_desde']}): va en el régimen general")
+
+
+def _validar_plazo(modalidad: str, desde: date, hasta: date | None) -> None:
+    tope = modalidades.limite(modalidad, desde)
+    if hasta and tope and hasta > tope:
+        raise ErrorNegocio(422, 'DATOS', f'el contrato {modalidades.NOMBRES[modalidad]} dura como máximo {modalidades.MAXIMO_MESES[modalidad]} meses: hasta el {tope}')
+
+
+@router.get('/perfil')
+def ver_perfil(token: str = Depends(token_actual)):
+    """Perfil laboral de la empresa (sectores, REMYPE, representante) y los regímenes que puede usar en sus contratos."""
+    with transaccion(token) as conn:
+        p = repo.perfil(conn)
+        return {'perfil': p, 'regimenes': _regimenes(p), 'pendientes': [REGIMEN_SECTOR[x] for x in (p['sectores'] if p else []) if x in REGIMEN_SECTOR]}
+
+
+@router.put('/perfil')
+def fijar_perfil(d: Perfil, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn, 'planillas.trabajador.administrar')
+        _modulo(conn)
+        repo.fijar_perfil(conn, {**d.model_dump(), 'remype_desde': d.remype_desde.isoformat() if d.remype_desde else None})
+        p = repo.perfil(conn)
+        return {'perfil': p, 'regimenes': _regimenes(p), 'pendientes': [REGIMEN_SECTOR[x] for x in p['sectores'] if x in REGIMEN_SECTOR]}
+
+
+def _contrato_vigente(conn, contrato_id: str) -> dict:
+    k = repo.contrato(conn, contrato_id)
+    if k is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'contrato inexistente')
+    return k
+
+
+@router.post('/contratos/{contrato_id}/prorrogas', status_code=201)
+def prorrogar(d: Prorroga, contrato_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Prórroga del contrato sujeto a modalidad: empieza el día siguiente a su vencimiento y respeta el plazo máximo de la modalidad."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn, 'planillas.trabajador.administrar')
+        _modulo(conn)
+        k = _contrato_vigente(conn, contrato_id)
+        if k['modalidad'] in ('indeterminado', 'intermitente'):
+            raise ErrorNegocio(422, 'DATOS', f"el contrato {modalidades.NOMBRES[k['modalidad']]} no tiene plazo que prorrogar")
+        if k['cese'] is not None:
+            raise ErrorNegocio(409, 'ESTADO', f"el contrato cesó el {k['cese']}")
+        desde = date.fromordinal(k['vence'].toordinal() + 1)
+        if d.hasta < desde:
+            raise ErrorNegocio(422, 'DATOS', f"el contrato vence el {k['vence']}: la prórroga va del {desde} en adelante")
+        _validar_plazo(k['modalidad'], k['ingreso'], d.hasta)
+        repo.crear_prorroga(conn, contrato_id, desde.isoformat(), d.hasta.isoformat(), d.causa)
+        return {**repo.contrato(conn, contrato_id), 'detalle_prorrogas': repo.prorrogas(conn, contrato_id)}
+
+
+@router.put('/contratos/{contrato_id}/registro')
+def registrar_presentacion(d: Registro, contrato_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Fecha en que el contrato (o su prórroga) se presentó a la Autoridad Administrativa de Trabajo."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn, 'planillas.trabajador.administrar')
+        _modulo(conn)
+        k = _contrato_vigente(conn, contrato_id)
+        if k['modalidad'] == 'indeterminado':
+            raise ErrorNegocio(422, 'DATOS', 'el contrato a plazo indeterminado no se presenta a la Autoridad de Trabajo')
+        if d.fecha < k['ingreso']:
+            raise ErrorNegocio(422, 'DATOS', f"la presentación no puede ser anterior al contrato ({k['ingreso']})")
+        if not repo.registrar_aat(conn, contrato_id, d.prorroga, d.fecha.isoformat()):
+            raise ErrorNegocio(404, 'NO_EXISTE', f'el contrato no tiene la prórroga {d.prorroga}')
+        return {**repo.contrato(conn, contrato_id), 'detalle_prorrogas': repo.prorrogas(conn, contrato_id)}
+
+
+@router.get('/contratos/{contrato_id}/documento')
+def documento_contrato(contrato_id: str = Path(pattern=UUID_RE), prorroga: int | None = Query(default=None, ge=1), token: str = Depends(token_actual)):
+    """El contrato (o su prórroga) en Word, con los datos de la empresa y del trabajador, para revisarlo y firmarlo."""
+    with transaccion(token) as conn:
+        k = _contrato_vigente(conn, contrato_id)
+        p = repo.perfil(conn)
+        if p is None:
+            raise ErrorNegocio(409, 'SIN_PERFIL', 'registre el perfil laboral de la empresa (domicilio y representante) para armar el contrato')
+        empresa = repo.empresa(conn)
+        if prorroga is None:
+            contenido, nombre = contratos.contrato(empresa, p, k), f"contrato-{k['numero_documento']}.docx"
+        else:
+            x = next((r for r in repo.prorrogas(conn, contrato_id) if r['numero'] == prorroga), None)
+            if x is None:
+                raise ErrorNegocio(404, 'NO_EXISTE', f'el contrato no tiene la prórroga {prorroga}')
+            contenido, nombre = contratos.prorroga(empresa, p, k, x), f"prorroga-{prorroga}-{k['numero_documento']}.docx"
+    return Response(contenido, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    headers={'Content-Disposition': f'attachment; filename="{nombre}"', 'Cache-Control': 'no-store'})
+
+
+@router.get('/alertas')
+def alertas(fecha: date | None = None, token: str = Depends(token_actual)):
+    """Contratos que vencen dentro de los días de aviso del perfil (30 por omisión), vencidos sin cese ni prórroga, sin presentar a la
+    Autoridad de Trabajo, al final de su periodo de prueba o por encima del tope de cinco años de contratos sujetos a modalidad."""
+    hoy = fecha or date.today()
+    with transaccion(token) as conn:
+        p = repo.perfil(conn)
+        dias = p['dias_alerta'] if p else 30
+        salida = []
+        for k in repo.contratos(conn):
+            pr = repo.prorrogas(conn, k['id'])
+            meses = modalidades.meses_modales(repo.tramos_modales(conn, k['trabajador_id'])) if k['modalidad'] != 'indeterminado' else 0
+            for a in modalidades.alertas(hoy, dias, k, pr, meses):
+                salida.append({**a, 'contrato_id': k['id'], 'nombre': k['nombre'], 'cargo': k['cargo'], 'modalidad': k['modalidad'], 'vence': k['vence']})
+        return {'fecha': hoy, 'dias_alerta': dias, 'alertas': sorted(salida, key=lambda x: (x['fecha'], x['nombre']))}
 
 
 @router.put('/contratos/{contrato_id}/cese')

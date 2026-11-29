@@ -530,3 +530,12 @@
 - Pendiente: P-72; vínculo del taller con RUC a la orden con control de prendas; las empresas existentes deben publicar la versión 2 de planillas.planilla.
 - Backend 846 de 846.
 - Sigue: control del taller externo contra la orden; luego P.4 (PLAME, T-Registro, liquidación, pago de gratificación y CTS).
+
+## 2026-11-29 · Planillas: perfil laboral y contratos de trabajo (D-131)
+
+- Pablo: aprobó el régimen por contrato filtrado por el perfil de la empresa y pidió un módulo que arme los contratos y avise antes del vencimiento.
+- Investigado: Ley 31110 excluye al personal administrativo y de soporte; construcción civil solo en obras de más de 50 UIT; con REMYPE, quien ingresó antes sigue en el régimen general y no se le puede pasar al MYPE; plazos máximos por modalidad del TUO del D. Leg. 728.
+- Hecho: migración 0028 (DDL y diccionario v0.36): pla_perfil, modalidad y condiciones del contrato, pla_prorroga. Validación del régimen MYPE contra el REMYPE, plazo máximo por modalidad, prórrogas, presentación a la AAT, contrato y prórroga en Word (python-docx), avisos. Pantallas: Perfil laboral, Trabajadores, Vencimientos de contratos.
+- Pendiente: P-73 (texto de los modelos y cuatro consultas de régimen); cálculo de los regímenes agrario y de construcción civil.
+- Backend 883 de 883.
+- Sigue: regímenes por sector o lo que Pablo priorice (taller con RUC ligado a la orden, P.4).

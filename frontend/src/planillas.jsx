@@ -5,19 +5,32 @@ import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const REGIMEN = { general: 'General', pequena: 'Pequeña empresa', micro: 'Microempresa' }
 const AFPS = ['HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO']
+// D-131: modalidades del contrato (TUO del D. Leg. 728) y sectores del perfil laboral
+const MODALIDAD = { indeterminado: 'Plazo indeterminado', necesidad_mercado: 'Necesidades del mercado', inicio_actividad: 'Inicio o incremento de actividad',
+  reconversion: 'Reconversión empresarial', ocasional: 'Ocasional', suplencia: 'Suplencia', emergencia: 'Emergencia', especifico: 'Obra o servicio específico',
+  intermitente: 'Intermitente', temporada: 'Temporada', exportacion: 'Exportación no tradicional (D. L. 22342)' }
+const SECTORES = { comercio: 'Comercio', servicios: 'Servicios', industria: 'Industria', textil: 'Textil y confección', agrario: 'Agrario y agroindustrial',
+  construccion: 'Construcción', pesca: 'Pesca', mineria: 'Minería', transporte: 'Transporte', otros: 'Otros' }
+const ALERTA = { vencido: 'Vencido', por_vencer: 'Por vencer', sin_registro: 'Sin presentar a la AAT', fin_prueba: 'Fin del periodo de prueba', tope_cinco_anios: 'Tope de 5 años' }
 const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
 
 export function Trabajadores() {
   const { datos, error, cargar } = useDatos('/planillas/contratos', null, [])
+  const perfil = useDatos('/planillas/perfil', null, []).datos
+  const avisos = useDatos('/planillas/alertas', null, []).datos
   const [n, setN] = useState(null)
   const [cese, setCese] = useState(null)
+  const [sel, setSel] = useState(null)
+  const regimenes = perfil?.regimenes || ['general']
   const [err, setErr] = useState(null)
   const guardar = async (e) => {
     e.preventDefault(); setErr(null)
     try {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.pago || 'mensual', remuneracion: (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0', asignacion_familiar: n.asignacion_familiar, pension: n.pension,
-        ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}) } })
+        ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
+        modalidad: n.modalidad, horas_semana: n.horas_semana, prueba_meses: Number(n.prueba_meses), ...(n.modalidad !== 'indeterminado' ? { causa: n.causa } : {}),
+        ...(!['indeterminado', 'intermitente'].includes(n.modalidad) ? { fin: n.fin } : {}), ...(n.funciones ? { funciones: n.funciones } : {}), ...(n.domicilio ? { domicilio: n.domicilio } : {}) } })
       setN(null); cargar()
     } catch (ex) { setErr(ex) }
   }
@@ -30,7 +43,8 @@ export function Trabajadores() {
     <>
       <Encabezado titulo="Trabajadores" descripcion="Contrato de cada trabajador: régimen, cargo, centro de costo, remuneración mensual (o a destajo: su remuneración es el destajo del mes que trae Confección), asignación familiar y sistema de pensiones. El trabajador queda entre los terceros de la empresa.">
         {!n && <button onClick={() => setN({ tipo_documento: '1', numero_documento: '', nombre: '', regimen: 'general', cargo: '', centro_costo: 'PRO', remuneracion: '',
-          asignacion_familiar: false, pension: 'ONP', afp: 'HABITAT', comision: 'flujo', cuspp: '', salud: 'essalud', ingreso: hoyLocal() })}>+ Nuevo contrato</button>}
+          asignacion_familiar: false, pension: 'ONP', afp: 'HABITAT', comision: 'flujo', cuspp: '', salud: 'essalud', ingreso: hoyLocal(), modalidad: 'indeterminado', fin: '',
+          causa: '', funciones: '', domicilio: '', horas_semana: '48', prueba_meses: '3' })}>+ Nuevo contrato</button>}
       </Encabezado>
       <Error error={err || error} />
       {n && <form className="tarjeta" onSubmit={guardar}>
@@ -40,7 +54,7 @@ export function Trabajadores() {
           <label style={{ maxWidth: 170 }}>Número<input required value={n.numero_documento} onChange={(e) => setN({ ...n, numero_documento: e.target.value.toUpperCase() })} /></label>
           <label style={{ flex: 3 }}>Apellidos y nombres<input required value={n.nombre} onChange={(e) => setN({ ...n, nombre: e.target.value })} /></label></div>
         <div className="fila">
-          <label>Régimen<select value={n.regimen} onChange={(e) => setN({ ...n, regimen: e.target.value })}>{Object.entries(REGIMEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Régimen<select value={n.regimen} onChange={(e) => setN({ ...n, regimen: e.target.value })}>{regimenes.map((k) => <option key={k} value={k}>{REGIMEN[k]}</option>)}</select></label>
           <label style={{ flex: 2 }}>Cargo<input required value={n.cargo} onChange={(e) => setN({ ...n, cargo: e.target.value })} /></label>
           <label style={{ maxWidth: 140 }}>Centro de costo<input required value={n.centro_costo} onChange={(e) => setN({ ...n, centro_costo: e.target.value.toUpperCase() })} /></label>
           <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
@@ -57,15 +71,28 @@ export function Trabajadores() {
             <label style={{ maxWidth: 180 }}>AFP<select value={n.afp} onChange={(e) => setN({ ...n, afp: e.target.value })}>{AFPS.map((a) => <option key={a}>{a}</option>)}</select></label>
             <label style={{ maxWidth: 170 }}>Comisión<select value={n.comision} onChange={(e) => setN({ ...n, comision: e.target.value })}><option value="flujo">Sobre flujo</option><option value="mixta">Mixta (sobre saldo)</option></select></label>
             <label style={{ maxWidth: 190 }}>CUSPP<input value={n.cuspp} onChange={(e) => setN({ ...n, cuspp: e.target.value.toUpperCase() })} /></label></>}
-          <button>Guardar</button><button type="button" className="secundario" onClick={() => setN(null)}>Cancelar</button></div>
+        </div>
+        <div className="fila">
+          <label style={{ maxWidth: 260 }}>Modalidad<select value={n.modalidad} onChange={(e) => setN({ ...n, modalidad: e.target.value })}>{Object.entries(MODALIDAD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          {!['indeterminado', 'intermitente'].includes(n.modalidad) && <label style={{ maxWidth: 190 }}>Vence<input type="date" required value={n.fin} onChange={(e) => setN({ ...n, fin: e.target.value })} /></label>}
+          <label style={{ maxWidth: 150 }}>Horas por semana<input required value={n.horas_semana} onChange={(e) => setN({ ...n, horas_semana: e.target.value })} /></label>
+          <label style={{ maxWidth: 170 }}>Periodo de prueba<select value={n.prueba_meses} onChange={(e) => setN({ ...n, prueba_meses: e.target.value })}><option value="3">3 meses</option><option value="6">6 meses (confianza)</option><option value="12">12 meses (dirección)</option></select></label>
+          <label style={{ flex: 2 }}>Domicilio del trabajador<input value={n.domicilio} onChange={(e) => setN({ ...n, domicilio: e.target.value })} /></label></div>
+        {n.modalidad !== 'indeterminado' && <label>Causa objetiva de la contratación temporal<textarea required minLength={20} rows={2} value={n.causa} onChange={(e) => setN({ ...n, causa: e.target.value })} /></label>}
+        <label>Funciones<textarea rows={2} value={n.funciones} onChange={(e) => setN({ ...n, funciones: e.target.value })} /></label>
+        <div className="acciones"><button>Guardar</button><button type="button" className="secundario" onClick={() => setN(null)}>Cancelar</button></div>
       </form>}
+      {sel && <ContratoAcciones k={sel} alCambiar={() => { setSel(null); cargar() }} />}
       {cese && <form className="tarjeta fila" onSubmit={cesar}>
         <b style={{ alignSelf: 'center' }}>Cese de {cese.nombre}</b>
         <label style={{ maxWidth: 200 }}>Fecha de cese<input type="date" value={cese.fecha} onChange={(e) => setCese({ ...cese, fecha: e.target.value })} /></label>
         <button className="peligro">Registrar cese</button><button type="button" className="secundario" onClick={() => setCese(null)}>Cancelar</button></form>}
+      {perfil && !perfil.perfil && <div className="error">Registre el perfil laboral de la empresa (Planillas › Perfil laboral): sin él solo se ofrece el régimen general y no se arman los contratos.</div>}
       <div className="grilla"><Indicador valor={vigentes.length} rotulo="Contratos vigentes" />
+        <Indicador valor={(avisos?.alertas || []).length} rotulo="Avisos de contratos" tono={(avisos?.alertas || []).length ? 'alerta' : ''} />
         <Indicador valor={`S/ ${soles(vigentes.reduce((s, k) => s + Number(k.remuneracion), 0))}`} rotulo="Remuneraciones mensuales" /></div>
-      <Tabla filas={datos} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
+      <Tabla filas={datos} alClic={setSel} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
+        { campo: 'modalidad', titulo: 'Contrato', ver: (k) => MODALIDAD[k.modalidad] }, { campo: 'vence', titulo: 'Vence', ver: (k) => k.vence || '—' },
         { campo: 'cargo', titulo: 'Cargo' }, { campo: 'regimen', titulo: 'Régimen', ver: (k) => REGIMEN[k.regimen] }, { campo: 'centro_costo', titulo: 'Centro' },
         { campo: 'remuneracion', titulo: 'Remuneración', num: true, ver: (k) => soles(k.remuneracion) }, { campo: 'pension', titulo: 'Pensión', ver: (k) => (k.afp ? `${k.afp} · ${k.comision}` : 'ONP') }, { campo: 'salud', titulo: 'Salud', ver: (k) => (k.salud === 'sis' ? 'SIS' : 'EsSalud') },
         { campo: 'ingreso', titulo: 'Ingreso', ver: (k) => <span style={{ whiteSpace: 'nowrap' }}>{k.ingreso}</span> }, { campo: 'cese', titulo: 'Cese', ver: (k) => k.cese || <button className="secundario" onClick={() => setCese({ id: k.id, nombre: k.nombre, fecha: hoyLocal() })}>Cesar</button> }]} />
@@ -74,6 +101,91 @@ export function Trabajadores() {
 }
 
 const NOV = [['faltas', 'Faltas (días)'], ['tardanza', 'Tardanza (min)'], ['horas_25', 'H. extra 25 %'], ['horas_35', 'H. extra 35 %'], ['otros_ingresos', 'Otros ingresos'], ['adelantos', 'Adelantos']]
+
+function ContratoAcciones({ k, alCambiar }) {
+  const [p, setP] = useState({ hasta: '', causa: k.causa || '' })
+  const [reg, setReg] = useState({ fecha: hoyLocal(), prorroga: '' })
+  const [err, setErr] = useState(null)
+  const modal = !['indeterminado', 'intermitente'].includes(k.modalidad) && !k.cese
+  const prorrogar = async (e) => { e.preventDefault(); setErr(null); try { await api(`/planillas/contratos/${k.id}/prorrogas`, { metodo: 'POST', cuerpo: p }); alCambiar() } catch (ex) { setErr(ex) } }
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api(`/planillas/contratos/${k.id}/registro`, { metodo: 'PUT', cuerpo: { fecha: reg.fecha, ...(reg.prorroga ? { prorroga: Number(reg.prorroga) } : {}) } }); alCambiar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3 className="titulo-bloque">{k.nombre} · contrato {MODALIDAD[k.modalidad].toLowerCase()}{k.vence ? ` · vence ${k.vence}` : ''}{k.prorrogas ? ` · ${k.prorrogas} prórroga(s)` : ''}</h3>
+      <Error error={err} />
+      <div className="acciones">
+        <button onClick={() => descargar(`/planillas/contratos/${k.id}/documento`).catch(setErr)}>Contrato en Word</button>
+        {Array.from({ length: k.prorrogas }, (_, i) => <button key={i} className="secundario" onClick={() => descargar(`/planillas/contratos/${k.id}/documento`, { prorroga: i + 1 }).catch(setErr)}>Prórroga {i + 1}</button>)}
+      </div>
+      {modal && <form onSubmit={prorrogar}><div className="fila">
+        <label style={{ maxWidth: 190 }}>Prorrogar hasta<input type="date" required value={p.hasta} onChange={(e) => setP({ ...p, hasta: e.target.value })} /></label>
+        <label style={{ flex: 3 }}>Causa que subsiste<input required minLength={20} value={p.causa} onChange={(e) => setP({ ...p, causa: e.target.value })} /></label>
+        <button>Prorrogar</button></div></form>}
+      {k.modalidad !== 'indeterminado' && <form onSubmit={registrar}><div className="fila">
+        <label style={{ maxWidth: 220 }}>Presentado a la AAT el<input type="date" value={reg.fecha} onChange={(e) => setReg({ ...reg, fecha: e.target.value })} /></label>
+        <label style={{ maxWidth: 200 }}>Documento<select value={reg.prorroga} onChange={(e) => setReg({ ...reg, prorroga: e.target.value })}><option value="">Contrato</option>
+          {Array.from({ length: k.prorrogas }, (_, i) => <option key={i} value={i + 1}>Prórroga {i + 1}</option>)}</select></label>
+        <button className="secundario">Registrar presentación</button>
+        <span className="nota">{k.registro_aat ? `Contrato presentado el ${k.registro_aat}` : 'Contrato aún no presentado'}</span></div></form>}
+    </div>
+  )
+}
+
+export function VencimientosContratos() {
+  const [fecha, setFecha] = useState(hoyLocal())
+  const { datos, error } = useDatos('/planillas/alertas', { fecha }, [fecha])
+  return (
+    <>
+      <Encabezado titulo="Vencimientos de contratos" descripcion="Contratos que vencen dentro de los días de aviso del perfil laboral, vencidos sin cese ni prórroga (si el trabajador sigue, el contrato pasa a indeterminado), sin presentar a la Autoridad de Trabajo, al final del periodo de prueba o por encima del tope de cinco años." />
+      <Error error={error} />
+      <div className="tarjeta"><div className="fila"><label style={{ maxWidth: 200 }}>Al<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+        {datos && <span className="nota">Aviso con {datos.dias_alerta} días de anticipación.</span>}</div></div>
+      <div className="grilla">{Object.entries(ALERTA).map(([t, r]) => <Indicador key={t} valor={(datos?.alertas || []).filter((x) => x.tipo === t).length} rotulo={r} tono={t === 'vencido' && (datos?.alertas || []).some((x) => x.tipo === t) ? 'alerta' : ''} />)}</div>
+      <Tabla filas={datos?.alertas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'tipo', titulo: 'Aviso', ver: (x) => <span className={x.tipo === 'vencido' ? 'texto-alerta' : ''}>{ALERTA[x.tipo]}</span> },
+        { campo: 'nombre', titulo: 'Trabajador' }, { campo: 'cargo', titulo: 'Cargo' }, { campo: 'modalidad', titulo: 'Contrato', ver: (x) => MODALIDAD[x.modalidad] }, { campo: 'mensaje', titulo: 'Detalle' }]} />
+    </>
+  )
+}
+
+export function PerfilLaboral() {
+  const { datos, error, cargar } = useDatos('/planillas/perfil', null, [])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  if (!datos) return <Error error={error} />
+  const v = f || (datos.perfil ? { ...datos.perfil, remype: datos.perfil.remype || '', remype_desde: datos.perfil.remype_desde || '' }
+    : { sectores: [], remype: '', remype_desde: '', domicilio: '', representante: '', representante_documento: '', representante_cargo: 'Gerente General', dias_alerta: 30 })
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null); setOk(false)
+    const { actualizado_en, ...c } = v
+    try { await api('/planillas/perfil', { metodo: 'PUT', cuerpo: { ...c, dias_alerta: Number(c.dias_alerta), remype: c.remype || null, remype_desde: c.remype ? c.remype_desde : null } }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
+  }
+  const sector = (k) => setF({ ...v, sectores: v.sectores.includes(k) ? v.sectores.filter((x) => x !== k) : [...v.sectores, k] })
+  return (
+    <form onSubmit={guardar}>
+      <Encabezado titulo="Perfil laboral" descripcion="Sectores de la empresa y su acreditación en el REMYPE: deciden qué regímenes laborales se ofrecen en los contratos. El régimen es de cada contrato: una MYPE mantiene en el régimen general a quien ingresó antes del REMYPE; la agraria tiene a su personal administrativo fuera del régimen agrario; la constructora aplica construcción civil solo en obras de más de 50 UIT." />
+      <Error error={err} />{ok && <div className="ok">Perfil guardado.</div>}
+      <div className="tarjeta">
+        <div className="fila" style={{ flexWrap: 'wrap' }}>{Object.entries(SECTORES).map(([k, t]) => <label key={k} style={{ display: 'flex', gap: 6, alignItems: 'center', flex: '0 0 auto' }}>
+          <input type="checkbox" checked={v.sectores.includes(k)} onChange={() => sector(k)} />{t}</label>)}</div>
+        <div className="fila">
+          <label style={{ maxWidth: 220 }}>REMYPE<select value={v.remype} onChange={(e) => setF({ ...v, remype: e.target.value })}><option value="">No acreditada</option><option value="micro">Microempresa</option><option value="pequena">Pequeña empresa</option></select></label>
+          {v.remype && <label style={{ maxWidth: 200 }}>Acreditada desde<input type="date" required value={v.remype_desde} onChange={(e) => setF({ ...v, remype_desde: e.target.value })} /></label>}
+          <label style={{ maxWidth: 170 }}>Aviso de vencimiento (días)<input required value={v.dias_alerta} onChange={(e) => setF({ ...v, dias_alerta: e.target.value })} /></label></div>
+        <div className="fila">
+          <label style={{ flex: 2 }}>Domicilio de la empresa<input required value={v.domicilio} onChange={(e) => setF({ ...v, domicilio: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Representante legal<input required value={v.representante} onChange={(e) => setF({ ...v, representante: e.target.value })} /></label>
+          <label style={{ maxWidth: 160 }}>Documento<input required value={v.representante_documento} onChange={(e) => setF({ ...v, representante_documento: e.target.value.toUpperCase() })} /></label>
+          <label>Cargo<input required value={v.representante_cargo} onChange={(e) => setF({ ...v, representante_cargo: e.target.value })} /></label></div>
+        <p className="nota" style={{ margin: 0 }}>Regímenes disponibles: {datos.regimenes.map((r) => REGIMEN[r]).join(', ')}{datos.pendientes.length ? ` · En desarrollo para su sector: ${datos.pendientes.join(', ')}` : ''}</p>
+      </div>
+      <div className="acciones pie"><button>Guardar</button></div>
+    </form>
+  )
+}
 
 export function PlanillaMes() {
   const [periodo, setPeriodo] = useState(mesAnterior())

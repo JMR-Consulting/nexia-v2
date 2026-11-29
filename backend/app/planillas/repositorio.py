@@ -35,7 +35,10 @@ def crear_afp(conn: Connection, d: dict) -> None:
 
 
 CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_documento, t.numero_documento, t.nombre, k.regimen, k.cargo, c.codigo AS centro_costo,
-                     k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese
+                     k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese,
+                     k.modalidad, k.fin, coalesce((SELECT max(p.hasta) FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id), k.fin) AS vence,
+                     (SELECT count(*)::int FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id) AS prorrogas,
+                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat
               FROM pla_contrato k JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
 
@@ -76,9 +79,10 @@ def centro_destino(conn: Connection, codigo: str) -> str | None:
 
 def crear_contrato(conn: Connection, d: dict) -> str:
     return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, asignacion_familiar, pension, afp,
-                                                    comision, cuspp, salud, ingreso)
+                                                    comision, cuspp, salud, ingreso, modalidad, fin, causa, funciones, jornada, horas_semana, prueba_meses, domicilio)
                           VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :pago, :remuneracion, :asignacion_familiar,
-                                  :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date)) RETURNING id::text""", **d)
+                                  :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date), :modalidad, CAST(:fin AS date), :causa, :funciones, :jornada,
+                                  :horas_semana, :prueba_meses, :domicilio) RETURNING id::text""", **d)
 
 
 def cesar(conn: Connection, i: str, fecha: str) -> None:
@@ -166,3 +170,50 @@ def destajo_del_mes(conn: Connection, periodo: str) -> dict[str, dict]:
     """Por contrato: el destajo (remuneración) y los descuentos por defectos que trajeron las planillas de destajo del mes (D-130)."""
     return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, sum(remuneracion) AS remuneracion, sum(defectos) AS defectos
                                                         FROM pla_destajo WHERE periodo = :p GROUP BY 1""", p=periodo)}
+
+
+# ---- D-131: perfil laboral y contratos de trabajo ----
+PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta,
+                   actualizado_en::text AS actualizado_en FROM pla_perfil"""
+
+
+def perfil(conn: Connection) -> dict | None:
+    return fila(conn, PERFIL)
+
+
+def fijar_perfil(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta)
+                   VALUES (app_empresa_id(), CAST(:sectores AS text[]), :remype, CAST(:remype_desde AS date), :domicilio, :representante, :representante_documento,
+                           :representante_cargo, :dias_alerta)
+                   ON CONFLICT (empresa_id) DO UPDATE SET sectores = EXCLUDED.sectores, remype = EXCLUDED.remype, remype_desde = EXCLUDED.remype_desde,
+                   domicilio = EXCLUDED.domicilio, representante = EXCLUDED.representante, representante_documento = EXCLUDED.representante_documento,
+                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, actualizado_en = clock_timestamp()
+                   RETURNING empresa_id""", **d)
+
+
+def prorrogas(conn: Connection, contrato_id: str) -> list[dict]:
+    return filas(conn, """SELECT numero, desde, hasta, causa, registro_aat, creado_en::date AS creado FROM pla_prorroga WHERE contrato_id = CAST(:k AS uuid)
+                          ORDER BY numero""", k=contrato_id)
+
+
+def crear_prorroga(conn: Connection, contrato_id: str, desde: str, hasta: str, causa: str) -> int:
+    return valor(conn, """INSERT INTO pla_prorroga (empresa_id, contrato_id, numero, desde, hasta, causa)
+                          SELECT app_empresa_id(), CAST(:k AS uuid), coalesce(max(numero), 0) + 1, CAST(:d AS date), CAST(:h AS date), :c FROM pla_prorroga
+                          WHERE contrato_id = CAST(:k AS uuid) RETURNING numero""", k=contrato_id, d=desde, h=hasta, c=causa)
+
+
+def registrar_aat(conn: Connection, contrato_id: str, numero: int | None, fecha: str) -> bool:
+    if numero is None:
+        return valor(conn, 'UPDATE pla_contrato SET registro_aat = CAST(:f AS date) WHERE id = CAST(:k AS uuid) RETURNING 1', k=contrato_id, f=fecha) is not None
+    return valor(conn, """UPDATE pla_prorroga SET registro_aat = CAST(:f AS date) WHERE contrato_id = CAST(:k AS uuid) AND numero = :n RETURNING 1""",
+                 k=contrato_id, n=numero, f=fecha) is not None
+
+
+def tramos_modales(conn: Connection, trabajador_id: str) -> list[tuple]:
+    """Contratos y prórrogas del trabajador con su modalidad, para el tope de cinco años."""
+    return [(r['modalidad'], r['desde'], r['hasta']) for r in filas(conn, """
+        SELECT k.modalidad, k.ingreso AS desde, least(coalesce(k.cese, k.fin), k.fin) AS hasta FROM pla_contrato k
+        WHERE k.trabajador_id = CAST(:t AS uuid) AND k.fin IS NOT NULL
+        UNION ALL
+        SELECT k.modalidad, p.desde, least(coalesce(k.cese, p.hasta), p.hasta) FROM pla_prorroga p
+        JOIN pla_contrato k ON k.empresa_id = p.empresa_id AND k.id = p.contrato_id WHERE k.trabajador_id = CAST(:t AS uuid)""", t=trabajador_id)]
