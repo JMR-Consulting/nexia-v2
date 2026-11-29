@@ -132,7 +132,7 @@ def balance(conn: Connection, periodo: str, nivel: int) -> list[dict]:
 
 # ---------------------------------------------------------------- Plantillas y documentos por plantilla (v0.10, obs. 382)
 SELECT_PLANTILLA = """SELECT v.id::text AS id, p.tipo_evento, v.version, lower(v.vigencia)::text AS vigente_desde, v.publicada,
-                             (SELECT coalesce(array_agg(DISTINCT l.dato ORDER BY l.dato) FILTER (WHERE l.dato IS NOT NULL), '{}')
+                             (SELECT coalesce(array_agg(DISTINCT l.dato COLLATE "C" ORDER BY l.dato COLLATE "C") FILTER (WHERE l.dato IS NOT NULL), '{}')
                               FROM plantilla_linea l WHERE l.empresa_id = v.empresa_id AND l.plantilla_version_id = v.id) AS datos,
                              (SELECT count(*) FROM plantilla_linea l WHERE l.empresa_id = v.empresa_id AND l.plantilla_version_id = v.id) AS n_lineas
                       FROM plantilla_version v JOIN plantilla_asiento p ON p.empresa_id = v.empresa_id AND p.id = v.plantilla_id"""
@@ -141,7 +141,7 @@ CAMPOS_LINEA = ('lado', 'hecho', 'regla_cuenta', 'cuenta_fija', 'regla_importe',
 
 
 def plantillas(conn: Connection) -> list[dict]:
-    return filas(conn, SELECT_PLANTILLA + ' ORDER BY p.tipo_evento, v.version')
+    return filas(conn, SELECT_PLANTILLA + ' ORDER BY p.tipo_evento COLLATE "C", v.version')
 
 
 def plantilla(conn: Connection, version_id: str) -> dict | None:

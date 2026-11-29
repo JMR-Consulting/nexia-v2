@@ -560,5 +560,6 @@
 - Hecho: migración 0031 (DDL v0.39): contrato agrario (área operativa, prorrateo), EsSalud agrario por vigencia, empresa agraria grande en el perfil, BETA y beneficios prorrateados en la planilla del mes; cuenta 622101; pantallas.
 - Fuentes: Ley 31110 (texto consolidado del Congreso y El Peruano): gratificación 16.66 % y CTS 9.72 % de la RB, RD ÷ 30, BETA 30 % de la RMV no remunerativa, exclusión del personal administrativo y de soporte. EsSalud agrario 2026 de fuente secundaria: P-76.
 - Pendiente: P-76; utilidades agrarias.
+- Falló en CI y se corrigió: el orden de los datos de las plantillas dependía de la intercalación de la base ('grati_pagada' frente a 'gratificacion'); la consulta ordena ahora con COLLATE "C".
 - Backend 926 de 926.
 - Sigue: lo que Pablo priorice entre taller con RUC ligado a la orden (D-130), P.4 (PLAME, T-Registro, liquidación) y boletas semanales de construcción civil.
