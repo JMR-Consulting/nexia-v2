@@ -85,6 +85,9 @@ class Contrato(Estricto):
     # D-134: el régimen agrario es del personal operativo; gratificación y CTS prorrateadas salvo que el trabajador elija sus oportunidades
     area: Literal['operativa', 'administrativa', 'soporte'] = 'operativa'
     prorratea: bool = True
+    # D-136: entidad y cuenta donde el trabajador eligió recibir su CTS
+    cts_entidad: str | None = Field(default=None, min_length=2, max_length=60)
+    cts_cuenta: str | None = Field(default=None, pattern=r'^[0-9-]{6,30}$')
 
     @model_validator(mode='after')
     def agrario_coherente(self):

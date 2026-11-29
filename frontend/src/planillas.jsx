@@ -31,7 +31,8 @@ export function Trabajadores() {
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.regimen === 'construccion' ? 'jornal' : (n.pago || 'mensual'),
         remuneracion: n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0',
         ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra } : {}),
-        ...(n.regimen === 'agrario' ? { area: 'operativa', prorratea: n.prorratea !== false } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
+        ...(n.regimen === 'agrario' ? { area: 'operativa', prorratea: n.prorratea !== false } : {}),
+        ...(n.cts_entidad ? { cts_entidad: n.cts_entidad } : {}), ...(n.cts_cuenta ? { cts_cuenta: n.cts_cuenta } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
         modalidad: n.modalidad, horas_semana: n.horas_semana, prueba_meses: Number(n.prueba_meses), ...(n.modalidad !== 'indeterminado' ? { causa: n.causa } : {}),
         ...(!['indeterminado', 'intermitente'].includes(n.modalidad) ? { fin: n.fin } : {}), ...(n.funciones ? { funciones: n.funciones } : {}), ...(n.domicilio ? { domicilio: n.domicilio } : {}) } })
@@ -86,6 +87,8 @@ export function Trabajadores() {
           {!['indeterminado', 'intermitente'].includes(n.modalidad) && <label style={{ maxWidth: 190 }}>Vence<input type="date" required value={n.fin} onChange={(e) => setN({ ...n, fin: e.target.value })} /></label>}
           <label style={{ maxWidth: 150 }}>Horas por semana<input required value={n.horas_semana} onChange={(e) => setN({ ...n, horas_semana: e.target.value })} /></label>
           <label style={{ maxWidth: 170 }}>Periodo de prueba<select value={n.prueba_meses} onChange={(e) => setN({ ...n, prueba_meses: e.target.value })}><option value="3">3 meses</option><option value="6">6 meses (confianza)</option><option value="12">12 meses (dirección)</option></select></label>
+          <label style={{ maxWidth: 200 }}>Entidad de su CTS<input value={n.cts_entidad || ''} onChange={(e) => setN({ ...n, cts_entidad: e.target.value })} /></label>
+          <label style={{ maxWidth: 200 }}>Cuenta CTS<input value={n.cts_cuenta || ''} onChange={(e) => setN({ ...n, cts_cuenta: e.target.value })} /></label>
           <label style={{ flex: 2 }}>Domicilio del trabajador<input value={n.domicilio} onChange={(e) => setN({ ...n, domicilio: e.target.value })} /></label></div>
         {n.modalidad !== 'indeterminado' && <label>Causa objetiva de la contratación temporal<textarea required minLength={20} rows={2} value={n.causa} onChange={(e) => setN({ ...n, causa: e.target.value })} /></label>}
         <label>Funciones<textarea rows={2} value={n.funciones} onChange={(e) => setN({ ...n, funciones: e.target.value })} /></label>
@@ -372,6 +375,49 @@ export function ConstruccionCivil() {
       <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Planilla' }, { campo: 'obra', titulo: 'Obra' }, { campo: 'semana', titulo: 'Del' }, { campo: 'hasta', titulo: 'Al' },
         { campo: 'obreros', titulo: 'Obreros', num: true }, { campo: 'remuneraciones', titulo: 'Remuneraciones', num: true, ver: (x) => soles(x.remuneraciones) },
         { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) }]} />
+    </>
+  )
+}
+
+// ---- D-136: gratificación de julio y diciembre, depósito de CTS de mayo y noviembre ----
+export function Beneficios() {
+  const hoy = hoyLocal()
+  const [f, setF] = useState({ tipo: 'gratificacion', periodo: `${hoy.slice(0, 4)}-12` })
+  const [err, setErr] = useState(null)
+  const lista = useDatos('/planillas/beneficios', null, [])
+  const previa = useDatos('/planillas/beneficios/previa', f, [f.tipo, f.periodo])
+  const meses = f.tipo === 'gratificacion' ? ['07', '12'] : ['05', '11']
+  const cerrar = async () => {
+    if (!window.confirm(`¿Cerrar ${f.tipo === 'cts' ? 'el depósito de CTS' : 'la gratificación'} de ${f.periodo}?`)) return
+    setErr(null)
+    try { await api('/planillas/beneficios', { metodo: 'POST', cuerpo: f }); lista.cargar(); previa.cargar() } catch (ex) { setErr(ex) }
+  }
+  const p = previa.datos
+  return (
+    <>
+      <Encabezado titulo="Gratificaciones y CTS" descripcion="Gratificación de julio y diciembre (una remuneración por semestre en sextos por mes completo, con la bonificación extraordinaria) y depósito de CTS de mayo y noviembre (remuneración más 1/6 de la gratificación, en dozavos y treintavos). Ajusta la provisión mensual al importe real y deja lo de cada trabajador por pagar en Tesorería." />
+      <Error error={err || previa.error} />
+      <div className="tarjeta"><div className="fila">
+        <label style={{ maxWidth: 220 }}>Beneficio<select value={f.tipo} onChange={(e) => setF({ tipo: e.target.value, periodo: `${f.periodo.slice(0, 4)}-${e.target.value === 'cts' ? '11' : '12'}` })}>
+          <option value="gratificacion">Gratificación</option><option value="cts">Depósito de CTS</option></select></label>
+        <label style={{ maxWidth: 120 }}>Año<input value={f.periodo.slice(0, 4)} onChange={(e) => setF({ ...f, periodo: `${e.target.value}-${f.periodo.slice(5)}` })} /></label>
+        <label style={{ maxWidth: 160 }}>Mes<select value={f.periodo.slice(5)} onChange={(e) => setF({ ...f, periodo: `${f.periodo.slice(0, 4)}-${e.target.value}` })}>
+          {meses.map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+        {p && p.lineas.length > 0 && <button onClick={cerrar}>Cerrar</button>}</div>
+        {p && <p className="nota" style={{ margin: 0 }}>Semestre del {p.desde} al {p.hasta}.</p>}</div>
+      {p && p.avisos.map((a) => <div key={a} className="error">{a}</div>)}
+      {p && <>
+        <div className="grilla"><Indicador valor={`S/ ${soles(Number(p.totales.importe) + Number(p.totales.bonificacion))}`} rotulo="A pagar" />
+          <Indicador valor={`S/ ${soles(p.totales.provisionado)}`} rotulo="Provisionado" /><Indicador valor={`S/ ${soles(p.totales.ajuste)}`} rotulo="Ajuste de la provisión" /></div>
+        <Tabla filas={p.lineas} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (x) => <b>{x.nombre}</b> }, { campo: 'regimen', titulo: 'Régimen', ver: (x) => REGIMEN[x.regimen] },
+          { campo: 'meses', titulo: 'Meses', num: true }, { campo: 'dias', titulo: 'Días', num: true }, { campo: 'computable', titulo: 'Computable', num: true, ver: (x) => soles(x.computable) },
+          { campo: 'importe', titulo: f.tipo === 'cts' ? 'CTS' : 'Gratificación', num: true, ver: (x) => soles(x.importe) },
+          ...(f.tipo === 'gratificacion' ? [{ campo: 'bonificacion', titulo: 'Bonificación', num: true, ver: (x) => soles(x.bonificacion) }] : [{ campo: 'cts_entidad', titulo: 'Entidad' }]),
+          { campo: 'provisionado', titulo: 'Provisionado', num: true, ver: (x) => soles(x.provisionado) }, { campo: 'ajuste', titulo: 'Ajuste', num: true, ver: (x) => soles(x.ajuste) }]} />
+      </>}
+      <h3>Cerrados</h3>
+      <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'tipo', titulo: 'Beneficio', ver: (x) => (x.tipo === 'cts' ? 'CTS' : 'Gratificación') },
+        { campo: 'periodo', titulo: 'Periodo' }, { campo: 'trabajadores', titulo: 'Trabajadores', num: true }, { campo: 'total', titulo: 'Total', num: true, ver: (x) => soles(x.total) }]} />
     </>
   )
 }

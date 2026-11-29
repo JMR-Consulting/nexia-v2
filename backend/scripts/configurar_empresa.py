@@ -174,6 +174,8 @@ PLANTILLAS_TESORERIA = {
     # D-130: pago del neto de la planilla, del destajo o adelanto del taller y del destajo con recibo simple
     'tesoreria.pago_remuneracion': [_T('cargo', 'fija', 'cancelado', '411101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_destajo': [_T('cargo', 'fija', 'cancelado', '141201'), _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.pago_gratificacion': [_T('cargo', 'fija', 'cancelado', '411401'), _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.pago_cts': [_T('cargo', 'fija', 'cancelado', '415101'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469901', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
 }
 TIPOS_TESORERIA = ('COB', 'PAG')
@@ -201,6 +203,11 @@ PLANTILLAS_PLANILLAS = {
                                _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '469902', 'conafovicer'),
                                _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
                                _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
+    # D-136: ajuste de la provisión al importe real de la gratificación y de la CTS del semestre
+    'planillas.gratificacion': [_P('cargo', '621401', 'ajuste_mas'), _P('abono', '411401', 'ajuste_mas'), _P('cargo', '411401', 'ajuste_menos'),
+                                ('abono', 'fija', '621401', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
+    'planillas.cts': [_P('cargo', '629101', 'ajuste_mas'), _P('abono', '415101', 'ajuste_mas'), _P('cargo', '415101', 'ajuste_menos'),
+                      ('abono', 'fija', '629101', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
     # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
     'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
     'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),
@@ -292,7 +299,7 @@ def completar(conn, e):
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))

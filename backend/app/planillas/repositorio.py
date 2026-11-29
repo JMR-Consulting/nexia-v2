@@ -38,7 +38,7 @@ CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_docum
                      k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese,
                      k.modalidad, k.fin, coalesce((SELECT max(p.hasta) FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id), k.fin) AS vence,
                      (SELECT count(*)::int FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id) AS prorrogas,
-                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat, k.categoria, k.area, k.prorratea,
+                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat, k.categoria, k.area, k.prorratea, k.cts_entidad, k.cts_cuenta,
                      (SELECT codigo FROM pla_obra o WHERE o.empresa_id = k.empresa_id AND o.id = k.obra_id) AS obra
               FROM pla_contrato k JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
@@ -83,10 +83,10 @@ def centro_destino(conn: Connection, codigo: str) -> str | None:
 def crear_contrato(conn: Connection, d: dict) -> str:
     return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, asignacion_familiar, pension, afp,
                                                     comision, cuspp, salud, ingreso, modalidad, fin, causa, funciones, jornada, horas_semana, prueba_meses, domicilio,
-                                                    categoria, obra_id, area, prorratea)
+                                                    categoria, obra_id, area, prorratea, cts_entidad, cts_cuenta)
                           VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :pago, :remuneracion, :asignacion_familiar,
                                   :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date), :modalidad, CAST(:fin AS date), :causa, :funciones, :jornada,
-                                  :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid), :area, :prorratea) RETURNING id::text""", **d)
+                                  :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid), :area, :prorratea, :cts_entidad, :cts_cuenta) RETURNING id::text""", **d)
 
 
 def cesar(conn: Connection, i: str, fecha: str) -> None:
@@ -333,3 +333,47 @@ def lineas_semana(conn: Connection, i: str) -> list[dict]:
                            FROM pla_cc_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                            JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                            WHERE l.semana_id = CAST(:i AS uuid) ORDER BY t.nombre""", i=i)
+
+
+# ---- D-136: gratificaciones y CTS semestrales ----
+def contratos_al(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    """Contratos vigentes al cierre del semestre (quien cesó antes va en su liquidación)."""
+    return filas(conn, CONTRATO + """ WHERE k.ingreso <= CAST(:h AS date) AND (k.cese IS NULL OR k.cese > CAST(:h AS date)) ORDER BY t.nombre""", h=hasta)
+
+
+def acumulado_semestre(conn: Connection, contrato_id: str, periodos: list[str]) -> dict:
+    return fila(conn, """SELECT coalesce(sum(l.destajo), 0) AS destajo, count(*) FILTER (WHERE l.destajo > 0)::int AS meses_destajo,
+                                coalesce(sum(l.gratificacion + l.bonificacion), 0) AS gratificacion, coalesce(sum(l.cts), 0) AS cts
+                         FROM pla_planilla_linea l JOIN pla_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id
+                         WHERE l.contrato_id = CAST(:k AS uuid) AND p.periodo = ANY(CAST(:p AS text[]))""", k=contrato_id, p=periodos)
+
+
+def gratificacion_pagada(conn: Connection, contrato_id: str, periodo: str):
+    return valor(conn, """SELECT l.importe FROM pla_beneficio_linea l JOIN pla_beneficio b ON b.empresa_id = l.empresa_id AND b.documento_id = l.documento_id
+                          WHERE b.tipo = 'gratificacion' AND b.periodo = :p AND l.contrato_id = CAST(:k AS uuid)""", p=periodo, k=contrato_id)
+
+
+def beneficio_cerrado(conn: Connection, tipo: str, periodo: str) -> str | None:
+    return valor(conn, 'SELECT documento_id::text FROM pla_beneficio WHERE tipo = :t AND periodo = :p', t=tipo, p=periodo)
+
+
+def crear_beneficio(conn: Connection, tipo: str, periodo: str, fecha: str, lineas: list[dict]) -> tuple[str, str]:
+    codigo = 'PGR' if tipo == 'gratificacion' else 'DCT'
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = :c RETURNING id::text""", f=fecha, c=codigo)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', :c)", d=doc, c=codigo)
+    valor(conn, 'INSERT INTO pla_beneficio (empresa_id, documento_id, tipo, periodo) VALUES (app_empresa_id(), CAST(:d AS uuid), :t, :p) RETURNING periodo',
+          d=doc, t=tipo, p=periodo)
+    for x in lineas:
+        valor(conn, """INSERT INTO pla_beneficio_linea (empresa_id, documento_id, contrato_id, meses, dias, computable, importe, bonificacion, provisionado)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:contrato_id AS uuid), :meses, :dias, :computable, :importe, :bonificacion, :provisionado)
+                       RETURNING importe""", d=doc, **{k: x[k] for k in ('contrato_id', 'meses', 'dias', 'computable', 'importe', 'bonificacion', 'provisionado')})
+    return doc, valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)
+
+
+def beneficios(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT b.documento_id::text AS id, d.serie || '-' || d.numero AS registro, b.tipo, b.periodo, count(l.*)::int AS trabajadores,
+                                 coalesce(sum(l.importe + l.bonificacion), 0)::numeric(14,2) AS total
+                          FROM pla_beneficio b JOIN documento d ON d.empresa_id = b.empresa_id AND d.id = b.documento_id
+                          LEFT JOIN pla_beneficio_linea l ON l.empresa_id = b.empresa_id AND l.documento_id = b.documento_id
+                          GROUP BY b.documento_id, d.serie, d.numero, b.tipo, b.periodo ORDER BY b.periodo DESC, b.tipo""")

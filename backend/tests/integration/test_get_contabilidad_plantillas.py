@@ -19,10 +19,13 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('costos.distribucion', [], 4),
                 ('planillas.construccion', ['afp', 'capacitacion', 'conafovicer', 'cts', 'destino', 'essalud', 'gratificacion', 'movilidad', 'neto', 'onp',
                                             'remuneracion', 'vacaciones'], 18),
+                ('planillas.cts', ['ajuste_mas', 'ajuste_menos'], 4),
+                ('planillas.gratificacion', ['ajuste_mas', 'ajuste_menos'], 4),
                 ('planillas.planilla', ['adelantos', 'afp', 'beta', 'cts', 'cts_pagada', 'defectos', 'destino', 'essalud', 'grati_pagada', 'gratificacion', 'neto', 'onp',
                                         'por_retener', 'quinta', 'remuneracion', 'sis', 'vacaciones'], 23),
                 ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
-                ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
+                ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
+                ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2),
                 ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
@@ -39,7 +42,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 24 and len(ids_b) == 24 and not ids_a & ids_b
+    assert len(ids_a) == 28 and len(ids_b) == 28 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

@@ -142,7 +142,7 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
     nombre = {'cobro': 'Cobro', 'pago': 'Pago'}[tipo] + (' de la detracción' if concepto == 'detraccion' else '')
     evento = 'tesoreria.cobro' if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else {
         'comprobante': 'tesoreria.pago', 'remuneracion': 'tesoreria.pago_remuneracion', 'destajo': 'tesoreria.pago_destajo',
-        'recibo_simple': 'tesoreria.pago_recibo'}[doc['clase']])
+        'recibo_simple': 'tesoreria.pago_recibo', 'gratificacion': 'tesoreria.pago_gratificacion', 'cts': 'tesoreria.pago_cts'}[doc['clase']])
     _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())
     if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
         raise ErrorNegocio(409, 'SIN_ASIENTO', f'el {tipo} no genera asiento con la plantilla vigente')

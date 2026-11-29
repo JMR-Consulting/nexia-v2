@@ -572,3 +572,10 @@
 - Pendiente: restar las notas de crédito del taller; mostrar los avisos de talleres en el tablero.
 - Backend 945 de 945.
 - Sigue: P.4 de Planillas (PLAME, T-Registro, liquidación de beneficios, pago de gratificación y CTS).
+
+## 2026-11-29 · Planillas P.4a: gratificaciones y depósito de CTS (D-136)
+
+- Hecho: migración 0033 (DDL v0.41); cálculo semestral puro (app/planillas/beneficios.py); cierre con ajuste de la provisión y cartera en Tesorería; pagos 411401 y 415101; pantalla Gratificaciones y CTS; entidad y cuenta de la CTS en el contrato.
+- Pendiente: P-77; liquidación de beneficios al cese; PLAME y T-Registro.
+- Backend 958 de 958.
+- Sigue: liquidación de beneficios sociales al cese (P.4b), luego PLAME y T-Registro (P.4c, con la estructura oficial de SUNAT).
