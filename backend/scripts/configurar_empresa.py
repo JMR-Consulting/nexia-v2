@@ -15,7 +15,7 @@ from datetime import date
 import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
-from plan_pcge_referencia import ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3, MONETARIAS  # noqa: E402
+from plan_pcge_referencia import ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3, CUENTAS_PLANILLA, MONETARIAS  # noqa: E402
 
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
@@ -173,6 +173,23 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago_honorarios': [_T('cargo', 'fija', 'cancelado', '424101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,
 }
 TIPOS_TESORERIA = ('COB', 'PAG')
+
+
+# D-128 (contrato de Planillas v0.1 §4): asiento de la planilla mensual por trabajador (línea con su centro y su anexo).
+def _P(lado, cuenta, dato, regla='fija'):
+    return (lado, regla, cuenta if regla == 'fija' else None, 'dato', 'linea', dato, None, 'linea' if lado == 'cargo' else None, None)
+
+
+PLANTILLAS_PLANILLAS = {
+    'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '627101', 'essalud'), _P('cargo', '621401', 'gratificacion'),
+                           _P('cargo', '629101', 'cts'), _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
+                           _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'),
+                           _P('abono', '141201', 'adelantos'), _P('abono', '403101', 'essalud'), _P('abono', '411401', 'gratificacion'),
+                           _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
+}
+# Valores legales iniciales (contrato de Planillas v0.1 §3; P-71): UIT 2026 (D. S. 301-2025-EF), RMV (D. S. 015-2026-TR), tasas SBS 2026-08
+PARAMETROS_PLANILLA = [('2026-01-01', '5500.00', '1130.00', '0.0900', '0.1300', '0.1000'), ('2026-10-01', '5500.00', '1230.00', '0.0900', '0.1300', '0.1000')]
+AFP_2026_08 = [('HABITAT', '0.0147'), ('INTEGRA', '0.0155'), ('PRIMA', '0.0160'), ('PROFUTURO', '0.0169')]
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
@@ -192,7 +209,7 @@ def completar(conn, e):
         k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
         k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     # cuentas de Compras y Ventas (fase 3) que la empresa no tenga
-    for cod, nom, nat, anexo, cc in CUENTAS_FASE3 + CUENTAS_COSTEO:
+    for cod, nom, nat, anexo, cc in CUENTAS_FASE3 + CUENTAS_COSTEO + CUENTAS_PLANILLA:
         for n in (2, 3):
             if not _existe(k, e, cod[:n]):
                 k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo) VALUES (%s,%s,%s,%s,%s)",
@@ -221,6 +238,16 @@ def completar(conn, e):
     if conf and not k.fetchone():
         k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                      VALUES (%s,'ventas',%s,'activo',%s,daterange(%s, NULL),'registro')""", (e, conf[0], conf[2], conf[1]))
+    # D-128: valores legales de planilla si el módulo está activo y la empresa aún no los tiene
+    k.execute("SELECT 1 FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'planillas' AND estado = 'activo'", (e,))
+    if k.fetchone():
+        k.execute("SELECT set_config('app.empresa_id', %s, true)", (e,))
+        for desde, uit, rmv, ess, onp, afp in PARAMETROS_PLANILLA:
+            k.execute("""INSERT INTO pla_parametro (empresa_id, desde, uit, rmv, essalud, onp, afp_aporte) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                         ON CONFLICT DO NOTHING""", (e, desde, uit, rmv, ess, onp, afp))
+        for afp, flujo in AFP_2026_08:
+            k.execute("""INSERT INTO pla_afp (empresa_id, afp, desde, comision_flujo, prima, tope_prima) VALUES (%s,%s,'2026-08',%s,'0.0137','12672.65')
+                         ON CONFLICT DO NOTHING""", (e, afp, flujo))
     # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
     k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
                  WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
@@ -232,20 +259,21 @@ def completar(conn, e):
                    ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar'),
                    ('contador', 'confeccion.produccion.registrar'), ('jefe_taller', 'confeccion.orden.registrar'),
                    ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar'),
-                   ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar')):
+                   ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar'),
+                   ('contador', 'planillas.planilla.cerrar'), ('contador', 'planillas.trabajador.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'planillas': 'planillas.planilla.cerrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA, **PLANTILLAS_PLANILLAS}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

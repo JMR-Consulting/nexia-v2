@@ -12,6 +12,7 @@ import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera } from './tesoreria.jsx'
+import { ParametrosPlanilla, PlanillaMes, Trabajadores } from './planillas.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -22,6 +23,7 @@ const MENU = [
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos']] },
+  { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['trabajadores', 'Trabajadores'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
@@ -34,6 +36,7 @@ const MENU = [
 const PADRE = { planilla: 'planilla-destajo', 'orden-servicio': 'ordenes-servicio', 'recepcion-orden': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
 
 const ICONOS = {
+  planillas: 'M16 11a4 4 0 1 0-8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   tesoreria: 'M3 7h18v12H3zM3 11h18M7 15h3M17 4H7',
   taller: 'M6 3h12l-2 5H8zM8 8v13h8V8M10 12h4M10 16h4',
   inicio: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', ventas: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',
@@ -114,6 +117,9 @@ function Pagina({ ruta, ir, sesion }) {
     case 'por-cobrar': return <Cartera key="cobrar" lado="cobrar" />
     case 'por-pagar': return <Cartera key="pagar" lado="pagar" />
     case 'caja-bancos': return <CajaBancos />
+    case 'planilla-mes': return <PlanillaMes />
+    case 'trabajadores': return <Trabajadores />
+    case 'parametros-planilla': return <ParametrosPlanilla />
     case 'planilla': return <PlanillaDetalle id={id} ir={ir} />
     case 'modelos': return <Modelos ir={ir} />
     case 'modelo': return <ModeloFicha id={id} ir={ir} />

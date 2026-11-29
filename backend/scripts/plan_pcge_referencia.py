@@ -125,13 +125,20 @@ CUENTAS_FASE3 = [
 CUENTAS_COSTEO = [
     ('925101', 'Costo de producción no absorbido', 'deudora', None, False),
 ]
-ANEXO_ORDEN = ('923101', '924101')   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
+ANEXO_ORDEN = ('923101', '924101')
+
+# D-128 (contrato de Planillas v0.1 §4): retenciones y aportes de la planilla y adelantos al personal.
+CUENTAS_PLANILLA = [
+    ('141201', 'Adelanto de remuneraciones', 'deudora', 'trabajador', False),
+    ('401731', 'Impuesto a la renta - quinta categoría', 'acreedora', None, False),
+    ('417101', 'Administradoras de fondos de pensiones', 'acreedora', None, False),
+]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {
     '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
-    '925': 'Costo de producción no absorbido', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '925': 'Costo de producción no absorbido', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
     '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
 }
 

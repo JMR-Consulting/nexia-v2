@@ -502,3 +502,12 @@
 - P-57 sigue abierto: Tesorería acepta la detracción al céntimo o redondeada al entero.
 - Pruebas adaptadas (documentado en D-127). Nuevas: 31. Backend 743 de 743.
 - Sigue: planillas o emisión electrónica (P-51) según Pablo; regenerar manuales.
+
+## 2026-11-29 · Planillas P.1 y P.2 (D-128)
+
+- Pablo: régimen general y MYPE; planilla mensual completa; el destajo entra a la planilla; provisiones mensuales.
+- Hecho: contrato de Planillas v0.1 (docs/fase-5); migración 0025 (DDL v0.33, diccionario v0.33); parámetros con vigencia y tasas AFP; contratos; novedades; cálculo puro (5.ª categoría, aportes, provisiones por régimen); cierre PLA con asiento por trabajador y centro; boletas PDF; pantallas Planilla del mes, Trabajadores, Parámetros.
+- Valores legales verificados en la web: UIT 2026 (D. S. 301-2025-EF), RMV S/ 1,230 desde 01/10/2026 (D. S. 015-2026-TR), tasas AFP de la SBS (devengue 2026-08; Profuturo de fuente secundaria). P-71 para que Pablo confirme reglas y valores.
+- Incidente de prueba: un cambio de clave de nexia_app para el servidor de pantallas, hecho mientras corría la suite, tumbó una prueba de concurrencia; repetida, pasa.
+- Pruebas adaptadas (documentado en D-128). Nuevas: 54. Backend 797 de 797.
+- Sigue: P.3 (destajo de Confección a la planilla y pago del neto desde Tesorería).

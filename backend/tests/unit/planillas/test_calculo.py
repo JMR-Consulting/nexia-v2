@@ -1,0 +1,59 @@
+from datetime import date
+from decimal import Decimal as D
+
+from app.planillas import calculo
+
+P = {'uit': D('5500'), 'rmv': D('1230'), 'essalud': D('0.09'), 'onp': D('0.13'), 'afp_aporte': D('0.10')}
+HABITAT = {'comision_flujo': D('0.0147'), 'prima': D('0.0137'), 'tope_prima': D('12672.65')}
+CERO = {'faltas': D('0'), 'tardanza': 0, 'horas_25': D('0'), 'horas_35': D('0'), 'otros_ingresos': D('0'), 'adelantos': D('0')}
+SIN_ANIO = {'afecta': D('0'), 'renta5': D('0')}
+
+
+def _k(**x):
+    return {'remuneracion': D('3000'), 'asignacion_familiar': False, 'pension': 'ONP', 'afp': None, 'comision': None, 'regimen': 'general',
+            'ingreso': date(2025, 1, 1), 'cese': None, **x}
+
+
+def test_dias_en_base_30_con_ingreso_y_cese_en_el_mes():
+    assert [calculo.dias('2026-11', date(2026, 11, 16), None), calculo.dias('2026-02', date(2025, 1, 1), None), calculo.dias('2026-12', date(2025, 1, 1), None),
+            calculo.dias('2026-11', date(2025, 1, 1), date(2026, 11, 10)), calculo.dias('2026-11', date(2026, 12, 1), None)] == [D(15), D(30), D(30), D(10), D(0)]
+
+
+def test_impuesto_anual_por_tramos_de_la_escala():
+    assert [calculo.impuesto_anual(D('27500'), D('5500')), calculo.impuesto_anual(D('61500'), D('5500')), calculo.impuesto_anual(D('300000'), D('5500'))] == [
+        D('2200.00'), D('6960.00'), D('2200') + D('11550') + D('14025') + D('11000') + D('15750')]
+
+
+def test_trabajador_afp_en_flujo_con_horas_extra_faltas_y_quinta():
+    x = calculo.linea('2026-11', _k(remuneracion=D('5000'), asignacion_familiar=True, pension='AFP', afp='HABITAT', comision='flujo'),
+                      {**CERO, 'faltas': D('1'), 'tardanza': 30, 'horas_25': D('4'), 'horas_35': D('2'), 'adelantos': D('500')}, P, HABITAT,
+                      {'afecta': D('50000'), 'renta5': D('2000')})
+    assert x == {'dias': D('30'), 'basica': D('5000.00'), 'asignacion': D('123.00'), 'horas_extra': D('164.36'), 'otros_ingresos': D('0.00'), 'faltas': D('181.44'),
+                 'afecta': D('5105.92'), 'onp': D('0.00'), 'afp_aporte': D('510.59'), 'afp_prima': D('69.95'), 'afp_comision': D('75.06'), 'renta5': D('238.90'),
+                 'adelantos': D('500.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
+                 'vacaciones': D('426.92')}
+
+
+def test_onp_sin_quinta_y_essalud_minimo_sobre_la_rmv():
+    x = calculo.linea('2026-11', _k(remuneracion=D('1230')), CERO, P, None, SIN_ANIO)
+    assert (x['onp'], x['renta5'], x['essalud'], x['neto']) == (D('159.90'), D('0.00'), D('110.70'), D('1070.10'))
+    x = calculo.linea('2026-11', _k(remuneracion=D('1230')), {**CERO, 'faltas': D('10')}, P, None, SIN_ANIO)
+    assert (x['afecta'], x['essalud']) == (D('820.00'), D('110.70'))
+
+
+def test_beneficios_segun_regimen():
+    g, p, m = (calculo.linea('2026-11', _k(regimen=r), CERO, P, None, SIN_ANIO) for r in ('general', 'pequena', 'micro'))
+    assert [(x['gratificacion'], x['bonificacion'], x['cts'], x['vacaciones']) for x in (g, p, m)] == [
+        (D('500.00'), D('45.00'), D('291.67'), D('250.00')), (D('250.00'), D('22.50'), D('125.00'), D('125.00')), (D('0.00'), D('0.00'), D('0.00'), D('125.00'))]
+
+
+def test_prima_de_seguro_hasta_la_remuneracion_maxima_asegurable():
+    x = calculo.linea('2026-01', _k(remuneracion=D('20000'), pension='AFP', afp='HABITAT', comision='mixta'), CERO, P, HABITAT, SIN_ANIO)
+    assert (x['afp_aporte'], x['afp_prima'], x['afp_comision']) == (D('2000.00'), D('173.62'), D('0.00'))
+
+
+def test_retencion_de_quinta_segun_el_mes():
+    proyectada = D('100000')
+    imp = calculo.impuesto_anual(proyectada - 7 * D('5500'), D('5500'))
+    assert [calculo.retencion_5ta(m, proyectada, D('5500'), D('1000')) for m in (1, 4, 8, 12)] == [
+        calculo.r2(imp / 12), calculo.r2((imp - 1000) / 9), calculo.r2((imp - 1000) / 5), calculo.r2(imp - 1000)]
