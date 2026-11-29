@@ -539,3 +539,11 @@
 - Pendiente: P-73 (texto de los modelos y cuatro consultas de régimen); cálculo de los regímenes agrario y de construcción civil.
 - Backend 883 de 883.
 - Sigue: regímenes por sector o lo que Pablo priorice (taller con RUC ligado a la orden, P.4).
+
+## 2026-11-29 · Avisos de contratos por correo (D-132)
+
+- Pablo: correo automático (cuenta central de NEX.IA); construcción civil semanal por obra con tabla editable por vigencia.
+- Hecho: migración 0029 (DDL v0.37): correos del perfil y registro de avisos enviados; app/comun/correo.py (SMTP por variables de entorno); tarea diaria scripts/enviar_avisos_contratos.py; pantalla Perfil laboral con los correos.
+- Pendiente: P-74 (cuenta de correo y tarea en Railway).
+- Backend 885 de 885.
+- Sigue: planilla semanal de construcción civil por obra (operario, oficial, peón).

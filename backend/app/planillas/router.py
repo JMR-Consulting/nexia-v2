@@ -3,16 +3,16 @@ planilla mensual con aportes, renta de 5.ª y provisiones, cierre con asiento (s
 from calendar import monthrange
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
-from app.planillas import boletas, calculo, contratos, modalidades
+from app.planillas import avisos, boletas, calculo, contratos, modalidades
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
@@ -23,6 +23,7 @@ TASA = dict(gt=0, lt=1, max_digits=6, decimal_places=4)
 AFP = Literal['HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO']
 MODALIDAD = Literal['indeterminado', 'inicio_actividad', 'necesidad_mercado', 'reconversion', 'ocasional', 'suplencia', 'emergencia', 'especifico',
                     'intermitente', 'temporada', 'exportacion']
+CORREO = Annotated[str, StringConstraints(pattern=r'^[^@\s]+@[^@\s]+\.[a-z]{2,}$', max_length=120, to_lower=True)]
 SECTOR = Literal['comercio', 'servicios', 'industria', 'textil', 'agrario', 'construccion', 'pesca', 'mineria', 'transporte', 'otros']
 # D-131: regímenes propios de un sector; se ofrecen cuando el sector está en el perfil, y se calculan cuando estén construidos
 REGIMEN_SECTOR = {'agrario': 'agrario (Ley 31110)', 'construccion': 'construcción civil (D. Leg. 727)'}
@@ -113,6 +114,7 @@ class Perfil(Estricto):
     representante_documento: str = Field(pattern=r'^[0-9A-Z]{8,12}$')
     representante_cargo: str = Field(min_length=3, max_length=80)
     dias_alerta: int = Field(default=30, ge=1, le=120)
+    correos_avisos: list[CORREO] = Field(default=[], max_length=5)        # D-132: reciben el correo diario de avisos
 
     @model_validator(mode='after')
     def coherente(self):
@@ -336,15 +338,8 @@ def alertas(fecha: date | None = None, token: str = Depends(token_actual)):
     Autoridad de Trabajo, al final de su periodo de prueba o por encima del tope de cinco años de contratos sujetos a modalidad."""
     hoy = fecha or date.today()
     with transaccion(token) as conn:
-        p = repo.perfil(conn)
-        dias = p['dias_alerta'] if p else 30
-        salida = []
-        for k in repo.contratos(conn):
-            pr = repo.prorrogas(conn, k['id'])
-            meses = modalidades.meses_modales(repo.tramos_modales(conn, k['trabajador_id'])) if k['modalidad'] != 'indeterminado' else 0
-            for a in modalidades.alertas(hoy, dias, k, pr, meses):
-                salida.append({**a, 'contrato_id': k['id'], 'nombre': k['nombre'], 'cargo': k['cargo'], 'modalidad': k['modalidad'], 'vence': k['vence']})
-        return {'fecha': hoy, 'dias_alerta': dias, 'alertas': sorted(salida, key=lambda x: (x['fecha'], x['nombre']))}
+        dias, lista = avisos.calcular(conn, hoy)
+        return {'fecha': hoy, 'dias_alerta': dias, 'alertas': lista}
 
 
 @router.put('/contratos/{contrato_id}/cese')

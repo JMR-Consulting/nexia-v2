@@ -88,3 +88,14 @@ Tarea programada mensual (por ejemplo, el día 10 a las 06:00) con la misma imag
     python scripts/actualizar_tasas_afp.py
 
 Variables: `NEXIA_MIGRACION_URL` (usuario dueño de las tablas). Agrega, en cada empresa con Planillas, las tasas del mes de devengue que publica la SBS (comisión sobre flujo, prima de seguros y remuneración máxima asegurable); no cambia las que ya existen. Si la página de la SBS cambia de forma, la tarea termina con error y el registro dice qué fila faltó; el contador puede cargar las tasas a mano en Planillas › Parámetros. La primera corrida en el servidor debe revisarse contra la página de la SBS (desde el entorno de desarrollo la página no fue accesible).
+
+## 9. Correo de avisos de contratos (D-132)
+
+Cuenta central de correo de NEX.IA (la crea y entrega Pablo; sus datos van solo en las variables del servicio, nunca en el repositorio):
+`NEXIA_SMTP_HOST`, `NEXIA_SMTP_PUERTO` (587 con STARTTLS o 465 con SSL), `NEXIA_SMTP_USUARIO`, `NEXIA_SMTP_CLAVE`, `NEXIA_SMTP_REMITENTE`.
+
+Tarea programada diaria (por ejemplo, a las 07:00) con la misma imagen del backend:
+
+    python scripts/enviar_avisos_contratos.py
+
+Variables: `NEXIA_MIGRACION_URL` y las del correo. Envía a los correos del perfil laboral de cada empresa con Planillas los avisos nuevos (por vencer, vencidos, sin presentar a la AAT, fin del periodo de prueba, tope de cinco años); cada aviso sale una sola vez. Si el envío falla, la tarea termina con error y esa empresa queda para la corrida siguiente.

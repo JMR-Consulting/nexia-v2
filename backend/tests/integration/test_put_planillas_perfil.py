@@ -2,7 +2,8 @@ from tests.integration.utils import planillas
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
 CUERPO = {'sectores': ['textil', 'agrario'], 'remype': 'pequena', 'remype_desde': '2026-03-01', 'domicilio': 'Av. Los Próceres 123, Lima',
-          'representante': 'Carla Ruiz Vega', 'representante_documento': '40111222', 'representante_cargo': 'Gerente General', 'dias_alerta': 45}
+          'representante': 'Carla Ruiz Vega', 'representante_documento': '40111222', 'representante_cargo': 'Gerente General', 'dias_alerta': 45,
+          'correos_avisos': ['RRHH@empresa.pe']}
 
 
 def test_registra_y_corrige_el_perfil_con_los_regimenes_que_ofrece(cliente, url_admin_bd):
@@ -13,7 +14,7 @@ def test_registra_y_corrige_el_perfil_con_los_regimenes_que_ofrece(cliente, url_
     x = r.json()
     assert (r.status_code, x) == (200, {'perfil': {'sectores': ['textil', 'agrario'], 'remype': 'pequena', 'remype_desde': '2026-03-01', 'domicilio': 'Av. Los Próceres 123, Lima',
         'representante': 'Carla Ruiz Vega', 'representante_documento': '40111222', 'representante_cargo': 'Gerente General', 'dias_alerta': 45,
-        'actualizado_en': x['perfil']['actualizado_en']}, 'regimenes': ['general', 'pequena'], 'pendientes': ['agrario (Ley 31110)']})
+        'correos_avisos': ['rrhh@empresa.pe'], 'actualizado_en': x['perfil']['actualizado_en']}, 'regimenes': ['general', 'pequena'], 'pendientes': ['agrario (Ley 31110)']})
     r = cliente.put('/api/planillas/perfil', headers=cabecera(t), json={**CUERPO, 'sectores': ['comercio'], 'remype': None, 'remype_desde': None})
     assert (r.json()['regimenes'], r.json()['pendientes']) == (['general'], [])
     assert ejecutar(url_admin_bd, 'SELECT sectores, remype FROM pla_perfil WHERE empresa_id = %s', (e['id'],)) == [(['comercio'], None)]
@@ -33,8 +34,8 @@ def test_remype_sin_fecha_o_sector_repetido_responde_422(cliente, url_admin_bd):
 def test_datos_invalidos_responden_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.put('/api/planillas/perfil', headers=cabecera(token(cliente, e['admin'])), json={**CUERPO, 'sectores': ['banca'], 'remype': 'mediana',
-                    'representante_documento': '12', 'dias_alerta': 0, 'x': 1})
-    assert [x['campo'] for x in r.json()['detalle']] == ['sectores.0', 'remype', 'representante_documento', 'dias_alerta', 'x']
+                    'representante_documento': '12', 'dias_alerta': 0, 'correos_avisos': ['rrhh'], 'x': 1})
+    assert [x['campo'] for x in r.json()['detalle']] == ['sectores.0', 'remype', 'representante_documento', 'dias_alerta', 'correos_avisos.0', 'x']
 
 
 def test_sin_permiso_responde_403_y_sin_modulo_tambien(cliente, url_admin_bd):

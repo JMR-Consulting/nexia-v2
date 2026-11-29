@@ -43,8 +43,9 @@ CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_docum
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
 
 
-def contratos(conn: Connection) -> list[dict]:
-    return filas(conn, CONTRATO + ' ORDER BY t.nombre, k.ingreso')
+def contratos(conn: Connection, empresa: str | None = None) -> list[dict]:
+    # empresa explícita además de RLS: la tarea de avisos (D-132) recorre las empresas con el usuario dueño, sin sesión
+    return filas(conn, CONTRATO + ' WHERE k.empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id()) ORDER BY t.nombre, k.ingreso', e=empresa)
 
 
 def contrato(conn: Connection, i: str) -> dict | None:
@@ -173,27 +174,28 @@ def destajo_del_mes(conn: Connection, periodo: str) -> dict[str, dict]:
 
 
 # ---- D-131: perfil laboral y contratos de trabajo ----
-PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta,
+PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta, correos_avisos,
                    actualizado_en::text AS actualizado_en FROM pla_perfil"""
 
 
-def perfil(conn: Connection) -> dict | None:
-    return fila(conn, PERFIL)
+def perfil(conn: Connection, empresa: str | None = None) -> dict | None:
+    return fila(conn, PERFIL + ' WHERE empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id())', e=empresa)
 
 
 def fijar_perfil(conn: Connection, d: dict) -> None:
-    valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta)
+    valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta,
+                                           correos_avisos)
                    VALUES (app_empresa_id(), CAST(:sectores AS text[]), :remype, CAST(:remype_desde AS date), :domicilio, :representante, :representante_documento,
-                           :representante_cargo, :dias_alerta)
+                           :representante_cargo, :dias_alerta, CAST(:correos_avisos AS text[]))
                    ON CONFLICT (empresa_id) DO UPDATE SET sectores = EXCLUDED.sectores, remype = EXCLUDED.remype, remype_desde = EXCLUDED.remype_desde,
                    domicilio = EXCLUDED.domicilio, representante = EXCLUDED.representante, representante_documento = EXCLUDED.representante_documento,
-                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, actualizado_en = clock_timestamp()
+                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, correos_avisos = EXCLUDED.correos_avisos, actualizado_en = clock_timestamp()
                    RETURNING empresa_id""", **d)
 
 
-def prorrogas(conn: Connection, contrato_id: str) -> list[dict]:
+def prorrogas(conn: Connection, contrato_id: str, empresa: str | None = None) -> list[dict]:
     return filas(conn, """SELECT numero, desde, hasta, causa, registro_aat, creado_en::date AS creado FROM pla_prorroga WHERE contrato_id = CAST(:k AS uuid)
-                          ORDER BY numero""", k=contrato_id)
+                          AND empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id()) ORDER BY numero""", k=contrato_id, e=empresa)
 
 
 def crear_prorroga(conn: Connection, contrato_id: str, desde: str, hasta: str, causa: str) -> int:
@@ -209,11 +211,11 @@ def registrar_aat(conn: Connection, contrato_id: str, numero: int | None, fecha:
                  k=contrato_id, n=numero, f=fecha) is not None
 
 
-def tramos_modales(conn: Connection, trabajador_id: str) -> list[tuple]:
+def tramos_modales(conn: Connection, trabajador_id: str, empresa: str | None = None) -> list[tuple]:
     """Contratos y prórrogas del trabajador con su modalidad, para el tope de cinco años."""
     return [(r['modalidad'], r['desde'], r['hasta']) for r in filas(conn, """
         SELECT k.modalidad, k.ingreso AS desde, least(coalesce(k.cese, k.fin), k.fin) AS hasta FROM pla_contrato k
-        WHERE k.trabajador_id = CAST(:t AS uuid) AND k.fin IS NOT NULL
+        WHERE k.empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id()) AND k.trabajador_id = CAST(:t AS uuid) AND k.fin IS NOT NULL
         UNION ALL
         SELECT k.modalidad, p.desde, least(coalesce(k.cese, p.hasta), p.hasta) FROM pla_prorroga p
-        JOIN pla_contrato k ON k.empresa_id = p.empresa_id AND k.id = p.contrato_id WHERE k.trabajador_id = CAST(:t AS uuid)""", t=trabajador_id)]
+        JOIN pla_contrato k ON k.empresa_id = p.empresa_id AND k.id = p.contrato_id WHERE k.empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id()) AND k.trabajador_id = CAST(:t AS uuid)""", t=trabajador_id, e=empresa)]

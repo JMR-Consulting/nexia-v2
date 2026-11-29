@@ -157,11 +157,12 @@ export function PerfilLaboral() {
   const [ok, setOk] = useState(false)
   if (!datos) return <Error error={error} />
   const v = f || (datos.perfil ? { ...datos.perfil, remype: datos.perfil.remype || '', remype_desde: datos.perfil.remype_desde || '' }
-    : { sectores: [], remype: '', remype_desde: '', domicilio: '', representante: '', representante_documento: '', representante_cargo: 'Gerente General', dias_alerta: 30 })
+    : { sectores: [], remype: '', remype_desde: '', domicilio: '', representante: '', representante_documento: '', representante_cargo: 'Gerente General', dias_alerta: 30, correos_avisos: [] })
   const guardar = async (e) => {
     e.preventDefault(); setErr(null); setOk(false)
     const { actualizado_en, ...c } = v
-    try { await api('/planillas/perfil', { metodo: 'PUT', cuerpo: { ...c, dias_alerta: Number(c.dias_alerta), remype: c.remype || null, remype_desde: c.remype ? c.remype_desde : null } }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
+    const correos = (typeof c.correos_avisos === 'string' ? c.correos_avisos.split(/[,;\s]+/) : c.correos_avisos).filter(Boolean)
+    try { await api('/planillas/perfil', { metodo: 'PUT', cuerpo: { ...c, correos_avisos: correos, dias_alerta: Number(c.dias_alerta), remype: c.remype || null, remype_desde: c.remype ? c.remype_desde : null } }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
   }
   const sector = (k) => setF({ ...v, sectores: v.sectores.includes(k) ? v.sectores.filter((x) => x !== k) : [...v.sectores, k] })
   return (
@@ -174,7 +175,8 @@ export function PerfilLaboral() {
         <div className="fila">
           <label style={{ maxWidth: 220 }}>REMYPE<select value={v.remype} onChange={(e) => setF({ ...v, remype: e.target.value })}><option value="">No acreditada</option><option value="micro">Microempresa</option><option value="pequena">Pequeña empresa</option></select></label>
           {v.remype && <label style={{ maxWidth: 200 }}>Acreditada desde<input type="date" required value={v.remype_desde} onChange={(e) => setF({ ...v, remype_desde: e.target.value })} /></label>}
-          <label style={{ maxWidth: 170 }}>Aviso de vencimiento (días)<input required value={v.dias_alerta} onChange={(e) => setF({ ...v, dias_alerta: e.target.value })} /></label></div>
+          <label style={{ maxWidth: 170 }}>Aviso de vencimiento (días)<input required value={v.dias_alerta} onChange={(e) => setF({ ...v, dias_alerta: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Correos que reciben los avisos (hasta 5, separados por coma)<input value={Array.isArray(v.correos_avisos) ? v.correos_avisos.join(', ') : v.correos_avisos} placeholder="rrhh@empresa.pe, gerencia@empresa.pe" onChange={(e) => setF({ ...v, correos_avisos: e.target.value })} /></label></div>
         <div className="fila">
           <label style={{ flex: 2 }}>Domicilio de la empresa<input required value={v.domicilio} onChange={(e) => setF({ ...v, domicilio: e.target.value })} /></label>
           <label style={{ flex: 2 }}>Representante legal<input required value={v.representante} onChange={(e) => setF({ ...v, representante: e.target.value })} /></label>
