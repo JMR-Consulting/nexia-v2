@@ -1,4 +1,6 @@
 """Confección (D-113): SQL de los maestros del taller. Solo tablas del módulo y terceros del núcleo (clientes)."""
+from decimal import Decimal
+
 from sqlalchemy.engine import Connection
 
 from app.db import fila, filas, valor
@@ -764,3 +766,80 @@ def facturas(conn: Connection, orden_id: str) -> list[dict]:
     return filas(conn, """SELECT f.documento_id::text AS documento_id, d.serie || '-' || d.numero AS registro, d.fecha_operativa::text AS fecha, f.prendas
                           FROM conf_orden_factura f JOIN documento d ON d.empresa_id = f.empresa_id AND d.id = f.documento_id
                           WHERE f.orden_id = CAST(:o AS uuid) ORDER BY d.fecha_operativa, d.numero""", o=orden_id)
+
+
+# ---- Bloque 4.8: cierre de la orden con su costeo final y tablero del taller (D-125) ----
+def mano_obra_pendiente(conn: Connection, orden_id: str) -> int:
+    """Cupones de destajo y de módulos de la orden aún sin imputar a Costos (los de jornal no son mano de obra directa)."""
+    return valor(conn, """SELECT count(*)::int FROM conf_avance a WHERE a.orden_id = CAST(:o AS uuid) AND a.imputacion_id IS NULL
+                          AND (a.operario_id IS NULL OR EXISTS (SELECT 1 FROM conf_operario p WHERE p.empresa_id = a.empresa_id AND p.id = a.operario_id
+                                                                AND p.pago = 'destajo'))""", o=orden_id)
+
+
+def crear_cierre(conn: Connection, orden_id: str, fecha: str) -> str:
+    cliente = valor(conn, 'SELECT cliente_id::text FROM conf_orden WHERE documento_id = CAST(:o AS uuid)', o=orden_id)
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:c AS uuid) FROM tipo_documento WHERE codigo = 'COC' RETURNING id::text""",
+                  f=fecha, c=cliente)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'COC')", d=doc)
+    return doc
+
+
+def registrar_cierre(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO conf_orden_cierre (empresa_id, orden_id, documento_id, fecha, prendas_pedidas, prendas_utiles, prendas_despachadas, prendas_facturadas,
+                                                  precio, ingreso, costo_presupuesto, material, mano_obra, servicio, cif_variable, cif_fijo, observacion)
+                   VALUES (app_empresa_id(), CAST(:orden_id AS uuid), CAST(:documento_id AS uuid), CAST(:fecha AS date), :prendas_pedidas, :prendas_utiles,
+                           :prendas_despachadas, :prendas_facturadas, :precio, :ingreso, :costo_presupuesto, :material, :mano_obra, :servicio, :cif_variable,
+                           :cif_fijo, :observacion) RETURNING orden_id""", **d)
+
+
+CIERRE = """SELECT d.serie || '-' || d.numero AS registro, c.fecha::text AS fecha, c.prendas_pedidas, c.prendas_utiles, c.prendas_despachadas, c.prendas_facturadas,
+                   c.precio, c.ingreso, c.costo_presupuesto, c.material, c.mano_obra, c.servicio, c.cif_variable, c.cif_fijo, c.observacion
+            FROM conf_orden_cierre c JOIN documento d ON d.empresa_id = c.empresa_id AND d.id = c.documento_id"""
+
+
+def cierre(conn: Connection, orden_id: str) -> dict | None:
+    return fila(conn, CIERRE + ' WHERE c.orden_id = CAST(:o AS uuid)', o=orden_id)
+
+
+def tablero_ordenes(conn: Connection) -> list[dict]:
+    """Órdenes en curso con prendas útiles, despachadas y los minutos estándar cosidos contra los de las prendas útiles."""
+    return filas(conn, """SELECT o.documento_id::text AS id, d.serie || '-' || d.numero AS registro, t.nombre AS cliente, m.codigo AS modelo, o.estado,
+                                 o.fecha_recepcion, o.fecha_entrega,
+                                 (SELECT sum(l.cantidad) FROM conf_orden_linea l WHERE l.empresa_id = o.empresa_id AND l.documento_id = o.documento_id)::int AS prendas,
+                                 coalesce((SELECT sum(p.recibidas - p.falladas - p.faltantes + p.repuestas) FROM conf_paquete p WHERE p.empresa_id = o.empresa_id
+                                           AND p.orden_id = o.documento_id), 0)::int AS utiles,
+                                 coalesce((SELECT sum(s.cantidad) FROM conf_salida_linea s WHERE s.empresa_id = o.empresa_id AND s.orden_id = o.documento_id), 0)::int AS despachadas,
+                                 coalesce((SELECT sum(a.cantidad * r.minutos) FROM conf_avance a JOIN conf_tramo r ON r.empresa_id = a.empresa_id AND r.orden_id = a.orden_id
+                                           AND r.numero = a.tramo WHERE a.empresa_id = o.empresa_id AND a.orden_id = o.documento_id), 0) AS minutos_cosidos,
+                                 o.minutos_prenda
+                          FROM conf_orden o JOIN documento d ON d.empresa_id = o.empresa_id AND d.id = o.documento_id
+                          JOIN tercero t ON t.empresa_id = o.empresa_id AND t.id = o.cliente_id
+                          JOIN conf_modelo m ON m.empresa_id = o.empresa_id AND m.id = o.modelo_id
+                          WHERE o.estado NOT IN ('cerrada', 'anulada') ORDER BY o.fecha_entrega, d.numero""")
+
+
+def tablero_produccion(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    """Minutos estándar cosidos y prendas equivalentes por día y por línea (la del operario o el módulo que cobró)."""
+    return filas(conn, """SELECT a.fecha::text AS fecha, coalesce(l.codigo, 'sin línea') AS linea, sum(a.cantidad * r.minutos)::numeric(14,3) AS minutos,
+                                 round(sum(a.cantidad * r.minutos / o.minutos_prenda), 1)::numeric(14,1) AS prendas
+                          FROM conf_avance a JOIN conf_tramo r ON r.empresa_id = a.empresa_id AND r.orden_id = a.orden_id AND r.numero = a.tramo
+                          JOIN conf_orden o ON o.empresa_id = a.empresa_id AND o.documento_id = a.orden_id
+                          LEFT JOIN conf_operario p ON p.empresa_id = a.empresa_id AND p.id = a.operario_id
+                          LEFT JOIN conf_linea l ON l.empresa_id = a.empresa_id AND l.id = coalesce(a.linea_id, p.linea_id)
+                          WHERE a.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY a.fecha, l.codigo ORDER BY a.fecha, l.codigo""", d=desde, h=hasta)
+
+
+def destajo_por_pagar(conn: Connection) -> Decimal:
+    """Destajo de cupones de destajo y de módulos aún fuera de una planilla cerrada."""
+    return valor(conn, """SELECT coalesce(round(sum(a.cantidad * r.tarifa), 2), 0)::numeric(14,2) FROM conf_avance a
+                          JOIN conf_tramo r ON r.empresa_id = a.empresa_id AND r.orden_id = a.orden_id AND r.numero = a.tramo
+                          WHERE a.planilla_id IS NULL AND (a.operario_id IS NULL OR EXISTS (SELECT 1 FROM conf_operario p WHERE p.empresa_id = a.empresa_id
+                                                                                             AND p.id = a.operario_id AND p.pago = 'destajo'))""")
+
+
+def cerradas(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, """SELECT x.serie || '-' || x.numero AS orden, c.fecha::text AS fecha, c.prendas_utiles, c.ingreso,
+                                 (c.material + c.mano_obra + c.servicio + c.cif_variable + c.cif_fijo)::numeric(14,2) AS costo
+                          FROM conf_orden_cierre c JOIN documento x ON x.empresa_id = c.empresa_id AND x.id = c.orden_id
+                          WHERE c.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) ORDER BY c.fecha, x.numero""", d=desde, h=hasta)

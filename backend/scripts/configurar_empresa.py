@@ -160,7 +160,7 @@ PLANTILLAS_COSTEO = {
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
-TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC')
+TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC', 'COC')
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 

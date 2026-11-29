@@ -479,3 +479,11 @@
 - Hecho: plantillas `confeccion.mano_obra` y `costos.distribucion` (hechos del libro de costos); la LMO se publica también a Contabilidad; la DCI publica su evento y deja el libro de costos ligado a él (`eventos.publicar(..., preparar=)`); 923101 y 924101 piden la orden como anexo; migración 0022 (DDL v0.30): un centro CIF no lleva cuenta de destino; el núcleo rechaza como destino de un centro una cuenta que pide la orden.
 - Pruebas adaptadas (documentado): plantillas iniciales 12 → 14 (test_get/test_post_contabilidad_plantillas); test_post_costos_cif_distribuir y test_post_confeccion_mano_obra verifican además el asiento; equivalencia con DDL v0.30. Nueva: centros de costo. Backend 694 de 694.
 - Sigue: cierre de la orden con su costeo final y el tablero del taller (resto de 4.8).
+
+## 2026-11-28 · Confección bloque 4.8: cierre de la orden y tablero del taller (D-125)
+
+- Hecho: contrato v1.0; migración 0023 (DDL v0.31, diccionario v0.31); cierre COC (orden facturada, MOD imputada, sin CIF por repartir, observación si quedan avíos) con el costeo final que devuelve Costos por evento; tablero del taller (órdenes en curso con avance contra plazo, producción 7 días por línea, destajo sin planilla, avíos por devolver, cerradas del mes con margen); pantallas: cierre y costeo en el detalle de la orden y Taller › Tablero del taller.
+- Decisión técnica: el ingreso del costeo es prendas facturadas × precio de la orden (Confección no lee los comprobantes de Ventas, D-013).
+- Pruebas adaptadas (documentado): test_edicion_confeccion cierra la orden con la edición sola; equivalencia con DDL v0.31. Nuevas: 16. Backend 710 de 710.
+- Pendiente de documentación: el manual del taller debe decir que el centro de la planilla de producción no lleva cuenta de destino (D-124); se incluye al regenerar los manuales.
+- Sigue: 4.3b (P-66), Tesorería mínima (P-57), piloto (P-65).

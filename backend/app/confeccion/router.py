@@ -1158,3 +1158,95 @@ def vincular_factura(d: FacturaOrden, orden_id: str = Path(pattern=UUID_RE), tok
         if estado == 'despachada' and d.prendas == libres:
             repo.fijar_estado(conn, orden_id, 'facturada')
         return _entrega(conn, orden_id)
+
+
+# ---- Bloque 4.8: cierre de la orden con su costeo final y tablero del taller (D-125) ----
+class Cierre(Estricto):
+    fecha: date
+    observacion: str | None = Field(default=None, min_length=1, max_length=300)
+
+
+def _costeo(c: dict) -> dict:
+    """Costo real por componente contra el ingreso (prendas facturadas × precio) y contra el costo presupuestado de la cotización."""
+    costo = {k: c[k] for k in ('material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo')}
+    total = sum(costo.values(), Decimal('0.00'))
+    margen = c['ingreso'] - total
+    return {'registro': c['registro'], 'fecha': c['fecha'], 'observacion': c['observacion'],
+            'prendas': {'pedidas': c['prendas_pedidas'], 'utiles': c['prendas_utiles'], 'despachadas': c['prendas_despachadas'], 'facturadas': c['prendas_facturadas']},
+            'precio': c['precio'], 'ingreso': c['ingreso'], 'costo': {**costo, 'total': total},
+            'costo_prenda': (total / c['prendas_utiles']).quantize(Decimal('0.0001')) if c['prendas_utiles'] else None,
+            'costo_presupuesto': c['costo_presupuesto'], 'variacion': c['costo_presupuesto'] - total,
+            'margen': margen, 'margen_porcentaje': (margen * 100 / c['ingreso']).quantize(Decimal('0.01')) if c['ingreso'] else None}
+
+
+@router.get('/ordenes/{orden_id}/cierre')
+def ver_cierre(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Costeo final de la orden cerrada."""
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        c = repo.cierre(conn, orden_id)
+        if c is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'la orden aún no está cerrada')
+        return _costeo(c)
+
+
+@router.post('/ordenes/{orden_id}/cierre', status_code=201)
+def cerrar_orden(d: Cierre, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Cierre de la orden facturada: con la mano de obra imputada y el CIF de sus meses repartido, Costos cierra la orden y devuelve
+    su costo real. Si quedan avíos sin devolver al cliente se exige una observación. Sin asiento: el destino se hizo mes a mes (D-124)."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado != 'facturada':
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado.replace("_", " ")}: se cierra facturada')
+        if n := repo.mano_obra_pendiente(conn, orden_id):
+            raise ErrorNegocio(409, 'MANO_OBRA', f'{n} cupones de la orden no están imputados: impute la mano de obra de su mes antes de cerrar')
+        pendientes = [f"{x['codigo']} ({x['saldo'] - x['devuelto']:.4f} {x['unidad']})" for x in repo.liquidacion_avios(conn, orden_id) if x['diferencia'] < 0]
+        if pendientes and d.observacion is None:
+            raise ErrorNegocio(409, 'AVIOS', 'quedan avíos por devolver al cliente: ' + ', '.join(pendientes) + '; devuélvalos o indique en la observación por qué')
+        o = repo.orden(conn, orden_id)
+        doc = repo.crear_cierre(conn, orden_id, d.fecha.isoformat())
+        _, r = eventos.publicar(conn, 'confeccion.cierre', doc, {'cierre': {'objeto_id': o['objeto_costo_id']}, 'glosa': f"Cierre de la orden {o['registro']}"},
+                                d.fecha.isoformat(), solo=('costos',))
+        costo = {k: Decimal(str(v)) for k, v in r['costos']['costo'].items()}
+        e = _entrega(conn, orden_id)
+        repo.registrar_cierre(conn, {'orden_id': orden_id, 'documento_id': doc, 'fecha': d.fecha.isoformat(), 'prendas_pedidas': o['prendas'],
+                                     'prendas_utiles': e['prendas']['utiles'], 'prendas_despachadas': e['prendas']['despachadas'], 'prendas_facturadas': e['prendas']['facturadas'],
+                                     'precio': o['precio'], 'ingreso': (o['precio'] * e['prendas']['facturadas']).quantize(Decimal('0.01')),
+                                     'costo_presupuesto': (o['costo_prenda'] * e['prendas']['utiles']).quantize(Decimal('0.01')),
+                                     **{k: costo.get(k, Decimal('0.00')) for k in ('material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo')},
+                                     'observacion': d.observacion})
+        repo.fijar_estado(conn, orden_id, 'cerrada')
+        return _costeo(repo.cierre(conn, orden_id))
+
+
+@router.get('/tablero')
+def tablero(fecha: date = Query(default=None), token: str = Depends(token_actual)):
+    """Lo que ve el dueño del taller: órdenes en curso con su avance contra la entrega, producción de los últimos 7 días por línea,
+    destajo por pagar, avíos por devolver y órdenes cerradas del mes con su margen."""
+    hoy = fecha or date.today()
+    with transaccion(token) as conn:
+        ordenes, avios = [], []
+        for o in repo.tablero_ordenes(conn):
+            requerido = o['utiles'] * o['minutos_prenda']
+            avance = min(Decimal('100'), (o['minutos_cosidos'] * 100 / requerido).quantize(Decimal('0.1'))) if requerido else Decimal('0.0')
+            plazo = (o['fecha_entrega'] - o['fecha_recepcion']).days
+            transcurrido = Decimal(min(100, max(0, (hoy - o['fecha_recepcion']).days * 100 // plazo))) if plazo else Decimal(100 if hoy >= o['fecha_entrega'] else 0)
+            if o['estado'] in ('despachada', 'facturada'):
+                situacion = 'entregada'
+            elif hoy > o['fecha_entrega']:
+                situacion = 'atrasada'
+            elif o['estado'] != 'registrada' and avance < transcurrido:
+                situacion = 'en_riesgo'
+            else:
+                situacion = 'a_tiempo'
+            ordenes.append({'registro': o['registro'], 'cliente': o['cliente'], 'modelo': o['modelo'], 'estado': o['estado'], 'fecha_entrega': o['fecha_entrega'].isoformat(),
+                            'prendas': o['prendas'], 'utiles': o['utiles'], 'despachadas': o['despachadas'], 'avance': avance, 'plazo_transcurrido': transcurrido,
+                            'situacion': situacion})
+            falta = [x['codigo'] for x in repo.liquidacion_avios(conn, o['id']) if x['diferencia'] < 0]
+            if falta and o['estado'] in ('despachada', 'facturada'):
+                avios.append({'registro': o['registro'], 'cliente': o['cliente'], 'avios': falta})
+        mes = hoy.replace(day=1)
+        return {'fecha': hoy.isoformat(), 'ordenes': ordenes, 'produccion': repo.tablero_produccion(conn, (hoy - timedelta(days=6)).isoformat(), hoy.isoformat()),
+                'destajo_por_pagar': repo.destajo_por_pagar(conn), 'avios_por_devolver': avios,
+                'cerradas_mes': [{**c, 'margen': c['ingreso'] - c['costo']} for c in repo.cerradas(conn, mes.isoformat(), hoy.isoformat())]}

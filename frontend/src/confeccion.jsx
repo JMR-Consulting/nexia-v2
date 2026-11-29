@@ -1045,6 +1045,89 @@ function EntregaOrden({ o, recargar }) {
         </form>
       )}
       {datos.facturas.length > 0 && <p className="nota">Facturas: {datos.facturas.map((f) => `${f.registro} (${f.fecha}, ${f.prendas} prendas)`).join(' · ')}</p>}
+      <CierreOrden o={o} recargar={() => { cargar(); recargar() }} />
+    </>
+  )
+}
+
+// ---- Bloque 4.8: cierre de la orden con su costeo final y tablero del taller (D-125) ----
+const COMPONENTES = [['mano_obra', 'Mano de obra directa'], ['cif_variable', 'CIF variable'], ['cif_fijo', 'CIF fijo absorbido'], ['material', 'Materiales'], ['servicio', 'Servicios de terceros']]
+
+function CierreOrden({ o, recargar }) {
+  const { datos } = useDatos(o.estado === 'cerrada' ? `/confeccion/ordenes/${o.id}/cierre` : null, null, [o.id, o.estado])
+  const [c, setC] = useState(null)
+  const [err, setErr] = useState(null)
+  const cerrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api(`/confeccion/ordenes/${o.id}/cierre`, { metodo: 'POST', cuerpo: { fecha: c.fecha, ...(c.observacion ? { observacion: c.observacion } : {}) } }); setC(null); recargar() } catch (ex) { setErr(ex) }
+  }
+  if (o.estado === 'facturada') {
+    return (
+      <>
+        <Encabezado titulo="Cierre de la orden" descripcion="Con la mano de obra del mes imputada y el CIF repartido, Costos cierra la orden y queda su costo real contra el precio y el presupuesto. Si quedan avíos sin devolver, indique por qué.">
+          {!c && <button onClick={() => setC({ fecha: hoyLocal(), observacion: '' })}>Cerrar la orden</button>}
+        </Encabezado>
+        <Error error={err} />
+        {c && <form className="tarjeta fila" onSubmit={cerrar}>
+          <label>Fecha<input type="date" value={c.fecha} onChange={(e) => setC({ ...c, fecha: e.target.value })} /></label>
+          <label style={{ flex: 3 }}>Observación<input value={c.observacion} placeholder="p. ej. el cliente deja los saldos de hilo" onChange={(e) => setC({ ...c, observacion: e.target.value })} /></label>
+          <button>Cerrar</button><button type="button" className="secundario" onClick={() => setC(null)}>Cancelar</button></form>}
+      </>
+    )
+  }
+  if (!datos) return null
+  return (
+    <>
+      <Encabezado titulo={`Costeo final · ${datos.registro} · ${datos.fecha}`} descripcion={datos.observacion || 'Costo real de la orden por componente contra el ingreso (prendas facturadas × precio de la orden) y contra el costo presupuestado de la cotización.'} />
+      <div className="tarjeta"><div className="fila">
+        <div><span className="nota">Ingreso</span><h3 style={{ margin: 0 }}>{sol(datos.ingreso)}</h3></div>
+        <div><span className="nota">Costo real</span><h3 style={{ margin: 0 }}>{sol(datos.costo.total)}</h3></div>
+        <div><span className="nota">Margen</span><h3 style={{ margin: 0 }}>{sol(datos.margen)}{datos.margen_porcentaje !== null && ` (${datos.margen_porcentaje} %)`}</h3></div>
+        <div><span className="nota">Costo por prenda útil</span><h3 style={{ margin: 0 }}>{datos.costo_prenda === null ? '—' : `S/ ${datos.costo_prenda}`}</h3></div></div>
+        <table className="matriz" style={{ marginTop: 10 }}><tbody>
+          {COMPONENTES.map(([k, t]) => <tr key={k}><td>{t}</td><td className="n">{sol(datos.costo[k])}</td></tr>)}
+          <tr><td><b>Costo real</b></td><td className="n"><b>{sol(datos.costo.total)}</b></td></tr>
+          <tr><td>Costo presupuestado ({datos.prendas.utiles} prendas útiles)</td><td className="n">{sol(datos.costo_presupuesto)}</td></tr>
+          <tr><td>{Number(datos.variacion) >= 0 ? 'Ahorro contra el presupuesto' : 'Exceso contra el presupuesto'}</td><td className="n">{sol(Math.abs(Number(datos.variacion)).toFixed(2))}</td></tr>
+        </tbody></table>
+        <p className="nota">Prendas: {datos.prendas.pedidas} pedidas · {datos.prendas.utiles} útiles · {datos.prendas.despachadas} despachadas · {datos.prendas.facturadas} facturadas a S/ {datos.precio}</p>
+      </div>
+    </>
+  )
+}
+
+const SITUACION = { a_tiempo: 'A tiempo', en_riesgo: 'En riesgo', atrasada: 'Atrasada', entregada: 'Entregada' }
+
+export function TableroTaller({ ir }) {
+  const { datos, error } = useDatos('/confeccion/tablero', null, [])
+  if (!datos) return <Error error={error} />
+  const dias = [...new Set(datos.produccion.map((p) => p.fecha))]
+  const lineas = [...new Set(datos.produccion.map((p) => p.linea))]
+  const prod = (f, l) => datos.produccion.find((p) => p.fecha === f && p.linea === l)
+  const cuenta = (s) => datos.ordenes.filter((o) => o.situacion === s).length
+  return (
+    <>
+      <Encabezado titulo="Tablero del taller" descripcion={`Al ${datos.fecha}. Una orden está en riesgo si su avance de costura (minutos estándar cosidos sobre los de sus prendas útiles) va detrás del plazo transcurrido.`} />
+      <div className="grilla">
+        <Indicador valor={datos.ordenes.length} rotulo="Órdenes en curso" /><Indicador valor={cuenta('en_riesgo')} rotulo="En riesgo" />
+        <Indicador valor={cuenta('atrasada')} rotulo="Atrasadas" /><Indicador valor={sol(datos.destajo_por_pagar)} rotulo="Destajo sin planilla" /></div>
+      <h3>Órdenes en curso</h3>
+      <Tabla filas={datos.ordenes} columnas={[{ campo: 'registro', titulo: 'Orden', ver: (o) => <b>{o.registro}</b> }, { campo: 'cliente', titulo: 'Cliente' }, { campo: 'modelo', titulo: 'Modelo' },
+        { campo: 'estado', titulo: 'Estado', ver: (o) => <Etiqueta valor={o.estado} /> }, { campo: 'fecha_entrega', titulo: 'Entrega' },
+        { campo: 'utiles', titulo: 'Útiles', num: true }, { campo: 'despachadas', titulo: 'Despachadas', num: true },
+        { campo: 'avance', titulo: 'Avance', num: true, ver: (o) => `${o.avance} %` }, { campo: 'plazo_transcurrido', titulo: 'Plazo', num: true, ver: (o) => `${o.plazo_transcurrido} %` },
+        { campo: 'situacion', titulo: 'Situación', ver: (o) => <b className={o.situacion === 'a_tiempo' || o.situacion === 'entregada' ? '' : 'texto-alerta'}>{SITUACION[o.situacion]}</b> }]} />
+      <h3>Producción de los últimos 7 días (prendas equivalentes)</h3>
+      {dias.length === 0 ? <p className="nota">Sin cupones registrados en la semana.</p> :
+        <table className="matriz"><thead><tr><th>Línea</th>{dias.map((f) => <th key={f} className="n">{f.slice(5)}</th>)}</tr></thead>
+          <tbody>{lineas.map((l) => <tr key={l}><td>{l}</td>{dias.map((f) => <td key={f} className="n">{prod(f, l)?.prendas ?? ''}</td>)}</tr>)}</tbody></table>}
+      {datos.avios_por_devolver.length > 0 && <><h3>Avíos por devolver al cliente</h3>
+        <Tabla filas={datos.avios_por_devolver} columnas={[{ campo: 'registro', titulo: 'Orden' }, { campo: 'cliente', titulo: 'Cliente' }, { campo: 'avios', titulo: 'Avíos', ver: (x) => x.avios.join(', ') }]} /></>}
+      <h3>Órdenes cerradas del mes</h3>
+      {datos.cerradas_mes.length === 0 ? <p className="nota">Aún no hay órdenes cerradas este mes.</p> :
+        <Tabla filas={datos.cerradas_mes} columnas={[{ campo: 'orden', titulo: 'Orden' }, { campo: 'fecha', titulo: 'Cierre' }, { campo: 'prendas_utiles', titulo: 'Prendas', num: true },
+          { campo: 'ingreso', titulo: 'Ingreso', num: true, ver: (c) => sol(c.ingreso) }, { campo: 'costo', titulo: 'Costo real', num: true, ver: (c) => sol(c.costo) },
+          { campo: 'margen', titulo: 'Margen', num: true, ver: (c) => <b>{sol(c.margen)}</b> }]} />}
     </>
   )
 }

@@ -162,3 +162,4 @@ table.matriz input { padding: 6px 8px; }
 .etiqueta.pendiente { background: var(--oro-suave); color: #8a6700; }
 .etiqueta.parcial { background: var(--azul-suave); color: var(--marino-2); }
 .etiqueta.atendida { background: var(--verde-suave); color: var(--verde); }
+.texto-alerta { color: var(--rojo); }

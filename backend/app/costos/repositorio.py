@@ -42,6 +42,13 @@ def cerrar(conn: Connection, objeto_id: str, periodo: str) -> None:
     valor(conn, "UPDATE objeto_costo SET estado = 'cerrado', cerrado_en_periodo = :p WHERE id = CAST(:o AS uuid) RETURNING id", o=objeto_id, p=periodo)
 
 
+def periodos_mano_obra(conn: Connection, objeto_id: str) -> list[str]:
+    return [r['periodo'] for r in filas(conn, """SELECT DISTINCT op.periodo FROM movimiento_costo m JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
+                                                 JOIN componente_costo k ON k.empresa_id = m.empresa_id AND k.id = m.componente_id
+                                                 WHERE m.objeto_costo_id = CAST(:o AS uuid) AND op.tipo = 'acumulacion' AND k.codigo = 'mano_obra'
+                                                 ORDER BY op.periodo""", o=objeto_id)]
+
+
 def componentes(conn: Connection, objeto_id: str) -> list[dict]:
     return filas(conn, """SELECT c.codigo AS componente, c.naturaleza, sum(m.importe)::numeric(18,2) AS importe FROM movimiento_costo m
                           JOIN componente_costo c ON c.empresa_id = m.empresa_id AND c.id = m.componente_id

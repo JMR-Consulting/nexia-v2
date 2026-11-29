@@ -103,3 +103,16 @@ def aprobada(cliente, url: str, e: dict, t: str) -> dict:
     cliente.post(f"/api/confeccion/ordenes/{o['id']}/auditorias", headers={'Authorization': f'Bearer {t}'},
                  json={'fecha': '2026-11-25', 'auditor': 'María Torres', 'muestra': 20, 'resultado': 'aprobada'})
     return o
+
+
+def facturada(cliente, url: str, e: dict, t: str) -> dict:
+    """Orden aprobada (ver aprobada) con sus 74 prendas despachadas, la factura F001-1 del servicio registrada en Ventas y vinculada."""
+    from tests.integration.utils import ventas
+    h = {'Authorization': f'Bearer {t}'}
+    o = aprobada(cliente, url, e, t)
+    cliente.post(f"/api/confeccion/ordenes/{o['id']}/salidas", headers=h, json={'guia': 'T001-10', 'emisor': 'taller', 'fecha': '2026-11-27', 'lineas': [
+        {'color': 'NEGRO', 'talla': 'S', 'cantidad': 24}, {'color': 'NEGRO', 'talla': 'M', 'cantidad': 25}, {'color': 'BLANCO', 'talla': 'L', 'cantidad': 25}]})
+    f = cliente.post('/api/ventas', headers=h, json={'tipo': '01', 'cliente_id': o['cliente_id'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-28',
+                     'lineas': [{'item_id': ventas.maestros(url, e)['servicio'], 'descripcion': 'Servicio de confección', 'cantidad': '74', 'base': '96.20'}]}).json()
+    cliente.post(f"/api/confeccion/ordenes/{o['id']}/facturas", headers=h, json={'documento_id': f['id'], 'prendas': 74})
+    return o

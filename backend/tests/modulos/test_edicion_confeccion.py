@@ -1,5 +1,5 @@
 """D-013 y fase 4: la edición Confección opera sola (sin Contabilidad, Compras ni Almacén; Ventas solo con alcance registro, D-123):
-orden, recepción, cupones, destajo, auditoría, salida y factura del servicio, sin generar asientos."""
+orden, recepción, cupones, destajo, auditoría, salida, factura del servicio y cierre con su costeo, sin generar asientos."""
 from tests.integration.utils import confeccion, ventas
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
@@ -28,4 +28,7 @@ def test_el_taller_factura_con_detraccion_y_cierra_la_entrega_con_la_edicion_sol
                      'detraccion_codigo': '025', 'lineas': [{'item_id': srv, 'descripcion': 'Servicio de confección OSC-1', 'cantidad': '74', 'base': '1000.00'}]})
     r = cliente.post(f"/api/confeccion/ordenes/{o['id']}/facturas", headers=cabecera(t), json={'documento_id': f.json()['id'], 'prendas': 74})
     assert (f.status_code, f.json()['total'], f.json()['detraccion_importe'], r.status_code, r.json()['estado']) == (201, '1180.00', '118.00', 201, 'facturada')
+    cliente.post('/api/confeccion/mano-obra', headers=cabecera(t), json={'periodo': '2026-11'})
+    c = cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30'})
+    assert (c.status_code, c.json()['costo']['total'], c.json()['margen']) == (201, '22.05', '74.15')
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
