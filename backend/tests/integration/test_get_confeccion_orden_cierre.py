@@ -10,7 +10,7 @@ def test_muestra_el_costeo_final_de_la_orden_cerrada(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     o = confeccion.facturada(cliente, url_admin_bd, e, t)
     cliente.post('/api/confeccion/mano-obra', headers=cabecera(t), json={'periodo': '2026-11'})
-    cerrada = cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30'}).json()
+    cerrada = cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30', 'observacion': 'El cliente envió solo un primer corte'}).json()
     r = cliente.get(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))))
     assert (r.status_code, r.json()) == (200, cerrada)
     assert (r.json()['costo']['total'], r.json()['margen']) == ('22.05', '74.15')

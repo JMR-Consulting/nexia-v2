@@ -759,15 +759,16 @@ export function Calidad() {
   }
   return (
     <>
-      <Encabezado titulo="Calidad interna" descripcion="Lea el cupón de la operación con defecto: el sistema sabe quién la cosió. Así cada costurero ve sus reprocesos y segundas." />
+      <Encabezado titulo="Calidad interna" descripcion="Lea el cupón de la operación con defecto: el sistema sabe quién la cosió. Así cada costurero ve sus reprocesos y segundas. Los defectos que observa el auditor del cliente se registran en la auditoría de la orden y se ven aparte." />
       <form className="tarjeta" onSubmit={enviar}>
         <div className="fila">
-          <label style={{ flex: 2 }}>Cupón de la operación<input required autoFocus inputMode="numeric" value={f.codigo} placeholder="0012-007-02-7" onChange={(e) => setF({ ...f, codigo: e.target.value })} style={{ fontSize: 18 }} /></label>
-          <label>Prendas<input required value={f.cantidad} onChange={(e) => setF({ ...f, cantidad: e.target.value })} /></label>
-          <label style={{ flex: 2 }}>Defecto<select value={f.defecto} onChange={(e) => setF({ ...f, defecto: e.target.value })}>{Object.entries(DEFECTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>Acción<select value={f.accion} onChange={(e) => setF({ ...f, accion: e.target.value })}><option value="reproceso">Reproceso</option><option value="segunda">Segunda</option></select></label>
-          <label>Ficha (si lo cosieron dos)<input value={f.ficha} onChange={(e) => setF({ ...f, ficha: e.target.value })} /></label>
-          <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <label style={{ flex: 3, minWidth: 260 }}>Cupón de la operación<input required autoFocus inputMode="numeric" value={f.codigo} placeholder="0012-007-02-7" onChange={(e) => setF({ ...f, codigo: e.target.value })} style={{ fontSize: 18 }} /></label>
+          <label style={{ minWidth: 110 }}>Prendas<input required value={f.cantidad} onChange={(e) => setF({ ...f, cantidad: e.target.value })} /></label>
+          <label style={{ minWidth: 190 }}>Ficha (si lo cosieron dos)<input value={f.ficha} onChange={(e) => setF({ ...f, ficha: e.target.value })} /></label></div>
+        <div className="fila">
+          <label style={{ flex: 2, minWidth: 220 }}>Defecto<select value={f.defecto} onChange={(e) => setF({ ...f, defecto: e.target.value })}>{Object.entries(DEFECTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label style={{ minWidth: 160 }}>Acción<select value={f.accion} onChange={(e) => setF({ ...f, accion: e.target.value })}><option value="reproceso">Reproceso</option><option value="segunda">Segunda</option></select></label>
+          <label style={{ minWidth: 170 }}>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
           <button>Registrar</button></div>
         {aviso && <div className={aviso.ok ? 'ok' : 'error'}>{aviso.msg}</div>}
       </form>
@@ -776,11 +777,20 @@ export function Calidad() {
         <label style={{ maxWidth: 200 }}>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label></div></div>
       <Error error={error} />
       {datos && <>
-        <div className="grilla">{datos.defectos.map((d) => <Indicador key={d.defecto} valor={d.cantidad} rotulo={DEFECTOS[d.defecto]} tono="alerta" />)}
-          {!datos.defectos.length && <Indicador valor="0" rotulo="Defectos en el periodo" />}</div>
+        <h3>Calidad interna del taller</h3>
+        <div className="grilla">{datos.defectos.filter((d) => d.interno).map((d) => <Indicador key={d.defecto} valor={d.interno} rotulo={DEFECTOS[d.defecto]} tono="alerta" />)}
+          {!datos.defectos.some((d) => d.interno) && <Indicador valor="0" rotulo="Defectos internos en el periodo" />}</div>
         <Tabla filas={datos.cobradores} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero o módulo' },
           { campo: 'prendas', titulo: 'Prendas', num: true }, { campo: 'defectos', titulo: 'Defectos', num: true }, { campo: 'reprocesos', titulo: 'Reprocesos', num: true },
           { campo: 'segundas', titulo: 'Segundas', num: true }, { campo: 'porcentaje', titulo: '% defectos', num: true, ver: (c) => (c.porcentaje === null ? '—' : `${c.porcentaje} %`) }]} />
+        <h3>Observados por el auditor del cliente</h3>
+        {datos.cobradores.some((c) => c.cliente) ? <>
+          <div className="grilla">{datos.defectos.filter((d) => d.cliente).map((d) => <Indicador key={d.defecto} valor={d.cliente} rotulo={DEFECTOS[d.defecto]} tono="alerta" />)}</div>
+          <Tabla filas={datos.cobradores.filter((c) => c.cliente)} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Costurero o módulo' },
+            { campo: 'prendas', titulo: 'Prendas', num: true }, { campo: 'cliente', titulo: 'Defectos', num: true },
+            { campo: 'porcentaje_cliente', titulo: '% defectos', num: true, ver: (c) => (c.porcentaje_cliente === null ? '—' : `${c.porcentaje_cliente} %`) },
+            { campo: 'descuento_cliente', titulo: 'Descuento del cliente', num: true, ver: (c) => soles2(c.descuento_cliente) }]} /></>
+          : <p className="nota">El auditor del cliente no observó defectos en el periodo.</p>}
       </>}
     </>
   )

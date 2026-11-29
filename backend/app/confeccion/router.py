@@ -698,7 +698,8 @@ def registrar_defecto(d: Defecto, token: str = Depends(token_actual)):
 
 @router.get('/calidad')
 def ver_calidad(desde: date, hasta: date = Query(), token: str = Depends(token_actual)):
-    """Defectos del periodo por costurero o módulo (sobre sus prendas registradas) y por tipo de defecto."""
+    """Defectos del periodo por costurero o módulo (sobre sus prendas registradas) y por tipo, separados en los de la calidad
+    interna del taller y los que observó el auditor del cliente con su descuento (D-126)."""
     if hasta < desde or (hasta - desde).days > 62:
         raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta dos meses')
     with transaccion(token) as conn:
@@ -1205,6 +1206,9 @@ def cerrar_orden(d: Cierre, orden_id: str = Path(pattern=UUID_RE), token: str = 
         if pendientes and d.observacion is None:
             raise ErrorNegocio(409, 'AVIOS', 'quedan avíos por devolver al cliente: ' + ', '.join(pendientes) + '; devuélvalos o indique en la observación por qué')
         o = repo.orden(conn, orden_id)
+        utiles = _entrega(conn, orden_id)['prendas']['utiles']
+        if utiles < o['prendas'] and d.observacion is None:   # D-126: el cliente no envió todo el corte o hubo falladas sin reponer
+            raise ErrorNegocio(409, 'PRENDAS', f"la orden pidió {o['prendas']:,} prendas y quedaron {utiles:,} útiles: indique en la observación por qué se cierra así")
         doc = repo.crear_cierre(conn, orden_id, d.fecha.isoformat())
         _, r = eventos.publicar(conn, 'confeccion.cierre', doc, {'cierre': {'objeto_id': o['objeto_costo_id']}, 'glosa': f"Cierre de la orden {o['registro']}"},
                                 d.fecha.isoformat(), solo=('costos',))

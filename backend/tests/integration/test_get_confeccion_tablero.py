@@ -30,7 +30,7 @@ def test_la_orden_cerrada_sale_de_curso_y_figura_con_su_margen(cliente, url_admi
     t = token(cliente, e['admin'])
     o = confeccion.facturada(cliente, url_admin_bd, e, t)
     cliente.post('/api/confeccion/mano-obra', headers=cabecera(t), json={'periodo': '2026-11'})
-    cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30'})
+    cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30', 'observacion': 'El cliente envió solo un primer corte'})
     r = cliente.get('/api/confeccion/tablero', params={'fecha': '2026-11-30'}, headers=cabecera(t)).json()
     assert (r['ordenes'], r['destajo_por_pagar'], r['cerradas_mes']) == ([], '14.70', [
         {'orden': 'OSC-1', 'fecha': '2026-11-30', 'prendas_utiles': 74, 'ingreso': '96.20', 'costo': '22.05', 'margen': '74.15'}])

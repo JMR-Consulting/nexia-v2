@@ -487,3 +487,9 @@
 - Pruebas adaptadas (documentado): test_edicion_confeccion cierra la orden con la edición sola; equivalencia con DDL v0.31. Nuevas: 16. Backend 710 de 710.
 - Pendiente de documentación: el manual del taller debe decir que el centro de la planilla de producción no lleva cuenta de destino (D-124); se incluye al regenerar los manuales.
 - Sigue: 4.3b (P-66), Tesorería mínima (P-57), piloto (P-65).
+
+## 2026-11-28 · Revisión de pantallas de Confección y ajustes (D-126)
+
+- Pablo pidió ver las pantallas: 12 capturas reales de una base de prueba aparte (edición Confección sola; no se versionan).
+- Hallazgos y decisiones: el cierre exige observación si las útiles son menos que las pedidas (como avíos); calidad separa defectos internos y del auditor del cliente; el formulario de calidad cortaba el cupón (corregido).
+- Pruebas adaptadas (documentado en D-126). Nuevas: 2. Backend 712 de 712.

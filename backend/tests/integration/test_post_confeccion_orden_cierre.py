@@ -54,6 +54,17 @@ def test_con_avios_por_devolver_exige_observacion(cliente, url_admin_bd):
     assert (r.status_code, r.json()['observacion']) == (201, 'El cliente no recoge los saldos')
 
 
+def test_con_menos_prendas_utiles_que_las_pedidas_exige_observacion(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = confeccion.facturada(cliente, url_admin_bd, e, t)
+    cliente.post('/api/confeccion/mano-obra', headers=cabecera(t), json={'periodo': '2026-11'})
+    r = cliente.post(f"/api/confeccion/ordenes/{o['id']}/cierre", headers=cabecera(t), json={'fecha': '2026-11-30'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'PRENDAS', 'mensaje': 'la orden pidió 1,000 prendas y quedaron 74 útiles: indique en la observación por qué se cierra así'})
+    assert ejecutar(url_admin_bd, 'SELECT estado FROM conf_orden WHERE documento_id = %s', (o['id'],)) == [('facturada',)]
+
+
 def test_orden_sin_facturar_no_se_cierra(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     confeccion.activar(url_admin_bd, e)

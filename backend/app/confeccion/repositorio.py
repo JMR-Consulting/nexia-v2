@@ -466,19 +466,30 @@ def registrar_defecto(conn: Connection, d: dict) -> None:
 
 
 def calidad(conn: Connection, desde: str, hasta: str) -> dict:
+    """Defectos del periodo por quien cosió el cupón, separados: los de la calidad interna del taller y los que observó el auditor
+    del cliente (con lo que el cliente descontó)."""
     cob = filas(conn, """WITH p AS (SELECT coalesce(operario_id, linea_id) AS c, sum(cantidad) AS prendas FROM conf_avance
                                      WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY 1),
-                              f AS (SELECT coalesce(operario_id, linea_id) AS c, sum(cantidad) AS defectos,
-                                           sum(cantidad) FILTER (WHERE accion = 'reproceso') AS reprocesos, sum(cantidad) FILTER (WHERE accion = 'segunda') AS segundas
+                              f AS (SELECT coalesce(operario_id, linea_id) AS c,
+                                           sum(cantidad) FILTER (WHERE origen = 'interno') AS defectos,
+                                           sum(cantidad) FILTER (WHERE origen = 'interno' AND accion = 'reproceso') AS reprocesos,
+                                           sum(cantidad) FILTER (WHERE origen = 'interno' AND accion = 'segunda') AS segundas,
+                                           sum(cantidad) FILTER (WHERE origen = 'cliente') AS cliente,
+                                           sum(importe_cliente) FILTER (WHERE origen = 'cliente') AS descuento_cliente
                                     FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) GROUP BY 1)
                          SELECT coalesce(o.ficha, l.ficha) AS ficha, coalesce(o.nombre, l.nombre) AS nombre, CASE WHEN o.id IS NULL THEN 'modulo' ELSE 'operario' END AS tipo,
                                 coalesce(p.prendas, 0)::int AS prendas, coalesce(f.defectos, 0)::int AS defectos, coalesce(f.reprocesos, 0)::int AS reprocesos,
                                 coalesce(f.segundas, 0)::int AS segundas,
-                                CASE WHEN coalesce(p.prendas, 0) > 0 THEN round(100.0 * coalesce(f.defectos, 0) / p.prendas, 1) END AS porcentaje
+                                CASE WHEN coalesce(p.prendas, 0) > 0 THEN round(100.0 * coalesce(f.defectos, 0) / p.prendas, 1) END AS porcentaje,
+                                coalesce(f.cliente, 0)::int AS cliente,
+                                CASE WHEN coalesce(p.prendas, 0) > 0 THEN round(100.0 * coalesce(f.cliente, 0) / p.prendas, 1) END AS porcentaje_cliente,
+                                coalesce(f.descuento_cliente, 0)::numeric(14,2) AS descuento_cliente
                          FROM (SELECT c FROM p UNION SELECT c FROM f) k LEFT JOIN p ON p.c = k.c LEFT JOIN f ON f.c = k.c
                          LEFT JOIN conf_operario o ON o.id = k.c LEFT JOIN conf_linea l ON l.id = k.c ORDER BY 1""", d=desde, h=hasta)
-    tipos = filas(conn, """SELECT defecto, sum(cantidad)::int AS cantidad FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
-                           GROUP BY defecto ORDER BY 2 DESC, 1""", d=desde, h=hasta)
+    tipos = filas(conn, """SELECT defecto, coalesce(sum(cantidad) FILTER (WHERE origen = 'interno'), 0)::int AS interno,
+                                  coalesce(sum(cantidad) FILTER (WHERE origen = 'cliente'), 0)::int AS cliente
+                           FROM conf_defecto WHERE fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                           GROUP BY defecto ORDER BY sum(cantidad) DESC, 1""", d=desde, h=hasta)
     return {'cobradores': cob, 'defectos': tipos}
 
 
