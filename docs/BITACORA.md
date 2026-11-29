@@ -587,3 +587,10 @@
 - Pendiente: P-78 (retenciones sobre vacaciones, indemnizaciones, sexto de la CTS trunca, consumo de la provisión de vacaciones).
 - Backend 971 de 971.
 - Sigue: PLAME y T-Registro (P.4c). Requiere la estructura oficial de SUNAT de los archivos de importación.
+
+## 2026-11-29 · Construcción civil: boletas semanales (D-138)
+
+- Hecho: PDF de boletas por semana de la obra. Boleta mensual corregida para el régimen agrario (fallaba) y el destajo. Corregido el nombre de la AFP en la línea semanal.
+- Bloqueado: PLAME y T-Registro (P.4c). La PC de Pablo no respondió y el proxy bloquea orientacion.sunat.gob.pe; faltan Anexo 3, tablas paramétricas y el modelo de ejemplos.
+- Backend 975 de 975.
+- Sigue: P.4c cuando estén los archivos; P-75, P-77 y P-78 esperan a Pablo.

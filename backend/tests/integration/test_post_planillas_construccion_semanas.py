@@ -18,7 +18,7 @@ def test_cierra_la_semana_de_la_obra_con_asiento_y_neto_por_pagar(cliente, url_a
     r = cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': SEMANA})
     x = r.json()
     assert (r.status_code, x) == (201, {'id': x['id'], 'registro': 'PCC-1', 'obra': 'OB-01', 'semana': '2026-11-16', 'hasta': '2026-11-22', 'lineas': [
-        {'contrato_id': k, 'numero_documento': '45678901', 'nombre': 'Juan Huamán', 'categoria': 'operario', 'pension': 'ONP', 'afp': None, 'dias': '6.0', 'jornal': '89.30',
+        {'contrato_id': k, 'numero_documento': '45678901', 'nombre': 'Juan Huamán', 'categoria': 'operario', 'pension': 'ONP', 'afp_nombre': None, 'dias': '6.0', 'jornal': '89.30',
          'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '42.98', 'movilidad': '51.60', 'afecta': '839.54', 'onp': '109.14', 'afp': '0.00',
          'conafovicer': '12.50', 'neto': '769.50', 'essalud': '75.56', 'capacitacion': '2.41', 'cts': '80.37', 'vacaciones': '53.58', 'gratificacion': '164.87'}],
         'totales': {'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '42.98', 'movilidad': '51.60', 'afecta': '839.54', 'onp': '109.14',

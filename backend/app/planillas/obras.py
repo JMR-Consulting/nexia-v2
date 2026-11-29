@@ -4,13 +4,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
-from app.planillas import construccion
+from app.planillas import boletas, construccion
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
@@ -265,3 +265,14 @@ def ver_semana(semana_id: str = Path(pattern=UUID_RE), token: str = Depends(toke
         if s is None:
             raise ErrorNegocio(404, 'NO_EXISTE', 'planilla semanal inexistente')
         return {**s, 'lineas': repo.lineas_semana(conn, semana_id)}
+
+
+@router.get('/semanas/{semana_id}/boletas')
+def descargar_boletas(semana_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Boletas de pago de la planilla semanal de la obra en PDF, una por obrero (D-138)."""
+    with transaccion(token) as conn:
+        s = repo.semana(conn, semana_id)
+        if s is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'planilla semanal inexistente')
+        pdf = boletas.pdf_semanal(repo.empresa(conn), s, repo.lineas_semana(conn, semana_id))
+    return Response(pdf, media_type='application/pdf', headers={'Content-Disposition': f'inline; filename="boletas-{s["obra"]}-{s["semana"]}.pdf"'})

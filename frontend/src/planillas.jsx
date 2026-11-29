@@ -374,7 +374,8 @@ export function ConstruccionCivil() {
       <h3>Semanas cerradas</h3>
       <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Planilla' }, { campo: 'obra', titulo: 'Obra' }, { campo: 'semana', titulo: 'Del' }, { campo: 'hasta', titulo: 'Al' },
         { campo: 'obreros', titulo: 'Obreros', num: true }, { campo: 'remuneraciones', titulo: 'Remuneraciones', num: true, ver: (x) => soles(x.remuneraciones) },
-        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) }]} />
+        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) },
+        { campo: 'id', titulo: '', ver: (x) => <button className="secundario" onClick={() => descargar(`/planillas/construccion/semanas/${x.id}/boletas`).catch(setErr)}>Boletas</button> }]} />
     </>
   )
 }

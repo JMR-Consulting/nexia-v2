@@ -14,7 +14,7 @@ def test_muestra_la_semana_cerrada_con_sus_obreros(cliente, url_admin_bd):
     s = cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': '2026-11-16'}).json()
     r = cliente.get(f"/api/planillas/construccion/semanas/{s['id']}", headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, {'id': s['id'], 'registro': 'PCC-1', 'obra': 'OB-01', 'semana': '2026-11-16', 'hasta': '2026-11-22', 'lineas': [
-        {'contrato_id': k, 'numero_documento': '45678902', 'nombre': 'Pedro Quispe', 'categoria': 'peon', 'pension': 'ONP', 'afp': None, 'dias': '3.0', 'jornal': '62.80',
+        {'contrato_id': k, 'numero_documento': '45678902', 'nombre': 'Pedro Quispe', 'categoria': 'peon', 'pension': 'ONP', 'afp_nombre': None, 'dias': '3.0', 'jornal': '62.80',
          'basico': '188.40', 'dominical': '31.40', 'buc': '56.52', 'horas_extra': '0.00', 'movilidad': '25.80', 'afecta': '276.32', 'onp': '35.92', 'afp': '0.00',
          'conafovicer': '4.40', 'neto': '261.80', 'essalud': '24.87', 'capacitacion': '0.85', 'cts': '28.26', 'vacaciones': '18.84', 'gratificacion': '57.97'}]})
 

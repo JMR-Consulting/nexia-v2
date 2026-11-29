@@ -329,7 +329,7 @@ def semana(conn: Connection, i: str) -> dict | None:
 
 
 def lineas_semana(conn: Connection, i: str) -> list[dict]:
-    return filas(conn, f"""SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, l.categoria, k.pension, k.afp, {', '.join('l.' + c for c in CAMPOS_CC)}
+    return filas(conn, f"""SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, l.categoria, k.pension, k.afp AS afp_nombre, {', '.join('l.' + c for c in CAMPOS_CC)}
                            FROM pla_cc_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                            JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                            WHERE l.semana_id = CAST(:i AS uuid) ORDER BY t.nombre""", i=i)
