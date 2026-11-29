@@ -56,7 +56,8 @@ class Contrato(Estricto):
     regimen: Literal['general', 'pequena', 'micro']
     cargo: str = Field(min_length=1, max_length=80)
     centro_costo: str = Field(min_length=1, max_length=20)
-    remuneracion: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    pago: Literal['mensual', 'destajo', 'domicilio'] = 'mensual'          # D-130: a destajo (taller) o trabajo a domicilio, con remuneración 0
+    remuneracion: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     asignacion_familiar: bool = False
     pension: Literal['ONP', 'AFP']
     afp: AFP | None = None
@@ -69,6 +70,8 @@ class Contrato(Estricto):
     def pension_coherente(self):
         if (self.pension == 'AFP') != (self.afp is not None and self.comision is not None):
             raise ValueError('el afiliado a AFP lleva su AFP y su tipo de comisión; el de ONP, ninguno')
+        if (self.pago == 'mensual') != (self.remuneracion > 0):
+            raise ValueError('el contrato mensual lleva su remuneración; el de destajo o a domicilio, 0: su remuneración es el destajo del mes')
         if self.salud == 'sis' and self.regimen != 'micro':
             raise ValueError('el SIS semicontributivo es solo para trabajadores de microempresa')
         if self.trabajador.tipo_documento == '1' and not (len(self.trabajador.numero_documento) == 8 and self.trabajador.numero_documento.isdigit()):
@@ -209,7 +212,7 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
 
 
 CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0')}
-TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -219,8 +222,14 @@ def _calcular(conn, periodo: str) -> list[dict]:
     if p is None:
         raise ErrorNegocio(409, 'SIN_PARAMETROS', f'no hay parámetros de planilla vigentes en {periodo} (UIT, RMV y tasas)')
     nov, anual = repo.novedades(conn, periodo), repo.acumulado_anual(conn, periodo[:4], periodo)
+    destajo = repo.destajo_del_mes(conn, periodo)
     lineas = []
     for k in repo.contratos_del_mes(conn, desde, hasta):
+        if k['pago'] == 'domicilio':
+            raise ErrorNegocio(409, 'PENDIENTE', f"{k['nombre']} trabaja a domicilio: su cálculo espera los porcentajes de sus beneficios (P-72)")
+        if k['pago'] == 'destajo':
+            v = destajo.get(k['id'], {'remuneracion': Decimal('0.00'), 'defectos': Decimal('0.00')})
+            k = {**k, 'destajo': v['remuneracion'], 'defectos': v['defectos']}
         afp = repo.afp_vigente(conn, k['afp'], periodo) if k['pension'] == 'AFP' else None
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes en {periodo}")
@@ -261,7 +270,7 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             raise ErrorNegocio(409, 'SIN_TRABAJADORES', f'no hay contratos vigentes en {d.periodo}')
         _, hasta = _limites(d.periodo)
         doc = repo.crear_planilla(conn, d.periodo, hasta)
-        publicadas, destinos = [], {}
+        publicadas, destinos, retener, carteras = [], {}, [], []
         for x in lineas:
             repo.registrar_linea(conn, doc, x['contrato_id'], x)
             k = repo.contrato(conn, x['contrato_id'])
@@ -271,9 +280,20 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             f = lambda v: format(v, 'f')
             publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
-                               'adelantos': f(x['adelantos']), 'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),
+                               'adelantos': f(x['adelantos'] + x['a_cuenta']), 'defectos': f(x['defectos']), 'por_retener': f(x['por_retener']),
+                               'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),
                                'cts': f(x['cts']), 'vacaciones': f(x['vacaciones']), 'destino': f(costo) if destinos[x['centro_costo']] else '0'})
-        _, r = eventos.publicar(conn, 'planillas.planilla', doc, {'lineas': publicadas, 'glosa': f'Planilla de remuneraciones {d.periodo}'}, hasta)
+            if x['por_retener'] > 0:
+                retener.append({'dni': x['numero_documento'], 'importe': f(x['por_retener'])})
+            if x['neto'] > 0:
+                carteras.append({'lado': 'pagar', 'clase': 'remuneracion', 'tercero_id': k['trabajador_id'], 'comprobante': f'Planilla {d.periodo}', 'fecha': hasta,
+                                 'moneda': 'PEN', 'total': f(x['neto']), 'signo': 1})
+        _, r = eventos.publicar(conn, 'planillas.planilla', doc, {'lineas': publicadas, 'retener': retener, 'carteras': carteras,
+                                                                   'glosa': f'Planilla de remuneraciones {d.periodo}'}, hasta)
+        if retener and 'confeccion' not in r:
+            raise ErrorNegocio(409, 'SIN_CONFECCION', 'hay retenciones del destajo por descontar y el módulo Confección no está activo')
+        if (r.get('confeccion') or {}).get('sin_operario'):
+            raise ErrorNegocio(409, 'SIN_OPERARIO', f"no hay operario a destajo con DNI {r['confeccion']['sin_operario'][0]} para descontarle lo que falta retener")
         if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
             raise ErrorNegocio(409, 'SIN_ASIENTO', 'la planilla no genera asiento con la plantilla vigente')
         return _resumen(d.periodo, repo.lineas(conn, doc), {**repo.planilla(conn, doc), 'asiento_id': r.get('contabilidad', {}).get('asiento_id')})

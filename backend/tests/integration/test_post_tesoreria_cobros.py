@@ -23,7 +23,7 @@ def test_cobro_con_detraccion_cancela_la_factura_y_genera_su_asiento(cliente, ur
     c = r.json()
     assert (r.status_code, c) == (201, {'id': c['id'], 'registro': 'COB-1', 'tipo': 'cobro', 'concepto': 'cancelacion', 'cuenta': 'BCP', 'fecha': '2026-11-20',
         'comprobante': 'F001-45', 'tercero': 'Cliente S.A.C.', 'moneda': 'PEN', 'importe': '1062.00', 'detraccion': '118.00', 'retencion': None, 'tipo_cambio': None,
-        'operacion': '00451287', 'asiento_id': c['asiento_id'], 'documento': {'documento_id': f['id'], 'lado': 'cobrar', 'comprobante': 'F001-45', 'tipo_evento': 'ventas.factura',
+        'operacion': '00451287', 'asiento_id': c['asiento_id'], 'documento': {'id': f['id'], 'documento_id': f['id'], 'clase': 'comprobante', 'lado': 'cobrar', 'comprobante': 'F001-45', 'tipo_evento': 'ventas.factura',
         'tercero_id': m['cliente'], 'tercero_documento': '20131312955', 'tercero': 'Cliente S.A.C.', 'fecha': '2026-11-10', 'vencimiento': None, 'moneda': 'PEN', 'signo': 1,
         'total': '1180.00', 'notas': '0.00', 'cancelado': '1180.00', 'saldo': '0.00', 'detraccion': '118.00', 'detraccion_pendiente': '0.00', 'honorarios': False}})
     assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('104101', '1062.00', '0.00', None), ('107101', '118.00', '0.00', None), ('121201', '0.00', '1180.00', None)]

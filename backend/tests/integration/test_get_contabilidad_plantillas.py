@@ -13,11 +13,16 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('compras.honorarios', ['base', 'base_destino', 'neto', 'retencion_cuarta'], 5),
                 ('compras.nota_credito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
                 ('compras.nota_debito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
+                ('confeccion.destajo', ['aplicado', 'por_pagar', 'servicio'], 3),
+                ('confeccion.honorarios', ['aplicado', 'por_pagar', 'retencion', 'servicio'], 4),
                 ('confeccion.mano_obra', [], 2), ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
                 ('costos.distribucion', [], 4),
-                ('planillas.planilla', ['adelantos', 'afp', 'cts', 'destino', 'essalud', 'gratificacion', 'neto', 'onp', 'quinta', 'remuneracion', 'sis', 'vacaciones'], 18),
+                ('planillas.planilla', ['adelantos', 'afp', 'cts', 'defectos', 'destino', 'essalud', 'gratificacion', 'neto', 'onp', 'por_retener', 'quinta', 'remuneracion',
+                                        'sis', 'vacaciones'], 20),
                 ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
-                ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4),
+                ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
+                ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
+                ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2),
                 ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
                 ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 6),
                 ('ventas.nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5)]
@@ -32,7 +37,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 18 and len(ids_b) == 18 and not ids_a & ids_b
+    assert len(ids_a) == 23 and len(ids_b) == 23 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

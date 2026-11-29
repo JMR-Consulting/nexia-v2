@@ -171,6 +171,10 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago': [_T('cargo', 'fija', 'cancelado', '421201', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco'),
                        _T('abono', 'fija', 'retencion', '401141')] + _DIFERENCIA,
     'tesoreria.pago_honorarios': [_T('cargo', 'fija', 'cancelado', '424101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,
+    # D-130: pago del neto de la planilla, del destajo o adelanto del taller y del destajo con recibo simple
+    'tesoreria.pago_remuneracion': [_T('cargo', 'fija', 'cancelado', '411101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.pago_destajo': [_T('cargo', 'fija', 'cancelado', '141201'), _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469901', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
 }
 TIPOS_TESORERIA = ('COB', 'PAG')
 
@@ -185,7 +189,13 @@ PLANTILLAS_PLANILLAS = {
                            _P('cargo', '629101', 'cts'), _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
                            _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'),
                            _P('abono', '141201', 'adelantos'), _P('abono', '403101', 'essalud'), _P('abono', '403901', 'sis'), _P('abono', '411401', 'gratificacion'),
-                           _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
+                           _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
+                           # D-130: destajo: descuentos por defectos como recupero y lo que falta retener, por cobrar al trabajador
+                           _P('abono', '759901', 'defectos'), ('cargo', 'fija', '141201', 'dato', 'linea', 'por_retener', None, None, None)],
+    # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
+    'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
+    'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),
+                              _P('abono', '424101', 'por_pagar')],
 }
 # Valores legales iniciales (contrato de Planillas v0.1 §3; P-71): UIT 2026 (D. S. 301-2025-EF), RMV (D. S. 015-2026-TR), tasas SBS 2026-08
 PARAMETROS_PLANILLA = [('2026-01-01', '5500.00', '1130.00', '0.0900', '0.1300', '0.1000'), ('2026-10-01', '5500.00', '1230.00', '0.0900', '0.1300', '0.1000')]
@@ -193,7 +203,7 @@ AFP_2026_08 = [('HABITAT', '0.0147'), ('INTEGRA', '0.0155'), ('PRIMA', '0.0160')
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
-TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC', 'COC')
+TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC', 'COC', 'RHD', 'ADC')   # D-130: recibo por honorarios del destajo y adelanto
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 

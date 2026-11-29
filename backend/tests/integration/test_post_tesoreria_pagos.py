@@ -1,6 +1,6 @@
 import uuid
 
-from tests.integration.utils import tesoreria
+from tests.integration.utils import confeccion, planillas, tesoreria
 from tests.integration.utils.compras import lineas_asiento, maestros
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
@@ -82,3 +82,65 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/tesoreria/pagos', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_paga_el_neto_de_la_planilla_a_cada_trabajador(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '3000.00')
+    cliente.post('/api/planillas/planillas', headers=cabecera(t), json={'periodo': '2026-11'})
+    fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
+    assert {k: fila[k] for k in ('clase', 'comprobante', 'tercero', 'saldo', 'honorarios')} == {'clase': 'remuneracion', 'comprobante': 'Planilla 2026-11',
+                                                                                              'tercero': 'Ana Torres', 'saldo': '2610.00', 'honorarios': False}
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-12-01', 'importe': '2610.00'})
+    assert (r.status_code, r.json()['documento']['saldo']) == (201, '0.00')
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, t.nombre FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
+                                     LEFT JOIN tercero t ON t.id = l.anexo_id WHERE l.asiento_id = %s ORDER BY l.orden""", (r.json()['asiento_id'],)) == [
+        ('411101', '2610.00', '0.00', 'Ana Torres'), ('104101', '0.00', '2610.00', None)]
+
+
+def test_paga_el_destajo_y_el_recibo_simple_de_la_planilla_de_destajo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    confeccion.destajo_cerrado(cliente, url_admin_bd, e, t)
+    fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-22', 'importe': '14.70'})
+    assert (r.status_code, fila['clase'], r.json()['documento']['saldo']) == (201, 'destajo', '0.00')
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('141201', '14.70', '0.00', None), ('104101', '0.00', '14.70', None)]
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    confeccion.destajo_cerrado(cliente, url_admin_bd, e, t, 'recibo_simple')
+    fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-22', 'importe': '14.70'})
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('469901', '14.70', '0.00', None), ('104101', '0.00', '14.70', None)]
+
+
+def test_paga_el_recibo_por_honorarios_del_destajo_por_su_neto(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    p = confeccion.destajo_cerrado(cliente, url_admin_bd, e, t, 'honorarios', '10400000011')
+    assert cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json() == []
+    cliente.post(f"/api/confeccion/planillas/{p['id']}/recibos", headers=cabecera(t), json={'ficha': 1, 'serie': 'E001', 'numero': 15, 'fecha': '2026-11-22'})
+    fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-23', 'importe': '14.70'})
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('424101', '14.70', '0.00', None), ('104101', '0.00', '14.70', None)]
+
+
+def test_el_pago_al_personal_no_lleva_retencion_ni_detraccion(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    confeccion.destajo_cerrado(cliente, url_admin_bd, e, t)
+    fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-22', 'importe': '10.00', 'retencion': '4.70'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el pago al personal no lleva detracción ni retención: las retenciones ya están en la planilla o en el recibo'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_movimiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]

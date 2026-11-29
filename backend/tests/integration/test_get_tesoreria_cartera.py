@@ -14,7 +14,7 @@ def test_por_cobrar_resta_las_notas_de_credito_y_lo_cobrado(cliente, url_admin_b
                  'referencia_id': a['id'], 'motivo': '04', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '100.00'}]})
     cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={'cuenta_id': tesoreria.cuenta(url_admin_bd, e), 'documento_id': b['id'], 'fecha': '2026-11-20', 'importe': '1180.00'})
     r = cliente.get('/api/tesoreria/cartera', params={'lado': 'cobrar'}, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))))
-    assert (r.status_code, r.json()) == (200, [{'documento_id': a['id'], 'lado': 'cobrar', 'comprobante': 'F001-45', 'tipo_evento': 'ventas.factura', 'tercero_id': m['cliente'],
+    assert (r.status_code, r.json()) == (200, [{'id': a['id'], 'documento_id': a['id'], 'clase': 'comprobante', 'lado': 'cobrar', 'comprobante': 'F001-45', 'tipo_evento': 'ventas.factura', 'tercero_id': m['cliente'],
         'tercero_documento': '20131312955', 'tercero': 'Cliente S.A.C.', 'fecha': '2026-11-10', 'vencimiento': '2026-12-10', 'moneda': 'PEN', 'signo': 1, 'total': '1180.00',
         'notas': '-118.00', 'cancelado': '0.00', 'saldo': '1062.00', 'detraccion': None, 'detraccion_pendiente': None, 'honorarios': False}])
     todos = cliente.get('/api/tesoreria/cartera', params={'lado': 'cobrar', 'pendientes': 'false'}, headers=cabecera(t)).json()

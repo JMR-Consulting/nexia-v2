@@ -9,7 +9,7 @@ def test_muestra_lo_pendiente_sin_cerrar_nada(cliente, url_admin_bd):
     confeccion.con_cupones(cliente, url_admin_bd, e, t)
     r = cliente.get('/api/confeccion/planillas/previa', params={'desde': '2026-11-16', 'hasta': '2026-11-21'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, {'desde': '2026-11-16', 'hasta': '2026-11-21', 'total': '14.70', 'modulos': [], 'lineas': [
-        {'ficha': 1, 'codigo': 'O1', 'nombre': 'Ana', 'dni': None, 'horas': '0.00', 'cupones': 2, 'prendas': 49, 'minutos': '98.000', 'destajo': '14.70', 'parte_modulo': '0.00',
+        {'ficha': 1, 'codigo': 'O1', 'nombre': 'Ana', 'dni': '40000001', 'horas': '0.00', 'cupones': 2, 'prendas': 49, 'minutos': '98.000', 'destajo': '14.70', 'parte_modulo': '0.00',
          'descuento_defectos': '0.00', 'descuentos': '0.00', 'adelantos': '0.00', 'neto': '14.70', 'eficiencia': None}]})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM conf_avance WHERE empresa_id = %s AND planilla_id IS NOT NULL', (e['id'],)) == [(0,)]
     assert cliente.get('/api/confeccion/planillas/previa', params={'desde': '2026-11-01', 'hasta': '2026-11-15'}, headers=cabecera(t)).json()['lineas'] == []

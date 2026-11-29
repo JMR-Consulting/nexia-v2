@@ -519,3 +519,14 @@
 - Pendiente: verificar la primera lectura automática de la SBS en el servidor (desde aquí la página no responde).
 - Backend 803 de 803.
 - Sigue: Planillas P.3 (destajo de Confección a la planilla y pago del neto desde Tesorería).
+
+## 2026-11-29 · Planillas P.3: destajo de Confección, modalidades del mercado y pago al personal (D-130)
+
+- Pablo: lo semanal es adelanto y la planilla mensual toma el destajo del mes (computable del mes); defectos a 759901; «hay que controlar planillas por RH y gente por fuera con recibo simple, es el mercado». Eligió: RH con 424101 y retención de 8 % (considerando las particularidades del sector), recibo simple al costo con reparo, alerta de riesgo laboral, trabajo a domicilio como cuarta modalidad (porcentajes en P-72), taller con RUC ligado a la orden, 639101 para RH y recibo simple, RH registrado después del cierre.
+- Hecho: migración 0027 (DDL y diccionario v0.35). Confección: modalidad, RUC y constancia de suspensión por operario; centro de costo del taller; la PLD publica confeccion.destajo (a Planillas por DNI, a Tesorería por trabajador, asiento del recibo simple); registro del RH (documento RHD) con retención de 4.ª; adelantos con documento ADC pagados por Tesorería; riesgo laboral. Planillas: contrato mensual, a destajo o a domicilio; consumidor del destajo (pla_destajo); cálculo con destajo, defectos, a cuenta y por retener; lo no retenido vuelve a Confección como descuento «planilla». Tesorería: cartera con una fila por trabajador (id propio y clase) y pagos de remuneración, destajo y recibo simple. Motor: el anexo trabajador toma el tercero del documento si la línea no lo trae.
+- Pantallas: Operarios, Parámetros del taller, Planilla de destajo (recibos pendientes), Riesgo laboral del destajo, Trabajadores, Planilla del mes, Cartera por pagar.
+- Investigado: suspensión de 4.ª 2026 (S/ 48,125 anuales, S/ 4,010 mensuales; RS 000390-2025/SUNAT), retención solo si el RH supera S/ 1,500, fabricación de bienes por encargo 10 % sobre S/ 700. No se pudo leer el texto oficial del trabajo a domicilio (arts. 87–96 del TUO del D. Leg. 728): sus porcentajes quedan en P-72.
+- Falló y se corrigió: ON CONFLICT DO UPDATE en conf_suspension_cuarta pedía permiso UPDATE (respondía 403).
+- Pendiente: P-72; vínculo del taller con RUC a la orden con control de prendas; las empresas existentes deben publicar la versión 2 de planillas.planilla.
+- Backend 846 de 846.
+- Sigue: control del taller externo contra la orden; luego P.4 (PLAME, T-Registro, liquidación, pago de gratificación y CTS).

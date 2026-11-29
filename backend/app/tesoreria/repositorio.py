@@ -39,13 +39,13 @@ CARTERA = """WITH n AS (SELECT referencia_id, sum(signo * total) AS notas FROM t
                                coalesce(sum(coalesce(detraccion, 0) * coalesce(tipo_cambio, 1)) FILTER (WHERE tipo = 'cobro'), 0)
                                + coalesce(sum(importe * coalesce(tipo_cambio, 1)) FILTER (WHERE concepto = 'detraccion'), 0) AS detraccion_pagada
                         FROM tes_movimiento GROUP BY cancelado_id)
-             SELECT d.documento_id::text AS documento_id, d.lado, d.comprobante, d.tipo_evento, t.id::text AS tercero_id, t.numero_documento AS tercero_documento,
+             SELECT d.id::text AS id, d.documento_id::text AS documento_id, d.clase, d.lado, d.comprobante, d.tipo_evento, t.id::text AS tercero_id, t.numero_documento AS tercero_documento,
                     t.nombre AS tercero, d.fecha::text AS fecha, d.vencimiento::text AS vencimiento, d.moneda, d.signo, d.total, coalesce(n.notas, 0)::numeric(14,2) AS notas,
                     coalesce(m.cancelado, 0)::numeric(14,2) AS cancelado, (d.total + coalesce(n.notas, 0) - coalesce(m.cancelado, 0))::numeric(14,2) AS saldo,
                     d.detraccion, CASE WHEN d.detraccion IS NOT NULL THEN greatest(d.detraccion - coalesce(m.detraccion_pagada, 0), 0)::numeric(14,2) END AS detraccion_pendiente,
                     d.honorarios
              FROM tes_documento d JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id
-             LEFT JOIN n ON n.referencia_id = d.documento_id LEFT JOIN m ON m.cancelado_id = d.documento_id"""
+             LEFT JOIN n ON n.referencia_id = d.id LEFT JOIN m ON m.cancelado_id = d.id"""
 
 
 def cartera(conn: Connection, lado: str, pendientes: bool) -> list[dict]:
@@ -54,18 +54,18 @@ def cartera(conn: Connection, lado: str, pendientes: bool) -> list[dict]:
 
 
 def documento(conn: Connection, i: str) -> dict | None:
-    return fila(conn, CARTERA + ' WHERE d.documento_id = CAST(:i AS uuid)', i=i)
+    return fila(conn, CARTERA + ' WHERE d.id = CAST(:i AS uuid)', i=i)
 
 
 def bloquear(conn: Connection, i: str) -> None:
-    valor(conn, 'SELECT 1 FROM tes_documento WHERE documento_id = CAST(:i AS uuid) FOR UPDATE', i=i)
+    valor(conn, 'SELECT 1 FROM tes_documento WHERE id = CAST(:i AS uuid) FOR UPDATE', i=i)
 
 
 MOVIMIENTO = """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.tipo, m.concepto, c.codigo AS cuenta, m.fecha::text AS fecha,
                        d.comprobante, t.nombre AS tercero, d.moneda, m.importe, m.detraccion, m.retencion, m.tipo_cambio, m.operacion
                 FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
                 JOIN tes_cuenta c ON c.empresa_id = m.empresa_id AND c.id = m.cuenta_id
-                JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.documento_id = m.cancelado_id
+                JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id
                 JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id"""
 
 
@@ -85,7 +85,7 @@ def crear_movimiento(conn: Connection, codigo: str, doc: dict, d: dict) -> str:
     valor(conn, 'SELECT documento_transicionar(CAST(:d AS uuid), \'confirmado\', :c)', d=i, c=codigo)
     valor(conn, """INSERT INTO tes_movimiento (empresa_id, documento_id, tipo, concepto, cuenta_id, cancelado_id, fecha, importe, detraccion, retencion, tipo_cambio, operacion)
                    VALUES (app_empresa_id(), CAST(:i AS uuid), :tipo, :concepto, CAST(:cuenta_id AS uuid), CAST(:cancelado AS uuid), CAST(:fecha AS date), :importe,
-                           :detraccion, :retencion, :tipo_cambio, :operacion) RETURNING documento_id""", i=i, cancelado=doc['documento_id'], **d)
+                           :detraccion, :retencion, :tipo_cambio, :operacion) RETURNING documento_id""", i=i, cancelado=doc['id'], **d)
     return i
 
 

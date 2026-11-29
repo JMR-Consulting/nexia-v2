@@ -13,7 +13,9 @@ MODELO = """SELECT m.id::text AS id, m.codigo, m.nombre, m.cliente_id::text AS c
             LEFT JOIN conf_modelo_operacion r ON r.empresa_id = m.empresa_id AND r.modelo_id = m.id"""
 LINEA = """SELECT l.id::text AS id, l.ficha, l.codigo, l.nombre, l.sistema, count(o.id) FILTER (WHERE o.activo) AS operarios FROM conf_linea l
            LEFT JOIN conf_operario o ON o.empresa_id = l.empresa_id AND o.linea_id = l.id"""
-OPERARIO = """SELECT o.id::text AS id, o.ficha, o.codigo, o.nombre, o.dni, o.pago, o.jornal, l.codigo AS linea, o.activo FROM conf_operario o
+OPERARIO = """SELECT o.id::text AS id, o.ficha, o.codigo, o.nombre, o.dni, o.pago, o.jornal, o.modalidad, o.ruc, l.codigo AS linea, o.activo,
+                     coalesce((SELECT json_agg(json_build_object('anio', s.anio, 'constancia', s.constancia) ORDER BY s.anio) FROM conf_suspension_cuarta s
+                               WHERE s.empresa_id = o.empresa_id AND s.operario_id = o.id), '[]') AS suspensiones FROM conf_operario o
               LEFT JOIN conf_linea l ON l.empresa_id = o.empresa_id AND l.id = o.linea_id"""
 
 
@@ -99,27 +101,28 @@ def operario(conn: Connection, i: str) -> dict | None:
 
 
 def crear_operario(conn: Connection, d: dict) -> dict:
-    i = valor(conn, """INSERT INTO conf_operario (empresa_id, codigo, nombre, dni, pago, jornal, linea_id, ficha)
-                       VALUES (app_empresa_id(), :codigo, :nombre, :dni, :pago, :jornal, CAST(:linea_id AS uuid),
+    i = valor(conn, """INSERT INTO conf_operario (empresa_id, codigo, nombre, dni, pago, jornal, modalidad, ruc, linea_id, ficha)
+                       VALUES (app_empresa_id(), :codigo, :nombre, :dni, :pago, :jornal, :modalidad, :ruc, CAST(:linea_id AS uuid),
                                (SELECT coalesce(max(ficha), 0) + 1 FROM conf_operario)) RETURNING id::text""", **d)
     return operario(conn, i)
 
 
 def cambiar_operario(conn: Connection, i: str, d: dict) -> dict | None:
-    r = valor(conn, """UPDATE conf_operario SET nombre = :nombre, dni = :dni, pago = :pago, jornal = :jornal, linea_id = CAST(:linea_id AS uuid),
+    r = valor(conn, """UPDATE conf_operario SET nombre = :nombre, dni = :dni, pago = :pago, jornal = :jornal, modalidad = :modalidad, ruc = :ruc, linea_id = CAST(:linea_id AS uuid),
                        activo = :activo WHERE id = CAST(:i AS uuid) RETURNING id::text""", i=i, **d)
     return operario(conn, r) if r else None
 
 
 # ---- Bloque 4.2: parámetros para cotizar y orden de servicio (D-114) ----
 def parametros(conn: Connection) -> dict | None:
-    return fila(conn, 'SELECT costo_minuto, eficiencia, margen, cargas, actualizado_en::text AS actualizado_en FROM conf_parametro')
+    return fila(conn, 'SELECT costo_minuto, eficiencia, margen, cargas, centro_costo, actualizado_en::text AS actualizado_en FROM conf_parametro')
 
 
 def fijar_parametros(conn: Connection, d: dict) -> None:
-    valor(conn, """INSERT INTO conf_parametro (empresa_id, costo_minuto, eficiencia, margen, cargas) VALUES (app_empresa_id(), :costo_minuto, :eficiencia, :margen, :cargas)
+    valor(conn, """INSERT INTO conf_parametro (empresa_id, costo_minuto, eficiencia, margen, cargas, centro_costo)
+                   VALUES (app_empresa_id(), :costo_minuto, :eficiencia, :margen, :cargas, :centro_costo)
                    ON CONFLICT (empresa_id) DO UPDATE SET costo_minuto = EXCLUDED.costo_minuto, eficiencia = EXCLUDED.eficiencia,
-                   margen = EXCLUDED.margen, cargas = EXCLUDED.cargas, actualizado_en = clock_timestamp() RETURNING empresa_id""", **d)
+                   margen = EXCLUDED.margen, cargas = EXCLUDED.cargas, centro_costo = EXCLUDED.centro_costo, actualizado_en = clock_timestamp() RETURNING empresa_id""", **d)
 
 
 def tasa_igv(conn: Connection, fecha: str):
@@ -590,16 +593,18 @@ def marcar_planilla(conn: Connection, doc: str, hasta: str) -> None:
 def guardar_lineas(conn: Connection, doc: str, lineas: list[dict], total) -> None:
     for x in lineas:
         valor(conn, """INSERT INTO conf_planilla_linea (empresa_id, planilla_id, operario_id, horas, cupones, prendas, minutos, destajo, parte_modulo,
-                                                        descuento_defectos, descuentos, adelantos, neto, eficiencia)
+                                                        descuento_defectos, descuentos, adelantos, neto, eficiencia, modalidad, recuperos, servicio)
                        VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:id AS uuid), :horas, :cupones, :prendas, :minutos, :destajo, :parte_modulo,
-                               :descuento_defectos, :descuentos, :adelantos, :neto, :eficiencia) RETURNING neto""", doc=doc, **{k: x[k] for k in (
-                    'id', 'horas', 'cupones', 'prendas', 'minutos', 'destajo', 'parte_modulo', 'descuento_defectos', 'descuentos', 'adelantos', 'neto', 'eficiencia')})
+                               :descuento_defectos, :descuentos, :adelantos, :neto, :eficiencia, :modalidad, :recuperos, :servicio) RETURNING neto""", doc=doc,
+              **{k: x[k] for k in ('id', 'horas', 'cupones', 'prendas', 'minutos', 'destajo', 'parte_modulo', 'descuento_defectos', 'descuentos', 'adelantos', 'neto',
+                                   'eficiencia', 'modalidad', 'recuperos', 'servicio')})
     valor(conn, 'UPDATE conf_planilla SET total = :t WHERE documento_id = CAST(:d AS uuid) RETURNING total', t=total, d=doc)
 
 
 def crear_ajuste(conn: Connection, d: dict) -> dict:
-    i = valor(conn, """INSERT INTO conf_ajuste (empresa_id, operario_id, tipo, motivo, fecha, importe, detalle)
-                       VALUES (app_empresa_id(), CAST(:operario_id AS uuid), :tipo, :motivo, CAST(:fecha AS date), :importe, :detalle) RETURNING id::text""", **d)
+    i = valor(conn, """INSERT INTO conf_ajuste (empresa_id, operario_id, tipo, motivo, fecha, importe, detalle, documento_id)
+                       VALUES (app_empresa_id(), CAST(:operario_id AS uuid), :tipo, :motivo, CAST(:fecha AS date), :importe, :detalle, CAST(:documento_id AS uuid))
+                       RETURNING id::text""", **{'documento_id': None, **d})
     return fila(conn, AJUSTE + ' WHERE j.id = CAST(:i AS uuid)', i=i)
 
 
@@ -854,3 +859,98 @@ def cerradas(conn: Connection, desde: str, hasta: str) -> list[dict]:
                                  (c.material + c.mano_obra + c.servicio + c.cif_variable + c.cif_fijo)::numeric(14,2) AS costo
                           FROM conf_orden_cierre c JOIN documento x ON x.empresa_id = c.empresa_id AND x.id = c.orden_id
                           WHERE c.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) ORDER BY c.fecha, x.numero""", d=desde, h=hasta)
+
+
+# ---- D-130: modalidades del mercado (planilla, a domicilio, honorarios, recibo simple) ----
+def operarios_modalidad(conn: Connection, ids: list[str]) -> dict[str, dict]:
+    return {r['id']: r for r in filas(conn, """SELECT id::text AS id, ficha, nombre, dni, ruc, modalidad, tercero_id::text AS tercero_id FROM conf_operario
+                                                WHERE id = ANY(CAST(:i AS uuid[]))""", i=ids)}
+
+
+def recuperos_por_operario(conn: Connection, planilla: str) -> dict[str, object]:
+    """Descuentos que recuperan un adelanto anterior (saldo en contra o lo que la planilla mensual no pudo retener): no rebajan el servicio."""
+    return {r['id']: r['importe'] for r in filas(conn, """SELECT operario_id::text AS id, sum(importe)::numeric(14,2) AS importe FROM conf_ajuste
+                                                          WHERE planilla_id = CAST(:p AS uuid) AND tipo = 'descuento' AND motivo IN ('saldo','planilla')
+                                                          GROUP BY 1""", p=planilla)}
+
+
+def tercero_por_documento(conn: Connection, tipo: str, numero: str) -> str | None:
+    return valor(conn, 'SELECT id::text FROM tercero WHERE tipo_documento = :t AND numero_documento = :n', t=tipo, n=numero)
+
+
+def crear_tercero(conn: Connection, tipo: str, numero: str, nombre: str, trabajador: bool) -> str:
+    return valor(conn, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_trabajador)
+                          VALUES (app_empresa_id(), :t, :n, :nombre, :w) RETURNING id::text""", t=tipo, n=numero, nombre=nombre, w=trabajador)
+
+
+def ligar_tercero(conn: Connection, operario: str, tercero: str) -> None:
+    valor(conn, 'UPDATE conf_operario SET tercero_id = CAST(:t AS uuid) WHERE id = CAST(:o AS uuid) RETURNING id', o=operario, t=tercero)
+
+
+def crear_documento(conn: Connection, codigo: str, fecha: str, tercero: str | None) -> tuple[str, str]:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN', CAST(:t AS uuid) FROM tipo_documento WHERE codigo = :c RETURNING id::text""",
+                f=fecha, t=tercero, c=codigo)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', :c)", d=doc, c=codigo)
+    return doc, valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)
+
+
+def fijar_suspension(conn: Connection, operario: str, anio: int, constancia: str) -> None:
+    valor(conn, """INSERT INTO conf_suspension_cuarta (empresa_id, operario_id, anio, constancia) VALUES (app_empresa_id(), CAST(:o AS uuid), :a, :c)
+                   ON CONFLICT (empresa_id, operario_id, anio) DO UPDATE SET constancia = EXCLUDED.constancia RETURNING anio""", o=operario, a=anio, c=constancia)
+
+
+def suspendido(conn: Connection, operario: str, anio: int) -> bool:
+    return valor(conn, 'SELECT 1 FROM conf_suspension_cuarta WHERE operario_id = CAST(:o AS uuid) AND anio = :a', o=operario, a=anio) is not None
+
+
+def linea_planilla(conn: Connection, planilla: str, operario: str) -> dict | None:
+    return fila(conn, """SELECT l.modalidad, l.servicio, l.adelantos, l.recuperos, l.neto, p.hasta::text AS hasta, d.serie || '-' || d.numero AS registro
+                         FROM conf_planilla_linea l JOIN conf_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id
+                         JOIN documento d ON d.empresa_id = p.empresa_id AND d.id = p.documento_id
+                         WHERE l.planilla_id = CAST(:p AS uuid) AND l.operario_id = CAST(:o AS uuid)""", p=planilla, o=operario)
+
+
+RECIBO = """SELECT o.ficha, o.nombre, o.ruc, r.serie, r.numero, r.fecha::text AS fecha, r.importe, r.retencion,
+                   (SELECT serie || '-' || numero FROM documento WHERE id = r.documento_id) AS registro
+            FROM conf_recibo r JOIN conf_operario o ON o.empresa_id = r.empresa_id AND o.id = r.operario_id"""
+
+
+def recibo(conn: Connection, planilla: str, operario: str) -> dict | None:
+    return fila(conn, RECIBO + ' WHERE r.planilla_id = CAST(:p AS uuid) AND r.operario_id = CAST(:o AS uuid)', p=planilla, o=operario)
+
+
+def recibo_repetido(conn: Connection, operario: str, serie: str, numero: int) -> bool:
+    return valor(conn, 'SELECT 1 FROM conf_recibo WHERE operario_id = CAST(:o AS uuid) AND serie = :s AND numero = :n', o=operario, s=serie, n=numero) is not None
+
+
+def crear_recibo(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO conf_recibo (empresa_id, planilla_id, operario_id, documento_id, serie, numero, fecha, importe, retencion)
+                   VALUES (app_empresa_id(), CAST(:planilla AS uuid), CAST(:operario AS uuid), CAST(:documento AS uuid), :serie, :numero, CAST(:fecha AS date),
+                           :importe, :retencion) RETURNING numero""", **d)
+
+
+def honorarios_sin_recibo(conn: Connection, planilla: str) -> list[dict]:
+    return filas(conn, """SELECT o.ficha, o.nombre, l.servicio FROM conf_planilla_linea l JOIN conf_operario o ON o.empresa_id = l.empresa_id AND o.id = l.operario_id
+                          WHERE l.planilla_id = CAST(:p AS uuid) AND l.modalidad = 'honorarios' AND l.servicio > 0
+                          AND NOT EXISTS (SELECT 1 FROM conf_recibo r WHERE r.empresa_id = l.empresa_id AND r.planilla_id = l.planilla_id AND r.operario_id = l.operario_id)
+                          ORDER BY o.ficha""", p=planilla)
+
+
+def riesgo_dependencia(conn: Connection, hasta: str) -> list[dict]:
+    """Operarios a destajo sin planilla con asistencia o destajo en 3 o más meses seguidos hasta el mes de la fecha (D-130)."""
+    return filas(conn, """WITH m AS (SELECT operario_id, date_trunc('month', fecha)::date AS mes FROM conf_asistencia WHERE fecha <= CAST(:h AS date)
+                                    UNION SELECT l.operario_id, date_trunc('month', p.hasta)::date FROM conf_planilla_linea l
+                                    JOIN conf_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id WHERE p.hasta <= CAST(:h AS date)),
+                               g AS (SELECT operario_id, mes, mes - (row_number() OVER (PARTITION BY operario_id ORDER BY mes) * interval '1 month') AS grupo FROM m),
+                               r AS (SELECT operario_id, count(*)::int AS meses, min(mes) AS desde, max(mes) AS hasta FROM g GROUP BY operario_id, grupo)
+                          SELECT o.ficha, o.nombre, o.modalidad, r.meses, to_char(r.desde, 'YYYY-MM') AS desde,
+                                 (SELECT coalesce(sum(l.servicio), 0) FROM conf_planilla_linea l JOIN conf_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id
+                                  WHERE l.operario_id = o.id AND p.hasta >= r.desde AND p.hasta < r.hasta + interval '1 month')::numeric(14,2) AS servicio
+                          FROM r JOIN conf_operario o ON o.empresa_id = app_empresa_id() AND o.id = r.operario_id
+                          WHERE o.modalidad IN ('honorarios','recibo_simple') AND r.meses >= 3 AND r.hasta = date_trunc('month', CAST(:h AS date))
+                          ORDER BY r.meses DESC, o.ficha""", h=hasta)
+
+
+def centro_existe(conn: Connection, codigo: str) -> bool:
+    return valor(conn, 'SELECT 1 FROM centro_costo WHERE codigo = :c', c=codigo) is not None

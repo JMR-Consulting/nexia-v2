@@ -133,16 +133,19 @@ CUENTAS_PLANILLA = [
     ('401731', 'Impuesto a la renta - quinta categoría', 'acreedora', None, False),
     ('403901', 'Otras instituciones - SIS semicontributivo', 'acreedora', None, False),
     ('417101', 'Administradoras de fondos de pensiones', 'acreedora', None, False),
+    # D-130: destajo con recibo simple y descuentos al personal (defectos) en la planilla mensual
+    ('469901', 'Otras cuentas por pagar diversas - destajo con recibo simple', 'acreedora', 'tercero', False),
+    ('759901', 'Otros ingresos de gestión - descuentos al personal', 'acreedora', None, False),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {
     '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
-    '925': 'Costo de producción no absorbido', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '925': 'Costo de producción no absorbido', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
     '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
 }
 
 # Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
-MONETARIAS = ('101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
+MONETARIAS = ('469901', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
               '421201', '424101')

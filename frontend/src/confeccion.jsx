@@ -138,6 +138,8 @@ export function ModeloFicha({ id, ir }) {
   )
 }
 
+const MODALIDADES = { planilla: 'Planilla (5.ª)', domicilio: 'Trabajo a domicilio', honorarios: 'Recibo por honorarios (4.ª)', recibo_simple: 'Recibo simple' }
+
 export function Operarios() {
   const operarios = useDatos('/confeccion/operarios', null, [])
   const lineas = useDatos('/confeccion/lineas', null, [])
@@ -147,10 +149,12 @@ export function Operarios() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const guardar = async (e) => {
     e.preventDefault(); setErr(null)
-    const { id, ficha, codigo, linea, jornal, dni, ...resto } = f
-    const cuerpo = { ...resto, ...(linea ? { linea } : {}), ...(dni ? { dni } : {}), ...(f.pago === 'jornal' ? { jornal } : {}) }
+    const { id, ficha, codigo, linea, jornal, dni, ruc, suspensiones, constancia, ...resto } = f
+    const cuerpo = { ...resto, ...(linea ? { linea } : {}), ...(dni ? { dni } : {}), ...(f.pago === 'jornal' ? { jornal, modalidad: 'planilla' } : {}),
+                     ...(f.modalidad === 'honorarios' && f.pago !== 'jornal' ? { ruc } : {}) }
     try {
       if (id) await api(`/confeccion/operarios/${id}`, { metodo: 'PUT', cuerpo })
+      if (id && f.modalidad === 'honorarios' && constancia) await api(`/confeccion/operarios/${id}/suspension`, { metodo: 'PUT', cuerpo: { anio: new Date().getFullYear(), constancia } })
       else { const { activo, ...nuevo } = cuerpo; await api('/confeccion/operarios', { metodo: 'POST', cuerpo: { codigo, ...nuevo } }) }
       setF(null); operarios.cargar(); lineas.cargar()
     } catch (ex) { setErr(ex) }
@@ -161,9 +165,9 @@ export function Operarios() {
   }
   return (
     <>
-      <Encabezado titulo="Operarios y líneas" descripcion="Personal del taller y su forma de pago: destajo por operación o jornal (supervisores, cortadores, ayudantes).">
+      <Encabezado titulo="Operarios y líneas" descripcion="Personal del taller, su forma de pago (destajo por operación o jornal) y cómo se le paga el destajo: en planilla, a domicilio, con recibo por honorarios o con recibo simple. Tesorería le paga a su nombre: el que cobra a destajo lleva DNI.">
         <button className="secundario" onClick={() => setL({ codigo: '', nombre: '' })}>+ Nueva línea</button>
-        <button onClick={() => setF({ codigo: '', nombre: '', dni: '', pago: 'destajo', jornal: '', linea: '', activo: true })}>+ Nuevo operario</button>
+        <button onClick={() => setF({ codigo: '', nombre: '', dni: '', pago: 'destajo', jornal: '', linea: '', activo: true, modalidad: 'planilla', ruc: '' })}>+ Nuevo operario</button>
       </Encabezado>
       <Error error={err || operarios.error} />
       {l && (
@@ -182,6 +186,9 @@ export function Operarios() {
             <label>DNI<input value={f.dni || ''} pattern="[0-9]{8}" onChange={set('dni')} /></label>
             <label>Pago<select value={f.pago} onChange={set('pago')}><option value="destajo">Destajo</option><option value="jornal">Jornal</option></select></label>
             {f.pago === 'jornal' && <label>Jornal diario S/<input required value={f.jornal || ''} placeholder="70.00" onChange={set('jornal')} /></label>}
+            {f.pago === 'destajo' && <label>Modalidad<select value={f.modalidad} onChange={set('modalidad')}>{Object.entries(MODALIDADES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
+            {f.pago === 'destajo' && f.modalidad === 'honorarios' && <label>RUC<input required value={f.ruc || ''} pattern="10[0-9]{9}" onChange={set('ruc')} /></label>}
+            {f.id && f.pago === 'destajo' && f.modalidad === 'honorarios' && <label>Constancia de suspensión {new Date().getFullYear()}<input value={f.constancia || ''} pattern="[0-9]{1,20}" placeholder={(f.suspensiones || []).find((x) => x.anio === new Date().getFullYear())?.constancia || 'sin constancia'} onChange={set('constancia')} /></label>}
             <label>Línea<select value={f.linea || ''} onChange={set('linea')}><option value="">—</option>
               {(lineas.datos || []).map((x) => <option key={x.id} value={x.codigo}>{x.codigo} · {x.nombre}</option>)}</select></label>
             {f.id && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={f.activo} onChange={set('activo')} />Activo</label>}
@@ -190,9 +197,10 @@ export function Operarios() {
         </form>
       )}
       <div className="grilla">{(lineas.datos || []).map((x) => <Indicador key={x.id} valor={x.operarios} rotulo={`${x.codigo} · ${x.nombre} · ${SISTEMAS[x.sistema]}${x.sistema === 'modular' ? ` · ficha ${x.ficha}` : ''}`} />)}</div>
-      <Tabla filas={operarios.datos} alClic={(o) => setF({ ...o, dni: o.dni || '', linea: o.linea || '', jornal: o.jornal || '' })} columnas={[
+      <Tabla filas={operarios.datos} alClic={(o) => setF({ ...o, dni: o.dni || '', linea: o.linea || '', jornal: o.jornal || '', ruc: o.ruc || '', constancia: '' })} columnas={[
         { campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Operario' }, { campo: 'dni', titulo: 'DNI' },
-        { campo: 'pago', titulo: 'Pago', ver: (o) => (o.pago === 'jornal' ? `Jornal S/ ${o.jornal}` : 'Destajo') }, { campo: 'linea', titulo: 'Línea' },
+        { campo: 'pago', titulo: 'Pago', ver: (o) => (o.pago === 'jornal' ? `Jornal S/ ${o.jornal}` : 'Destajo') },
+        { campo: 'modalidad', titulo: 'Modalidad', ver: (o) => (o.pago === 'jornal' ? 'Planilla general' : MODALIDADES[o.modalidad] + (o.ruc ? ` · RUC ${o.ruc}` : '')) }, { campo: 'linea', titulo: 'Línea' },
         { campo: 'activo', titulo: 'Estado', ver: (o) => <Etiqueta valor={o.activo ? 'activo' : 'inactivo'} /> }]} />
     </>
   )
@@ -206,11 +214,12 @@ export function ParametrosTaller() {
   const [f, setF] = useState(null)
   const [err, setErr] = useState(null)
   const [ok, setOk] = useState(false)
-  const actual = f || (datos && { costo_minuto: datos.costo_minuto || '', eficiencia: datos.eficiencia || '', margen: datos.margen || '', cargas: datos.cargas || '0' })
+  const actual = f || (datos && { costo_minuto: datos.costo_minuto || '', eficiencia: datos.eficiencia || '', margen: datos.margen || '', cargas: datos.cargas || '0', centro_costo: datos.centro_costo || '' })
   if (!actual) return <Error error={error} />
   const guardar = async (e) => {
     e.preventDefault(); setErr(null); setOk(false)
-    try { await api('/confeccion/parametros', { metodo: 'PUT', cuerpo: actual }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
+    const { centro_costo, ...resto } = actual
+    try { await api('/confeccion/parametros', { metodo: 'PUT', cuerpo: { ...resto, ...(centro_costo ? { centro_costo } : {}) } }); setF(null); setOk(true); cargar() } catch (ex) { setErr(ex) }
   }
   const set = (k) => (e) => setF({ ...actual, [k]: e.target.value })
   return (
@@ -222,6 +231,7 @@ export function ParametrosTaller() {
         <label>Eficiencia esperada %<input required value={actual.eficiencia} placeholder="70" onChange={set('eficiencia')} /></label>
         <label>Margen objetivo %<input required value={actual.margen} placeholder="20" onChange={set('margen')} /></label>
         <label>Cargas sociales sobre el destajo %<input required value={actual.cargas} placeholder="45" onChange={set('cargas')} /></label>
+        <label>Centro de costo de honorarios y recibos simples<input value={actual.centro_costo} placeholder="PRO" onChange={(e) => setF({ ...actual, centro_costo: e.target.value.toUpperCase() })} /></label>
       </div>
       {datos?.actualizado_en && <p className="nota" style={{ margin: 0 }}>Última actualización: {datos.actualizado_en.slice(0, 16).replace('T', ' ')}</p>}</div>
       <div className="acciones pie"><button>Guardar</button></div>
@@ -876,6 +886,56 @@ export function PlanillaDetalle({ id, ir }) {
       </Encabezado>
       <Error error={err} />
       <Tabla filas={p.lineas} columnas={COLS_PLANILLA} />
+      <RecibosHonorarios id={id} />
+    </>
+  )
+}
+
+// D-130: el operario con recibo por honorarios lo emite después del cierre; Tesorería le paga cuando se registra
+function RecibosHonorarios({ id }) {
+  const pendientes = useDatos(`/confeccion/planillas/${id}/recibos`, null, [id])
+  const [r, setR] = useState(null)
+  const [hecho, setHecho] = useState(null)
+  const [err, setErr] = useState(null)
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      const x = await api(`/confeccion/planillas/${id}/recibos`, { metodo: 'POST', cuerpo: { ficha: r.ficha, serie: r.serie, numero: Number(r.numero), fecha: r.fecha } })
+      setHecho(x); setR(null); pendientes.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  if (!pendientes.datos?.length && !hecho) return null
+  return (
+    <div className="tarjeta">
+      <h3 className="titulo-bloque">Recibos por honorarios pendientes</h3>
+      <p className="nota">Se retiene el 8 % de 4.ª si el recibo supera S/ 1,500 y el operario no tiene constancia de suspensión del año. Sin recibo, Tesorería no puede pagarle.</p>
+      <Error error={err} />
+      {hecho && <div className="ok">{`RH ${hecho.serie}-${hecho.numero} de ${hecho.nombre}: ${soles2(hecho.importe)}, retención ${soles2(hecho.retencion)}, por pagar ${soles2(hecho.por_pagar)}.`}</div>}
+      <Tabla filas={pendientes.datos} alClic={(x) => setR({ ficha: x.ficha, nombre: x.nombre, serie: 'E001', numero: '', fecha: hoyLocal() })} columnas={[
+        { campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Operario' }, { campo: 'servicio', titulo: 'Servicio', num: true, ver: (x) => soles2(x.servicio) }]} />
+      {r && <form onSubmit={registrar}><div className="fila">
+        <label style={{ flex: 2 }}>Operario<input disabled value={`${r.ficha} · ${r.nombre}`} /></label>
+        <label style={{ maxWidth: 110 }}>Serie<input required pattern="E[0-9]{3}" value={r.serie} onChange={(e) => setR({ ...r, serie: e.target.value.toUpperCase() })} /></label>
+        <label style={{ maxWidth: 140 }}>Número<input required value={r.numero} onChange={(e) => setR({ ...r, numero: e.target.value })} /></label>
+        <label>Fecha<input type="date" value={r.fecha} onChange={(e) => setR({ ...r, fecha: e.target.value })} /></label>
+        <button>Registrar recibo</button></div></form>}
+    </div>
+  )
+}
+
+export function RiesgoLaboral() {
+  const [hasta, setHasta] = useState(hoyLocal())
+  const { datos, error } = useDatos('/confeccion/riesgo-laboral', { hasta }, [hasta])
+  return (
+    <>
+      <Encabezado titulo="Riesgo laboral del destajo" descripcion="Operarios con recibo por honorarios o recibo simple que trabajan con asistencia o destajo 3 o más meses seguidos: SUNAFIL o SUNAT pueden considerarlos dependientes. Costo estimado de pasarlos a planilla: EsSalud y beneficios del régimen general sobre su servicio del tramo." />
+      <Error error={error} />
+      <div className="tarjeta"><div className="fila"><label style={{ maxWidth: 200 }}>Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label></div></div>
+      <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Operarios en riesgo" tono={(datos || []).length ? 'alerta' : ''} />
+        <Indicador valor={soles2((datos || []).reduce((s, x) => s + Number(x.costo_estimado), 0))} rotulo="Costo estimado de formalizarlos" /></div>
+      <Tabla filas={datos} columnas={[{ campo: 'ficha', titulo: 'Ficha', num: true }, { campo: 'nombre', titulo: 'Operario' },
+        { campo: 'modalidad', titulo: 'Modalidad', ver: (x) => MODALIDADES[x.modalidad] }, { campo: 'meses', titulo: 'Meses seguidos', num: true }, { campo: 'desde', titulo: 'Desde' },
+        { campo: 'servicio', titulo: 'Servicio del tramo', num: true, ver: (x) => soles2(x.servicio) }, { campo: 'costo_estimado', titulo: 'Costo estimado', num: true, ver: (x) => soles2(x.costo_estimado) }]} />
     </>
   )
 }

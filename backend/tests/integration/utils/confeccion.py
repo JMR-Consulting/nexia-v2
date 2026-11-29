@@ -18,9 +18,13 @@ def linea(url: str, e: dict, codigo: str = 'L1', sistema: str = 'linea') -> str:
                     (e['id'], codigo, sistema, e['id']))[0][0]
 
 
-def operario(url: str, e: dict, ficha: int, nombre: str, pago: str = 'destajo', linea_id: str | None = None) -> str:
-    return ejecutar(url, """INSERT INTO conf_operario (empresa_id, ficha, codigo, nombre, pago, jornal, linea_id) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id::text""",
-                    (e['id'], ficha, f'O{ficha}', nombre, pago, '70' if pago == 'jornal' else None, linea_id))[0][0]
+def operario(url: str, e: dict, ficha: int, nombre: str, pago: str = 'destajo', linea_id: str | None = None, dni: str | None = None,
+             modalidad: str = 'planilla', ruc: str | None = None) -> str:
+    """Operario del taller; el que cobra a destajo lleva DNI (Tesorería le paga a su nombre, D-130) salvo que se indique otro."""
+    dni = dni or (f'4{ficha:07d}' if pago == 'destajo' else None)
+    return ejecutar(url, """INSERT INTO conf_operario (empresa_id, ficha, codigo, nombre, pago, jornal, linea_id, dni, modalidad, ruc)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id::text""",
+                    (e['id'], ficha, f'O{ficha}', nombre, pago, '70' if pago == 'jornal' else None, linea_id, dni, modalidad, ruc))[0][0]
 
 
 def modelo(url: str, e: dict, codigo: str, operaciones: list[str]) -> str:
@@ -116,3 +120,12 @@ def facturada(cliente, url: str, e: dict, t: str) -> dict:
                      'lineas': [{'item_id': ventas.maestros(url, e)['servicio'], 'descripcion': 'Servicio de confección', 'cantidad': '74', 'base': '96.20'}]}).json()
     cliente.post(f"/api/confeccion/ordenes/{o['id']}/facturas", headers=h, json={'documento_id': f['id'], 'prendas': 74})
     return o
+
+
+def destajo_cerrado(cliente, url: str, e: dict, t: str, modalidad: str = 'planilla', ruc: str | None = None, centro: str | None = 'ADM') -> dict:
+    """Planilla de destajo PLD-1 (16 al 21/11) cerrada con Ana (ficha 1, DNI 40000001) en la modalidad dada: 2 cupones, S/ 14.70 de servicio
+    y de neto (ver con_cupones). El centro de costo del 639101 queda en los parámetros del taller."""
+    con_cupones(cliente, url, e, t)
+    ejecutar(url, 'UPDATE conf_operario SET modalidad = %s, ruc = %s WHERE empresa_id = %s AND ficha = 1 RETURNING id', (modalidad, ruc, e['id']))
+    ejecutar(url, 'UPDATE conf_parametro SET centro_costo = %s WHERE empresa_id = %s RETURNING 1', (centro, e['id']))
+    return cliente.post('/api/confeccion/planillas', headers={'Authorization': f'Bearer {t}'}, json={'desde': '2026-11-16', 'hasta': '2026-11-21'}).json()

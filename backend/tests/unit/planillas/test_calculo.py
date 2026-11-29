@@ -30,7 +30,7 @@ def test_trabajador_afp_en_flujo_con_horas_extra_faltas_y_quinta():
                       {'afecta': D('50000'), 'renta5': D('2000')})
     assert x == {'dias': D('30'), 'basica': D('5000.00'), 'asignacion': D('123.00'), 'horas_extra': D('164.36'), 'otros_ingresos': D('0.00'), 'faltas': D('181.44'),
                  'afecta': D('5105.92'), 'onp': D('0.00'), 'afp_aporte': D('510.59'), 'afp_prima': D('69.95'), 'afp_comision': D('75.06'), 'renta5': D('238.90'),
-                 'adelantos': D('500.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'sis': D('0.00'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
+                 'adelantos': D('500.00'), 'destajo': D('0.00'), 'defectos': D('0.00'), 'a_cuenta': D('0.00'), 'por_retener': D('0.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'sis': D('0.00'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
                  'vacaciones': D('426.92')}
 
 
@@ -62,3 +62,18 @@ def test_retencion_de_quinta_segun_el_mes():
 def test_microempresa_en_el_sis_paga_el_aporte_fijo_en_lugar_de_essalud():
     x = calculo.linea('2026-11', _k(regimen='micro', salud='sis', remuneracion=D('1230')), CERO, P, None, SIN_ANIO)
     assert (x['essalud'], x['sis'], x['gratificacion'], x['cts']) == (D('0.00'), D('15.00'), D('0.00'), D('0.00'))
+
+
+def test_destajo_del_mes_es_la_remuneracion_y_lo_pagado_en_las_semanas_va_a_cuenta():
+    x = calculo.linea('2026-11', _k(pago='destajo', remuneracion=D('0'), destajo=D('2000.00'), defectos=D('50.00')), CERO, P, None, SIN_ANIO)
+    assert x == {'dias': D('30'), 'basica': D('2000.00'), 'asignacion': D('0.00'), 'horas_extra': D('0.00'), 'otros_ingresos': D('0.00'), 'faltas': D('0.00'),
+                 'afecta': D('2000.00'), 'onp': D('260.00'), 'afp_aporte': D('0.00'), 'afp_prima': D('0.00'), 'afp_comision': D('0.00'), 'renta5': D('0.00'),
+                 'adelantos': D('0.00'), 'destajo': D('2000.00'), 'defectos': D('50.00'), 'a_cuenta': D('1950.00'), 'por_retener': D('260.00'), 'neto': D('0.00'),
+                 'essalud': D('180.00'), 'sis': D('0.00'), 'gratificacion': D('333.33'), 'bonificacion': D('30.00'), 'cts': D('194.44'), 'vacaciones': D('166.67')}
+
+
+def test_destajo_que_ingresa_a_mitad_de_mes_no_prorratea_lo_producido_y_su_asignacion_si():
+    x = calculo.linea('2026-11', _k(pago='destajo', remuneracion=D('0'), destajo=D('2000.00'), defectos=D('50.00'), asignacion_familiar=True,
+                                    ingreso=date(2026, 11, 16)), {**CERO, 'faltas': D('2')}, P, None, SIN_ANIO)
+    assert (x['dias'], x['basica'], x['asignacion'], x['faltas'], x['afecta'], x['onp'], x['por_retener'], x['neto'], x['gratificacion']) == (
+        D('15.00'), D('2000.00'), D('61.50'), D('0.00'), D('2061.50'), D('268.00'), D('206.50'), D('0.00'), D('343.58'))

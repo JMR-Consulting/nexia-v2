@@ -16,7 +16,7 @@ export function Trabajadores() {
     e.preventDefault(); setErr(null)
     try {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
-        regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, remuneracion: n.remuneracion, asignacion_familiar: n.asignacion_familiar, pension: n.pension,
+        regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.pago || 'mensual', remuneracion: (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0', asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}) } })
       setN(null); cargar()
     } catch (ex) { setErr(ex) }
@@ -28,7 +28,7 @@ export function Trabajadores() {
   const vigentes = (datos || []).filter((k) => !k.cese)
   return (
     <>
-      <Encabezado titulo="Trabajadores" descripcion="Contrato de cada trabajador: régimen, cargo, centro de costo, remuneración mensual, asignación familiar y sistema de pensiones. El trabajador queda entre los terceros de la empresa.">
+      <Encabezado titulo="Trabajadores" descripcion="Contrato de cada trabajador: régimen, cargo, centro de costo, remuneración mensual (o a destajo: su remuneración es el destajo del mes que trae Confección), asignación familiar y sistema de pensiones. El trabajador queda entre los terceros de la empresa.">
         {!n && <button onClick={() => setN({ tipo_documento: '1', numero_documento: '', nombre: '', regimen: 'general', cargo: '', centro_costo: 'PRO', remuneracion: '',
           asignacion_familiar: false, pension: 'ONP', afp: 'HABITAT', comision: 'flujo', cuspp: '', salud: 'essalud', ingreso: hoyLocal() })}>+ Nuevo contrato</button>}
       </Encabezado>
@@ -43,7 +43,9 @@ export function Trabajadores() {
           <label>Régimen<select value={n.regimen} onChange={(e) => setN({ ...n, regimen: e.target.value })}>{Object.entries(REGIMEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label style={{ flex: 2 }}>Cargo<input required value={n.cargo} onChange={(e) => setN({ ...n, cargo: e.target.value })} /></label>
           <label style={{ maxWidth: 140 }}>Centro de costo<input required value={n.centro_costo} onChange={(e) => setN({ ...n, centro_costo: e.target.value.toUpperCase() })} /></label>
-          <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>
+          <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
+            <option value="destajo">Destajo del taller</option><option value="domicilio">Trabajo a domicilio</option></select></label>
+          {(n.pago || 'mensual') === 'mensual' && <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>}
           <label style={{ maxWidth: 190 }}>Ingreso<input type="date" value={n.ingreso} onChange={(e) => setN({ ...n, ingreso: e.target.value })} /></label></div>
         <div className="fila">
           {n.regimen === 'micro' && <label style={{ maxWidth: 230 }}>Seguro de salud<select value={n.salud} onChange={(e) => setN({ ...n, salud: e.target.value })}>
@@ -125,6 +127,8 @@ export function PlanillaMes() {
         { campo: 'afecta', titulo: 'Remuneración', num: true, ver: (x) => soles(x.afecta) }, { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => soles(x.onp) },
         { campo: 'afp', titulo: 'AFP', num: true, ver: (x) => soles(Number(x.afp_aporte) + Number(x.afp_prima) + Number(x.afp_comision)) },
         { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'adelantos', titulo: 'Adelantos', num: true, ver: (x) => soles(x.adelantos) },
+        { campo: 'a_cuenta', titulo: 'Destajo pagado', num: true, ver: (x) => soles(x.a_cuenta) }, { campo: 'defectos', titulo: 'Defectos', num: true, ver: (x) => soles(x.defectos) },
+        { campo: 'por_retener', titulo: 'Retener en destajo', num: true, ver: (x) => soles(x.por_retener) },
         { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: 'EsSalud / SIS', num: true, ver: (x) => soles(Number(x.essalud) + Number(x.sis)) }]} />}
     </>
   )

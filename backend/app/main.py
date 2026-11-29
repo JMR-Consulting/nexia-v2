@@ -19,6 +19,8 @@ import app.almacenes.consumidor  # noqa: F401,E402  (Almacenes registra el kárd
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
 import app.costos.consumidor  # noqa: F401,E402  (Costos acumula lo imputado a órdenes y proyectos)
 import app.tesoreria.consumidor  # noqa: F401,E402  (Tesorería arma la cartera por cobrar y por pagar)
+import app.planillas.consumidor  # noqa: F401,E402  (Planillas recibe el destajo de Confección)
+import app.confeccion.consumidor  # noqa: F401,E402  (Confección descuenta lo que la planilla mensual no retuvo)
 from app.almacenes.router import router as almacenes
 from app.costos.router import router as costos
 from app.confeccion.router import router as confeccion

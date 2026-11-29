@@ -2,7 +2,7 @@ from tests.integration.utils import planillas
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
 CUERPO = {'trabajador': {'tipo_documento': '1', 'numero_documento': '41234567', 'nombre': 'Ana Torres Ríos'}, 'regimen': 'general', 'cargo': 'Asistente contable',
-          'centro_costo': 'ADM', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP', 'afp': 'INTEGRA', 'comision': 'mixta',
+          'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP', 'afp': 'INTEGRA', 'comision': 'mixta',
           'cuspp': '612345ATRRO1', 'ingreso': '2026-11-16'}
 
 
@@ -12,7 +12,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
     r = cliente.post('/api/planillas/contratos', headers=cabecera(token(cliente, e['admin'])), json=CUERPO)
     k = r.json()
     assert (r.status_code, k) == (201, {'id': k['id'], 'trabajador_id': k['trabajador_id'], 'tipo_documento': '1', 'numero_documento': '41234567', 'nombre': 'Ana Torres Ríos',
-        'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
+        'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
         'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
@@ -63,10 +63,23 @@ def test_sin_permiso_o_sin_el_modulo_no_crea(cliente, url_admin_bd):
 def test_datos_invalidos_responden_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.post('/api/planillas/contratos', headers=cabecera(token(cliente, e['admin'])), json={**CUERPO, 'trabajador': {'tipo_documento': '6', 'numero_documento': '4123',
-                     'nombre': 'An'}, 'regimen': 'agrario', 'remuneracion': '0', 'x': 1})
+                     'nombre': 'An'}, 'regimen': 'agrario', 'remuneracion': '-1', 'x': 1})
     assert [x['campo'] for x in r.json()['detalle']] == ['trabajador.tipo_documento', 'trabajador.numero_documento', 'trabajador.nombre', 'regimen', 'remuneracion', 'x']
 
 
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/planillas/contratos', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_contrato_a_destajo_va_con_remuneracion_cero(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'pago': 'destajo', 'remuneracion': '3200.00'})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el contrato mensual lleva su remuneración; el de destajo o a domicilio, 0: su remuneración es el destajo del mes'}])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'remuneracion': '0'})
+    assert r.status_code == 422
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'pago': 'destajo', 'remuneracion': '0'})
+    assert (r.status_code, r.json()['pago'], r.json()['remuneracion']) == (201, 'destajo', '0.00')
+    assert ejecutar(url_admin_bd, 'SELECT pago, remuneracion::text FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('destajo', '0.00')]

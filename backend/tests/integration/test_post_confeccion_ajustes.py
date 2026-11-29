@@ -50,3 +50,25 @@ def test_motivo_incoherente_o_importe_invalido_responde_422(cliente, url_admin_b
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/confeccion/ajustes', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_el_adelanto_sale_por_tesoreria_a_nombre_del_operario(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    confeccion.operario(url_admin_bd, e, 1, 'Ana')
+    t = token(cliente, e['admin'])
+    cliente.post('/api/confeccion/ajustes', headers=cabecera(t), json={'ficha': 1, 'tipo': 'adelanto', 'fecha': '2026-11-18', 'importe': '50'})
+    assert ejecutar(url_admin_bd, """SELECT x.serie || '-' || x.numero, d.clase, d.comprobante, d.total::text, t.tipo_documento, t.numero_documento, t.es_trabajador
+                                     FROM tes_documento d JOIN documento x ON x.id = d.documento_id JOIN tercero t ON t.id = d.tercero_id
+                                     JOIN conf_ajuste j ON j.documento_id = d.documento_id WHERE d.empresa_id = %s""", (e['id'],)) == [
+        ('ADC-1', 'destajo', 'ADC-1', '50.00', '1', '40000001', True)]
+
+
+def test_adelanto_a_operario_sin_dni_no_se_registra(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    ejecutar(url_admin_bd, "INSERT INTO conf_operario (empresa_id, ficha, codigo, nombre, pago) VALUES (%s, 1, 'O1', 'Ana', 'destajo') RETURNING id", (e['id'],))
+    r = cliente.post('/api/confeccion/ajustes', headers=cabecera(token(cliente, e['admin'])), json={'ficha': 1, 'tipo': 'adelanto', 'fecha': '2026-11-18', 'importe': '50'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_DOCUMENTO', 'mensaje': 'registre el DNI de Ana (ficha 1): se paga y se contabiliza a su nombre'})
+    assert ejecutar(url_admin_bd, 'SELECT (SELECT count(*) FROM conf_ajuste WHERE empresa_id = %s), (SELECT count(*) FROM tes_documento WHERE empresa_id = %s)',
+                    (e['id'], e['id'])) == [(0, 0)]

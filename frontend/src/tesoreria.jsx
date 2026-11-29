@@ -64,6 +64,8 @@ export function CajaBancos() {
   )
 }
 
+const CLASES = { comprobante: 'Comprobante', remuneracion: 'Remuneración', destajo: 'Destajo o adelanto', recibo_simple: 'Destajo con recibo simple' }
+
 export function Cartera({ lado }) {
   const cobrar = lado === 'cobrar'
   const { datos, error, cargar } = useDatos('/tesoreria/cartera', { lado }, [lado])
@@ -80,7 +82,7 @@ export function Cartera({ lado }) {
   const registrar = async (e) => {
     e.preventDefault(); setErr(null)
     try {
-      const r = await api(cobrar ? '/tesoreria/cobros' : '/tesoreria/pagos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, documento_id: sel.documento_id, fecha: f.fecha, importe: f.importe,
+      const r = await api(cobrar ? '/tesoreria/cobros' : '/tesoreria/pagos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, documento_id: sel.id, fecha: f.fecha, importe: f.importe,
         ...(cobrar && f.detraccion ? { detraccion: f.detraccion } : {}), ...(!cobrar ? { concepto: f.concepto } : {}), ...(f.retencion ? { retencion: f.retencion } : {}),
         ...(sel.moneda !== 'PEN' ? { tipo_cambio: f.tipo_cambio } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
       setAviso(`${r.registro} registrado: saldo de ${sel.comprobante} ${mon(sel.moneda, r.documento.saldo)}`); setSel(null); setF(null); cargar()
@@ -93,12 +95,13 @@ export function Cartera({ lado }) {
     <>
       <Encabezado titulo={cobrar ? 'Por cobrar' : 'Por pagar'} descripcion={cobrar
         ? 'Comprobantes de venta con saldo, ya descontadas sus notas de crédito. Al cobrar indique lo que entró al banco, la detracción que el cliente depositó en su cuenta del Banco de la Nación y la retención del IGV que le hizo.'
-        : 'Comprobantes de compra con saldo (del recibo por honorarios, el neto de la retención). La detracción se paga aparte, depositándola en la cuenta del proveedor en el Banco de la Nación, en soles enteros.'} />
+        : 'Comprobantes de compra con saldo (del recibo por honorarios, el neto de la retención) y lo que se debe al personal: el neto de la planilla, el destajo y los adelantos del taller. La detracción se paga aparte, depositándola en la cuenta del proveedor en el Banco de la Nación, en soles enteros.'} />
       <Error error={error} />
       {aviso && <div className="ok">{aviso}</div>}
       <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Comprobantes con saldo" /><Indicador valor={`S/ ${soles(total)}`} rotulo={cobrar ? 'Por cobrar en soles' : 'Por pagar en soles'} />
         <Indicador valor={`S/ ${soles(vencido)}`} rotulo="Vencido" tono={vencido > 0 ? 'alerta' : undefined} /></div>
-      <Tabla filas={datos} alClic={elegir} columnas={[{ campo: 'comprobante', titulo: 'Comprobante', ver: (d) => <b>{d.comprobante}</b> }, { campo: 'tercero', titulo: cobrar ? 'Cliente' : 'Proveedor' },
+      <Tabla filas={datos} alClic={elegir} columnas={[{ campo: 'comprobante', titulo: 'Comprobante', ver: (d) => <b>{d.comprobante}</b> }, ...(cobrar ? [] : [{ campo: 'clase', titulo: 'Tipo', ver: (d) => CLASES[d.clase] }]),
+        { campo: 'tercero', titulo: cobrar ? 'Cliente' : 'Proveedor o trabajador' },
         { campo: 'fecha', titulo: 'Emisión' }, { campo: 'vencimiento', titulo: 'Vence', ver: (d) => (d.vencimiento ? <span className={d.vencimiento < hoyLocal() ? 'texto-alerta' : ''}>{d.vencimiento}</span> : '—') },
         { campo: 'total', titulo: 'Total', num: true, ver: (d) => mon(d.moneda, d.total) }, { campo: 'notas', titulo: 'Notas', num: true, ver: (d) => (Number(d.notas) ? soles(d.notas) : '') },
         { campo: 'cancelado', titulo: cobrar ? 'Cobrado' : 'Pagado', num: true, ver: (d) => (Number(d.cancelado) ? soles(d.cancelado) : '') },

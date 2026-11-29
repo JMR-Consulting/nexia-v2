@@ -87,11 +87,18 @@ class OperarioDatos(Estricto):
     pago: Literal['destajo', 'jornal']
     jornal: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
     linea: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
+    # D-130: planilla (5.ª), a domicilio, recibo por honorarios (4.ª, con su RUC) o recibo simple (sin comprobante válido)
+    modalidad: Literal['planilla', 'domicilio', 'honorarios', 'recibo_simple'] = 'planilla'
+    ruc: str | None = Field(default=None, pattern=r'^10[0-9]{9}$')
 
     @model_validator(mode='after')
     def coherente(self):
         if (self.pago == 'jornal') != (self.jornal is not None):
             raise ValueError('el jornal va solo, y siempre, con pago por jornal')
+        if self.pago == 'jornal' and self.modalidad != 'planilla':
+            raise ValueError('el operario por jornal va en la planilla general')
+        if (self.modalidad == 'honorarios') != (self.ruc is not None):
+            raise ValueError('el RUC va solo, y siempre, con recibo por honorarios')
         return self
 
 
@@ -216,6 +223,7 @@ class Parametros(Estricto):
     eficiencia: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
     margen: Decimal = Field(ge=0, lt=100, max_digits=5, decimal_places=2)
     cargas: Decimal = Field(default=Decimal('0'), ge=0, le=100, max_digits=5, decimal_places=2)   # % de cargas sociales sobre el destajo (D-119)
+    centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_.-]{1,20}$')   # del 639101 de honorarios y recibos simples (D-130)
 
 
 class Cotizacion(Estricto):
@@ -268,12 +276,14 @@ def _modelo_listo(conn, modelo_id: str) -> dict:
 @router.get('/parametros')
 def ver_parametros(token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return repo.parametros(conn) or {'costo_minuto': None, 'eficiencia': None, 'margen': None, 'cargas': None, 'actualizado_en': None}
+        return repo.parametros(conn) or {'costo_minuto': None, 'eficiencia': None, 'margen': None, 'cargas': None, 'centro_costo': None, 'actualizado_en': None}
 
 
 @router.put('/parametros')
 def fijar_parametros(d: Parametros, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
+        if d.centro_costo and not repo.centro_existe(conn, d.centro_costo):
+            raise ErrorNegocio(404, 'NO_EXISTE', f'centro de costo {d.centro_costo} inexistente')
         repo.fijar_parametros(conn, d.model_dump())
         return repo.parametros(conn)
 
@@ -820,7 +830,7 @@ def _liquidar(conn, desde: str, hasta: str, planilla: str | None) -> dict:
 
 
 def _sin_id(liq: dict) -> dict:
-    return {**liq, 'lineas': [{k: v for k, v in x.items() if k != 'id'} for x in liq['lineas']]}
+    return {**liq, 'lineas': [{k: v for k, v in x.items() if k not in ('id', 'modalidad', 'recuperos', 'servicio')} for x in liq['lineas']]}
 
 
 @router.get('/planillas/previa')
@@ -853,8 +863,173 @@ def cerrar_planilla(d: PlanillaNueva, token: str = Depends(token_actual)):
             if x['neto'] < 0:
                 repo.crear_ajuste(conn, {'operario_id': x['id'], 'tipo': 'descuento', 'motivo': 'saldo', 'fecha': (d.hasta + timedelta(days=1)).isoformat(),
                                          'importe': -x['neto'], 'detalle': f'Saldo en contra de la planilla {registro}'})
+        _modalidades(conn, doc, liq['lineas'])
         repo.guardar_lineas(conn, doc, liq['lineas'], liq['total'])
+        _publicar_destajo(conn, doc, registro, d.hasta.isoformat(), liq['lineas'])
         return {'id': doc, 'registro': registro, **_sin_id(liq)}
+
+
+# ---- D-130: modalidades del mercado ----
+TIPO_DOC = {'honorarios': ('6', 'ruc'), 'planilla': ('1', 'dni'), 'domicilio': ('1', 'dni'), 'recibo_simple': ('1', 'dni')}
+
+
+def _modalidades(conn, doc: str, lineas: list[dict]) -> None:
+    """Completa cada línea con la modalidad del operario, lo que recupera adelantos anteriores y el servicio del periodo."""
+    ops, rec = repo.operarios_modalidad(conn, [x['id'] for x in lineas]), repo.recuperos_por_operario(conn, doc)
+    for x in lineas:
+        x['modalidad'], x['recuperos'] = ops[x['id']]['modalidad'], rec.get(x['id'], CERO)
+        x['servicio'] = x['neto'] + x['adelantos'] + x['recuperos']
+
+
+def _tercero(conn, o: dict) -> str:
+    """El operario como tercero del núcleo: por su RUC si emite recibos por honorarios, si no por su DNI."""
+    tipo, campo = TIPO_DOC[o['modalidad']]
+    if not o[campo]:
+        raise ErrorNegocio(409, 'SIN_DOCUMENTO', f"registre el {campo.upper()} de {o['nombre']} (ficha {o['ficha']}): se paga y se contabiliza a su nombre")
+    t = repo.tercero_por_documento(conn, tipo, o[campo]) or repo.crear_tercero(conn, tipo, o[campo], o['nombre'], o['modalidad'] in ('planilla', 'domicilio'))
+    if o['tercero_id'] != t:
+        repo.ligar_tercero(conn, o['id'], t)
+    return t
+
+
+def _centro(conn, fecha: str) -> str | None:
+    if not eventos.habilitado(conn, 'contabilidad', fecha):
+        return None
+    c = (repo.parametros(conn) or {}).get('centro_costo')
+    if not c:
+        raise ErrorNegocio(409, 'SIN_CENTRO', 'registre en «Parámetros del taller» el centro de costo de los honorarios y recibos simples del destajo')
+    return c
+
+
+def _publicar_destajo(conn, doc: str, registro: str, hasta: str, lineas: list[dict]) -> None:
+    """Planillas recibe el destajo de los operarios de planilla y a domicilio; Tesorería, lo que hay que pagarles; Contabilidad, el
+    asiento del recibo simple (639101 contra 141201 y 469901). El recibo por honorarios se registra aparte, cuando el operario lo emite."""
+    usa = [m for m in ('planillas', 'tesoreria', 'contabilidad') if eventos.habilitado(conn, m, hasta)]
+    if not usa:
+        return
+    ops = repo.operarios_modalidad(conn, [x['id'] for x in lineas])
+    destajo, carteras, asiento, cc = [], [], [], None
+    s = lambda v: format(v, 'f')
+    for x in lineas:
+        o, mod = ops[x['id']], x['modalidad']
+        if mod == 'honorarios' or (mod == 'recibo_simple' and not {'contabilidad', 'tesoreria'} & set(usa)) \
+                or (mod in ('planilla', 'domicilio') and not {'planillas', 'tesoreria'} & set(usa)):
+            continue
+        t = _tercero(conn, o)
+        if mod in ('planilla', 'domicilio') and 'planillas' in usa:
+            destajo.append({'dni': o['dni'], 'nombre': o['nombre'], 'modalidad': mod, 'remuneracion': s(x['destajo'] + x['parte_modulo']),
+                            'defectos': s(x['destajo'] + x['parte_modulo'] - x['servicio'])})
+        if mod == 'recibo_simple':
+            cc = cc or _centro(conn, hasta)
+            por_pagar = max(x['neto'], CERO)
+            if cc:
+                asiento.append({'cc': cc, 'anexo': t, 'servicio': s(x['servicio']), 'aplicado': s(x['servicio'] - por_pagar), 'por_pagar': s(por_pagar)})
+        if x['neto'] > 0:
+            carteras.append({'lado': 'pagar', 'clase': 'destajo' if mod != 'recibo_simple' else 'recibo_simple', 'tercero_id': t, 'comprobante': registro,
+                             'fecha': hasta, 'moneda': 'PEN', 'total': s(x['neto']), 'signo': 1})
+    if not (destajo or carteras or asiento):
+        return
+    _, r = eventos.publicar(conn, 'confeccion.destajo', doc, {'destajo': destajo, 'carteras': carteras, 'lineas': asiento,
+                                                               'glosa': f'Planilla de destajo {registro}'}, hasta)
+    faltan = (r.get('planillas') or {}).get('sin_contrato')
+    if faltan:
+        raise ErrorNegocio(409, 'SIN_CONTRATO', f"{faltan[0]} no tiene contrato a destajo vigente en Planillas: regístrelo para cerrar la planilla de destajo")
+    if asiento and r.get('contabilidad', {}).get('asiento_id') is None:
+        raise ErrorNegocio(409, 'SIN_ASIENTO', 'el recibo simple del destajo no genera asiento con la plantilla vigente')
+
+
+class Suspension(Estricto):
+    anio: int = Field(ge=2020, le=2100)
+    constancia: str = Field(pattern=r'^[0-9]{1,20}$')
+
+
+@router.put('/operarios/{operario_id}/suspension')
+def fijar_suspension(d: Suspension, operario_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Constancia de suspensión de retenciones de 4.ª del año: con ella no se retiene el 8 % de sus recibos por honorarios."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        o = _no_existe(repo.operario(conn, operario_id), 'operario')
+        if o['modalidad'] != 'honorarios':
+            raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no emite recibos por honorarios")
+        repo.fijar_suspension(conn, operario_id, d.anio, d.constancia)
+        return repo.operario(conn, operario_id)
+
+
+class ReciboHonorarios(Estricto):
+    ficha: int = Field(ge=1, le=8999)
+    serie: str = Field(pattern=r'^E[0-9]{3}$')
+    numero: int = Field(ge=1, le=99_999_999)
+    fecha: date
+
+
+RETENCION_CUARTA, TOPE_RH = Decimal('0.08'), Decimal('1500.00')
+
+
+@router.post('/planillas/{planilla_id}/recibos', status_code=201)
+def registrar_recibo(d: ReciboHonorarios, planilla_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Recibo por honorarios que el operario emitió por su destajo de la planilla (D-130). Retiene el 8 % si el recibo supera
+    S/ 1,500 y no hay constancia de suspensión del año. Asiento: 639101 contra 401721, 141201 (lo ya entregado) y 424101."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        o = repo.operarios_por_ficha(conn, [d.ficha]).get(d.ficha)
+        if o is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario con la ficha {d.ficha}')
+        lp = _no_existe(repo.linea_planilla(conn, planilla_id, o['id']), f"{o['nombre']} en esa planilla")
+        if lp['modalidad'] != 'honorarios':
+            raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no cobró esa planilla con recibo por honorarios")
+        if lp['servicio'] <= 0:
+            raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no tiene servicio que facturar en la planilla {lp['registro']}")
+        if d.fecha.isoformat() < lp['hasta']:
+            raise ErrorNegocio(422, 'DATOS', f"el recibo es por el servicio hasta el {lp['hasta']}: su fecha no puede ser anterior")
+        if repo.recibo(conn, planilla_id, o['id']):
+            raise ErrorNegocio(409, 'DUPLICADO', f"ya se registró el recibo de {o['nombre']} por la planilla {lp['registro']}")
+        if repo.recibo_repetido(conn, o['id'], d.serie, d.numero):
+            raise ErrorNegocio(409, 'DUPLICADO', f"el recibo {d.serie}-{d.numero} de {o['nombre']} ya está registrado")
+        op = repo.operarios_modalidad(conn, [o['id']])[o['id']]
+        t = _tercero(conn, op)
+        servicio = lp['servicio']
+        retencion = (servicio * RETENCION_CUARTA).quantize(Decimal('0.01')) if servicio > TOPE_RH and not repo.suspendido(conn, o['id'], d.fecha.year) else CERO
+        por_pagar = max(max(lp['neto'], CERO) - retencion, CERO)
+        falta = max(retencion - max(lp['neto'], CERO), CERO)          # lo ya entregado excede lo que corresponde tras la retención
+        fecha = d.fecha.isoformat()
+        cc = _centro(conn, fecha)
+        doc, registro = repo.crear_documento(conn, 'RHD', fecha, t)
+        repo.crear_recibo(conn, {'planilla': planilla_id, 'operario': o['id'], 'documento': doc, 'serie': d.serie, 'numero': d.numero, 'fecha': fecha,
+                                 'importe': servicio, 'retencion': retencion})
+        if falta:
+            repo.crear_ajuste(conn, {'operario_id': o['id'], 'tipo': 'descuento', 'motivo': 'saldo', 'fecha': fecha, 'importe': falta,
+                                     'detalle': f'Retención de 4.ª del recibo {d.serie}-{d.numero} no cubierta'})
+        s = lambda v: format(v, 'f')
+        comprobante = f'RH {d.serie}-{d.numero}'
+        datos = {'lineas': [{'cc': cc, 'anexo': t, 'servicio': s(servicio), 'retencion': s(retencion), 'aplicado': s(servicio - retencion - por_pagar),
+                             'por_pagar': s(por_pagar)}] if cc else [],
+                 'cartera': {'lado': 'pagar', 'tercero_id': t, 'comprobante': comprobante, 'fecha': fecha, 'moneda': 'PEN', 'total': s(por_pagar), 'signo': 1,
+                             'honorarios': True} if por_pagar > 0 else None,
+                 'glosa': f"{comprobante} · {o['nombre']} · planilla {lp['registro']}"[:200]}
+        _, r = eventos.publicar(conn, 'confeccion.honorarios', doc, datos, fecha)
+        if cc and r.get('contabilidad', {}).get('asiento_id') is None:
+            raise ErrorNegocio(409, 'SIN_ASIENTO', 'el recibo por honorarios no genera asiento con la plantilla vigente')
+        return {**repo.recibo(conn, planilla_id, o['id']), 'por_pagar': por_pagar, 'asiento_id': r.get('contabilidad', {}).get('asiento_id')}
+
+
+@router.get('/planillas/{planilla_id}/recibos')
+def recibos_pendientes(planilla_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Operarios con recibo por honorarios de la planilla que aún no lo emiten: Tesorería no puede pagarles todavía."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        _no_existe(repo.planilla(conn, planilla_id), 'planilla')
+        return repo.honorarios_sin_recibo(conn, planilla_id)
+
+
+@router.get('/riesgo-laboral')
+def riesgo_laboral(hasta: date, token: str = Depends(token_actual)):
+    """Operarios con recibo por honorarios o recibo simple con asistencia o destajo en 3 o más meses seguidos (D-130): riesgo de que
+    SUNAFIL o SUNAT los considere dependientes. Costo estimado de pasarlos a planilla: EsSalud 9 % más 2 gratificaciones, CTS y
+    vacaciones del régimen general sobre el servicio del tramo (aprox. 9 % + 16.67 % + 9.72 % + 8.33 %)."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_planilla(conn)
+        factor = Decimal('0.4372')
+        return [{**r, 'costo_estimado': (r['servicio'] * factor).quantize(Decimal('0.01'))} for r in repo.riesgo_dependencia(conn, hasta.isoformat())]
 
 
 @router.get('/planillas')
@@ -899,8 +1074,16 @@ def registrar_ajuste(d: AjusteNuevo, token: str = Depends(token_actual)):
             raise ErrorNegocio(404, 'NO_EXISTE', f'no hay operario con la ficha {d.ficha}')
         if d.ficha not in {x['ficha'] for x in repo.operarios_destajo(conn).values()}:
             raise ErrorNegocio(422, 'DATOS', f"{o['nombre']} no trabaja a destajo: sus adelantos y descuentos van en la planilla general")
-        return repo.crear_ajuste(conn, {'operario_id': o['id'], 'tipo': d.tipo, 'motivo': d.motivo or 'adelanto', 'fecha': d.fecha.isoformat(),
-                                        'importe': d.importe, 'detalle': d.detalle})
+        fecha, doc = d.fecha.isoformat(), None
+        if d.tipo == 'adelanto' and eventos.habilitado(conn, 'tesoreria', fecha):
+            # D-130: el adelanto sale por Tesorería (cargo 141201 al pagarlo) y la planilla lo descuenta
+            t = _tercero(conn, repo.operarios_modalidad(conn, [o['id']])[o['id']])
+            doc, registro = repo.crear_documento(conn, 'ADC', fecha, t)
+            eventos.publicar(conn, 'confeccion.adelanto', doc, {'cartera': {'lado': 'pagar', 'clase': 'destajo', 'tercero_id': t, 'comprobante': registro,
+                                                                           'fecha': fecha, 'moneda': 'PEN', 'total': format(d.importe, 'f'), 'signo': 1},
+                                                               'glosa': f"Adelanto a {o['nombre']}"[:200]}, fecha, solo=('tesoreria',))
+        return repo.crear_ajuste(conn, {'operario_id': o['id'], 'tipo': d.tipo, 'motivo': d.motivo or 'adelanto', 'fecha': fecha,
+                                        'importe': d.importe, 'detalle': d.detalle, 'documento_id': doc})
 
 
 # ---- Bloque 4.3c: reposición de piezas (D-121) ----

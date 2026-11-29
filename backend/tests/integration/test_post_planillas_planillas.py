@@ -1,4 +1,4 @@
-from tests.integration.utils import planillas
+from tests.integration.utils import confeccion, planillas
 from tests.integration.utils.compras import lineas_asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
@@ -15,7 +15,7 @@ def test_cierra_la_planilla_del_mes_con_su_asiento_por_centro_y_trabajador(clien
     x = r.json()
     assert (r.status_code, {k: v for k, v in x.items() if k != 'lineas'}) == (201, {'id': x['id'], 'registro': 'PLA-1', 'periodo': '2026-11', 'fecha': '2026-11-30',
         'asiento_id': x['asiento_id'], 'totales': {'afecta': '5677.65', 'onp': '390.00', 'afp_aporte': '267.77', 'afp_prima': '36.68', 'afp_comision': '39.36',
-        'renta5': '0.00', 'adelantos': '300.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58'}})
+        'renta5': '0.00', 'adelantos': '300.00', 'destajo': '0.00', 'defectos': '0.00', 'a_cuenta': '0.00', 'por_retener': '0.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58'}})
     assert x['lineas'] == previa['lineas']
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '3000.00', '0.00', 'ADM'), ('621101', '2677.65', '0.00', 'PRO'), ('627101', '270.00', '0.00', 'ADM'),
         ('627101', '240.99', '0.00', 'PRO'), ('621401', '545.00', '0.00', 'ADM'), ('621401', '476.52', '0.00', 'PRO'), ('629101', '291.67', '0.00', 'ADM'),
@@ -86,3 +86,51 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/planillas/planillas', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_el_destajo_del_mes_es_remuneracion_y_lo_que_falta_retener_pasa_a_la_planilla_de_destajo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.contrato(url_admin_bd, e, '40000001', 'Ana', remuneracion='0', pago='destajo')
+    # semana del 16 al 21/11: S/ 14.70 de destajo, S/ 0.90 de defectos y S/ 1.00 que descontó el cliente; se le pagaron S/ 12.80
+    confeccion.con_cupones(cliente, url_admin_bd, e, t)
+    cliente.post('/api/confeccion/defectos', headers=cabecera(t), json={'codigo': '0001002013', 'cantidad': 3, 'defecto': 'costura_salida', 'accion': 'reproceso', 'fecha': '2026-11-20'})
+    cliente.post('/api/confeccion/ajustes', headers=cabecera(t), json={'ficha': 1, 'tipo': 'descuento', 'motivo': 'cliente', 'fecha': '2026-11-19', 'importe': '1.00', 'detalle': 'PO-4512'})
+    assert cliente.post('/api/confeccion/planillas', headers=cabecera(t), json={'desde': '2026-11-16', 'hasta': '2026-11-21'}).status_code == 201
+    r = cliente.post('/api/planillas/planillas', headers=cabecera(t), json={'periodo': '2026-11'})
+    x = r.json()
+    assert (r.status_code, x['lineas']) == (201, [{'contrato_id': k, 'numero_documento': '40000001', 'nombre': 'Ana', 'cargo': 'Operario', 'regimen': 'general',
+        'centro_costo': 'ADM', 'pension': 'ONP', 'afp': None, 'dias': '30.00', 'basica': '14.70', 'asignacion': '0.00', 'horas_extra': '0.00', 'otros_ingresos': '0.00',
+        'faltas': '0.00', 'afecta': '14.70', 'onp': '1.91', 'afp_aporte': '0.00', 'afp_prima': '0.00', 'afp_comision': '0.00', 'renta5': '0.00', 'adelantos': '0.00',
+        'destajo': '14.70', 'defectos': '1.90', 'a_cuenta': '12.80', 'por_retener': '1.91', 'neto': '0.00', 'essalud': '110.70', 'sis': '0.00', 'gratificacion': '2.45',
+        'bonificacion': '0.22', 'cts': '1.43', 'vacaciones': '1.23'}])
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, t.nombre FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
+                                     LEFT JOIN tercero t ON t.id = l.anexo_id WHERE l.asiento_id = %s AND c.codigo IN ('141201', '759901', '411101') ORDER BY l.orden""",
+                    (x['asiento_id'],)) == [('141201', '0.00', '12.80', 'Ana'), ('759901', '0.00', '1.90', None), ('141201', '1.91', '0.00', 'Ana')]
+    assert ejecutar(url_admin_bd, "SELECT tipo, motivo, fecha::text, importe::text, planilla_id FROM conf_ajuste WHERE empresa_id = %s", (e['id'],)) == [
+        ('descuento', 'cliente', '2026-11-19', '1.00', ejecutar(url_admin_bd, 'SELECT documento_id FROM conf_planilla WHERE empresa_id = %s', (e['id'],))[0][0]),
+        ('descuento', 'planilla', '2026-12-01', '1.91', None)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM tes_documento WHERE empresa_id = %s AND clase = 'remuneracion'", (e['id'],)) == [(0,)]
+
+
+def test_el_neto_de_cada_trabajador_queda_por_pagar_en_tesoreria(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '3000.00')
+    planillas.contrato(url_admin_bd, e, '42345678', 'Luis Quispe', '2500.00')
+    cliente.post('/api/planillas/planillas', headers=cabecera(token(cliente, e['admin'])), json={'periodo': '2026-11'})
+    assert ejecutar(url_admin_bd, """SELECT d.clase, d.comprobante, d.fecha::text, d.total::text, t.nombre, x.serie || '-' || x.numero FROM tes_documento d
+                                     JOIN tercero t ON t.id = d.tercero_id JOIN documento x ON x.id = d.documento_id WHERE d.empresa_id = %s ORDER BY t.nombre""",
+                    (e['id'],)) == [('remuneracion', 'Planilla 2026-11', '2026-11-30', '2610.00', 'Ana Torres', 'PLA-1'),
+                                    ('remuneracion', 'Planilla 2026-11', '2026-11-30', '2175.00', 'Luis Quispe', 'PLA-1')]
+
+
+def test_contrato_a_domicilio_espera_sus_porcentajes(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', remuneracion='0', pago='domicilio')
+    r = cliente.post('/api/planillas/planillas', headers=cabecera(token(cliente, e['admin'])), json={'periodo': '2026-11'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'PENDIENTE', 'mensaje': 'Ana Torres trabaja a domicilio: su cálculo espera los porcentajes de sus beneficios (P-72)'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_planilla WHERE empresa_id = %s', (e['id'],)) == [(0,)]

@@ -35,7 +35,7 @@ def crear_afp(conn: Connection, d: dict) -> None:
 
 
 CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_documento, t.numero_documento, t.nombre, k.regimen, k.cargo, c.codigo AS centro_costo,
-                     k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese
+                     k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese
               FROM pla_contrato k JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
 
@@ -75,9 +75,9 @@ def centro_destino(conn: Connection, codigo: str) -> str | None:
 
 
 def crear_contrato(conn: Connection, d: dict) -> str:
-    return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, remuneracion, asignacion_familiar, pension, afp,
+    return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, asignacion_familiar, pension, afp,
                                                     comision, cuspp, salud, ingreso)
-                          VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :remuneracion, :asignacion_familiar,
+                          VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :pago, :remuneracion, :asignacion_familiar,
                                   :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date)) RETURNING id::text""", **d)
 
 
@@ -123,14 +123,15 @@ def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
 
 
 CAMPOS = ('dias', 'basica', 'asignacion', 'horas_extra', 'otros_ingresos', 'faltas', 'afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5',
-          'adelantos', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+          'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
 
 
 def registrar_linea(conn: Connection, doc: str, contrato_id: str, x: dict) -> None:
     valor(conn, """INSERT INTO pla_planilla_linea (empresa_id, planilla_id, contrato_id, dias, basica, asignacion, horas_extra, otros_ingresos, faltas, afecta, onp,
-                                                   afp_aporte, afp_prima, afp_comision, renta5, adelantos, neto, essalud, sis, gratificacion, bonificacion, cts, vacaciones)
+                                                   afp_aporte, afp_prima, afp_comision, renta5, adelantos, destajo, defectos, a_cuenta, por_retener, neto, essalud, sis,
+                                                   gratificacion, bonificacion, cts, vacaciones)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:k AS uuid), :dias, :basica, :asignacion, :horas_extra, :otros_ingresos, :faltas, :afecta, :onp,
-                           :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones)
+                           :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :destajo, :defectos, :a_cuenta, :por_retener, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones)
                    RETURNING contrato_id""", doc=doc, k=contrato_id, **{c: x[c] for c in CAMPOS})
 
 
@@ -150,7 +151,7 @@ def planilla(conn: Connection, i: str) -> dict | None:
 def lineas(conn: Connection, i: str) -> list[dict]:
     return filas(conn, """SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, k.cargo, k.regimen, c.codigo AS centro_costo, k.pension,
                                  k.afp, l.dias, l.basica, l.asignacion, l.horas_extra, l.otros_ingresos, l.faltas, l.afecta, l.onp, l.afp_aporte, l.afp_prima,
-                                 l.afp_comision, l.renta5, l.adelantos, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones
+                                 l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones
                           FROM pla_planilla_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                           JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id
@@ -159,3 +160,9 @@ def lineas(conn: Connection, i: str) -> list[dict]:
 
 def empresa(conn: Connection) -> dict:
     return fila(conn, 'SELECT razon_social, ruc FROM empresa WHERE id = app_empresa_id()')
+
+
+def destajo_del_mes(conn: Connection, periodo: str) -> dict[str, dict]:
+    """Por contrato: el destajo (remuneración) y los descuentos por defectos que trajeron las planillas de destajo del mes (D-130)."""
+    return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, sum(remuneracion) AS remuneracion, sum(defectos) AS defectos
+                                                        FROM pla_destajo WHERE periodo = :p GROUP BY 1""", p=periodo)}

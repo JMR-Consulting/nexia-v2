@@ -41,7 +41,7 @@ class CuentaNueva(Estricto):
 
 class Movimiento(Estricto):
     cuenta_id: str = Field(pattern=UUID_RE)
-    documento_id: str = Field(pattern=UUID_RE)              # comprobante que se cancela
+    documento_id: str = Field(pattern=UUID_RE)              # fila de la cartera que se cancela: el comprobante o el trabajador del documento (D-130)
     fecha: date
     importe: Decimal = Field(ge=0, **IMPORTE)               # lo que entra o sale de la cuenta, en la moneda del comprobante
     retencion: Decimal | None = Field(default=None, gt=0, **IMPORTE)
@@ -107,6 +107,8 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
         raise ErrorNegocio(404, 'NO_EXISTE', 'cuenta de caja o banco inexistente o inactiva')
     if c['tipo'] == 'detracciones':
         raise ErrorNegocio(422, 'DATOS', 'la cuenta de detracciones no recibe cobros ni paga comprobantes: la detracción del cliente se indica en el cobro')
+    if doc['clase'] != 'comprobante' and (detraccion or d.retencion or concepto != 'cancelacion'):
+        raise ErrorNegocio(422, 'DATOS', 'el pago al personal no lleva detracción ni retención: las retenciones ya están en la planilla o en el recibo')
     if c['moneda'] != doc['moneda']:
         raise ErrorNegocio(422, 'DATOS', f"el comprobante es en {doc['moneda']} y la cuenta {c['codigo']} en {c['moneda']}")
     if (doc['moneda'] != 'PEN') != (d.tipo_cambio is not None):
@@ -136,9 +138,11 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
     s = lambda v: format(v, 'f') if v else None
     datos = {k: v for k, v in {'banco': s(d.importe), 'cuenta_banco': c['cuenta_contable'], 'detraccion': s(detraccion),
                                'cuenta_detraccion': bn['cuenta_contable'] if bn else None, 'retencion': s(d.retencion),
-                               'cancelado': s(total), 'documento_cancelado': d.documento_id}.items() if v is not None}
+                               'cancelado': s(total), 'documento_cancelado': doc['documento_id']}.items() if v is not None}
     nombre = {'cobro': 'Cobro', 'pago': 'Pago'}[tipo] + (' de la detracción' if concepto == 'detraccion' else '')
-    evento = 'tesoreria.cobro' if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else 'tesoreria.pago')
+    evento = 'tesoreria.cobro' if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else {
+        'comprobante': 'tesoreria.pago', 'remuneracion': 'tesoreria.pago_remuneracion', 'destajo': 'tesoreria.pago_destajo',
+        'recibo_simple': 'tesoreria.pago_recibo'}[doc['clase']])
     _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())
     if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
         raise ErrorNegocio(409, 'SIN_ASIENTO', f'el {tipo} no genera asiento con la plantilla vigente')
