@@ -1,0 +1,128 @@
+// Tesorería mínima (bloque 3.7, D-127): caja y bancos, cartera por cobrar y por pagar, cobros y pagos que cancelan un comprobante.
+import { useState } from 'react'
+import { api, hoyLocal, soles } from './api.js'
+import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
+
+const mon = (m, v) => `${m === 'PEN' ? 'S/' : 'US$'} ${soles(v)}`
+const TIPO = { caja: 'Caja', banco: 'Banco', detracciones: 'Detracciones (Banco de la Nación)' }
+
+export function CajaBancos() {
+  const { datos, error, cargar } = useDatos('/tesoreria/cuentas', null, [])
+  const [nueva, setNueva] = useState(null)
+  const [err, setErr] = useState(null)
+  const [mes, setMes] = useState(hoyLocal().slice(0, 7))
+  const [cuenta, setCuenta] = useState('')
+  const fin = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0).getDate()
+  const movs = useDatos('/tesoreria/movimientos', { desde: `${mes}-01`, hasta: `${mes}-${fin}`, ...(cuenta ? { cuenta_id: cuenta } : {}) }, [mes, cuenta])
+  const crear = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      await api('/tesoreria/cuentas', { metodo: 'POST', cuerpo: { codigo: nueva.codigo, nombre: nueva.nombre, tipo: nueva.tipo, moneda: nueva.moneda, saldo_inicial: nueva.saldo_inicial || '0.00',
+        fecha_inicial: nueva.fecha_inicial, ...(nueva.cuenta_contable ? { cuenta_contable: nueva.cuenta_contable } : {}), ...(nueva.numero ? { numero: nueva.numero } : {}) } })
+      setNueva(null); cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Caja y bancos" descripcion="Cuentas de caja, bancos y la cuenta de detracciones del Banco de la Nación, con su saldo según los cobros y pagos registrados. La cuenta contable es la que usa el asiento (104101, 101101, 107101…).">
+        {!nueva && <button onClick={() => setNueva({ codigo: '', nombre: '', tipo: 'banco', moneda: 'PEN', cuenta_contable: '', numero: '', saldo_inicial: '', fecha_inicial: hoyLocal() })}>+ Nueva cuenta</button>}
+      </Encabezado>
+      <Error error={err || error} />
+      {nueva && <form className="tarjeta" onSubmit={crear}>
+        <div className="fila">
+          <label style={{ maxWidth: 140 }}>Código<input required value={nueva.codigo} placeholder="BCP" onChange={(e) => setNueva({ ...nueva, codigo: e.target.value.toUpperCase() })} /></label>
+          <label style={{ flex: 3 }}>Nombre<input required value={nueva.nombre} placeholder="BCP cuenta corriente soles" onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} /></label>
+          <label>Tipo<select value={nueva.tipo} onChange={(e) => setNueva({ ...nueva, tipo: e.target.value, moneda: e.target.value === 'detracciones' ? 'PEN' : nueva.moneda })}>
+            {Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label style={{ maxWidth: 120 }}>Moneda<select value={nueva.moneda} disabled={nueva.tipo === 'detracciones'} onChange={(e) => setNueva({ ...nueva, moneda: e.target.value })}>
+            <option value="PEN">Soles</option><option value="USD">Dólares</option></select></label></div>
+        <div className="fila">
+          <label>Número de cuenta<input value={nueva.numero} onChange={(e) => setNueva({ ...nueva, numero: e.target.value })} /></label>
+          <label style={{ maxWidth: 160 }}>Cuenta contable<input value={nueva.cuenta_contable} placeholder="104101" onChange={(e) => setNueva({ ...nueva, cuenta_contable: e.target.value })} /></label>
+          <label style={{ maxWidth: 160 }}>Saldo inicial<input value={nueva.saldo_inicial} placeholder="0.00" onChange={(e) => setNueva({ ...nueva, saldo_inicial: e.target.value })} /></label>
+          <label style={{ maxWidth: 190 }}>Al<input type="date" value={nueva.fecha_inicial} onChange={(e) => setNueva({ ...nueva, fecha_inicial: e.target.value })} /></label>
+          <button>Guardar</button><button type="button" className="secundario" onClick={() => setNueva(null)}>Cancelar</button></div>
+      </form>}
+      {datos && <div className="grilla">{datos.map((c) => <Indicador key={c.id} valor={mon(c.moneda, c.saldo)} rotulo={`${c.codigo} · ${TIPO[c.tipo]}`} />)}</div>}
+      <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'tipo', titulo: 'Tipo', ver: (c) => TIPO[c.tipo] },
+        { campo: 'numero', titulo: 'N.° de cuenta' }, { campo: 'cuenta_contable', titulo: 'Cuenta contable' },
+        { campo: 'saldo_inicial', titulo: 'Saldo inicial', num: true, ver: (c) => mon(c.moneda, c.saldo_inicial) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (c) => <b>{mon(c.moneda, c.saldo)}</b> }]} />
+      <h3>Movimientos</h3>
+      <div className="tarjeta"><div className="fila">
+        <label style={{ maxWidth: 200 }}>Mes<input type="month" value={mes} onChange={(e) => setMes(e.target.value)} /></label>
+        <label style={{ maxWidth: 320 }}>Cuenta<select value={cuenta} onChange={(e) => setCuenta(e.target.value)}><option value="">Todas</option>
+          {(datos || []).map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select></label></div></div>
+      <Error error={movs.error} />
+      <Tabla filas={movs.datos} columnas={[{ campo: 'registro', titulo: 'Registro' }, { campo: 'fecha', titulo: 'Fecha', ver: (m) => <span style={{ whiteSpace: 'nowrap' }}>{m.fecha}</span> }, { campo: 'cuenta', titulo: 'Cuenta' },
+        { campo: 'tipo', titulo: 'Movimiento', ver: (m) => (m.tipo === 'cobro' ? 'Cobro' : m.concepto === 'detraccion' ? 'Detracción' : 'Pago') },
+        { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'tercero', titulo: 'Tercero' },
+        { campo: 'moneda', titulo: 'Mon.' }, { campo: 'importe', titulo: 'Entra', num: true, ver: (m) => (m.tipo === 'cobro' ? soles(m.importe) : '') },
+        { campo: 'salida', titulo: 'Sale', num: true, ver: (m) => (m.tipo === 'pago' ? soles(m.importe) : '') },
+        { campo: 'detraccion', titulo: 'Detracción', num: true, ver: (m) => (m.detraccion ? soles(m.detraccion) : '') },
+        { campo: 'retencion', titulo: 'Retención', num: true, ver: (m) => (m.retencion ? soles(m.retencion) : '') }, { campo: 'operacion', titulo: 'Operación' }]} />
+    </>
+  )
+}
+
+export function Cartera({ lado }) {
+  const cobrar = lado === 'cobrar'
+  const { datos, error, cargar } = useDatos('/tesoreria/cartera', { lado }, [lado])
+  const cuentas = useDatos('/tesoreria/cuentas', null, []).datos || []
+  const [sel, setSel] = useState(null)
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const [aviso, setAviso] = useState(null)
+  const elegir = (d) => {
+    setErr(null); setAviso(null); setSel(d)
+    const det = cobrar && d.detraccion_pendiente ? d.detraccion_pendiente : ''
+    setF({ cuenta_id: '', fecha: hoyLocal(), concepto: 'cancelacion', importe: (Number(d.saldo) - Number(det || 0)).toFixed(2), detraccion: det, retencion: '', tipo_cambio: '', operacion: '' })
+  }
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      const r = await api(cobrar ? '/tesoreria/cobros' : '/tesoreria/pagos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, documento_id: sel.documento_id, fecha: f.fecha, importe: f.importe,
+        ...(cobrar && f.detraccion ? { detraccion: f.detraccion } : {}), ...(!cobrar ? { concepto: f.concepto } : {}), ...(f.retencion ? { retencion: f.retencion } : {}),
+        ...(sel.moneda !== 'PEN' ? { tipo_cambio: f.tipo_cambio } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
+      setAviso(`${r.registro} registrado: saldo de ${sel.comprobante} ${mon(sel.moneda, r.documento.saldo)}`); setSel(null); setF(null); cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const total = (datos || []).reduce((s, d) => s + (d.moneda === 'PEN' ? Number(d.saldo) : 0), 0)
+  const vencido = (datos || []).filter((d) => d.vencimiento && d.vencimiento < hoyLocal()).reduce((s, d) => s + (d.moneda === 'PEN' ? Number(d.saldo) : 0), 0)
+  const deCuenta = cuentas.filter((c) => c.activa && c.tipo !== 'detracciones' && (!sel || c.moneda === sel.moneda))
+  return (
+    <>
+      <Encabezado titulo={cobrar ? 'Por cobrar' : 'Por pagar'} descripcion={cobrar
+        ? 'Comprobantes de venta con saldo, ya descontadas sus notas de crédito. Al cobrar indique lo que entró al banco, la detracción que el cliente depositó en su cuenta del Banco de la Nación y la retención del IGV que le hizo.'
+        : 'Comprobantes de compra con saldo (del recibo por honorarios, el neto de la retención). La detracción se paga aparte, depositándola en la cuenta del proveedor en el Banco de la Nación, en soles enteros.'} />
+      <Error error={error} />
+      {aviso && <div className="ok">{aviso}</div>}
+      <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Comprobantes con saldo" /><Indicador valor={`S/ ${soles(total)}`} rotulo={cobrar ? 'Por cobrar en soles' : 'Por pagar en soles'} />
+        <Indicador valor={`S/ ${soles(vencido)}`} rotulo="Vencido" tono={vencido > 0 ? 'alerta' : undefined} /></div>
+      <Tabla filas={datos} alClic={elegir} columnas={[{ campo: 'comprobante', titulo: 'Comprobante', ver: (d) => <b>{d.comprobante}</b> }, { campo: 'tercero', titulo: cobrar ? 'Cliente' : 'Proveedor' },
+        { campo: 'fecha', titulo: 'Emisión' }, { campo: 'vencimiento', titulo: 'Vence', ver: (d) => (d.vencimiento ? <span className={d.vencimiento < hoyLocal() ? 'texto-alerta' : ''}>{d.vencimiento}</span> : '—') },
+        { campo: 'total', titulo: 'Total', num: true, ver: (d) => mon(d.moneda, d.total) }, { campo: 'notas', titulo: 'Notas', num: true, ver: (d) => (Number(d.notas) ? soles(d.notas) : '') },
+        { campo: 'cancelado', titulo: cobrar ? 'Cobrado' : 'Pagado', num: true, ver: (d) => (Number(d.cancelado) ? soles(d.cancelado) : '') },
+        { campo: 'saldo', titulo: 'Saldo', num: true, ver: (d) => <b>{mon(d.moneda, d.saldo)}</b> },
+        { campo: 'detraccion_pendiente', titulo: 'Detracción pendiente', num: true, ver: (d) => (d.detraccion_pendiente && Number(d.detraccion_pendiente) ? `S/ ${soles(d.detraccion_pendiente)}` : '') }]} />
+      {sel && f && <form className="tarjeta" onSubmit={registrar}>
+        <h3 className="titulo-bloque" style={{ marginTop: 0 }}>{cobrar ? 'Cobro' : 'Pago'} de {sel.comprobante} · {sel.tercero} · saldo {mon(sel.moneda, sel.saldo)}</h3>
+        <Error error={err} />
+        <div className="fila">
+          {!cobrar && <label style={{ minWidth: 230 }}>Concepto<select value={f.concepto} onChange={(e) => {
+            const det = e.target.value === 'detraccion'
+            setF({ ...f, concepto: e.target.value, importe: det ? String(Math.round(Number(sel.detraccion_pendiente || 0))) : (Number(sel.saldo) - Number(sel.detraccion_pendiente || 0)).toFixed(2) })
+          }}><option value="cancelacion">Pago del comprobante</option>{sel.detraccion_pendiente && Number(sel.detraccion_pendiente) > 0 && <option value="detraccion">Depósito de la detracción</option>}</select></label>}
+          <label style={{ minWidth: 240 }}>{cobrar ? 'Entra a' : 'Sale de'}<select required value={f.cuenta_id} onChange={(e) => setF({ ...f, cuenta_id: e.target.value })}>
+            <option value="">{deCuenta.length ? 'Elija la cuenta' : `No hay cuentas en ${sel.moneda}`}</option>{deCuenta.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre}</option>)}</select></label>
+          <label style={{ maxWidth: 190 }}>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <label style={{ maxWidth: 160 }}>Importe<input required value={f.importe} onChange={(e) => setF({ ...f, importe: e.target.value })} /></label></div>
+        <div className="fila">
+          {cobrar && <label style={{ maxWidth: 200 }}>Detracción depositada<input value={f.detraccion} placeholder="0.00" onChange={(e) => setF({ ...f, detraccion: e.target.value })} /></label>}
+          <label style={{ maxWidth: 200 }}>Retención del IGV<input value={f.retencion} placeholder="0.00" onChange={(e) => setF({ ...f, retencion: e.target.value })} /></label>
+          {sel.moneda !== 'PEN' && <label style={{ maxWidth: 160 }}>Tipo de cambio<input required value={f.tipo_cambio} onChange={(e) => setF({ ...f, tipo_cambio: e.target.value })} /></label>}
+          <label style={{ maxWidth: 220 }}>N.° de operación o constancia<input value={f.operacion} onChange={(e) => setF({ ...f, operacion: e.target.value })} /></label>
+          <button>Registrar</button><button type="button" className="secundario" onClick={() => { setSel(null); setF(null) }}>Cancelar</button></div>
+      </form>}
+    </>
+  )
+}

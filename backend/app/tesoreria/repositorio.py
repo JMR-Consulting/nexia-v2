@@ -1,0 +1,93 @@
+"""Tesorería (D-127): SQL de las cuentas de caja y bancos, la cartera y los cobros y pagos. Solo tablas del módulo, documentos y terceros."""
+from sqlalchemy.engine import Connection
+
+from app.db import fila, filas, valor
+
+
+def exigir_permiso(conn: Connection, permiso: str) -> None:
+    valor(conn, 'SELECT _exigir_permiso(:p)', p=permiso)
+
+
+CUENTA = """SELECT c.id::text AS id, c.codigo, c.nombre, c.tipo, c.moneda, c.cuenta_contable, c.numero, c.saldo_inicial, c.fecha_inicial::text AS fecha_inicial, c.activa,
+                   (c.saldo_inicial + coalesce((SELECT sum(CASE m.tipo WHEN 'cobro' THEN m.importe ELSE -m.importe END) FROM tes_movimiento m
+                                                WHERE m.empresa_id = c.empresa_id AND m.cuenta_id = c.id), 0)
+                    + CASE WHEN c.tipo = 'detracciones' THEN coalesce((SELECT sum(m.detraccion) FROM tes_movimiento m WHERE m.empresa_id = c.empresa_id
+                                                                         AND m.detraccion IS NOT NULL), 0) ELSE 0 END)::numeric(14,2) AS saldo
+            FROM tes_cuenta c"""
+
+
+def cuentas(conn: Connection) -> list[dict]:
+    return filas(conn, CUENTA + ' ORDER BY c.codigo')
+
+
+def cuenta(conn: Connection, i: str) -> dict | None:
+    return fila(conn, CUENTA + ' WHERE c.id = CAST(:i AS uuid)', i=i)
+
+
+def cuenta_detracciones(conn: Connection) -> str | None:
+    return valor(conn, "SELECT id::text FROM tes_cuenta WHERE tipo = 'detracciones' AND activa ORDER BY codigo LIMIT 1")
+
+
+def crear_cuenta(conn: Connection, d: dict) -> str:
+    return valor(conn, """INSERT INTO tes_cuenta (empresa_id, codigo, nombre, tipo, moneda, cuenta_contable, numero, saldo_inicial, fecha_inicial)
+                          VALUES (app_empresa_id(), :codigo, :nombre, :tipo, :moneda, :cuenta_contable, :numero, :saldo_inicial, CAST(:fecha_inicial AS date))
+                          RETURNING id::text""", **d)
+
+
+CARTERA = """WITH n AS (SELECT referencia_id, sum(signo * total) AS notas FROM tes_documento WHERE referencia_id IS NOT NULL GROUP BY referencia_id),
+                  m AS (SELECT cancelado_id, sum(importe + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado,
+                               coalesce(sum(coalesce(detraccion, 0) * coalesce(tipo_cambio, 1)) FILTER (WHERE tipo = 'cobro'), 0)
+                               + coalesce(sum(importe * coalesce(tipo_cambio, 1)) FILTER (WHERE concepto = 'detraccion'), 0) AS detraccion_pagada
+                        FROM tes_movimiento GROUP BY cancelado_id)
+             SELECT d.documento_id::text AS documento_id, d.lado, d.comprobante, d.tipo_evento, t.id::text AS tercero_id, t.numero_documento AS tercero_documento,
+                    t.nombre AS tercero, d.fecha::text AS fecha, d.vencimiento::text AS vencimiento, d.moneda, d.signo, d.total, coalesce(n.notas, 0)::numeric(14,2) AS notas,
+                    coalesce(m.cancelado, 0)::numeric(14,2) AS cancelado, (d.total + coalesce(n.notas, 0) - coalesce(m.cancelado, 0))::numeric(14,2) AS saldo,
+                    d.detraccion, CASE WHEN d.detraccion IS NOT NULL THEN greatest(d.detraccion - coalesce(m.detraccion_pagada, 0), 0)::numeric(14,2) END AS detraccion_pendiente,
+                    d.honorarios
+             FROM tes_documento d JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id
+             LEFT JOIN n ON n.referencia_id = d.documento_id LEFT JOIN m ON m.cancelado_id = d.documento_id"""
+
+
+def cartera(conn: Connection, lado: str, pendientes: bool) -> list[dict]:
+    return filas(conn, 'SELECT * FROM (' + CARTERA + """ WHERE d.lado = :l AND d.signo = 1) x
+                        WHERE NOT CAST(:p AS boolean) OR x.saldo <> 0 ORDER BY coalesce(x.vencimiento, x.fecha), x.comprobante""", l=lado, p=pendientes)
+
+
+def documento(conn: Connection, i: str) -> dict | None:
+    return fila(conn, CARTERA + ' WHERE d.documento_id = CAST(:i AS uuid)', i=i)
+
+
+def bloquear(conn: Connection, i: str) -> None:
+    valor(conn, 'SELECT 1 FROM tes_documento WHERE documento_id = CAST(:i AS uuid) FOR UPDATE', i=i)
+
+
+MOVIMIENTO = """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.tipo, m.concepto, c.codigo AS cuenta, m.fecha::text AS fecha,
+                       d.comprobante, t.nombre AS tercero, d.moneda, m.importe, m.detraccion, m.retencion, m.tipo_cambio, m.operacion
+                FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
+                JOIN tes_cuenta c ON c.empresa_id = m.empresa_id AND c.id = m.cuenta_id
+                JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.documento_id = m.cancelado_id
+                JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id"""
+
+
+def movimientos_documento(conn: Connection, i: str) -> list[dict]:
+    return filas(conn, MOVIMIENTO + ' WHERE m.cancelado_id = CAST(:i AS uuid) ORDER BY m.fecha, x.numero', i=i)
+
+
+def movimientos(conn: Connection, cuenta_id: str | None, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, MOVIMIENTO + """ WHERE m.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) AND (CAST(:c AS uuid) IS NULL OR m.cuenta_id = CAST(:c AS uuid))
+                                        ORDER BY m.fecha, x.numero""", c=cuenta_id, d=desde, h=hasta)
+
+
+def crear_movimiento(conn: Connection, codigo: str, doc: dict, d: dict) -> str:
+    i = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tipo_cambio, tercero_id)
+                       SELECT app_empresa_id(), id, CAST(:f AS date), :m, :tc, CAST(:t AS uuid) FROM tipo_documento WHERE codigo = :c RETURNING id::text""",
+              f=d['fecha'], m=doc['moneda'], tc=d['tipo_cambio'], t=doc['tercero_id'], c=codigo)
+    valor(conn, 'SELECT documento_transicionar(CAST(:d AS uuid), \'confirmado\', :c)', d=i, c=codigo)
+    valor(conn, """INSERT INTO tes_movimiento (empresa_id, documento_id, tipo, concepto, cuenta_id, cancelado_id, fecha, importe, detraccion, retencion, tipo_cambio, operacion)
+                   VALUES (app_empresa_id(), CAST(:i AS uuid), :tipo, :concepto, CAST(:cuenta_id AS uuid), CAST(:cancelado AS uuid), CAST(:fecha AS date), :importe,
+                           :detraccion, :retencion, :tipo_cambio, :operacion) RETURNING documento_id""", i=i, cancelado=doc['documento_id'], **d)
+    return i
+
+
+def movimiento(conn: Connection, i: str) -> dict | None:
+    return fila(conn, MOVIMIENTO + ' WHERE m.documento_id = CAST(:i AS uuid)', i=i)

@@ -18,6 +18,7 @@ from app.ventas.router import router as ventas
 import app.almacenes.consumidor  # noqa: F401,E402  (Almacenes registra el kárdex de los eventos)
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
 import app.costos.consumidor  # noqa: F401,E402  (Costos acumula lo imputado a órdenes y proyectos)
+import app.tesoreria.consumidor  # noqa: F401,E402  (Tesorería arma la cartera por cobrar y por pagar)
 from app.almacenes.router import router as almacenes
 from app.costos.router import router as costos
 from app.confeccion.router import router as confeccion
@@ -27,6 +28,7 @@ from app.nucleo.sire_router import router as sire
 from app.plataforma.router import router as plataforma
 from app.seguridad.roles_router import router as roles
 from app.seguridad.router import router as seguridad
+from app.tesoreria.router import router as tesoreria
 
 VERSION = '2.0.0-fase2.1'
 ENCODERS_BY_TYPE[Decimal] = lambda d: format(d, 'f')   # importes como texto exacto, nunca float
@@ -52,7 +54,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, sire):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, sire):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

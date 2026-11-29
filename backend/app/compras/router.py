@@ -90,7 +90,12 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
                'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))}
               for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]
-    datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200]}
+    datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200],
+             # D-127: lo que Tesorería necesita para la cartera por pagar; del recibo por honorarios se paga el neto de la retención
+             'cartera': {'lado': 'pagar', 'tercero_id': c['proveedor_id'], 'comprobante': f"{c['serie']}-{c['numero']}", 'fecha': c['fecha_emision'],
+                         'vencimiento': c['fecha_vencimiento'], 'moneda': c['moneda'], 'total': format(c['total'] - (c['retencion_cuarta'] or 0), 'f'),
+                         'signo': -1 if tipo == '07' else 1, 'honorarios': tipo == '02',
+                         'detraccion': format(c['detraccion_importe'], 'f') if c['detraccion_importe'] else None, 'referencia_id': c['referencia_id']}}
     _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, c['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:

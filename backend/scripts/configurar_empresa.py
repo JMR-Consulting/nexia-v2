@@ -157,6 +157,22 @@ PLANTILLAS_COSTEO = {
     'costos.distribucion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
                             _C('cargo', 'baja', '925101'), _C('abono', 'baja', '791101')],
 }
+# D-127 (contrato de Compras y Ventas v0.2 §4.3, validado por Pablo, P-55): cobros y pagos que cancelan un comprobante a su valor en
+# libros; la caja o el banco y la cuenta de detracciones (107101) son las cuentas contables que publica Tesorería (cuenta_banco,
+# cuenta_detraccion); la diferencia de cambio cuadra el asiento.
+def _T(lado, regla, dato, fija=None, importe='dato', hecho='dato'):
+    return (lado, regla, fija, importe, hecho, dato, None, None, None)
+
+
+_DIFERENCIA = [_T('cargo', 'fija', None, '676101', 'diferencia', 'calculo'), _T('abono', 'fija', None, '776101', 'diferencia', 'calculo')]
+PLANTILLAS_TESORERIA = {
+    'tesoreria.cobro': [_T('cargo', 'cuenta_dato', 'banco'), _T('cargo', 'cuenta_dato', 'detraccion'), _T('cargo', 'fija', 'retencion', '401141'),
+                        _T('abono', 'fija', 'cancelado', '121201', 'valor_libros')] + _DIFERENCIA,
+    'tesoreria.pago': [_T('cargo', 'fija', 'cancelado', '421201', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco'),
+                       _T('abono', 'fija', 'retencion', '401141')] + _DIFERENCIA,
+    'tesoreria.pago_honorarios': [_T('cargo', 'fija', 'cancelado', '424101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,
+}
+TIPOS_TESORERIA = ('COB', 'PAG')
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
@@ -215,20 +231,21 @@ def completar(conn, e):
                    ('contador', 'almacenes.movimiento.registrar'), ('contador', 'costos.objeto.administrar'),
                    ('administrador', 'confeccion.maestro.administrar'), ('contador', 'confeccion.orden.registrar'),
                    ('contador', 'confeccion.produccion.registrar'), ('jefe_taller', 'confeccion.orden.registrar'),
-                   ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar')):
+                   ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar'),
+                   ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

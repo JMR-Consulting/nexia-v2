@@ -29,7 +29,7 @@ export function Tabla({ columnas, filas, alClic, total }) {
   if (!filas) return null
   if (!filas.length) return <div className="vacio">Sin registros</div>
   return (
-    <table>
+    <div className="tabla"><table>
       <thead><tr>{columnas.map((c) => <th key={c.campo} className={c.num ? 'n' : ''}>{c.titulo}</th>)}</tr></thead>
       <tbody>
         {filas.map((f, i) => (
@@ -39,7 +39,7 @@ export function Tabla({ columnas, filas, alClic, total }) {
         ))}
         {total && <tr className="total">{columnas.map((c) => <td key={c.campo} className={c.num ? 'n' : ''}>{total[c.campo] ?? ''}</td>)}</tr>}
       </tbody>
-    </table>
+    </table></div>
   )
 }
 

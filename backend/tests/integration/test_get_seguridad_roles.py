@@ -14,7 +14,7 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
          'permisos': ['almacenes.movimiento.registrar', 'compras.comprobante.registrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                       'contabilidad.periodo.cerrar', 'costos.objeto.administrar', 'costos.periodo.cerrar', 'documentos.documento.confirmar',
-                      'ventas.comprobante.registrar']},
+                      'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'ventas.comprobante.registrar']},
         {'id': ids['digitador'], 'codigo': 'digitador', 'usuarios': 0, 'permisos': ['confeccion.produccion.registrar']},
         {'id': ids['jefe_taller'], 'codigo': 'jefe_taller', 'usuarios': 0, 'permisos': ['confeccion.orden.registrar', 'confeccion.produccion.registrar']},
         {'id': ids['supervisor'], 'codigo': 'supervisor', 'usuarios': 1,

@@ -233,7 +233,7 @@ class LineaPlantilla(Estricto):
     lado: Literal['cargo', 'abono']
     hecho: Literal['dato', 'kardex', 'costo', 'reclasificacion', 'reexpresion', 'calculo']
     regla_cuenta: Literal['fija', 'rubro_existencia', 'rubro_consumo', 'rubro_compra', 'rubro_variacion', 'centro_costo_destino',
-                          'proceso_objeto', 'objeto_variacion', 'cuenta_anterior', 'cuenta_hecho']
+                          'proceso_objeto', 'objeto_variacion', 'cuenta_anterior', 'cuenta_hecho', 'cuenta_dato']
     cuenta_fija: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
     regla_importe: Literal['costo', 'diferencia', 'tc_diferencia', 'dato', 'gastos', 'valor_libros']
     dato: str | None = Field(default=None, pattern=CLAVE_DATO_RE)
@@ -254,6 +254,8 @@ class LineaPlantilla(Estricto):
             raise ValueError('cuenta_fija va solo con regla_cuenta fija')
         if (self.regla_centro_costo == 'fijo') != (self.centro_costo_codigo is not None):
             raise ValueError('centro_costo_codigo va solo con regla_centro_costo fijo')
+        if self.regla_cuenta == 'cuenta_dato' and (self.hecho != 'dato' or self.dato is None):
+            raise ValueError('cuenta_dato toma la cuenta del dato publicado (cuenta_<dato>): va con hecho dato y su dato')
         return self
 
 

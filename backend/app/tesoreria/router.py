@@ -1,0 +1,161 @@
+"""Tesorería mínima (bloque 3.7, D-127): cuentas de caja y bancos, cartera por cobrar y por pagar, cobros y pagos que cancelan un
+comprobante (D-091) con detracción, retención y diferencia de cambio. El asiento lo genera Contabilidad, si está habilitada."""
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.comun.errores import ErrorNegocio
+from app.comun.sesion import token_actual
+from app.db import transaccion
+from app.plataforma import eventos
+from app.tesoreria import repositorio as repo
+
+router = APIRouter(prefix='/api/tesoreria', tags=['tesoreria'])
+UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+IMPORTE = dict(max_digits=14, decimal_places=2)
+
+
+class Estricto(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class CuentaNueva(Estricto):
+    codigo: str = Field(pattern=r'^[A-Z0-9_]{1,12}$')
+    nombre: str = Field(min_length=1, max_length=80)
+    tipo: Literal['caja', 'banco', 'detracciones']
+    moneda: Literal['PEN', 'USD']
+    cuenta_contable: str | None = Field(default=None, pattern=r'^1[0-9]{5}$')
+    numero: str | None = Field(default=None, min_length=1, max_length=40)
+    saldo_inicial: Decimal = Field(default=Decimal('0.00'), **IMPORTE)
+    fecha_inicial: date
+
+    @model_validator(mode='after')
+    def detracciones_en_soles(self):
+        if self.tipo == 'detracciones' and self.moneda != 'PEN':
+            raise ValueError('la cuenta de detracciones del Banco de la Nación es en soles')
+        return self
+
+
+class Movimiento(Estricto):
+    cuenta_id: str = Field(pattern=UUID_RE)
+    documento_id: str = Field(pattern=UUID_RE)              # comprobante que se cancela
+    fecha: date
+    importe: Decimal = Field(ge=0, **IMPORTE)               # lo que entra o sale de la cuenta, en la moneda del comprobante
+    retencion: Decimal | None = Field(default=None, gt=0, **IMPORTE)
+    tipo_cambio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=6)
+    operacion: str | None = Field(default=None, min_length=1, max_length=40)
+
+
+class Cobro(Movimiento):
+    detraccion: Decimal | None = Field(default=None, gt=0, **IMPORTE)   # la que el cliente depositó en nuestra cuenta del Banco de la Nación
+
+
+class Pago(Movimiento):
+    concepto: Literal['cancelacion', 'detraccion'] = 'cancelacion'      # detracción: depósito en la cuenta del proveedor en el Banco de la Nación
+
+
+@router.get('/cuentas')
+def listar_cuentas(token: str = Depends(token_actual)):
+    """Cuentas de caja y bancos con su saldo según Tesorería (saldo inicial más cobros menos pagos)."""
+    with transaccion(token) as conn:
+        return repo.cuentas(conn)
+
+
+@router.post('/cuentas', status_code=201)
+def crear_cuenta(d: CuentaNueva, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn, 'tesoreria.cuenta.administrar')
+        return repo.cuenta(conn, repo.crear_cuenta(conn, {**d.model_dump(), 'fecha_inicial': d.fecha_inicial.isoformat()}))
+
+
+@router.get('/cartera')
+def ver_cartera(lado: Literal['cobrar', 'pagar'], pendientes: bool = True, token: str = Depends(token_actual)):
+    """Comprobantes por cobrar o por pagar con sus notas, lo cancelado, el saldo y la detracción pendiente."""
+    with transaccion(token) as conn:
+        return repo.cartera(conn, lado, pendientes)
+
+
+@router.get('/cartera/{documento_id}')
+def ver_documento(documento_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        d = repo.documento(conn, documento_id)
+        if d is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'comprobante inexistente en la cartera')
+        return {**d, 'movimientos': repo.movimientos_documento(conn, documento_id)}
+
+
+@router.get('/movimientos')
+def listar_movimientos(desde: date, hasta: date, cuenta_id: str | None = Query(default=None, pattern=UUID_RE), token: str = Depends(token_actual)):
+    if hasta < desde or (hasta - desde).days > 366:
+        raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta un año')
+    with transaccion(token) as conn:
+        return repo.movimientos(conn, cuenta_id, desde.isoformat(), hasta.isoformat())
+
+
+def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: Decimal | None, concepto: str) -> dict:
+    repo.exigir_permiso(conn, 'tesoreria.movimiento.registrar')
+    repo.bloquear(conn, d.documento_id)
+    doc = repo.documento(conn, d.documento_id)
+    lado = 'cobrar' if tipo == 'cobro' else 'pagar'
+    if doc is None or doc['lado'] != lado or doc['signo'] != 1:
+        raise ErrorNegocio(404, 'NO_EXISTE', f'comprobante inexistente en la cartera por {lado}')
+    c = repo.cuenta(conn, d.cuenta_id)
+    if c is None or not c['activa']:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'cuenta de caja o banco inexistente o inactiva')
+    if c['tipo'] == 'detracciones':
+        raise ErrorNegocio(422, 'DATOS', 'la cuenta de detracciones no recibe cobros ni paga comprobantes: la detracción del cliente se indica en el cobro')
+    if c['moneda'] != doc['moneda']:
+        raise ErrorNegocio(422, 'DATOS', f"el comprobante es en {doc['moneda']} y la cuenta {c['codigo']} en {c['moneda']}")
+    if (doc['moneda'] != 'PEN') != (d.tipo_cambio is not None):
+        raise ErrorNegocio(422, 'DATOS', 'el tipo de cambio va solo, y siempre, con comprobantes en moneda extranjera')
+    total = d.importe + (detraccion or 0) + (d.retencion or 0)
+    if total == 0:
+        raise ErrorNegocio(422, 'DATOS', 'el cobro o pago no tiene importe')
+    if total > doc['saldo']:
+        raise ErrorNegocio(422, 'DATOS', f"el saldo de {doc['comprobante']} es {doc['moneda']} {doc['saldo']}")
+    en_soles = lambda v: v * (d.tipo_cambio or 1)
+    detraccion_ahora = detraccion if tipo == 'cobro' else (d.importe if concepto == 'detraccion' else None)
+    # el depósito en el Banco de la Nación va en soles enteros (P-57): se acepta hasta la pendiente redondeada al entero
+    pendiente = doc['detraccion_pendiente'] or Decimal('0.00')
+    entero = pendiente.quantize(Decimal('1'), ROUND_HALF_UP)
+    tope = max(pendiente, entero)
+    if detraccion_ahora and en_soles(detraccion_ahora) > tope:
+        raise ErrorNegocio(422, 'DATOS', f"la detracción pendiente de {doc['comprobante']} es S/ {doc['detraccion_pendiente'] or Decimal('0.00')} (depósito redondeado: S/ {entero})")
+    contable = eventos.habilitado(conn, 'contabilidad', d.fecha.isoformat())
+    if contable and not c['cuenta_contable']:
+        raise ErrorNegocio(422, 'DATOS', f"la cuenta {c['codigo']} no tiene su cuenta contable: asígnela para que el {tipo} tenga asiento")
+    bn = repo.cuenta(conn, repo.cuenta_detracciones(conn)) if tipo == 'cobro' and detraccion else None
+    if tipo == 'cobro' and detraccion and (bn is None or (contable and not bn['cuenta_contable'])):
+        raise ErrorNegocio(422, 'DATOS', 'registre primero la cuenta de detracciones del Banco de la Nación, con su cuenta contable')
+    i = repo.crear_movimiento(conn, 'COB' if tipo == 'cobro' else 'PAG', doc, {
+        'tipo': tipo, 'concepto': concepto, 'cuenta_id': d.cuenta_id, 'fecha': d.fecha.isoformat(), 'importe': d.importe, 'detraccion': detraccion,
+        'retencion': d.retencion, 'tipo_cambio': d.tipo_cambio, 'operacion': d.operacion})
+    s = lambda v: format(v, 'f') if v else None
+    datos = {k: v for k, v in {'banco': s(d.importe), 'cuenta_banco': c['cuenta_contable'], 'detraccion': s(detraccion),
+                               'cuenta_detraccion': bn['cuenta_contable'] if bn else None, 'retencion': s(d.retencion),
+                               'cancelado': s(total), 'documento_cancelado': d.documento_id}.items() if v is not None}
+    nombre = {'cobro': 'Cobro', 'pago': 'Pago'}[tipo] + (' de la detracción' if concepto == 'detraccion' else '')
+    evento = 'tesoreria.cobro' if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else 'tesoreria.pago')
+    _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())
+    if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
+        raise ErrorNegocio(409, 'SIN_ASIENTO', f'el {tipo} no genera asiento con la plantilla vigente')
+    return {**repo.movimiento(conn, i), 'asiento_id': r.get('contabilidad', {}).get('asiento_id'), 'documento': repo.documento(conn, d.documento_id)}
+
+
+@router.post('/cobros', status_code=201)
+def registrar_cobro(d: Cobro, token: str = Depends(token_actual)):
+    """Cobro de un comprobante de venta: lo que entra a la caja o banco, la detracción que el cliente depositó en nuestra cuenta del
+    Banco de la Nación y la retención del IGV que nos hizo. Asiento: caja o banco, 107101 y 401141 contra 121201 a su valor en libros."""
+    with transaccion(token) as conn:
+        return _registrar(conn, 'cobro', d, d.detraccion, 'cancelacion')
+
+
+@router.post('/pagos', status_code=201)
+def registrar_pago(d: Pago, token: str = Depends(token_actual)):
+    """Pago de un comprobante de compra (o el depósito de su detracción en la cuenta del proveedor del Banco de la Nación), con la
+    retención del IGV si somos agentes. Asiento: 421201 (424101 si es recibo por honorarios) contra la caja o banco y 401141."""
+    with transaccion(token) as conn:
+        return _registrar(conn, 'pago', d, None, d.concepto)

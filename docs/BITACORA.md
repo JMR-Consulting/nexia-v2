@@ -493,3 +493,12 @@
 - Pablo pidió ver las pantallas: 12 capturas reales de una base de prueba aparte (edición Confección sola; no se versionan).
 - Hallazgos y decisiones: el cierre exige observación si las útiles son menos que las pedidas (como avíos); calidad separa defectos internos y del auditor del cliente; el formulario de calidad cortaba el cupón (corregido).
 - Pruebas adaptadas (documentado en D-126). Nuevas: 2. Backend 712 de 712.
+
+## 2026-11-28 · Tesorería mínima (D-127, bloque 3.7)
+
+- Pablo: «sigue avanzando, decide tú». Se tomó Tesorería mínima (contrato de Compras y Ventas v0.2, cuentas de §4.3 validadas en P-55).
+- Hecho: migración 0024 (DDL v0.32, diccionario v0.32): cuentas de caja y bancos, cartera por evento (Ventas y Compras publican `cartera`), cobros y pagos con detracción, retención y diferencia de cambio; regla del motor `cuenta_dato`; plantillas de cobro, pago y pago de honorarios; pantallas Por cobrar, Por pagar, Caja y bancos.
+- Hallazgo al revisar las pantallas: las tablas anchas ensanchaban la página; ahora se desplazan dentro de su marco (afecta a todas las tablas).
+- P-57 sigue abierto: Tesorería acepta la detracción al céntimo o redondeada al entero.
+- Pruebas adaptadas (documentado en D-127). Nuevas: 31. Backend 743 de 743.
+- Sigue: planillas o emisión electrónica (P-51) según Pablo; regenerar manuales.

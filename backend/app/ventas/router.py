@@ -86,7 +86,11 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     if tipo == '07' and v['motivo'] in DEVOLUCION and eventos.habilitado(conn, 'almacenes', v['fecha_contable']):
         kardex += [{'linea': x['linea'], 'tipo': 'devolucion_venta', 'item_id': x['item_id'], 'cantidad': str(x['cantidad']), 'referencia_id': v['referencia_id']}
                    for x in lineas if x['afecta_almacen']]
-    datos = {**calculo.datos_evento(tipo, v['motivo'], v, lineas), **({'kardex': kardex} if kardex else {}), 'glosa': f"{v['tipo_nombre']} {v['serie']}-{v['numero']} · {v['cliente_nombre']}"[:200]}
+    datos = {**calculo.datos_evento(tipo, v['motivo'], v, lineas), **({'kardex': kardex} if kardex else {}), 'glosa': f"{v['tipo_nombre']} {v['serie']}-{v['numero']} · {v['cliente_nombre']}"[:200],
+             # D-127: lo que Tesorería necesita para la cartera por cobrar (sin leer las tablas de Ventas)
+             'cartera': {'lado': 'cobrar', 'tercero_id': v['cliente_id'], 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'],
+                         'vencimiento': v['fecha_vencimiento'], 'moneda': v['moneda'], 'total': format(v['total'], 'f'), 'signo': -1 if tipo == '07' else 1,
+                         'detraccion': format(v['detraccion_importe'], 'f') if v['detraccion_importe'] else None, 'referencia_id': v['referencia_id']}}
     _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, v['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:

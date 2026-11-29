@@ -40,6 +40,7 @@ input[type=checkbox] { width: 16px; height: 16px; }
 
 /* Estructura */
 .marco { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
+.marco > main { min-width: 0; }
 .lateral { background: linear-gradient(180deg, var(--marino), var(--marino-3)); color: #d5def0; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
 .lateral .marca { color: #fff; font-size: 21px; padding: 20px 22px 18px; }
 .lateral .marca small { font-weight: 400; font-size: 11px; color: #9fb0d3; margin-left: 4px; }
@@ -69,7 +70,7 @@ input[type=checkbox] { width: 16px; height: 16px; }
 .empresa-chip small { color: var(--tenue); font-size: 11.5px; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--oro-suave); color: var(--oro);
   font-weight: 700; font-size: 13px; border: 1px solid #ecd9a6; }
-.contenido { padding: 26px 32px 48px; max-width: 1400px; }
+.contenido { padding: 26px 32px 48px; max-width: 1400px; min-width: 0; }
 
 /* Encabezado de página */
 .encabezado { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
@@ -163,3 +164,4 @@ table.matriz input { padding: 6px 8px; }
 .etiqueta.parcial { background: var(--azul-suave); color: var(--marino-2); }
 .etiqueta.atendida { background: var(--verde-suave); color: var(--verde); }
 .texto-alerta { color: var(--rojo); }
+.tabla { overflow-x: auto; padding-bottom: 2px; }
