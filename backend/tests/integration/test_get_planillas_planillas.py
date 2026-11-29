@@ -10,7 +10,7 @@ def test_lista_las_planillas_cerradas_con_sus_totales(cliente, url_admin_bd):
     p = cliente.post('/api/planillas/planillas', headers=cabecera(t), json={'periodo': '2026-11'}).json()
     r = cliente.get('/api/planillas/planillas', headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [{'id': p['id'], 'registro': 'PLA-1', 'periodo': '2026-11', 'trabajadores': 1, 'remuneraciones': '3000.00', 'neto': '2610.00',
-                                               'essalud': '270.00'}])
+                                               'essalud': '270.00', 'sis': '0.00'}])
 
 
 def test_sin_token_responde_401(cliente):

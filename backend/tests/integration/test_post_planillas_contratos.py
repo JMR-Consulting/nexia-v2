@@ -13,7 +13,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
     k = r.json()
     assert (r.status_code, k) == (201, {'id': k['id'], 'trabajador_id': k['trabajador_id'], 'tipo_documento': '1', 'numero_documento': '41234567', 'nombre': 'Ana Torres Ríos',
         'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
-        'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'ingreso': '2026-11-16', 'cese': None})
+        'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
 
@@ -39,6 +39,16 @@ def test_centro_inexistente_o_afp_incompleta_no_crea(cliente, url_admin_bd):
     r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'afp': None})
     assert r.json()['detalle'] == [{'campo': '', 'error': 'Value error, el afiliado a AFP lleva su AFP y su tipo de comisión; el de ONP, ninguno'}]
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_el_sis_solo_va_con_microempresa(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'salud': 'sis'})
+    assert r.json()['detalle'] == [{'campo': '', 'error': 'Value error, el SIS semicontributivo es solo para trabajadores de microempresa'}]
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'regimen': 'micro', 'asignacion_familiar': False, 'salud': 'sis'})
+    assert (r.status_code, r.json()['regimen'], r.json()['salud']) == (201, 'micro', 'sis')
 
 
 def test_sin_permiso_o_sin_el_modulo_no_crea(cliente, url_admin_bd):

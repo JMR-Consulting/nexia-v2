@@ -131,6 +131,7 @@ ANEXO_ORDEN = ('923101', '924101')
 CUENTAS_PLANILLA = [
     ('141201', 'Adelanto de remuneraciones', 'deudora', 'trabajador', False),
     ('401731', 'Impuesto a la renta - quinta categoría', 'acreedora', None, False),
+    ('403901', 'Otras instituciones - SIS semicontributivo', 'acreedora', None, False),
     ('417101', 'Administradoras de fondos de pensiones', 'acreedora', None, False),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 

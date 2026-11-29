@@ -181,10 +181,10 @@ def _P(lado, cuenta, dato, regla='fija'):
 
 
 PLANTILLAS_PLANILLAS = {
-    'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '627101', 'essalud'), _P('cargo', '621401', 'gratificacion'),
+    'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '627101', 'essalud'), _P('cargo', '627101', 'sis'), _P('cargo', '621401', 'gratificacion'),
                            _P('cargo', '629101', 'cts'), _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
                            _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'),
-                           _P('abono', '141201', 'adelantos'), _P('abono', '403101', 'essalud'), _P('abono', '411401', 'gratificacion'),
+                           _P('abono', '141201', 'adelantos'), _P('abono', '403101', 'essalud'), _P('abono', '403901', 'sis'), _P('abono', '411401', 'gratificacion'),
                            _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
 }
 # Valores legales iniciales (contrato de Planillas v0.1 §3; P-71): UIT 2026 (D. S. 301-2025-EF), RMV (D. S. 015-2026-TR), tasas SBS 2026-08

@@ -17,7 +17,7 @@ export function Trabajadores() {
     try {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, remuneracion: n.remuneracion, asignacion_familiar: n.asignacion_familiar, pension: n.pension,
-        ingreso: n.ingreso, ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}) } })
+        ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}) } })
       setN(null); cargar()
     } catch (ex) { setErr(ex) }
   }
@@ -30,7 +30,7 @@ export function Trabajadores() {
     <>
       <Encabezado titulo="Trabajadores" descripcion="Contrato de cada trabajador: régimen, cargo, centro de costo, remuneración mensual, asignación familiar y sistema de pensiones. El trabajador queda entre los terceros de la empresa.">
         {!n && <button onClick={() => setN({ tipo_documento: '1', numero_documento: '', nombre: '', regimen: 'general', cargo: '', centro_costo: 'PRO', remuneracion: '',
-          asignacion_familiar: false, pension: 'ONP', afp: 'HABITAT', comision: 'flujo', cuspp: '', ingreso: hoyLocal() })}>+ Nuevo contrato</button>}
+          asignacion_familiar: false, pension: 'ONP', afp: 'HABITAT', comision: 'flujo', cuspp: '', salud: 'essalud', ingreso: hoyLocal() })}>+ Nuevo contrato</button>}
       </Encabezado>
       <Error error={err || error} />
       {n && <form className="tarjeta" onSubmit={guardar}>
@@ -46,7 +46,9 @@ export function Trabajadores() {
           <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>
           <label style={{ maxWidth: 190 }}>Ingreso<input type="date" value={n.ingreso} onChange={(e) => setN({ ...n, ingreso: e.target.value })} /></label></div>
         <div className="fila">
-          <label style={{ maxWidth: 200 }}>Asignación familiar<select value={n.asignacion_familiar ? 'si' : 'no'} onChange={(e) => setN({ ...n, asignacion_familiar: e.target.value === 'si' })}>
+          {n.regimen === 'micro' && <label style={{ maxWidth: 230 }}>Seguro de salud<select value={n.salud} onChange={(e) => setN({ ...n, salud: e.target.value })}>
+            <option value="essalud">EsSalud 9 %</option><option value="sis">SIS semicontributivo</option></select></label>}
+          <label style={{ maxWidth: 230 }} title={n.regimen === 'general' ? '' : 'En MYPE no es obligatoria: solo si la empresa la otorga'}>Asignación familiar{n.regimen !== 'general' && ' (voluntaria)'}<select value={n.asignacion_familiar ? 'si' : 'no'} onChange={(e) => setN({ ...n, asignacion_familiar: e.target.value === 'si' })}>
             <option value="no">No</option><option value="si">Sí</option></select></label>
           <label style={{ maxWidth: 140 }}>Pensión<select value={n.pension} onChange={(e) => setN({ ...n, pension: e.target.value })}><option value="ONP">ONP</option><option value="AFP">AFP</option></select></label>
           {n.pension === 'AFP' && <>
@@ -63,7 +65,7 @@ export function Trabajadores() {
         <Indicador valor={`S/ ${soles(vigentes.reduce((s, k) => s + Number(k.remuneracion), 0))}`} rotulo="Remuneraciones mensuales" /></div>
       <Tabla filas={datos} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
         { campo: 'cargo', titulo: 'Cargo' }, { campo: 'regimen', titulo: 'Régimen', ver: (k) => REGIMEN[k.regimen] }, { campo: 'centro_costo', titulo: 'Centro' },
-        { campo: 'remuneracion', titulo: 'Remuneración', num: true, ver: (k) => soles(k.remuneracion) }, { campo: 'pension', titulo: 'Pensión', ver: (k) => (k.afp ? `${k.afp} · ${k.comision}` : 'ONP') },
+        { campo: 'remuneracion', titulo: 'Remuneración', num: true, ver: (k) => soles(k.remuneracion) }, { campo: 'pension', titulo: 'Pensión', ver: (k) => (k.afp ? `${k.afp} · ${k.comision}` : 'ONP') }, { campo: 'salud', titulo: 'Salud', ver: (k) => (k.salud === 'sis' ? 'SIS' : 'EsSalud') },
         { campo: 'ingreso', titulo: 'Ingreso', ver: (k) => <span style={{ whiteSpace: 'nowrap' }}>{k.ingreso}</span> }, { campo: 'cese', titulo: 'Cese', ver: (k) => k.cese || <button className="secundario" onClick={() => setCese({ id: k.id, nombre: k.nombre, fecha: hoyLocal() })}>Cesar</button> }]} />
     </>
   )
@@ -116,14 +118,14 @@ export function PlanillaMes() {
             <input style={{ width: 90, textAlign: 'right' }} value={edit[x.contrato_id][k]} onChange={(e) => setEdit({ ...edit, [x.contrato_id]: { ...edit[x.contrato_id], [k]: e.target.value } })} /></td>)}</tr>)}</tbody></table>
         <div className="acciones" style={{ marginTop: 10 }}><button onClick={guardar}>Guardar novedades</button><button className="secundario" onClick={() => setEdit(null)}>Cancelar</button></div></div>}
       {t && <div className="grilla"><Indicador valor={`S/ ${soles(t.afecta)}`} rotulo="Remuneraciones" /><Indicador valor={`S/ ${soles(t.neto)}`} rotulo="Neto a pagar" />
-        <Indicador valor={`S/ ${soles(t.essalud)}`} rotulo="EsSalud" /><Indicador valor={`S/ ${soles(Number(t.gratificacion) + Number(t.bonificacion) + Number(t.cts) + Number(t.vacaciones))}`} rotulo="Provisiones del mes" /></div>}
+        <Indicador valor={`S/ ${soles(Number(t.essalud) + Number(t.sis))}`} rotulo="EsSalud y SIS" /><Indicador valor={`S/ ${soles(Number(t.gratificacion) + Number(t.bonificacion) + Number(t.cts) + Number(t.vacaciones))}`} rotulo="Provisiones del mes" /></div>}
       {d && <Tabla filas={d.lineas} total={t && { nombre: 'Total', afecta: soles(t.afecta), onp: soles(t.onp), afp: soles(Number(t.afp_aporte) + Number(t.afp_prima) + Number(t.afp_comision)),
-        renta5: soles(t.renta5), adelantos: soles(t.adelantos), neto: soles(t.neto), essalud: soles(t.essalud) }} columnas={[
+        renta5: soles(t.renta5), adelantos: soles(t.adelantos), neto: soles(t.neto), essalud: soles(Number(t.essalud) + Number(t.sis)) }} columnas={[
         { campo: 'nombre', titulo: 'Trabajador' }, { campo: 'dias', titulo: 'Días', num: true, ver: (x) => Number(x.dias) },
         { campo: 'afecta', titulo: 'Remuneración', num: true, ver: (x) => soles(x.afecta) }, { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => soles(x.onp) },
         { campo: 'afp', titulo: 'AFP', num: true, ver: (x) => soles(Number(x.afp_aporte) + Number(x.afp_prima) + Number(x.afp_comision)) },
         { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'adelantos', titulo: 'Adelantos', num: true, ver: (x) => soles(x.adelantos) },
-        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: 'EsSalud', num: true, ver: (x) => soles(x.essalud) }]} />}
+        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: 'EsSalud / SIS', num: true, ver: (x) => soles(Number(x.essalud) + Number(x.sis)) }]} />}
     </>
   )
 }
@@ -137,14 +139,14 @@ export function ParametrosPlanilla() {
   const pct = (v) => `${(Number(v) * 100).toFixed(2)} %`
   return (
     <>
-      <Encabezado titulo="Parámetros de planilla" descripcion="Valores legales con su fecha de vigencia y tasas de las AFP por mes de devengue (las publica la SBS cada mes). La planilla usa los vigentes al último día del mes.">
-        {!p && <button className="secundario" onClick={() => setP({ desde: hoyLocal(), uit: '', rmv: '', essalud: '0.09', onp: '0.13', afp_aporte: '0.10' })}>+ Nueva vigencia</button>}
+      <Encabezado titulo="Parámetros de planilla" descripcion="Valores legales con su fecha de vigencia y tasas de las AFP por mes de devengue. Las tasas se traen de la SBS cada mes en forma automática; aquí se pueden corregir. La planilla usa los vigentes al último día del mes.">
+        {!p && <button className="secundario" onClick={() => setP({ desde: hoyLocal(), uit: '', rmv: '', essalud: '0.09', onp: '0.13', afp_aporte: '0.10', sis: '15.00' })}>+ Nueva vigencia</button>}
         {!a && <button onClick={() => setA({ afp: 'HABITAT', desde: hoyLocal().slice(0, 7), comision_flujo: '', prima: '', tope_prima: '' })}>+ Tasas AFP del mes</button>}
       </Encabezado>
       <Error error={err || error} />
       {p && <form className="tarjeta fila" onSubmit={(e) => enviar(e, '/planillas/parametros', p, () => setP(null))}>
         <label style={{ maxWidth: 190 }}>Desde<input type="date" value={p.desde} onChange={(e) => setP({ ...p, desde: e.target.value })} /></label>
-        {[['uit', 'UIT'], ['rmv', 'RMV'], ['essalud', 'EsSalud (tasa)'], ['onp', 'ONP (tasa)'], ['afp_aporte', 'Aporte AFP (tasa)']].map(([k, t]) =>
+        {[['uit', 'UIT'], ['rmv', 'RMV'], ['essalud', 'EsSalud (tasa)'], ['onp', 'ONP (tasa)'], ['afp_aporte', 'Aporte AFP (tasa)'], ['sis', 'SIS empleador (S/)']].map(([k, t]) =>
           <label key={k} style={{ maxWidth: 140 }}>{t}<input required value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })} /></label>)}
         <button>Guardar</button><button type="button" className="secundario" onClick={() => setP(null)}>Cancelar</button></form>}
       {a && <form className="tarjeta fila" onSubmit={(e) => enviar(e, '/planillas/afp', a, () => setA(null))}>
@@ -156,7 +158,8 @@ export function ParametrosPlanilla() {
       <h3>Valores legales</h3>
       <Tabla filas={datos?.parametros} columnas={[{ campo: 'desde', titulo: 'Desde' }, { campo: 'uit', titulo: 'UIT', num: true, ver: (x) => soles(x.uit) },
         { campo: 'rmv', titulo: 'RMV', num: true, ver: (x) => soles(x.rmv) }, { campo: 'essalud', titulo: 'EsSalud', num: true, ver: (x) => pct(x.essalud) },
-        { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => pct(x.onp) }, { campo: 'afp_aporte', titulo: 'Aporte AFP', num: true, ver: (x) => pct(x.afp_aporte) }]} />
+        { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => pct(x.onp) }, { campo: 'afp_aporte', titulo: 'Aporte AFP', num: true, ver: (x) => pct(x.afp_aporte) },
+        { campo: 'sis', titulo: 'SIS empleador', num: true, ver: (x) => soles(x.sis) }]} />
       <h3>Tasas de las AFP</h3>
       <Tabla filas={datos?.afp} columnas={[{ campo: 'afp', titulo: 'AFP' }, { campo: 'desde', titulo: 'Devengue desde' },
         { campo: 'comision_flujo', titulo: 'Comisión flujo', num: true, ver: (x) => pct(x.comision_flujo) }, { campo: 'prima', titulo: 'Prima de seguro', num: true, ver: (x) => pct(x.prima) },

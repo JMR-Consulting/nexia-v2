@@ -15,7 +15,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('compras.nota_debito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
                 ('confeccion.mano_obra', [], 2), ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
                 ('costos.distribucion', [], 4),
-                ('planillas.planilla', ['adelantos', 'afp', 'cts', 'destino', 'essalud', 'gratificacion', 'neto', 'onp', 'quinta', 'remuneracion', 'vacaciones'], 16),
+                ('planillas.planilla', ['adelantos', 'afp', 'cts', 'destino', 'essalud', 'gratificacion', 'neto', 'onp', 'quinta', 'remuneracion', 'sis', 'vacaciones'], 18),
                 ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4),
                 ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),

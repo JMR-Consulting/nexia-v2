@@ -39,7 +39,7 @@ def _boleta(c: Canvas, y0: float, empresa: dict, p: dict, x: dict) -> None:
                 ('Otros ingresos', x['otros_ingresos']), ('Faltas y tardanzas', -x['faltas'])]
     descuentos = [('ONP', x['onp']), ('AFP aporte', x['afp_aporte']), ('AFP prima de seguro', x['afp_prima']), ('AFP comisión', x['afp_comision']),
                   ('Renta de 5.ª categoría', x['renta5']), ('Adelantos', x['adelantos'])]
-    aportes = [('EsSalud', x['essalud'])]
+    aportes = [('EsSalud', x['essalud']), ('SIS semicontributivo', x['sis'])]
     cols = ((izq, 'INGRESOS', ingresos), (izq + 62 * mm, 'DESCUENTOS', descuentos), (izq + 124 * mm, 'APORTES DEL EMPLEADOR', aportes))
     c.setLineWidth(0.4)
     c.line(izq, y + 3.5 * mm, izq + ancho, y + 3.5 * mm)

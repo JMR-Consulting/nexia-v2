@@ -70,9 +70,12 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     renta5 = retencion_5ta(mes, proyectada, p['uit'], anual['renta5'])
     neto = afecta - onp - aporte - prima - comision - renta5 - nov['adelantos']
     gratificacion = r2(grati_mes)
+    sis = k.get('salud') == 'sis' and d > 0                              # microempresa en el SIS semicontributivo (D-129)
     return {'dias': d, 'basica': basica, 'asignacion': asignacion, 'horas_extra': horas_extra, 'otros_ingresos': r2(nov['otros_ingresos']), 'faltas': faltas,
             'afecta': afecta, 'onp': onp, 'afp_aporte': aporte, 'afp_prima': prima, 'afp_comision': comision, 'renta5': renta5, 'adelantos': r2(nov['adelantos']),
-            'neto': r2(neto), 'essalud': r2(max(afecta, p['rmv'] * d / 30) * p['essalud']) if d else Decimal('0.00'),
+            'neto': r2(neto), 'essalud': r2(max(afecta, p['rmv'] * d / 30) * p['essalud']) if d and not sis else Decimal('0.00'),
+            'sis': r2(p['sis']) if sis else Decimal('0.00'),
             'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * p['essalud']),
-            'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': computable / 24, 'micro': Decimal('0')}[k['regimen']] * d / 30),
+            # CTS: remuneración computable más 1/6 de la gratificación; la pequeña empresa, media remuneración (P-71)
+            'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': (computable + computable / 2 / 6) / 24, 'micro': Decimal('0')}[k['regimen']] * d / 30),
             'vacaciones': r2((computable / 12 if k['regimen'] == 'general' else computable / 24) * d / 30)}

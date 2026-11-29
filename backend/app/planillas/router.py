@@ -34,6 +34,7 @@ class Parametro(Estricto):
     essalud: Decimal = Field(**TASA)
     onp: Decimal = Field(**TASA)
     afp_aporte: Decimal = Field(**TASA)
+    sis: Decimal = Field(default=Decimal('15.00'), gt=0, max_digits=10, decimal_places=2)   # aporte mensual del empleador al SIS
 
 
 class TasaAfp(Estricto):
@@ -61,12 +62,15 @@ class Contrato(Estricto):
     afp: AFP | None = None
     comision: Literal['flujo', 'mixta'] | None = None
     cuspp: str | None = Field(default=None, pattern=r'^[0-9A-Z]{12}$')
+    salud: Literal['essalud', 'sis'] = 'essalud'
     ingreso: date
 
     @model_validator(mode='after')
     def pension_coherente(self):
         if (self.pension == 'AFP') != (self.afp is not None and self.comision is not None):
             raise ValueError('el afiliado a AFP lleva su AFP y su tipo de comisión; el de ONP, ninguno')
+        if self.salud == 'sis' and self.regimen != 'micro':
+            raise ValueError('el SIS semicontributivo es solo para trabajadores de microempresa')
         if self.trabajador.tipo_documento == '1' and not (len(self.trabajador.numero_documento) == 8 and self.trabajador.numero_documento.isdigit()):
             raise ValueError('el DNI tiene 8 dígitos')
         return self
@@ -205,7 +209,7 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
 
 
 CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0')}
-TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'neto', 'essalud', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -263,9 +267,9 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             k = repo.contrato(conn, x['contrato_id'])
             if x['centro_costo'] not in destinos:
                 destinos[x['centro_costo']] = repo.centro_destino(conn, x['centro_costo'])
-            costo = x['afecta'] + x['essalud'] + x['gratificacion'] + x['bonificacion'] + x['cts'] + x['vacaciones']
+            costo = x['afecta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts'] + x['vacaciones']
             f = lambda v: format(v, 'f')
-            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta']), 'essalud': f(x['essalud']),
+            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
                                'adelantos': f(x['adelantos']), 'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),
                                'cts': f(x['cts']), 'vacaciones': f(x['vacaciones']), 'destino': f(costo) if destinos[x['centro_costo']] else '0'})

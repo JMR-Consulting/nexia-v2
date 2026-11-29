@@ -15,7 +15,7 @@ def test_cierra_la_planilla_del_mes_con_su_asiento_por_centro_y_trabajador(clien
     x = r.json()
     assert (r.status_code, {k: v for k, v in x.items() if k != 'lineas'}) == (201, {'id': x['id'], 'registro': 'PLA-1', 'periodo': '2026-11', 'fecha': '2026-11-30',
         'asiento_id': x['asiento_id'], 'totales': {'afecta': '5677.65', 'onp': '390.00', 'afp_aporte': '267.77', 'afp_prima': '36.68', 'afp_comision': '39.36',
-        'renta5': '0.00', 'adelantos': '300.00', 'neto': '4643.84', 'essalud': '510.99', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58'}})
+        'renta5': '0.00', 'adelantos': '300.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58'}})
     assert x['lineas'] == previa['lineas']
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '3000.00', '0.00', 'ADM'), ('621101', '2677.65', '0.00', 'PRO'), ('627101', '270.00', '0.00', 'ADM'),
         ('627101', '240.99', '0.00', 'PRO'), ('621401', '545.00', '0.00', 'ADM'), ('621401', '476.52', '0.00', 'PRO'), ('629101', '291.67', '0.00', 'ADM'),
@@ -35,6 +35,16 @@ def test_el_centro_con_cuenta_de_destino_lleva_su_destino(cliente, url_admin_bd)
     r = cliente.post('/api/planillas/planillas', headers=cabecera(token(cliente, e['admin'])), json={'periodo': '2026-11'})
     assert [x for x in lineas_asiento(url_admin_bd, r.json()['asiento_id']) if x[0] in ('941101', '791101')] == [('941101', '4356.67', '0.00', None),
                                                                                                                   ('791101', '0.00', '4356.67', None)]
+
+
+def test_la_microempresa_en_el_sis_lleva_su_aporte_fijo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '1230.00', regimen='micro', salud='sis')
+    r = cliente.post('/api/planillas/planillas', headers=cabecera(token(cliente, e['admin'])), json={'periodo': '2026-11'})
+    assert (r.json()['totales']['essalud'], r.json()['totales']['sis']) == ('0.00', '15.00')
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('621101', '1230.00', '0.00', 'ADM'), ('627101', '15.00', '0.00', 'ADM'), ('621501', '51.25', '0.00', 'ADM'),
+        ('411101', '0.00', '1070.10', None), ('403201', '0.00', '159.90', None), ('403901', '0.00', '15.00', None), ('411501', '0.00', '51.25', None)]
 
 
 def test_las_planillas_van_en_orden_y_una_por_mes(cliente, url_admin_bd):

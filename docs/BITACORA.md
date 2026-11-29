@@ -511,3 +511,11 @@
 - Incidente de prueba: un cambio de clave de nexia_app para el servidor de pantallas, hecho mientras corría la suite, tumbó una prueba de concurrencia; repetida, pasa.
 - Pruebas adaptadas (documentado en D-128). Nuevas: 54. Backend 797 de 797.
 - Sigue: P.3 (destajo de Confección a la planilla y pago del neto desde Tesorería).
+
+## 2026-11-29 · Planillas: respuestas de Pablo a P-71 (D-129)
+
+- Pablo: asignación familiar no obligatoria en MYPE; EsSalud 9 % y SIS solo con las condiciones de la microempresa; la CTS de la pequeña suma 1/6 de la gratificación y es media remuneración; tasas AFP automáticas desde la SBS.
+- Hecho: migración 0026 (DDL v0.34, diccionario v0.34): SIS por contrato en microempresa con aporte fijo del empleador (parámetro, S/ 15) y asiento 627101 / 403901; CTS de la pequeña corregida; lector de la página de la SBS y tarea mensual scripts/actualizar_tasas_afp.py (DESPLIEGUE_RAILWAY §8); boletas con SIS; contrato de Planillas v0.2.
+- Pendiente: verificar la primera lectura automática de la SBS en el servidor (desde aquí la página no responde).
+- Backend 803 de 803.
+- Sigue: Planillas P.3 (destajo de Confección a la planilla y pago del neto desde Tesorería).

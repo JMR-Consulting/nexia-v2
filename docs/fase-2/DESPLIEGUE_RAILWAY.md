@@ -80,3 +80,11 @@ prueba respaldo y simulacro en cada cambio.
 |---|---|
 | jefe_taller | Órdenes de servicio, recepciones, tramos y tickets, devolución de avíos, cupones, horas y calidad |
 | digitador | Solo cupones, horas y calidad |
+
+## 8. Tasas AFP de la SBS (D-129)
+
+Tarea programada mensual (por ejemplo, el día 10 a las 06:00) con la misma imagen del backend:
+
+    python scripts/actualizar_tasas_afp.py
+
+Variables: `NEXIA_MIGRACION_URL` (usuario dueño de las tablas). Agrega, en cada empresa con Planillas, las tasas del mes de devengue que publica la SBS (comisión sobre flujo, prima de seguros y remuneración máxima asegurable); no cambia las que ya existen. Si la página de la SBS cambia de forma, la tarea termina con error y el registro dice qué fila faltó; el contador puede cargar las tasas a mano en Planillas › Parámetros. La primera corrida en el servidor debe revisarse contra la página de la SBS (desde el entorno de desarrollo la página no fue accesible).

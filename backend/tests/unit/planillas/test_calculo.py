@@ -3,7 +3,7 @@ from decimal import Decimal as D
 
 from app.planillas import calculo
 
-P = {'uit': D('5500'), 'rmv': D('1230'), 'essalud': D('0.09'), 'onp': D('0.13'), 'afp_aporte': D('0.10')}
+P = {'uit': D('5500'), 'rmv': D('1230'), 'essalud': D('0.09'), 'onp': D('0.13'), 'afp_aporte': D('0.10'), 'sis': D('15.00')}
 HABITAT = {'comision_flujo': D('0.0147'), 'prima': D('0.0137'), 'tope_prima': D('12672.65')}
 CERO = {'faltas': D('0'), 'tardanza': 0, 'horas_25': D('0'), 'horas_35': D('0'), 'otros_ingresos': D('0'), 'adelantos': D('0')}
 SIN_ANIO = {'afecta': D('0'), 'renta5': D('0')}
@@ -30,7 +30,7 @@ def test_trabajador_afp_en_flujo_con_horas_extra_faltas_y_quinta():
                       {'afecta': D('50000'), 'renta5': D('2000')})
     assert x == {'dias': D('30'), 'basica': D('5000.00'), 'asignacion': D('123.00'), 'horas_extra': D('164.36'), 'otros_ingresos': D('0.00'), 'faltas': D('181.44'),
                  'afecta': D('5105.92'), 'onp': D('0.00'), 'afp_aporte': D('510.59'), 'afp_prima': D('69.95'), 'afp_comision': D('75.06'), 'renta5': D('238.90'),
-                 'adelantos': D('500.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
+                 'adelantos': D('500.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'sis': D('0.00'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
                  'vacaciones': D('426.92')}
 
 
@@ -44,7 +44,7 @@ def test_onp_sin_quinta_y_essalud_minimo_sobre_la_rmv():
 def test_beneficios_segun_regimen():
     g, p, m = (calculo.linea('2026-11', _k(regimen=r), CERO, P, None, SIN_ANIO) for r in ('general', 'pequena', 'micro'))
     assert [(x['gratificacion'], x['bonificacion'], x['cts'], x['vacaciones']) for x in (g, p, m)] == [
-        (D('500.00'), D('45.00'), D('291.67'), D('250.00')), (D('250.00'), D('22.50'), D('125.00'), D('125.00')), (D('0.00'), D('0.00'), D('0.00'), D('125.00'))]
+        (D('500.00'), D('45.00'), D('291.67'), D('250.00')), (D('250.00'), D('22.50'), D('135.42'), D('125.00')), (D('0.00'), D('0.00'), D('0.00'), D('125.00'))]
 
 
 def test_prima_de_seguro_hasta_la_remuneracion_maxima_asegurable():
@@ -57,3 +57,8 @@ def test_retencion_de_quinta_segun_el_mes():
     imp = calculo.impuesto_anual(proyectada - 7 * D('5500'), D('5500'))
     assert [calculo.retencion_5ta(m, proyectada, D('5500'), D('1000')) for m in (1, 4, 8, 12)] == [
         calculo.r2(imp / 12), calculo.r2((imp - 1000) / 9), calculo.r2((imp - 1000) / 5), calculo.r2(imp - 1000)]
+
+
+def test_microempresa_en_el_sis_paga_el_aporte_fijo_en_lugar_de_essalud():
+    x = calculo.linea('2026-11', _k(regimen='micro', salud='sis', remuneracion=D('1230')), CERO, P, None, SIN_ANIO)
+    assert (x['essalud'], x['sis'], x['gratificacion'], x['cts']) == (D('0.00'), D('15.00'), D('0.00'), D('0.00'))
