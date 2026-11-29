@@ -547,3 +547,10 @@
 - Pendiente: P-74 (cuenta de correo y tarea en Railway).
 - Backend 885 de 885.
 - Sigue: planilla semanal de construcción civil por obra (operario, oficial, peón).
+
+## 2026-11-29 · Construcción civil: planilla semanal por obra (D-133)
+
+- Hecho: migración 0030 (DDL v0.38): obras, tabla del convenio y tasas por vigencia, tareo, planilla semanal PCC con asiento y cartera; contrato de obrero por categoría y obra; pantalla Construcción civil; tabla 2026 sembrada al configurar empresas con Planillas.
+- Fuentes: jornales 2026 (El Peruano, convenio 2026); BUC (LP Derecho); CTS 15 % (SUNAFIL vía El Peruano); Fondo de capacitación 0.45 % (El Peruano). Movilidad, vacaciones, gratificación y Conafovicer de fuentes secundarias: P-75.
+- Pendiente: P-75; renta de 5.ª, asignación escolar, bonificaciones y boletas semanales.
+- Backend 922 de 922.

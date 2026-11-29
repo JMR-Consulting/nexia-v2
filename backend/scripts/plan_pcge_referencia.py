@@ -136,6 +136,11 @@ CUENTAS_PLANILLA = [
     # D-130: destajo con recibo simple y descuentos al personal (defectos) en la planilla mensual
     ('469901', 'Otras cuentas por pagar diversas - destajo con recibo simple', 'acreedora', 'tercero', False),
     ('759901', 'Otros ingresos de gestión - descuentos al personal', 'acreedora', None, False),
+    # D-133: construcción civil (por validar, P-75)
+    ('621901', 'Otras remuneraciones - movilidad de construcción civil', 'deudora', None, True),
+    ('627901', 'Otras contribuciones - Fondo de capacitación de la construcción', 'deudora', None, True),
+    ('469902', 'Otras cuentas por pagar diversas - Conafovicer', 'acreedora', None, False),
+    ('469903', 'Otras cuentas por pagar diversas - Fondo de capacitación de la construcción', 'acreedora', None, False),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {

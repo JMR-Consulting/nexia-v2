@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
-const REGIMEN = { general: 'General', pequena: 'Pequeña empresa', micro: 'Microempresa' }
+const REGIMEN = { general: 'General', pequena: 'Pequeña empresa', micro: 'Microempresa', construccion: 'Construcción civil' }
+const CATEGORIA = { operario: 'Operario', oficial: 'Oficial', peon: 'Peón' }
 const AFPS = ['HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO']
 // D-131: modalidades del contrato (TUO del D. Leg. 728) y sectores del perfil laboral
 const MODALIDAD = { indeterminado: 'Plazo indeterminado', necesidad_mercado: 'Necesidades del mercado', inicio_actividad: 'Inicio o incremento de actividad',
@@ -27,7 +28,9 @@ export function Trabajadores() {
     e.preventDefault(); setErr(null)
     try {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
-        regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.pago || 'mensual', remuneracion: (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0', asignacion_familiar: n.asignacion_familiar, pension: n.pension,
+        regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.regimen === 'construccion' ? 'jornal' : (n.pago || 'mensual'),
+        remuneracion: n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0',
+        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
         modalidad: n.modalidad, horas_semana: n.horas_semana, prueba_meses: Number(n.prueba_meses), ...(n.modalidad !== 'indeterminado' ? { causa: n.causa } : {}),
         ...(!['indeterminado', 'intermitente'].includes(n.modalidad) ? { fin: n.fin } : {}), ...(n.funciones ? { funciones: n.funciones } : {}), ...(n.domicilio ? { domicilio: n.domicilio } : {}) } })
@@ -57,9 +60,12 @@ export function Trabajadores() {
           <label>Régimen<select value={n.regimen} onChange={(e) => setN({ ...n, regimen: e.target.value })}>{regimenes.map((k) => <option key={k} value={k}>{REGIMEN[k]}</option>)}</select></label>
           <label style={{ flex: 2 }}>Cargo<input required value={n.cargo} onChange={(e) => setN({ ...n, cargo: e.target.value })} /></label>
           <label style={{ maxWidth: 140 }}>Centro de costo<input required value={n.centro_costo} onChange={(e) => setN({ ...n, centro_costo: e.target.value.toUpperCase() })} /></label>
-          <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
-            <option value="destajo">Destajo del taller</option><option value="domicilio">Trabajo a domicilio</option></select></label>
-          {(n.pago || 'mensual') === 'mensual' && <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>}
+          {n.regimen === 'construccion' && <>
+            <label style={{ maxWidth: 160 }}>Categoría<select value={n.categoria || 'operario'} onChange={(e) => setN({ ...n, categoria: e.target.value })}>{Object.entries(CATEGORIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label style={{ maxWidth: 160 }}>Obra (código)<input required value={n.obra || ''} onChange={(e) => setN({ ...n, obra: e.target.value.toUpperCase() })} /></label></>}
+          {n.regimen !== 'construccion' && <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
+            <option value="destajo">Destajo del taller</option><option value="domicilio">Trabajo a domicilio</option></select></label>}
+          {n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' && <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>}
           <label style={{ maxWidth: 190 }}>Ingreso<input type="date" value={n.ingreso} onChange={(e) => setN({ ...n, ingreso: e.target.value })} /></label></div>
         <div className="fila">
           {n.regimen === 'micro' && <label style={{ maxWidth: 230 }}>Seguro de salud<select value={n.salud} onChange={(e) => setN({ ...n, salud: e.target.value })}>
@@ -282,6 +288,83 @@ export function ParametrosPlanilla() {
       <Tabla filas={datos?.afp} columnas={[{ campo: 'afp', titulo: 'AFP' }, { campo: 'desde', titulo: 'Devengue desde' },
         { campo: 'comision_flujo', titulo: 'Comisión flujo', num: true, ver: (x) => pct(x.comision_flujo) }, { campo: 'prima', titulo: 'Prima de seguro', num: true, ver: (x) => pct(x.prima) },
         { campo: 'tope_prima', titulo: 'Rem. máxima asegurable', num: true, ver: (x) => soles(x.tope_prima) }]} />
+    </>
+  )
+}
+
+// ---- D-133: construcción civil, planilla semanal por obra ----
+const lunesDe = (f) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
+const COLS_CC = [{ campo: 'nombre', titulo: 'Obrero', ver: (x) => <b>{x.nombre}</b> }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
+  { campo: 'dias', titulo: 'Días', num: true }, { campo: 'basico', titulo: 'Básico', num: true, ver: (x) => soles(x.basico) }, { campo: 'dominical', titulo: 'Dominical', num: true, ver: (x) => soles(x.dominical) },
+  { campo: 'buc', titulo: 'BUC', num: true, ver: (x) => soles(x.buc) }, { campo: 'horas_extra', titulo: 'H. extra', num: true, ver: (x) => soles(x.horas_extra) },
+  { campo: 'movilidad', titulo: 'Movilidad', num: true, ver: (x) => soles(x.movilidad) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
+  { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
+  { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratif.', num: true, ver: (x) => soles(x.gratificacion) }]
+
+export function ConstruccionCivil() {
+  const obras = useDatos('/planillas/construccion/obras', null, [])
+  const lista = useDatos('/planillas/construccion/semanas', null, [])
+  const tabla = useDatos('/planillas/construccion/tabla', null, []).datos
+  const [obra, setObra] = useState('')
+  const [semana, setSemana] = useState(lunesDe(hoyLocal()))
+  const [tareo, setTareo] = useState({})
+  const [nueva, setNueva] = useState(null)
+  const [err, setErr] = useState(null)
+  const previa = useDatos(obra ? '/planillas/construccion/semanas/previa' : null, { obra_id: obra, semana }, [obra, semana])
+  const p = previa.datos
+  const fila = (x) => tareo[x.contrato_id] || { dias: x.dias, horas_1: '0', horas_2: '0' }
+  const guardarTareo = async () => {
+    setErr(null)
+    try {
+      await api(`/planillas/construccion/tareo/${obra}/${semana}`, { metodo: 'PUT', cuerpo: { lineas: p.lineas.map((x) => ({ contrato_id: x.contrato_id, ...fila(x) })) } })
+      setTareo({}); previa.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const cerrar = async () => {
+    if (!window.confirm(`¿Cerrar la planilla de la semana del ${semana}?`)) return
+    setErr(null)
+    try { await api('/planillas/construccion/semanas', { metodo: 'POST', cuerpo: { obra_id: obra, semana } }); lista.cargar(); previa.cargar() } catch (ex) { setErr(ex) }
+  }
+  const crearObra = async (e) => {
+    e.preventDefault(); setErr(null)
+    const { renocc, fin, ...c } = nueva
+    try { await api('/planillas/construccion/obras', { metodo: 'POST', cuerpo: { ...c, ...(renocc ? { renocc } : {}), ...(fin ? { fin } : {}) } }); setNueva(null); obras.cargar() } catch (ex) { setErr(ex) }
+  }
+  const vigente = (tabla?.jornales || []).filter((j) => j.desde === (tabla?.tasas || []).slice(-1)[0]?.desde)
+  return (
+    <>
+      <Encabezado titulo="Construcción civil" descripcion="Planilla semanal (lunes a domingo) de los obreros de cada obra de más de 50 UIT: jornal de su categoría, dominical, BUC, movilidad y horas extra; ONP o AFP y Conafovicer; EsSalud, Fondo de capacitación y provisiones de CTS, vacaciones y gratificación. La renta de 5.ª no se calcula en la semana (P-75).">
+        <button className="secundario" onClick={() => setNueva({ codigo: '', nombre: '', ubicacion: '', valor: '', renocc: '', centro_costo: '', inicio: hoyLocal(), fin: '' })}>+ Nueva obra</button>
+      </Encabezado>
+      <Error error={err || previa.error || obras.error} />
+      {nueva && <form className="tarjeta" onSubmit={crearObra}><div className="fila">
+        <label style={{ maxWidth: 130 }}>Código<input required value={nueva.codigo} onChange={(e) => setNueva({ ...nueva, codigo: e.target.value.toUpperCase() })} /></label>
+        <label style={{ flex: 2 }}>Nombre<input required value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} /></label>
+        <label style={{ flex: 2 }}>Ubicación<input required value={nueva.ubicacion} onChange={(e) => setNueva({ ...nueva, ubicacion: e.target.value })} /></label>
+        <label style={{ maxWidth: 160 }}>Valor S/<input required value={nueva.valor} onChange={(e) => setNueva({ ...nueva, valor: e.target.value })} /></label></div>
+        <div className="fila"><label style={{ maxWidth: 160 }}>RENOCC<input value={nueva.renocc} onChange={(e) => setNueva({ ...nueva, renocc: e.target.value })} /></label>
+        <label style={{ maxWidth: 160 }}>Centro de costo<input required value={nueva.centro_costo} onChange={(e) => setNueva({ ...nueva, centro_costo: e.target.value.toUpperCase() })} /></label>
+        <label style={{ maxWidth: 190 }}>Inicio<input type="date" value={nueva.inicio} onChange={(e) => setNueva({ ...nueva, inicio: e.target.value })} /></label>
+        <label style={{ maxWidth: 190 }}>Fin<input type="date" value={nueva.fin} onChange={(e) => setNueva({ ...nueva, fin: e.target.value })} /></label>
+        <button>Registrar obra</button><button type="button" className="secundario" onClick={() => setNueva(null)}>Cancelar</button></div></form>}
+      <div className="grilla">{vigente.map((j) => <Indicador key={j.categoria} valor={`S/ ${soles(j.jornal)}`} rotulo={`Jornal ${CATEGORIA[j.categoria].toLowerCase()} · BUC ${(Number(j.buc) * 100).toFixed(0)} %`} />)}</div>
+      <div className="tarjeta"><div className="fila">
+        <label style={{ flex: 2 }}>Obra<select value={obra} onChange={(e) => setObra(e.target.value)}><option value="">— elija la obra —</option>
+          {(obras.datos || []).map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre} · {o.obreros} obreros</option>)}</select></label>
+        <label style={{ maxWidth: 190 }}>Semana del lunes<input type="date" value={semana} onChange={(e) => setSemana(lunesDe(e.target.value))} /></label>
+        {p && <><button type="button" className="secundario" onClick={guardarTareo}>Guardar tareo</button><button type="button" onClick={cerrar}>Cerrar semana</button></>}</div></div>
+      {p && <>
+        <Tabla filas={p.lineas.map((x) => ({ ...x, ...fila(x) }))} columnas={[{ campo: 'nombre', titulo: 'Obrero' }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
+          ...['dias', 'horas_1', 'horas_2'].map((c) => ({ campo: c, titulo: { dias: 'Días', horas_1: 'H. extra (2 primeras)', horas_2: 'H. extra (resto)' }[c],
+            ver: (x) => <input style={{ width: 70 }} value={fila(x)[c]} onChange={(e) => setTareo({ ...tareo, [x.contrato_id]: { ...fila(x), [c]: e.target.value } })} /> }))]} />
+        <div className="grilla"><Indicador valor={`S/ ${soles(p.totales.afecta)}`} rotulo="Remuneraciones" /><Indicador valor={`S/ ${soles(p.totales.neto)}`} rotulo="Neto a pagar" />
+          <Indicador valor={`S/ ${soles(p.totales.conafovicer)}`} rotulo="Conafovicer" /></div>
+        <Tabla filas={p.lineas} columnas={COLS_CC} />
+      </>}
+      <h3>Semanas cerradas</h3>
+      <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Planilla' }, { campo: 'obra', titulo: 'Obra' }, { campo: 'semana', titulo: 'Del' }, { campo: 'hasta', titulo: 'Al' },
+        { campo: 'obreros', titulo: 'Obreros', num: true }, { campo: 'remuneraciones', titulo: 'Remuneraciones', num: true, ver: (x) => soles(x.remuneraciones) },
+        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) }]} />
     </>
   )
 }

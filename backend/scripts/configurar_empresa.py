@@ -192,6 +192,13 @@ PLANTILLAS_PLANILLAS = {
                            _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
                            # D-130: destajo: descuentos por defectos como recupero y lo que falta retener, por cobrar al trabajador
                            _P('abono', '759901', 'defectos'), ('cargo', 'fija', '141201', 'dato', 'linea', 'por_retener', None, None, None)],
+    # D-133: planilla semanal de construcción civil por obra (línea por obrero, con el centro de costo de la obra)
+    'planillas.construccion': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627101', 'essalud'),
+                               _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629101', 'cts'),
+                               _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
+                               _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '469902', 'conafovicer'),
+                               _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
+                               _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
     # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
     'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
     'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),
@@ -199,6 +206,9 @@ PLANTILLAS_PLANILLAS = {
 }
 # Valores legales iniciales (contrato de Planillas v0.1 §3; P-71): UIT 2026 (D. S. 301-2025-EF), RMV (D. S. 015-2026-TR), tasas SBS 2026-08
 PARAMETROS_PLANILLA = [('2026-01-01', '5500.00', '1130.00', '0.0900', '0.1300', '0.1000'), ('2026-10-01', '5500.00', '1230.00', '0.0900', '0.1300', '0.1000')]
+# D-133: construcción civil, convenio CAPECO-FTCCP 2026 (jornales del 1/1 al 31/12/2026); movilidad, vacaciones, gratificación y Conafovicer por validar (P-75)
+CC_JORNAL_2026 = [('operario', '89.30', '0.3200', '8.60'), ('oficial', '69.75', '0.3000', '8.60'), ('peon', '62.80', '0.3000', '8.60')]
+CC_TASA_2026 = ('0.1500', '0.1000', '0.3077', '0.0200', '0.0045', '0.2500', '0.3500')
 AFP_2026_08 = [('HABITAT', '0.0147'), ('INTEGRA', '0.0155'), ('PRIMA', '0.0160'), ('PROFUTURO', '0.0169')]
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
@@ -258,6 +268,11 @@ def completar(conn, e):
         for afp, flujo in AFP_2026_08:
             k.execute("""INSERT INTO pla_afp (empresa_id, afp, desde, comision_flujo, prima, tope_prima) VALUES (%s,%s,'2026-08',%s,'0.0137','12672.65')
                          ON CONFLICT DO NOTHING""", (e, afp, flujo))
+        for cat, jornal, buc, mov in CC_JORNAL_2026:
+            k.execute("""INSERT INTO pla_cc_jornal (empresa_id, desde, categoria, jornal, buc, movilidad) VALUES (%s,'2026-01-01',%s,%s,%s,%s)
+                         ON CONFLICT DO NOTHING""", (e, cat, jornal, buc, mov))
+        k.execute("""INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
+                     VALUES (%s,'2026-01-01',%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, *CC_TASA_2026))
     # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
     k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
                  WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
@@ -275,7 +290,7 @@ def completar(conn, e):
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))

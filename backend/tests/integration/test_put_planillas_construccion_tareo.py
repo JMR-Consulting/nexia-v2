@@ -1,0 +1,47 @@
+import uuid
+
+from tests.integration.utils import planillas
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
+
+SEMANA = '2026-11-16'
+
+
+def test_registra_y_reemplaza_el_tareo_de_la_semana(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    t = token(cliente, e['admin'])
+    cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '4'}]})
+    r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '5.5', 'horas_1': '2'}]})
+    assert (r.status_code, r.json()) == (200, [{'contrato_id': k, 'dias': '5.5', 'horas_1': '2.00', 'horas_2': '0.00'}])
+    assert cliente.get(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t)).json() == r.json()
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_cc_tareo WHERE empresa_id = %s', (e['id'],)) == [(1,)]
+
+
+def test_obrero_de_otra_obra_o_semana_cerrada_no_se_registra(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    t = token(cliente, e['admin'])
+    otro = str(uuid.uuid4())
+    r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': otro, 'dias': '4'}]})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': f'el contrato {otro} no es de un obrero de la obra vigente en esa semana'})
+    cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '6'}]})
+    cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': SEMANA})
+    r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '2'}]})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'CERRADA', 'mensaje': 'la planilla de la semana del 2026-11-16 ya está cerrada'})
+    assert ejecutar(url_admin_bd, 'SELECT dias::text FROM pla_cc_tareo WHERE empresa_id = %s', (e['id'],)) == [('6.0',)]
+
+
+def test_datos_invalidos_responden_422(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    r = cliente.put(f'/api/planillas/construccion/tareo/{uuid.uuid4()}/{SEMANA}', headers=cabecera(token(cliente, e['admin'])),
+                    json={'lineas': [{'contrato_id': 'x', 'dias': '7', 'horas_1': '-1'}], 'x': 1})
+    assert [x['campo'] for x in r.json()['detalle']] == ['lineas.0.contrato_id', 'lineas.0.dias', 'lineas.0.horas_1', 'x']
+
+
+def test_sin_token_responde_401(cliente):
+    r = cliente.put(f'/api/planillas/construccion/tareo/{uuid.uuid4()}/{SEMANA}', json={})
+    assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})

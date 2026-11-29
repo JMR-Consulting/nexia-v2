@@ -26,7 +26,7 @@ MODALIDAD = Literal['indeterminado', 'inicio_actividad', 'necesidad_mercado', 'r
 CORREO = Annotated[str, StringConstraints(pattern=r'^[^@\s]+@[^@\s]+\.[a-z]{2,}$', max_length=120, to_lower=True)]
 SECTOR = Literal['comercio', 'servicios', 'industria', 'textil', 'agrario', 'construccion', 'pesca', 'mineria', 'transporte', 'otros']
 # D-131: regímenes propios de un sector; se ofrecen cuando el sector está en el perfil, y se calculan cuando estén construidos
-REGIMEN_SECTOR = {'agrario': 'agrario (Ley 31110)', 'construccion': 'construcción civil (D. Leg. 727)'}
+REGIMEN_SECTOR = {'agrario': 'agrario (Ley 31110)'}
 
 
 class Estricto(BaseModel):
@@ -59,10 +59,10 @@ class Trabajador(Estricto):
 
 class Contrato(Estricto):
     trabajador: Trabajador
-    regimen: Literal['general', 'pequena', 'micro']
+    regimen: Literal['general', 'pequena', 'micro', 'construccion']
     cargo: str = Field(min_length=1, max_length=80)
     centro_costo: str = Field(min_length=1, max_length=20)
-    pago: Literal['mensual', 'destajo', 'domicilio'] = 'mensual'          # D-130: a destajo (taller) o trabajo a domicilio, con remuneración 0
+    pago: Literal['mensual', 'destajo', 'domicilio', 'jornal'] = 'mensual'          # D-130: a destajo (taller) o trabajo a domicilio, con remuneración 0
     remuneracion: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     asignacion_familiar: bool = False
     pension: Literal['ONP', 'AFP']
@@ -79,6 +79,16 @@ class Contrato(Estricto):
     horas_semana: Decimal = Field(default=Decimal('48'), gt=0, le=48, max_digits=4, decimal_places=1)
     prueba_meses: Literal[3, 6, 12] = 3
     domicilio: str | None = Field(default=None, min_length=5, max_length=200)
+    # D-133: obrero de construcción civil, por categoría y obra; su jornal sale de la tabla del convenio
+    categoria: Literal['operario', 'oficial', 'peon'] | None = None
+    obra: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
+
+    @model_validator(mode='after')
+    def construccion_coherente(self):
+        cc = self.regimen == 'construccion'
+        if cc != (self.categoria is not None) or cc != (self.obra is not None) or cc != (self.pago == 'jornal'):
+            raise ValueError('el obrero de construcción civil lleva su categoría, su obra y pago por jornal; los demás contratos, ninguno')
+        return self
 
     @model_validator(mode='after')
     def modalidad_coherente(self):
@@ -214,7 +224,7 @@ def crear_contrato(d: Contrato, token: str = Depends(token_actual)):
         centro = repo.centro_id(conn, d.centro_costo)
         if centro is None:
             raise ErrorNegocio(422, 'DATOS', f'el centro de costo {d.centro_costo} no existe')
-        _validar_regimen(conn, d)
+        obra_id = _validar_regimen(conn, d)
         _validar_plazo(d.modalidad, d.ingreso, d.fin)
         t = repo.trabajador(conn, d.trabajador.tipo_documento, d.trabajador.numero_documento)
         if t is None:
@@ -223,20 +233,30 @@ def crear_contrato(d: Contrato, token: str = Depends(token_actual)):
             tid = t['id']
             if not t['es_trabajador']:
                 repo.marcar_trabajador(conn, tid)
-        x = d.model_dump(exclude={'trabajador', 'centro_costo'})
-        return repo.contrato(conn, repo.crear_contrato(conn, {**x, 'ingreso': d.ingreso.isoformat(), 'fin': d.fin.isoformat() if d.fin else None,
+        x = d.model_dump(exclude={'trabajador', 'centro_costo', 'obra'})
+        return repo.contrato(conn, repo.crear_contrato(conn, {**x, 'obra_id': obra_id, 'ingreso': d.ingreso.isoformat(), 'fin': d.fin.isoformat() if d.fin else None,
                                                               'jornada': 'parcial' if d.horas_semana < 24 else 'completa', 'trabajador_id': tid, 'centro_id': centro}))
 
 
 # ---- D-131: perfil laboral de la empresa y contratos de trabajo ----
 def _regimenes(perfil: dict | None) -> list[str]:
     """Regímenes que la empresa puede usar en sus contratos: el general siempre; el de la MYPE solo con su REMYPE."""
-    return ['general'] + ([perfil['remype']] if perfil and perfil['remype'] else [])
+    return (['general'] + ([perfil['remype']] if perfil and perfil['remype'] else [])
+            + (['construccion'] if perfil and 'construccion' in perfil['sectores'] else []))
 
 
-def _validar_regimen(conn, d: Contrato) -> None:
+def _validar_regimen(conn, d: Contrato) -> str | None:
+    """Valida el régimen contra el perfil laboral; para construcción civil devuelve la obra."""
     if d.regimen == 'general':
-        return
+        return None
+    if d.regimen == 'construccion':
+        p = repo.perfil(conn)
+        if p is None or 'construccion' not in p['sectores']:
+            raise ErrorNegocio(409, 'SIN_SECTOR', 'el régimen de construcción civil requiere el sector construcción en el perfil laboral')
+        o = repo.obra_por_codigo(conn, d.obra)
+        if o is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'obra {d.obra} inexistente')
+        return o['id']
     p = repo.perfil(conn)
     if p is None or not p['remype']:
         raise ErrorNegocio(409, 'SIN_REMYPE', 'registre en el perfil laboral la acreditación de la empresa en el REMYPE para contratar en el régimen de la MYPE')

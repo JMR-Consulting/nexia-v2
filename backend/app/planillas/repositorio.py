@@ -38,7 +38,8 @@ CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_docum
                      k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese,
                      k.modalidad, k.fin, coalesce((SELECT max(p.hasta) FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id), k.fin) AS vence,
                      (SELECT count(*)::int FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id) AS prorrogas,
-                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat
+                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat, k.categoria,
+                     (SELECT codigo FROM pla_obra o WHERE o.empresa_id = k.empresa_id AND o.id = k.obra_id) AS obra
               FROM pla_contrato k JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
 
@@ -53,7 +54,8 @@ def contrato(conn: Connection, i: str) -> dict | None:
 
 
 def contratos_del_mes(conn: Connection, desde: str, hasta: str) -> list[dict]:
-    return filas(conn, CONTRATO + """ WHERE k.ingreso <= CAST(:h AS date) AND (k.cese IS NULL OR k.cese >= CAST(:d AS date))
+    # los obreros de construcción civil van en la planilla semanal de su obra (D-133)
+    return filas(conn, CONTRATO + """ WHERE k.regimen <> 'construccion' AND k.ingreso <= CAST(:h AS date) AND (k.cese IS NULL OR k.cese >= CAST(:d AS date))
                                       ORDER BY t.nombre""", d=desde, h=hasta)
 
 
@@ -80,10 +82,11 @@ def centro_destino(conn: Connection, codigo: str) -> str | None:
 
 def crear_contrato(conn: Connection, d: dict) -> str:
     return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, asignacion_familiar, pension, afp,
-                                                    comision, cuspp, salud, ingreso, modalidad, fin, causa, funciones, jornada, horas_semana, prueba_meses, domicilio)
+                                                    comision, cuspp, salud, ingreso, modalidad, fin, causa, funciones, jornada, horas_semana, prueba_meses, domicilio,
+                                                    categoria, obra_id)
                           VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :pago, :remuneracion, :asignacion_familiar,
                                   :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date), :modalidad, CAST(:fin AS date), :causa, :funciones, :jornada,
-                                  :horas_semana, :prueba_meses, :domicilio) RETURNING id::text""", **d)
+                                  :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid)) RETURNING id::text""", **d)
 
 
 def cesar(conn: Connection, i: str, fecha: str) -> None:
@@ -219,3 +222,112 @@ def tramos_modales(conn: Connection, trabajador_id: str, empresa: str | None = N
         UNION ALL
         SELECT k.modalidad, p.desde, least(coalesce(k.cese, p.hasta), p.hasta) FROM pla_prorroga p
         JOIN pla_contrato k ON k.empresa_id = p.empresa_id AND k.id = p.contrato_id WHERE k.empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id()) AND k.trabajador_id = CAST(:t AS uuid)""", t=trabajador_id, e=empresa)]
+
+
+# ---- D-133: construcción civil ----
+OBRA = """SELECT o.id::text AS id, o.codigo, o.nombre, o.ubicacion, o.valor, o.renocc, c.codigo AS centro_costo, o.inicio, o.fin,
+                 (SELECT count(*)::int FROM pla_contrato k WHERE k.empresa_id = o.empresa_id AND k.obra_id = o.id AND k.cese IS NULL) AS obreros
+          FROM pla_obra o JOIN centro_costo c ON c.empresa_id = o.empresa_id AND c.id = o.centro_costo_id"""
+
+
+def obras(conn: Connection) -> list[dict]:
+    return filas(conn, OBRA + ' ORDER BY o.codigo')
+
+
+def obra(conn: Connection, i: str) -> dict | None:
+    return fila(conn, OBRA + ' WHERE o.id = CAST(:i AS uuid)', i=i)
+
+
+def obra_por_codigo(conn: Connection, codigo: str) -> dict | None:
+    return fila(conn, OBRA + ' WHERE o.codigo = :c', c=codigo)
+
+
+def crear_obra(conn: Connection, d: dict) -> str:
+    return valor(conn, """INSERT INTO pla_obra (empresa_id, codigo, nombre, ubicacion, valor, renocc, centro_costo_id, inicio, fin)
+                          VALUES (app_empresa_id(), :codigo, :nombre, :ubicacion, :valor, :renocc, CAST(:centro_id AS uuid), CAST(:inicio AS date), CAST(:fin AS date))
+                          RETURNING id::text""", **d)
+
+
+def tabla_cc(conn: Connection) -> dict:
+    return {'jornales': filas(conn, 'SELECT desde, categoria, jornal, buc, movilidad FROM pla_cc_jornal ORDER BY desde, categoria'),
+            'tasas': filas(conn, 'SELECT desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2 FROM pla_cc_tasa ORDER BY desde')}
+
+
+def crear_tabla_cc(conn: Connection, desde: str, jornales: list[dict], tasas: dict) -> None:
+    for j in jornales:
+        valor(conn, """INSERT INTO pla_cc_jornal (empresa_id, desde, categoria, jornal, buc, movilidad) VALUES (app_empresa_id(), CAST(:d AS date), :categoria, :jornal,
+                       :buc, :movilidad) RETURNING desde""", d=desde, **j)
+    valor(conn, """INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
+                   VALUES (app_empresa_id(), CAST(:d AS date), :cts, :vacaciones, :gratificacion, :conafovicer, :capacitacion, :extra_1, :extra_2) RETURNING desde""",
+          d=desde, **tasas)
+
+
+def tabla_vigente(conn: Connection, fecha: str) -> tuple[dict, dict | None]:
+    j = {r['categoria']: r for r in filas(conn, """SELECT DISTINCT ON (categoria) categoria, jornal, buc, movilidad FROM pla_cc_jornal
+                                                    WHERE desde <= CAST(:f AS date) ORDER BY categoria, desde DESC""", f=fecha)}
+    t = fila(conn, """SELECT cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2 FROM pla_cc_tasa WHERE desde <= CAST(:f AS date)
+                      ORDER BY desde DESC LIMIT 1""", f=fecha)
+    return j, t
+
+
+def obreros_de_la_semana(conn: Connection, obra_id: str, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, CONTRATO + """ WHERE k.obra_id = CAST(:o AS uuid) AND k.ingreso <= CAST(:h AS date) AND (k.cese IS NULL OR k.cese >= CAST(:d AS date))
+                                      ORDER BY t.nombre""", o=obra_id, d=desde, h=hasta)
+
+
+def tareo(conn: Connection, obra_id: str, semana: str) -> dict[str, dict]:
+    return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, dias, horas_1, horas_2 FROM pla_cc_tareo
+                                                        WHERE obra_id = CAST(:o AS uuid) AND semana = CAST(:s AS date)""", o=obra_id, s=semana)}
+
+
+def guardar_tareo(conn: Connection, obra_id: str, semana: str, lineas: list[dict]) -> None:
+    valor(conn, """WITH x AS (DELETE FROM pla_cc_tareo WHERE obra_id = CAST(:o AS uuid) AND semana = CAST(:s AS date) RETURNING 1) SELECT count(*) FROM x""",
+          o=obra_id, s=semana)
+    for x in lineas:
+        valor(conn, """INSERT INTO pla_cc_tareo (empresa_id, obra_id, semana, contrato_id, dias, horas_1, horas_2)
+                       VALUES (app_empresa_id(), CAST(:o AS uuid), CAST(:s AS date), CAST(:contrato_id AS uuid), :dias, :horas_1, :horas_2) RETURNING dias""",
+              o=obra_id, s=semana, **x)
+
+
+def semana_cerrada(conn: Connection, obra_id: str, semana: str) -> str | None:
+    return valor(conn, 'SELECT documento_id::text FROM pla_cc_semana WHERE obra_id = CAST(:o AS uuid) AND semana = CAST(:s AS date)', o=obra_id, s=semana)
+
+
+CAMPOS_CC = ('dias', 'jornal', 'basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'neto', 'essalud', 'capacitacion',
+             'cts', 'vacaciones', 'gratificacion')
+
+
+def crear_semana(conn: Connection, obra_id: str, semana: str, fecha: str, lineas: list[dict]) -> str:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'PCC' RETURNING id::text""", f=fecha)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'PCC')", d=doc)
+    valor(conn, """INSERT INTO pla_cc_semana (empresa_id, documento_id, obra_id, semana) VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:o AS uuid), CAST(:s AS date))
+                   RETURNING semana""", d=doc, o=obra_id, s=semana)
+    for x in lineas:
+        valor(conn, f"""INSERT INTO pla_cc_linea (empresa_id, semana_id, contrato_id, categoria, {', '.join(CAMPOS_CC)})
+                        VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:contrato_id AS uuid), :categoria, {', '.join(':' + c for c in CAMPOS_CC)})
+                        RETURNING neto""", doc=doc, contrato_id=x['contrato_id'], categoria=x['categoria'], **{c: x[c] for c in CAMPOS_CC})
+    return doc
+
+
+SEMANA = """SELECT s.documento_id::text AS id, d.serie || '-' || d.numero AS registro, o.codigo AS obra, s.semana, (s.semana + 6) AS hasta"""
+
+
+def semanas(conn: Connection) -> list[dict]:
+    return filas(conn, SEMANA + """, count(l.*)::int AS obreros, coalesce(sum(l.afecta), 0)::numeric(14,2) AS remuneraciones, coalesce(sum(l.neto), 0)::numeric(14,2) AS neto
+                                   FROM pla_cc_semana s JOIN documento d ON d.empresa_id = s.empresa_id AND d.id = s.documento_id
+                                   JOIN pla_obra o ON o.empresa_id = s.empresa_id AND o.id = s.obra_id
+                                   LEFT JOIN pla_cc_linea l ON l.empresa_id = s.empresa_id AND l.semana_id = s.documento_id
+                                   GROUP BY s.documento_id, d.serie, d.numero, o.codigo, s.semana ORDER BY s.semana DESC, o.codigo""")
+
+
+def semana(conn: Connection, i: str) -> dict | None:
+    return fila(conn, SEMANA + """ FROM pla_cc_semana s JOIN documento d ON d.empresa_id = s.empresa_id AND d.id = s.documento_id
+                                  JOIN pla_obra o ON o.empresa_id = s.empresa_id AND o.id = s.obra_id WHERE s.documento_id = CAST(:i AS uuid)""", i=i)
+
+
+def lineas_semana(conn: Connection, i: str) -> list[dict]:
+    return filas(conn, f"""SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, l.categoria, k.pension, k.afp, {', '.join('l.' + c for c in CAMPOS_CC)}
+                           FROM pla_cc_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
+                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
+                           WHERE l.semana_id = CAST(:i AS uuid) ORDER BY t.nombre""", i=i)

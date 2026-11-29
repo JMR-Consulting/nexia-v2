@@ -29,3 +29,26 @@ def perfil(url: str, e: dict, remype: str | None = None, desde: str | None = Non
     ejecutar(url, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta)
                      VALUES (%s, %s, %s, %s, 'Av. Los Próceres 123, Lima', 'Carla Ruiz Vega', '40111222', 'Gerente General', %s) RETURNING empresa_id""",
              (e['id'], list(sectores), remype, desde, dias))
+
+
+def construccion(url: str, e: dict, valor: str = '500000.00') -> str:
+    """Perfil con el sector construcción, tabla 2026 del convenio y la obra OB-01 (centro ADM) de S/ 500,000 desde el 1/11/2026."""
+    perfil(url, e, sectores=('construccion',))
+    for cat, jornal, buc in (('operario', '89.30', '0.32'), ('oficial', '69.75', '0.30'), ('peon', '62.80', '0.30')):
+        ejecutar(url, "INSERT INTO pla_cc_jornal (empresa_id, desde, categoria, jornal, buc, movilidad) VALUES (%s, '2026-01-01', %s, %s, %s, 8.60) RETURNING desde",
+                 (e['id'], cat, jornal, buc))
+    ejecutar(url, """INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
+                     VALUES (%s, '2026-01-01', 0.15, 0.10, 0.3077, 0.02, 0.0045, 0.25, 0.35) RETURNING desde""", (e['id'],))
+    return ejecutar(url, """INSERT INTO pla_obra (empresa_id, codigo, nombre, ubicacion, valor, centro_costo_id, inicio)
+                            SELECT %s, 'OB-01', 'Edificio Los Álamos', 'Av. Arequipa 1200, Lince', %s, id, '2026-11-01' FROM centro_costo
+                            WHERE empresa_id = %s AND codigo = 'ADM' RETURNING id::text""", (e['id'], valor, e['id']))[0][0]
+
+
+def obrero(url: str, e: dict, obra: str, dni: str, nombre: str, categoria: str = 'operario', pension: str = 'ONP') -> str:
+    t = ejecutar(url, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_trabajador) VALUES (%s, '1', %s, %s, true)
+                         RETURNING id::text""", (e['id'], dni, nombre))[0][0]
+    return ejecutar(url, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, pension, ingreso, modalidad, fin, causa,
+                                                      categoria, obra_id)
+                            SELECT %s, %s, 'construccion', initcap(%s), id, 'jornal', 0, %s, '2026-11-01', 'especifico', '2027-06-30',
+                                   'Ejecución de la obra Edificio Los Álamos hasta su culminación.', %s, %s FROM centro_costo
+                            WHERE empresa_id = %s AND codigo = 'ADM' RETURNING id::text""", (e['id'], t, categoria, pension, categoria, obra, e['id']))[0][0]

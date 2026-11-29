@@ -30,6 +30,7 @@ from app.nucleo.sire_router import router as sire
 from app.plataforma.router import router as plataforma
 from app.seguridad.roles_router import router as roles
 from app.planillas.router import router as planillas
+from app.planillas.obras import router as construccion_civil
 from app.seguridad.router import router as seguridad
 from app.tesoreria.router import router as tesoreria
 
@@ -57,7 +58,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, planillas, sire):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, planillas, sire):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

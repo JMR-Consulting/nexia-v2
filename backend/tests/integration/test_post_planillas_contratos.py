@@ -15,7 +15,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
         'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
         'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None,
         'modalidad': 'indeterminado', 'fin': None, 'vence': None, 'prorrogas': 0, 'causa': None, 'funciones': None, 'jornada': 'completa', 'horas_semana': '48.0',
-        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None})
+        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'obra': None})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
 
@@ -132,3 +132,19 @@ def test_el_regimen_de_la_mype_exige_el_remype_y_haber_ingresado_despues(cliente
     r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'regimen': 'micro', 'ingreso': '2026-12-01'})
     assert (r.status_code, r.json()['regimen']) == (201, 'micro')
     assert ejecutar(url_admin_bd, 'SELECT regimen FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('micro',)]
+
+
+def test_obrero_de_construccion_civil_lleva_categoria_y_obra(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    cuerpo = {**CUERPO, 'regimen': 'construccion', 'pago': 'jornal', 'remuneracion': '0', 'categoria': 'oficial', 'obra': 'OB-01', 'modalidad': 'especifico',
+              'fin': '2027-06-30', 'causa': 'Ejecución de la obra Edificio Los Álamos hasta su culminación.'}
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'categoria': None})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el obrero de construcción civil lleva su categoría, su obra y pago por jornal; los demás contratos, ninguno'}])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json=cuerpo)
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_SECTOR', 'mensaje': 'el régimen de construcción civil requiere el sector construcción en el perfil laboral'})
+    planillas.construccion(url_admin_bd, e)
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json=cuerpo)
+    assert (r.status_code, r.json()['regimen'], r.json()['categoria'], r.json()['obra']) == (201, 'construccion', 'oficial', 'OB-01')
+    assert ejecutar(url_admin_bd, 'SELECT regimen, categoria, pago FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('construccion', 'oficial', 'jornal')]
