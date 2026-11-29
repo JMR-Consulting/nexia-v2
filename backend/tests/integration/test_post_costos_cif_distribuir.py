@@ -1,5 +1,5 @@
 from tests.integration.utils import confeccion
-from tests.integration.utils.contable import asiento
+from tests.integration.utils.contable import asiento, lineas_por_tipo
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
 
@@ -25,6 +25,9 @@ def test_reparte_el_variable_completo_y_el_fijo_a_la_capacidad_normal(cliente, u
         {'centro': 'CIF', 'componente': 'cif_variable', 'acumulado': '400.00', 'asignado': '400.00', 'no_absorbido': '0.00', 'saldo': '0.00'}], 'ordenes': [
         {'codigo': 'OSC-1', 'nombre': 'POLO-B01 · Polo básico', 'minutos': '98.000', 'mano_obra': '22.05', 'cif_variable': '400.00', 'cif_fijo': '294.00'}]})
     assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM movimiento_costo WHERE objeto_costo_id = %s', (o['objeto_costo_id'],)) == [('716.05',)]
+    # D-124: destino del mes, el CIF absorbido a 924101 con la orden como anexo y el no absorbido a 925101, contra 791101
+    assert lineas_por_tipo(url_admin_bd, e['id'], 'DCI') == [('924101', '694.00', '0.00', 'OSC-1'), ('791101', '0.00', '694.00', None),
+                                                           ('925101', '306.00', '0.00', None), ('791101', '0.00', '306.00', None)]
     r = cliente.post('/api/costos/cif/distribuir', headers=cabecera(t), json={'periodo': '2026-11', 'capacidad_minutos': '200'})
     assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_CIF', 'mensaje': 'no hay CIF pendiente de repartir en 2026-11: llévelo primero desde Contabilidad'})
 
@@ -46,6 +49,7 @@ def test_sin_produccion_todo_el_cif_es_gasto_del_periodo(cliente, url_admin_bd):
     _cif(cliente, t)
     x = cliente.post('/api/costos/cif/distribuir', headers=cabecera(t), json={'periodo': '2026-11', 'capacidad_minutos': '200'}).json()
     assert (x['minutos_reales'], x['centros'][0]['no_absorbido'], x['ordenes']) == ('0', '1000.00', [])
+    assert lineas_por_tipo(url_admin_bd, e['id'], 'DCI') == [('925101', '1000.00', '0.00', None), ('791101', '0.00', '1000.00', None)]
 
 
 def test_sin_permiso_no_reparte(cliente, url_admin_bd):

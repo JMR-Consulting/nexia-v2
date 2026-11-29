@@ -29,6 +29,16 @@ def test_cuenta_que_no_existe_o_no_es_imputable_responde_422(cliente, url_admin_
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM centro_costo WHERE empresa_id = %s AND codigo = 'X1'", (e['id'],)) == [(0,)]
 
 
+def test_el_destino_de_las_ordenes_no_se_asigna_a_un_centro_ni_a_uno_cif(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/maestros/centros_costo', headers=cabecera(t), json={'codigo': 'X1', 'nombre': 'X', 'destino': 'produccion', 'cuenta_destino': '923101'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la cuenta 923101 pide la orden como anexo: ese destino lo da Costos al imputar y distribuir (D-124)'})
+    r = cliente.post('/api/maestros/centros_costo', headers=cabecera(t), json={'codigo': 'X2', 'nombre': 'X', 'destino': 'produccion', 'cuenta_destino': '921101', 'cif': True})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, un centro CIF no lleva cuenta de destino: su destino lo da la distribución del CIF (D-124)'}])
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM centro_costo WHERE empresa_id = %s AND codigo IN ('X1', 'X2')", (e['id'],)) == [(0,)]
+
+
 def test_sin_permiso_de_maestros_responde_403(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     c = usuario_con_rol(url_admin_bd, e['id'], 'consulta')

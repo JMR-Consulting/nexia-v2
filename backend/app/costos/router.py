@@ -10,6 +10,7 @@ from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.costos import repositorio as repo
 from app.db import transaccion
+from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/costos', tags=['costos'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -95,23 +96,30 @@ def distribuir_cif(d: Distribucion, token: str = Depends(token_actual)):
             raise ErrorNegocio(409, 'SIN_CIF', f'no hay CIF pendiente de repartir en {d.periodo}: llévelo primero desde Contabilidad')
         bases = repo.bases_minutos(conn, d.periodo)
         minutos = sum((b['minutos'] for b in bases), Decimal('0'))
-        doc = repo.crear_documento(conn, min(fin, hoy) if f'{d.periodo}-01' <= hoy else fin)
-        n, resumen = 0, []
+        fecha = min(fin, hoy) if f'{d.periodo}-01' <= hoy else fin
+        doc = repo.crear_documento(conn, fecha)
+        resumen, plan = [], []
         for p in pools:
             tasa_fijo = (p['fijo'] / max(d.capacidad_minutos, minutos)) if p['fijo'] > 0 else Decimal('0')
             asignar = {'cif_variable': p['variable'] if minutos > 0 else Decimal('0'),
                        'cif_fijo': min(p['fijo'], (tasa_fijo * minutos).quantize(Decimal('0.01'))) if minutos > 0 else Decimal('0')}
             for comp in ('cif_variable', 'cif_fijo'):
                 if asignar[comp] > 0:
-                    n += 1
-                    destinos = [{'objeto': b['id'], 'importe': str(v), 'base': str(b['minutos'])} for b, v in zip(bases, _reparto(asignar[comp], bases)) if v > 0]
-                    repo.distribuir(conn, f'cif:{n}', doc, d.periodo, p['id'], comp, destinos)
+                    plan.append(('distribuir', p['id'], comp, [{'objeto': b['id'], 'importe': str(v), 'base': str(b['minutos'])} for b, v in zip(bases, _reparto(asignar[comp], bases)) if v > 0]))
             resto = p['fijo'] + p['variable'] - asignar['cif_variable'] - asignar['cif_fijo']
             if resto > 0:
-                n += 1
-                repo.baja(conn, f'cif:{n}', doc, d.periodo, p['id'], resto)
+                plan.append(('baja', p['id'], None, resto))
             resumen.append({'centro': p['centro'], 'cif_variable': p['variable'], 'cif_fijo': p['fijo'], 'tasa_fijo_minuto': tasa_fijo.quantize(Decimal('0.000001')),
                             'asignado_variable': asignar['cif_variable'], 'asignado_fijo': asignar['cif_fijo'], 'no_absorbido': resto})
+
+        def libro(evento: str) -> None:
+            for n, (que, origen, comp, x) in enumerate(plan, 1):
+                if que == 'distribuir':
+                    repo.distribuir(conn, f'cif:{n}', doc, evento, d.periodo, origen, comp, x)
+                else:
+                    repo.baja(conn, f'cif:{n}', doc, evento, d.periodo, origen, x)
+        # D-124: el asiento de destino del mes (CIF absorbido a 924101 y no absorbido a 925101 contra 791101) sale de este evento
+        eventos.publicar(conn, 'costos.distribucion', doc, {'glosa': f'Distribución del CIF {d.periodo}'}, fecha, solo=('contabilidad',), preparar=libro)
         return {'periodo': d.periodo, 'capacidad_minutos': d.capacidad_minutos, 'minutos_reales': minutos, 'centros': resumen, **repo.resumen_cif(conn, d.periodo)}
 
 

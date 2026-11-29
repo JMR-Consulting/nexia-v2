@@ -110,6 +110,8 @@ class CentroCambio(Estricto):
     def cif_de_produccion(self):
         if self.cif and self.destino != 'produccion':
             raise ValueError('un centro CIF tiene destino producción')
+        if self.cif and self.cuenta_destino:
+            raise ValueError('un centro CIF no lleva cuenta de destino: su destino lo da la distribución del CIF (D-124)')
         return self
 
 
@@ -150,6 +152,12 @@ def _cuentas(conn, *codigos: str | None) -> None:
             raise ErrorNegocio(422, 'DATOS', f'la cuenta {c} no existe en el plan o no es imputable')
 
 
+def _destino(conn, codigo: str | None) -> None:
+    _cuentas(conn, codigo)
+    if codigo and repo.cuenta_pide_orden(conn, codigo):
+        raise ErrorNegocio(422, 'DATOS', f'la cuenta {codigo} pide la orden como anexo: ese destino lo da Costos al imputar y distribuir (D-124)')
+
+
 def _existe(dato, que: str):
     if dato is None:
         raise ErrorNegocio(404, 'NO_EXISTE', f'{que} inexistente')
@@ -159,14 +167,14 @@ def _existe(dato, que: str):
 @router.post('/maestros/centros_costo', status_code=201)
 def crear_centro(datos: CentroNuevo, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        _cuentas(conn, datos.cuenta_destino)
+        _destino(conn, datos.cuenta_destino)
         return repo.crear_centro(conn, datos.model_dump())
 
 
 @router.put('/maestros/centros_costo/{centro_id}')
 def cambiar_centro(datos: CentroCambio, centro_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        _cuentas(conn, datos.cuenta_destino)
+        _destino(conn, datos.cuenta_destino)
         return _existe(repo.cambiar_centro(conn, centro_id, datos.model_dump()), 'centro de costo')
 
 

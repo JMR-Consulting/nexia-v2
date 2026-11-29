@@ -15,7 +15,7 @@ from datetime import date
 import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
-from plan_pcge_referencia import AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_FASE3, MONETARIAS  # noqa: E402
+from plan_pcge_referencia import ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3, MONETARIAS  # noqa: E402
 
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
@@ -146,6 +146,17 @@ PLANTILLAS_ALMACENES = {
     'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
                          _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
 }
+# D-124 (P-69, opción B): destino mensual del costo de las órdenes contra 791101. La MOD imputada (tarifa × cargas) a 923101 y el
+# CIF repartido a 924101, ambos con la orden como anexo; el CIF fijo no absorbido (baja, NIC 2 p. 13) a 925101.
+def _C(lado, tipo, fija, signo=None):
+    return (lado, 'fija', fija, 'costo', 'costo', None, signo, None, None, [tipo])
+
+
+PLANTILLAS_COSTEO = {
+    'confeccion.mano_obra': [_C('cargo', 'acumulacion', '923101'), _C('abono', 'acumulacion', '791101')],
+    'costos.distribucion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
+                            _C('cargo', 'baja', '925101'), _C('abono', 'baja', '791101')],
+}
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
@@ -165,7 +176,7 @@ def completar(conn, e):
         k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
         k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     # cuentas de Compras y Ventas (fase 3) que la empresa no tenga
-    for cod, nom, nat, anexo, cc in CUENTAS_FASE3:
+    for cod, nom, nat, anexo, cc in CUENTAS_FASE3 + CUENTAS_COSTEO:
         for n in (2, 3):
             if not _existe(k, e, cod[:n]):
                 k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo) VALUES (%s,%s,%s,%s,%s)",
@@ -174,6 +185,10 @@ def completar(conn, e):
             k.execute("""INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo)
                          VALUES (%s,%s,%s,%s,%s,%s,%s)""", (e, cod, nom, nat, cod[:3], anexo, cc))
     k.execute("UPDATE cuenta SET monetaria = true WHERE empresa_id = %s AND codigo = ANY(%s) AND NOT monetaria", (e, list(MONETARIAS)))
+    # D-124: 923101 y 924101 piden la orden como anexo si aún no tienen movimientos ni son destino de un centro de costo
+    k.execute("""UPDATE cuenta c SET pide_anexo = 'objeto_costo' WHERE c.empresa_id = %s AND c.codigo = ANY(%s) AND c.pide_anexo IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM asiento_linea l WHERE l.empresa_id = c.empresa_id AND l.cuenta_id = c.id)
+                 AND NOT EXISTS (SELECT 1 FROM centro_costo cc WHERE cc.empresa_id = c.empresa_id AND cc.cuenta_destino = c.codigo)""", (e, list(ANEXO_ORDEN)))
     # D-103: con Contabilidad vienen Compras y Ventas con alcance registro (si no están contratados ya)
     k.execute("SELECT edicion, lower(vigencia), fecha_corte FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'contabilidad' AND estado = 'activo'", (e,))
     cont = k.fetchone()
@@ -213,7 +228,7 @@ def completar(conn, e):
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado','documentos.documento.anular',true)", (e, t))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

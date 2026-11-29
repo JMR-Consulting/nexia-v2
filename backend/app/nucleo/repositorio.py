@@ -85,6 +85,10 @@ def cuenta_imputable(conn: Connection, codigo: str) -> bool:
     return fila(conn, "SELECT 1 AS si FROM cuenta WHERE codigo = :c AND imputable AND activa", c=codigo) is not None
 
 
+def cuenta_pide_orden(conn: Connection, codigo: str) -> bool:
+    return fila(conn, "SELECT 1 AS si FROM cuenta WHERE codigo = :c AND pide_anexo = 'objeto_costo'", c=codigo) is not None
+
+
 def unidad_existe(conn: Connection, codigo: str) -> bool:
     return fila(conn, "SELECT 1 AS si FROM unidad WHERE codigo = :c", c=codigo) is not None
 

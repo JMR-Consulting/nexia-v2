@@ -86,15 +86,15 @@ def crear_documento(conn: Connection, fecha: str) -> str:
     return doc
 
 
-def distribuir(conn: Connection, clave: str, doc: str, periodo: str, origen: str, componente: str, destinos: list[dict]) -> None:
+def distribuir(conn: Connection, clave: str, doc: str, evento: str, periodo: str, origen: str, componente: str, destinos: list[dict]) -> None:
     import json
-    valor(conn, """SELECT costo_transferir(:k, 'distribucion', CAST(:d AS uuid), NULL, :p, CAST(:o AS uuid), (SELECT id FROM componente_costo WHERE codigo = :c),
-                                           CAST(:x AS jsonb), 'minutos', NULL)::text""", k=clave, d=doc, p=periodo, o=origen, c=componente, x=json.dumps(destinos))
+    valor(conn, """SELECT costo_transferir(:k, 'distribucion', CAST(:d AS uuid), CAST(:ev AS uuid), :p, CAST(:o AS uuid), (SELECT id FROM componente_costo WHERE codigo = :c),
+                                           CAST(:x AS jsonb), 'minutos', NULL)::text""", k=clave, d=doc, ev=evento, p=periodo, o=origen, c=componente, x=json.dumps(destinos))
 
 
-def baja(conn: Connection, clave: str, doc: str, periodo: str, objeto: str, importe) -> None:
-    valor(conn, "SELECT costo_salida_importe(:k, 'baja', CAST(:d AS uuid), NULL, :p, CAST(:o AS uuid), CAST(:i AS numeric), NULL)::text",
-          k=clave, d=doc, p=periodo, o=objeto, i=str(importe))
+def baja(conn: Connection, clave: str, doc: str, evento: str, periodo: str, objeto: str, importe) -> None:
+    valor(conn, "SELECT costo_salida_importe(:k, 'baja', CAST(:d AS uuid), CAST(:ev AS uuid), :p, CAST(:o AS uuid), CAST(:i AS numeric), NULL)::text",
+          k=clave, d=doc, ev=evento, p=periodo, o=objeto, i=str(importe))
 
 
 def resumen_cif(conn: Connection, periodo: str) -> dict:

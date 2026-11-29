@@ -27,11 +27,15 @@ def habilitado(conn: Connection, modulo: str, fecha: str) -> bool:
     return bool(valor(conn, 'SELECT modulo_habilitado(:m, CAST(:f AS date))', m=modulo, f=fecha))
 
 
-def publicar(conn: Connection, tipo: str, documento_id: str, datos: dict, fecha: str, solo: tuple[str, ...] | None = None) -> tuple[str, dict]:
+def publicar(conn: Connection, tipo: str, documento_id: str, datos: dict, fecha: str, solo: tuple[str, ...] | None = None,
+            preparar: Callable[[str], None] | None = None) -> tuple[str, dict]:
     """Publica el evento del documento para los módulos suscriptores habilitados y los ejecuta. Devuelve el id del evento
     y el resultado de cada consumidor (p. ej. {'contabilidad': {'asiento_id': ...}}). Con `solo`, el evento va únicamente a
-    esos módulos (p. ej. una imputación de costos sin asiento)."""
+    esos módulos (p. ej. una imputación de costos sin asiento). `preparar(evento_id)` corre antes de los consumidores: el
+    módulo que publica deja ahí sus propios hechos ligados al evento (p. ej. el libro de costos de una distribución)."""
     destinos = sorted((m for m in CONSUMIDORES if (solo is None or m in solo) and habilitado(conn, m, fecha)), key=lambda m: PRIORIDAD.get(m, 5))
     ev = str(valor(conn, """SELECT evento_publicar(:t, 1, 'documento', CAST(:d AS uuid), CAST(:d AS uuid), CAST(:x AS jsonb), CAST(:m AS text[]))""",
                    t=tipo, d=documento_id, x=json.dumps(datos), m=destinos))
+    if preparar:
+        preparar(ev)
     return ev, {m: CONSUMIDORES[m](conn, ev, tipo) for m in destinos}

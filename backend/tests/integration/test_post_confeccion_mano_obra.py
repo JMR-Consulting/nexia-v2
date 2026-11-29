@@ -1,4 +1,5 @@
 from tests.integration.utils import confeccion
+from tests.integration.utils.contable import lineas_por_tipo
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
 
@@ -14,6 +15,8 @@ def test_imputa_destajo_con_cargas_y_minutos_a_la_orden_una_sola_vez(cliente, ur
                                      WHERE m.objeto_costo_id = %s""", (o['objeto_costo_id'],)) == [('mano_obra', '22.05', '98.000')]
     assert ejecutar(url_admin_bd, 'SELECT count(*) FILTER (WHERE imputacion_id IS NOT NULL), count(*) FILTER (WHERE imputacion_id IS NULL) FROM conf_avance WHERE orden_id = %s',
                     (o['id'],)) == [(2, 1)]
+    # D-124: con Contabilidad, destino de la MOD imputada a 923101 con la orden como anexo
+    assert lineas_por_tipo(url_admin_bd, e['id'], 'LMO') == [('923101', '22.05', '0.00', 'OSC-1'), ('791101', '0.00', '22.05', None)]
     r = cliente.post('/api/confeccion/mano-obra', headers=cabecera(t), json={'periodo': '2026-11'})
     assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_PENDIENTES', 'mensaje': 'no hay cupones de destajo del periodo 2026-11 pendientes de imputar'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM movimiento_costo WHERE objeto_costo_id = %s', (o['objeto_costo_id'],)) == [(1,)]

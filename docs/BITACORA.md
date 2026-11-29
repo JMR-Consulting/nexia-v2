@@ -472,3 +472,10 @@
 - Hecho: migración 0021 (DDL v0.29, diccionario v0.29); la configuración activa Ventas con alcance registro en las empresas nuevas y en las ya configuradas de la edición.
 - Pruebas adaptadas (documentado): test_edicion_confeccion ahora espera Confección completo y Ventas registro como módulos activos; equivalencia con DDL v0.29. Nueva: el taller factura con detracción 025 y la orden queda facturada sin asientos. Backend 693 de 693.
 - Sigue: 4.8 con P-69.
+
+## 2026-11-28 · Destino contable del costo de las órdenes (D-124, resuelve P-69)
+
+- Pablo: opción B; cuentas 923101 (MOD), 924101 (CIF absorbido) y 925101 nueva (CIF fijo no absorbido) contra 791101; MOD por lo imputado; destino mensual.
+- Hecho: plantillas `confeccion.mano_obra` y `costos.distribucion` (hechos del libro de costos); la LMO se publica también a Contabilidad; la DCI publica su evento y deja el libro de costos ligado a él (`eventos.publicar(..., preparar=)`); 923101 y 924101 piden la orden como anexo; migración 0022 (DDL v0.30): un centro CIF no lleva cuenta de destino; el núcleo rechaza como destino de un centro una cuenta que pide la orden.
+- Pruebas adaptadas (documentado): plantillas iniciales 12 → 14 (test_get/test_post_contabilidad_plantillas); test_post_costos_cif_distribuir y test_post_confeccion_mano_obra verifican además el asiento; equivalencia con DDL v0.30. Nueva: centros de costo. Backend 694 de 694.
+- Sigue: cierre de la orden con su costeo final y el tablero del taller (resto de 4.8).

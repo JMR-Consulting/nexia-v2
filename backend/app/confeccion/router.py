@@ -738,7 +738,8 @@ def imputar_mano_obra(d: Periodo, token: str = Depends(token_actual)):
             f['importe'] = f['destajo'] + f['cargas']
         costos = [{'linea': n, 'objeto_id': f['objeto_id'], 'fuente': 'destajo', 'componente': 'mano_obra', 'importe': str(f['importe']), 'cantidad': str(f['minutos'])}
                   for n, f in enumerate(filas, 1) if f['importe'] > 0]
-        eventos.publicar(conn, 'confeccion.mano_obra', doc, {'costos': costos, 'glosa': f'Mano de obra directa del taller {d.periodo}'}, fecha, solo=('costos',))
+        eventos.publicar(conn, 'confeccion.mano_obra', doc, {'costos': costos, 'glosa': f'Mano de obra directa del taller {d.periodo}'}, fecha,
+                         solo=('costos', 'contabilidad'))   # D-124: destino 923101 contra 791101
         return {'registro': registro, 'periodo': d.periodo, 'cargas': p['cargas'], 'ordenes': [{k: f[k] for k in ('orden', 'cupones', 'prendas', 'minutos', 'destajo', 'cargas', 'importe')} for f in filas],
                 'total': sum((f['importe'] for f in filas), Decimal('0.00'))}
 
