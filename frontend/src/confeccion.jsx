@@ -370,6 +370,7 @@ export function OrdenServicioDetalle({ id, ir }) {
       <ReposicionesOrden o={o} />
       <TramosOrden o={o} />
       <AviosOrden o={o} />
+      <TalleresExternos o={o} />
       <EntregaOrden o={o} recargar={cargar} />
       <h3>Cotización al registrar</h3>
       <p className="nota">Con el costo minuto de {soles4(o.costo_minuto)} y eficiencia de {o.eficiencia} % vigentes al registrar la orden. El costo real se comparará al cerrarla.</p>
@@ -1199,5 +1200,57 @@ export function TableroTaller({ ir }) {
           { campo: 'ingreso', titulo: 'Ingreso', num: true, ver: (c) => sol(c.ingreso) }, { campo: 'costo', titulo: 'Costo real', num: true, ver: (c) => sol(c.costo) },
           { campo: 'margen', titulo: 'Margen', num: true, ver: (c) => <b>{sol(c.margen)}</b> }]} />}
     </>
+  )
+}
+
+// D-135: taller externo con RUC ligado a la orden; su factura se registra en Compras con la orden como objeto de costo
+function TalleresExternos({ o }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/subcontratos`, null, [o.id])
+  const [n, setN] = useState(null)
+  const [mov, setMov] = useState(null)
+  const [err, setErr] = useState(null)
+  const abierta = !['cerrada', 'anulada'].includes(o.estado)
+  const crear = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api(`/confeccion/ordenes/${o.id}/subcontratos`, { metodo: 'POST', cuerpo: n }); setN(null); cargar() } catch (ex) { setErr(ex) }
+  }
+  const mover = async (e) => {
+    e.preventDefault(); setErr(null)
+    const { id, tipo, guia, cantidad, buenas, defectuosas, fecha } = mov
+    const cuerpo = tipo === 'envios' ? { fecha, cantidad: Number(cantidad) } : { fecha, buenas: Number(buenas), defectuosas: Number(defectuosas || 0) }
+    try { await api(`/confeccion/subcontratos/${id}/${tipo}`, { metodo: 'POST', cuerpo: { ...cuerpo, ...(guia ? { guia } : {}) } }); setMov(null); cargar() } catch (ex) { setErr(ex) }
+  }
+  if (!datos) return <Error error={error} />
+  return (
+    <div className="tarjeta">
+      <h3 className="titulo-bloque">Talleres externos</h3>
+      <p className="nota">Servicios que la orden deriva a un taller con RUC (confección, bordado, estampado, lavado). Su factura se registra en Compras con la orden como objeto de costo y aquí se controla contra las prendas devueltas al precio pactado.</p>
+      <Error error={err} />
+      {datos.talleres.map((x) => <div key={x.ruc} className={x.alertas.length ? 'error' : 'ok'}>
+        {`${x.taller} (RUC ${x.ruc}): recibió ${x.recibidas} buenas por S/ ${soles2(x.valor_recibido)}; facturó S/ ${soles2(x.facturado)}; por facturar S/ ${soles2(x.por_facturar)}.`}
+        {x.alertas.length ? ` ${x.alertas.join('; ')}.` : ''}</div>)}
+      <Tabla filas={datos.subcontratos} columnas={[{ campo: 'taller', titulo: 'Taller' }, { campo: 'servicio', titulo: 'Servicio' },
+        { campo: 'precio', titulo: 'Precio', num: true }, { campo: 'enviadas', titulo: 'Enviadas', num: true }, { campo: 'recibidas', titulo: 'Buenas', num: true },
+        { campo: 'defectuosas', titulo: 'Defectuosas', num: true }, { campo: 'en_taller', titulo: 'En el taller', num: true },
+        { campo: 'valor_recibido', titulo: 'Valor recibido', num: true, ver: (x) => soles2(x.valor_recibido) },
+        ...(abierta ? [{ campo: 'id', titulo: '', ver: (x) => <span className="acciones">
+          <button className="secundario" onClick={() => setMov({ id: x.id, tipo: 'envios', fecha: hoyLocal(), cantidad: '', guia: '' })}>Enviar</button>
+          <button className="secundario" onClick={() => setMov({ id: x.id, tipo: 'recepciones', fecha: hoyLocal(), buenas: '', defectuosas: '0', guia: '' })}>Recibir</button></span> }] : [])]} />
+      {mov && <form onSubmit={mover}><div className="fila">
+        <label style={{ maxWidth: 180 }}>Fecha<input type="date" value={mov.fecha} onChange={(e) => setMov({ ...mov, fecha: e.target.value })} /></label>
+        {mov.tipo === 'envios' ? <label style={{ maxWidth: 140 }}>Prendas<input required value={mov.cantidad} onChange={(e) => setMov({ ...mov, cantidad: e.target.value })} /></label>
+          : <><label style={{ maxWidth: 140 }}>Buenas<input required value={mov.buenas} onChange={(e) => setMov({ ...mov, buenas: e.target.value })} /></label>
+            <label style={{ maxWidth: 140 }}>Defectuosas<input value={mov.defectuosas} onChange={(e) => setMov({ ...mov, defectuosas: e.target.value })} /></label></>}
+        <label style={{ maxWidth: 160 }}>Guía<input value={mov.guia} placeholder="T001-15" onChange={(e) => setMov({ ...mov, guia: e.target.value.toUpperCase() })} /></label>
+        <button>{mov.tipo === 'envios' ? 'Registrar envío' : 'Registrar recepción'}</button><button type="button" className="secundario" onClick={() => setMov(null)}>Cancelar</button></div></form>}
+      {abierta && !n && <button className="secundario" onClick={() => setN({ ruc: '', servicio: '', precio: '' })}>+ Servicio de taller externo</button>}
+      {n && <form onSubmit={crear}><div className="fila">
+        <label style={{ maxWidth: 170 }}>RUC del taller<input required value={n.ruc} onChange={(e) => setN({ ...n, ruc: e.target.value })} /></label>
+        <label style={{ flex: 2 }}>Servicio<input required value={n.servicio} placeholder="Bordado de logo" onChange={(e) => setN({ ...n, servicio: e.target.value })} /></label>
+        <label style={{ maxWidth: 160 }}>Precio por prenda S/<input required value={n.precio} onChange={(e) => setN({ ...n, precio: e.target.value })} /></label>
+        <button>Guardar</button><button type="button" className="secundario" onClick={() => setN(null)}>Cancelar</button></div></form>}
+      {datos.facturas.length > 0 && <Tabla filas={datos.facturas} columnas={[{ campo: 'comprobante', titulo: 'Factura' }, { campo: 'taller', titulo: 'Taller' },
+        { campo: 'fecha', titulo: 'Fecha' }, { campo: 'cantidad', titulo: 'Prendas', num: true, ver: (x) => Number(x.cantidad) }, { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles2(x.importe) }]} />}
+    </div>
   )
 }

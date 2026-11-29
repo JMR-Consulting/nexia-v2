@@ -88,6 +88,7 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
         kardex += [{'linea': x['linea'], 'tipo': 'devolucion_compra', 'item_id': x['item_id'], 'cantidad': str(x['cantidad']), 'referencia_id': c['referencia_id']}
                    for x in lineas if x['afecta_almacen']]
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
+               'cantidad': str(x['cantidad']),                                    # D-135: Confección controla las prendas facturadas por el taller
                'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))}
               for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]
     datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200],

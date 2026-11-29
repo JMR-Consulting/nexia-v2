@@ -954,3 +954,53 @@ def riesgo_dependencia(conn: Connection, hasta: str) -> list[dict]:
 
 def centro_existe(conn: Connection, codigo: str) -> bool:
     return valor(conn, 'SELECT 1 FROM centro_costo WHERE codigo = :c', c=codigo) is not None
+
+
+# ---- D-135: taller externo con RUC ligado a la orden ----
+SUBCONTRATO = """SELECT s.id::text AS id, t.numero_documento AS ruc, t.nombre AS taller, s.servicio, s.precio,
+                        coalesce(sum(m.buenas) FILTER (WHERE m.tipo = 'envio'), 0)::int AS enviadas,
+                        coalesce(sum(m.buenas) FILTER (WHERE m.tipo = 'recepcion'), 0)::int AS recibidas,
+                        coalesce(sum(m.defectuosas) FILTER (WHERE m.tipo = 'recepcion'), 0)::int AS defectuosas
+                 FROM conf_subcontrato s JOIN tercero t ON t.empresa_id = s.empresa_id AND t.id = s.tercero_id
+                 LEFT JOIN conf_subcontrato_movimiento m ON m.empresa_id = s.empresa_id AND m.subcontrato_id = s.id"""
+
+
+def subcontratos(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, SUBCONTRATO + """ WHERE s.orden_id = CAST(:o AS uuid) GROUP BY s.id, t.numero_documento, t.nombre, s.servicio, s.precio, s.creado_en
+                                        ORDER BY s.creado_en""", o=orden_id)
+
+
+def subcontrato(conn: Connection, i: str) -> dict | None:
+    return fila(conn, SUBCONTRATO.replace('SELECT s.id::text AS id,', 'SELECT s.id::text AS id, s.orden_id::text AS orden_id,')
+                + ' WHERE s.id = CAST(:i AS uuid) GROUP BY s.id, s.orden_id, t.numero_documento, t.nombre, s.servicio, s.precio', i=i)
+
+
+def subcontrato_repetido(conn: Connection, orden_id: str, tercero_id: str, servicio: str) -> bool:
+    return valor(conn, """SELECT 1 FROM conf_subcontrato WHERE orden_id = CAST(:o AS uuid) AND tercero_id = CAST(:t AS uuid) AND lower(servicio) = lower(:s)""",
+                 o=orden_id, t=tercero_id, s=servicio) is not None
+
+
+def crear_subcontrato(conn: Connection, orden_id: str, tercero_id: str, servicio: str, precio) -> str:
+    return valor(conn, """INSERT INTO conf_subcontrato (empresa_id, orden_id, tercero_id, servicio, precio) VALUES (app_empresa_id(), CAST(:o AS uuid), CAST(:t AS uuid), :s, :p)
+                          RETURNING id::text""", o=orden_id, t=tercero_id, s=servicio, p=precio)
+
+
+def crear_movimiento_subcontrato(conn: Connection, subcontrato_id: str, tipo: str, fecha: str, buenas: int, defectuosas: int, guia: str | None) -> None:
+    valor(conn, """INSERT INTO conf_subcontrato_movimiento (empresa_id, subcontrato_id, tipo, fecha, buenas, defectuosas, guia)
+                   VALUES (app_empresa_id(), CAST(:s AS uuid), :t, CAST(:f AS date), :b, :d, :g) RETURNING id""",
+          s=subcontrato_id, t=tipo, f=fecha, b=buenas, d=defectuosas, g=guia)
+
+
+def movimientos_subcontrato(conn: Connection, subcontrato_id: str) -> list[dict]:
+    return filas(conn, """SELECT tipo, fecha, buenas, defectuosas, guia FROM conf_subcontrato_movimiento WHERE subcontrato_id = CAST(:s AS uuid)
+                          ORDER BY fecha, creado_en""", s=subcontrato_id)
+
+
+def facturas_servicio(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT t.numero_documento AS ruc, t.nombre AS taller, f.comprobante, f.fecha, f.cantidad, f.importe
+                          FROM conf_servicio_factura f JOIN tercero t ON t.empresa_id = f.empresa_id AND t.id = f.tercero_id
+                          WHERE f.orden_id = CAST(:o AS uuid) ORDER BY f.fecha, f.comprobante, f.linea""", o=orden_id)
+
+
+def prendas_orden(conn: Connection, orden_id: str) -> int:
+    return valor(conn, 'SELECT coalesce(sum(cantidad), 0)::int FROM conf_orden_linea WHERE documento_id = CAST(:o AS uuid)', o=orden_id)

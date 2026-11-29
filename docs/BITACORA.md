@@ -563,3 +563,12 @@
 - Falló en CI y se corrigió: el orden de los datos de las plantillas dependía de la intercalación de la base ('grati_pagada' frente a 'gratificacion'); la consulta ordena ahora con COLLATE "C".
 - Backend 926 de 926.
 - Sigue: lo que Pablo priorice entre taller con RUC ligado a la orden (D-130), P.4 (PLAME, T-Registro, liquidación) y boletas semanales de construcción civil.
+
+## 2026-11-29 · Confección: taller externo con RUC ligado a la orden (D-135)
+
+- Pablo fijó el orden: taller externo, luego P.4 de Planillas, luego boletas de construcción civil.
+- Hecho: migración 0032 (DDL v0.40): servicios por taller, envíos y recepciones, facturas recibidas de Compras por evento; Compras manda la cantidad en los datos de costo; control por taller con avisos; pantalla en el detalle de la orden.
+- Falló y se corrigió: la consulta del servicio no agrupaba por la orden (error 500).
+- Pendiente: restar las notas de crédito del taller; mostrar los avisos de talleres en el tablero.
+- Backend 945 de 945.
+- Sigue: P.4 de Planillas (PLAME, T-Registro, liquidación de beneficios, pago de gratificación y CTS).

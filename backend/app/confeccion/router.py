@@ -1437,3 +1437,119 @@ def tablero(fecha: date = Query(default=None), token: str = Depends(token_actual
         return {'fecha': hoy.isoformat(), 'ordenes': ordenes, 'produccion': repo.tablero_produccion(conn, (hoy - timedelta(days=6)).isoformat(), hoy.isoformat()),
                 'destajo_por_pagar': repo.destajo_por_pagar(conn), 'avios_por_devolver': avios,
                 'cerradas_mes': [{**c, 'margen': c['ingreso'] - c['costo']} for c in repo.cerradas(conn, mes.isoformat(), hoy.isoformat())]}
+
+
+# ---- D-135: taller externo con RUC ligado a la orden ----
+class Subcontrato(Estricto):
+    ruc: str = Field(pattern=r'^(10|15|17|20)[0-9]{9}$')
+    servicio: str = Field(min_length=3, max_length=80)
+    precio: Decimal = Field(gt=0, max_digits=12, decimal_places=4)
+
+
+class EnvioTaller(Estricto):
+    fecha: date
+    cantidad: int = Field(ge=1, le=1_000_000)
+    guia: str | None = Field(default=None, pattern=r'^[A-Z0-9]{1,4}-[0-9]{1,8}$')
+
+
+class RecepcionTaller(Estricto):
+    fecha: date
+    buenas: int = Field(ge=0, le=1_000_000)
+    defectuosas: int = Field(default=0, ge=0, le=1_000_000)
+    guia: str | None = Field(default=None, pattern=r'^[A-Z0-9]{1,4}-[0-9]{1,8}$')
+
+    @model_validator(mode='after')
+    def con_prendas(self):
+        if self.buenas + self.defectuosas == 0:
+            raise ValueError('la recepción lleva al menos una prenda')
+        return self
+
+
+def _control_subcontratos(conn, orden_id: str) -> dict:
+    """Prendas enviadas, devueltas y en poder de cada taller; valor recibido al precio pactado frente a lo que el taller facturó."""
+    subs = []
+    for s in repo.subcontratos(conn, orden_id):
+        en_taller = s['enviadas'] - s['recibidas'] - s['defectuosas']
+        subs.append({**s, 'en_taller': en_taller, 'valor_recibido': (s['precio'] * s['recibidas']).quantize(Decimal('0.01')),
+                     'movimientos': repo.movimientos_subcontrato(conn, s['id'])})
+    facturas = repo.facturas_servicio(conn, orden_id)
+    talleres = []
+    for ruc in dict.fromkeys([s['ruc'] for s in subs] + [f['ruc'] for f in facturas]):
+        mios, fact = [s for s in subs if s['ruc'] == ruc], [f for f in facturas if f['ruc'] == ruc]
+        recibido = sum((s['valor_recibido'] for s in mios), Decimal('0.00'))
+        facturado = sum((f['importe'] for f in fact), Decimal('0.00'))
+        cantidad = sum((f['cantidad'] for f in fact), Decimal('0'))
+        recibidas = sum(s['recibidas'] for s in mios)
+        alertas = []
+        if not mios:
+            alertas.append('factura de un taller sin servicio registrado en la orden')
+        if facturado > recibido:
+            alertas.append(f'facturó S/ {facturado - recibido:,.2f} más que lo recibido al precio pactado')
+        if cantidad > recibidas and mios:
+            q = cantidad.to_integral() if cantidad == cantidad.to_integral() else cantidad.normalize()
+            alertas.append(f'facturó {q:f} prendas y devolvió {recibidas} buenas')
+        if sum(s['en_taller'] for s in mios):
+            alertas.append(f"tiene {sum(s['en_taller'] for s in mios)} prendas de la orden en su poder")
+        talleres.append({'ruc': ruc, 'taller': (mios or fact)[0]['taller'], 'recibidas': recibidas, 'valor_recibido': recibido, 'facturado': facturado,
+                         'por_facturar': max(recibido - facturado, Decimal('0.00')), 'alertas': alertas})
+    return {'subcontratos': subs, 'talleres': talleres, 'facturas': facturas}
+
+
+@router.get('/ordenes/{orden_id}/subcontratos')
+def ver_subcontratos(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _orden_existe(conn, orden_id)
+        return _control_subcontratos(conn, orden_id)
+
+
+@router.post('/ordenes/{orden_id}/subcontratos', status_code=201)
+def crear_subcontrato(d: Subcontrato, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Servicio de la orden que hace un taller externo con RUC, a un precio por prenda; su factura se registra en Compras con la orden como objeto de costo."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        estado = _orden_existe(conn, orden_id)
+        if estado in ('cerrada', 'anulada'):
+            raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado}')
+        t = repo.tercero_por_documento(conn, '6', d.ruc)
+        if t is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'no hay un proveedor con RUC {d.ruc}: regístrelo en Terceros')
+        if repo.subcontrato_repetido(conn, orden_id, t, d.servicio):
+            raise ErrorNegocio(409, 'DUPLICADO', f'la orden ya tiene el servicio «{d.servicio}» con ese taller')
+        repo.crear_subcontrato(conn, orden_id, t, d.servicio, d.precio)
+        return _control_subcontratos(conn, orden_id)
+
+
+def _subcontrato(conn, i: str) -> dict:
+    s = repo.subcontrato(conn, i)
+    if s is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'servicio de taller externo inexistente')
+    estado = repo.estado_orden(conn, s['orden_id'])
+    if estado in ('cerrada', 'anulada'):
+        raise ErrorNegocio(409, 'ESTADO', f'la orden está {estado}')
+    return s
+
+
+@router.post('/subcontratos/{subcontrato_id}/envios', status_code=201)
+def enviar_al_taller(d: EnvioTaller, subcontrato_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Prendas que salen al taller externo (con su guía); no pasan de las prendas de la orden."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        s = _subcontrato(conn, subcontrato_id)
+        total = repo.prendas_orden(conn, s['orden_id'])
+        if s['enviadas'] + d.cantidad > total:
+            raise ErrorNegocio(422, 'DATOS', f"la orden tiene {total} prendas y ya se enviaron {s['enviadas']} a {s['taller']} para {s['servicio']}")
+        repo.crear_movimiento_subcontrato(conn, subcontrato_id, 'envio', d.fecha.isoformat(), d.cantidad, 0, d.guia)
+        return _control_subcontratos(conn, s['orden_id'])
+
+
+@router.post('/subcontratos/{subcontrato_id}/recepciones', status_code=201)
+def recibir_del_taller(d: RecepcionTaller, subcontrato_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Prendas que devuelve el taller externo, buenas y defectuosas; no pasan de las que tiene en su poder."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        s = _subcontrato(conn, subcontrato_id)
+        en_taller = s['enviadas'] - s['recibidas'] - s['defectuosas']
+        if d.buenas + d.defectuosas > en_taller:
+            raise ErrorNegocio(422, 'DATOS', f"{s['taller']} tiene {en_taller} prendas de la orden en su poder")
+        repo.crear_movimiento_subcontrato(conn, subcontrato_id, 'recepcion', d.fecha.isoformat(), d.buenas, d.defectuosas, d.guia)
+        return _control_subcontratos(conn, s['orden_id'])
