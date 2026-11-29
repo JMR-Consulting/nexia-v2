@@ -1,6 +1,6 @@
 """Gratificaciones (Ley 27735 y Ley 30334) y CTS (D. Leg. 650) semestrales (D-136). Funciones puras, sin base de datos."""
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app.planillas.calculo import r2
@@ -47,3 +47,46 @@ def cts(regimen: str, computable: Decimal, sexto_grati: Decimal, meses: int, dia
     factor = {'general': Decimal('1'), 'agrario': Decimal('1'), 'pequena': Decimal('0.5')}.get(regimen, Decimal('0'))
     c = computable + sexto_grati
     return r2(c * factor * (Decimal(meses) / 12 + Decimal(dias) / 360))
+
+
+# ---- D-137: liquidación de beneficios sociales al cese ----
+def sumar_meses(d: date, n: int) -> date:
+    a, m = divmod(d.month - 1 + n, 12)
+    a, m = d.year + a, m + 1
+    return date(a, m, min(d.day, monthrange(a, m)[1]))
+
+
+def record(desde: date, hasta: date) -> tuple[int, int]:
+    """Meses completos contados desde una fecha (no calendario) y días restantes hasta la otra, ambas inclusive."""
+    if hasta < desde:
+        return 0, 0
+    m = 0
+    while sumar_meses(desde, m + 1) <= hasta + timedelta(days=1):
+        m += 1
+    return m, min((hasta - sumar_meses(desde, m)).days + 1, 30)
+
+
+def ultimo_aniversario(ingreso: date, cese: date) -> date:
+    """Inicio del récord vacacional en curso al cese."""
+    n = 0
+    while sumar_meses(ingreso, 12 * (n + 1)) <= cese:
+        n += 1
+    return sumar_meses(ingreso, 12 * n)
+
+
+def semestre_grati(cese: date) -> str:
+    """Periodo de pago de la gratificación del semestre en que ocurre el cese."""
+    return f"{cese.year}-{'07' if cese.month <= 6 else '12'}"
+
+
+def semestre_cts(cese: date) -> str:
+    """Periodo de depósito de la CTS del semestre en que ocurre el cese (noviembre–abril se deposita en mayo; mayo–octubre, en noviembre)."""
+    if 5 <= cese.month <= 10:
+        return f'{cese.year}-11'
+    return f"{cese.year + 1 if cese.month >= 11 else cese.year}-05"
+
+
+def vacaciones(regimen: str, computable: Decimal, meses: int, dias: int) -> Decimal:
+    """Vacaciones truncas: una remuneración por año en dozavos y treintavos (15 días en la micro y pequeña empresa)."""
+    factor = Decimal('1') if regimen in ('general', 'agrario') else Decimal('0.5')
+    return r2(computable * factor * (Decimal(meses) / 12 + Decimal(dias) / 360))

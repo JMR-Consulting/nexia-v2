@@ -12,7 +12,7 @@ import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera } from './tesoreria.jsx'
-import { Beneficios, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, Trabajadores, VencimientosContratos } from './planillas.jsx'
+import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -23,7 +23,7 @@ const MENU = [
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos']] },
-  { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['trabajadores', 'Trabajadores'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
+  { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['trabajadores', 'Trabajadores'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
@@ -123,6 +123,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'vencimientos': return <VencimientosContratos />
     case 'construccion-civil': return <ConstruccionCivil />
     case 'beneficios': return <Beneficios />
+    case 'liquidaciones': return <Liquidaciones />
     case 'perfil-laboral': return <PerfilLaboral />
     case 'parametros-planilla': return <ParametrosPlanilla />
     case 'planilla': return <PlanillaDetalle id={id} ir={ir} />

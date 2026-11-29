@@ -377,3 +377,54 @@ def beneficios(conn: Connection) -> list[dict]:
                           FROM pla_beneficio b JOIN documento d ON d.empresa_id = b.empresa_id AND d.id = b.documento_id
                           LEFT JOIN pla_beneficio_linea l ON l.empresa_id = b.empresa_id AND l.documento_id = b.documento_id
                           GROUP BY b.documento_id, d.serie, d.numero, b.tipo, b.periodo ORDER BY b.periodo DESC, b.tipo""")
+
+
+# ---- D-137: liquidación de beneficios sociales ----
+def provisiones_trabajador(conn: Connection, contrato_id: str) -> dict:
+    """Lo que queda de cada provisión del contrato: lo provisionado en las planillas menos lo aplicado en los cierres de gratificación y CTS
+    (cada cierre ajusta la provisión de su semestre al importe real). Las vacaciones gozadas no consumen la provisión (P-78)."""
+    return fila(conn, """SELECT coalesce((SELECT sum(l.gratificacion + l.bonificacion) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0)
+                                  - coalesce((SELECT sum(b.provisionado) FROM pla_beneficio_linea b JOIN pla_beneficio p ON p.empresa_id = b.empresa_id
+                                              AND p.documento_id = b.documento_id WHERE p.tipo = 'gratificacion' AND b.contrato_id = CAST(:k AS uuid)), 0) AS gratificacion,
+                                coalesce((SELECT sum(l.cts) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0)
+                                  - coalesce((SELECT sum(b.provisionado) FROM pla_beneficio_linea b JOIN pla_beneficio p ON p.empresa_id = b.empresa_id
+                                              AND p.documento_id = b.documento_id WHERE p.tipo = 'cts' AND b.contrato_id = CAST(:k AS uuid)), 0) AS cts,
+                                coalesce((SELECT sum(l.vacaciones) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0) AS vacaciones""", k=contrato_id)
+
+
+def ultima_gratificacion(conn: Connection, contrato_id: str):
+    return valor(conn, """SELECT l.importe FROM pla_beneficio_linea l JOIN pla_beneficio b ON b.empresa_id = l.empresa_id AND b.documento_id = l.documento_id
+                          WHERE b.tipo = 'gratificacion' AND l.contrato_id = CAST(:k AS uuid) ORDER BY b.periodo DESC LIMIT 1""", k=contrato_id)
+
+
+def cts_depositada(conn: Connection, contrato_id: str, periodo: str) -> bool:
+    return valor(conn, """SELECT count(*) FROM pla_beneficio_linea l JOIN pla_beneficio b ON b.empresa_id = l.empresa_id AND b.documento_id = l.documento_id
+                          WHERE b.tipo = 'cts' AND b.periodo = :p AND l.contrato_id = CAST(:k AS uuid)""", p=periodo, k=contrato_id) > 0
+
+
+def liquidacion_de(conn: Connection, contrato_id: str) -> str | None:
+    return valor(conn, 'SELECT documento_id::text FROM pla_liquidacion WHERE contrato_id = CAST(:k AS uuid)', k=contrato_id)
+
+
+def crear_liquidacion(conn: Connection, fecha: str, x: dict) -> tuple[str, str]:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'LBS' RETURNING id::text""", f=fecha)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'LBS')", d=doc)
+    campos = ('contrato_id', 'cese', 'computable', 'cts_meses', 'cts_dias', 'cts', 'grati_meses', 'gratificacion', 'bonificacion', 'vac_meses', 'vac_dias',
+              'vacaciones_truncas', 'vac_pendientes_dias', 'vacaciones_pendientes', 'grati_provisionado', 'cts_provisionado', 'vac_provisionado', 'total')
+    valor(conn, """INSERT INTO pla_liquidacion (empresa_id, documento_id, contrato_id, cese, computable, cts_meses, cts_dias, cts, grati_meses, gratificacion,
+                                                bonificacion, vac_meses, vac_dias, vacaciones_truncas, vac_pendientes_dias, vacaciones_pendientes,
+                                                grati_provisionado, cts_provisionado, vac_provisionado, total)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:contrato_id AS uuid), CAST(:cese AS date), :computable, :cts_meses, :cts_dias, :cts,
+                           :grati_meses, :gratificacion, :bonificacion, :vac_meses, :vac_dias, :vacaciones_truncas, :vac_pendientes_dias,
+                           :vacaciones_pendientes, :grati_provisionado, :cts_provisionado, :vac_provisionado, :total) RETURNING total""",
+          d=doc, **{c: x[c] for c in campos})
+    return doc, valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)
+
+
+def liquidaciones(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT q.documento_id::text AS id, d.serie || '-' || d.numero AS registro, q.contrato_id::text AS contrato_id, t.nombre, q.cese,
+                                 q.cts, q.gratificacion + q.bonificacion AS gratificacion, q.vacaciones_truncas + q.vacaciones_pendientes AS vacaciones, q.total
+                          FROM pla_liquidacion q JOIN documento d ON d.empresa_id = q.empresa_id AND d.id = q.documento_id
+                          JOIN pla_contrato k ON k.empresa_id = q.empresa_id AND k.id = q.contrato_id
+                          JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id ORDER BY q.cese DESC, t.nombre""")

@@ -182,8 +182,13 @@ TIPOS_TESORERIA = ('COB', 'PAG')
 
 
 # D-128 (contrato de Planillas v0.1 §4): asiento de la planilla mensual por trabajador (línea con su centro y su anexo).
-def _P(lado, cuenta, dato, regla='fija'):
-    return (lado, regla, cuenta if regla == 'fija' else None, 'dato', 'linea', dato, None, 'linea' if lado == 'cargo' else None, None)
+def _P(lado, cuenta, dato, regla='fija', cc=False):
+    return (lado, regla, cuenta if regla == 'fija' else None, 'dato', 'linea', dato, None, 'linea' if lado == 'cargo' or cc else None, None)
+
+
+def _B(lado, cuenta, dato):
+    """Línea de una cuenta de balance, sin centro de costo."""
+    return (lado, 'fija', cuenta, 'dato', 'linea', dato, None, None, None)
 
 
 PLANTILLAS_PLANILLAS = {
@@ -208,6 +213,11 @@ PLANTILLAS_PLANILLAS = {
                                 ('abono', 'fija', '621401', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
     'planillas.cts': [_P('cargo', '629101', 'ajuste_mas'), _P('abono', '415101', 'ajuste_mas'), _P('cargo', '415101', 'ajuste_menos'),
                       ('abono', 'fija', '629101', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
+    # D-137: liquidación de beneficios sociales: aplica lo que queda de cada provisión, ajusta la diferencia contra el gasto y lleva el total a 411101
+    'planillas.liquidacion': [_P('cargo', '621401', 'grati_mas'), _P('abono', '411401', 'grati_mas'), _B('cargo', '411401', 'grati_menos'), _P('abono', '621401', 'grati_menos', cc=True),
+                              _P('cargo', '629101', 'cts_mas'), _P('abono', '415101', 'cts_mas'), _B('cargo', '415101', 'cts_menos'), _P('abono', '629101', 'cts_menos', cc=True),
+                              _P('cargo', '621501', 'vac_mas'), _P('abono', '411501', 'vac_mas'), _B('cargo', '411501', 'vac_menos'), _P('abono', '621501', 'vac_menos', cc=True),
+                              _B('cargo', '411401', 'gratificacion'), _B('cargo', '415101', 'cts'), _B('cargo', '411501', 'vacaciones'), _P('abono', '411101', 'total')],
     # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
     'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
     'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),
@@ -299,7 +309,7 @@ def completar(conn, e):
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))

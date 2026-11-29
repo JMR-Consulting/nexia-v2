@@ -579,3 +579,11 @@
 - Pendiente: P-77; liquidación de beneficios al cese; PLAME y T-Registro.
 - Backend 958 de 958.
 - Sigue: liquidación de beneficios sociales al cese (P.4b), luego PLAME y T-Registro (P.4c, con la estructura oficial de SUNAT).
+
+## 2026-11-29 · Planillas P.4b: liquidación de beneficios sociales (D-137)
+
+- Hecho: migración 0034 (DDL v0.42). Funciones puras de récord vacacional, último aniversario y semestres al cese. Endpoints de previa, registro y lista. Plantilla planillas.liquidacion (16 líneas) y tipo LBS. Pantalla Liquidaciones.
+- CI de D-136 en verde.
+- Pendiente: P-78 (retenciones sobre vacaciones, indemnizaciones, sexto de la CTS trunca, consumo de la provisión de vacaciones).
+- Backend 971 de 971.
+- Sigue: PLAME y T-Registro (P.4c). Requiere la estructura oficial de SUNAT de los archivos de importación.

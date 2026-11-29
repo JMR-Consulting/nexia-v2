@@ -421,3 +421,48 @@ export function Beneficios() {
     </>
   )
 }
+
+// ---- D-137: liquidación de beneficios sociales al cese ----
+export function Liquidaciones() {
+  const contratos = useDatos('/planillas/contratos', null, [])
+  const lista = useDatos('/planillas/liquidaciones', null, [])
+  const [f, setF] = useState({ contrato_id: '', vacaciones_pendientes: 0 })
+  const [err, setErr] = useState(null)
+  const liquidados = new Set((lista.datos || []).map((x) => x.contrato_id))
+  const cesados = (contratos.datos || []).filter((k) => k.cese && !liquidados.has(k.id))
+  const previa = useDatos(f.contrato_id ? '/planillas/liquidaciones/previa' : null, f, [f.contrato_id, f.vacaciones_pendientes])
+  const p = f.contrato_id ? previa.datos : null
+  const liquidar = async () => {
+    if (!window.confirm(`¿Registrar la liquidación de ${p.nombre} por S/ ${soles(p.total)}?`)) return
+    setErr(null)
+    try { await api('/planillas/liquidaciones', { metodo: 'POST', cuerpo: f }); setF({ contrato_id: '', vacaciones_pendientes: 0 }); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Liquidación de beneficios sociales" descripcion="Al cese: CTS trunca desde el inicio del semestre de depósito en curso (con 1/6 de la última gratificación), gratificación trunca por meses completos del semestre con su bonificación, vacaciones truncas desde el último aniversario y vacaciones pendientes. Aplica lo que queda de cada provisión del trabajador y deja el total por pagar en Tesorería. Requiere el cese registrado y la planilla del mes del cese cerrada." />
+      <Error error={err || (f.contrato_id && previa.error)} />
+      <div className="tarjeta"><div className="fila">
+        <label style={{ flex: 2 }}>Trabajador cesado<select value={f.contrato_id} onChange={(e) => setF({ ...f, contrato_id: e.target.value })}>
+          <option value="">Elija…</option>{cesados.map((k) => <option key={k.id} value={k.id}>{k.nombre} · cese {k.cese}</option>)}</select></label>
+        <label style={{ maxWidth: 220 }}>Días de vacaciones pendientes<input type="number" min="0" max="90" value={f.vacaciones_pendientes}
+          onChange={(e) => setF({ ...f, vacaciones_pendientes: Number(e.target.value) || 0 })} /></label>
+        {p && <button onClick={liquidar}>Registrar liquidación</button>}</div></div>
+      {p && p.avisos.map((a) => <div key={a} className="error">{a}</div>)}
+      {p && <>
+        <div className="grilla"><Indicador valor={`S/ ${soles(p.total)}`} rotulo="Total a pagar" /><Indicador valor={`S/ ${soles(p.computable)}`} rotulo="Remuneración computable" /></div>
+        <Tabla filas={[
+          { concepto: 'CTS trunca', tiempo: `${p.cts_meses} meses ${p.cts_dias} días`, importe: p.cts, provisionado: p.cts_provisionado },
+          { concepto: 'Gratificación trunca y bonificación', tiempo: `${p.grati_meses} meses`, importe: String(Number(p.gratificacion) + Number(p.bonificacion)), provisionado: p.grati_provisionado },
+          { concepto: 'Vacaciones truncas', tiempo: `${p.vac_meses} meses ${p.vac_dias} días`, importe: p.vacaciones_truncas, provisionado: p.vac_provisionado },
+          { concepto: 'Vacaciones pendientes', tiempo: `${p.vac_pendientes_dias} días`, importe: p.vacaciones_pendientes, provisionado: '' }]}
+          columnas={[{ campo: 'concepto', titulo: 'Concepto', ver: (x) => <b>{x.concepto}</b> }, { campo: 'tiempo', titulo: 'Tiempo' },
+            { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles(x.importe) },
+            { campo: 'provisionado', titulo: 'Provisión aplicada', num: true, ver: (x) => (x.provisionado === '' ? '' : soles(x.provisionado)) }]} />
+      </>}
+      <h3>Registradas</h3>
+      <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'nombre', titulo: 'Trabajador' }, { campo: 'cese', titulo: 'Cese' },
+        { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratificación', num: true, ver: (x) => soles(x.gratificacion) },
+        { campo: 'vacaciones', titulo: 'Vacaciones', num: true, ver: (x) => soles(x.vacaciones) }, { campo: 'total', titulo: 'Total', num: true, ver: (x) => soles(x.total) }]} />
+    </>
+  )
+}

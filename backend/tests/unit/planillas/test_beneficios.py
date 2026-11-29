@@ -23,3 +23,18 @@ def test_gratificacion_y_cts_por_regimen():
     assert beneficios.cts('general', D('3000'), D('500'), 6, 0) == D('1750.00')
     assert beneficios.cts('general', D('3000'), D('500'), 4, 21) == D('1370.83')
     assert beneficios.cts('pequena', D('3000'), D('250'), 6, 0) == D('812.50')
+
+
+def test_record_vacacional_desde_el_ultimo_aniversario():
+    assert beneficios.ultimo_aniversario(date(2025, 3, 15), date(2026, 11, 20)) == date(2026, 3, 15)
+    assert beneficios.ultimo_aniversario(date(2024, 2, 29), date(2026, 3, 1)) == date(2026, 2, 28)
+    assert beneficios.record(date(2026, 3, 15), date(2026, 11, 20)) == (8, 6)
+    assert beneficios.record(date(2026, 2, 1), date(2026, 9, 30)) == (8, 0)
+    assert beneficios.record(date(2026, 3, 15), date(2026, 3, 10)) == (0, 0)
+
+
+def test_semestre_en_curso_al_cese_y_vacaciones_truncas():
+    assert [beneficios.semestre_grati(date(2026, m, 10)) for m in (3, 9)] == ['2026-07', '2026-12']
+    assert [beneficios.semestre_cts(date(2026, m, 10)) for m in (2, 6, 11)] == ['2026-05', '2026-11', '2027-05']
+    assert beneficios.vacaciones('general', D('3000'), 8, 6) == D('2050.00')
+    assert beneficios.vacaciones('micro', D('1500'), 8, 0) == D('500.00')
