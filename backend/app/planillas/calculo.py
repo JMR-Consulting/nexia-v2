@@ -4,6 +4,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 C = Decimal('0.01')
+GRATI_AGRARIA, CTS_AGRARIA, BETA = Decimal('0.1666'), Decimal('0.0972'), Decimal('0.30')     # Ley 31110, art. 3
 TRAMOS_5TA = ((5, Decimal('0.08')), (20, Decimal('0.14')), (35, Decimal('0.17')), (45, Decimal('0.20')), (None, Decimal('0.30')))
 
 
@@ -58,6 +59,14 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     # al destajo no se le descuentan faltas: se le paga lo producido
     faltas = Decimal('0.00') if destajo else r2(nov['faltas'] * (base + asig_mes) / 30 + Decimal(nov['tardanza']) * hora / 60)
     afecta = max(Decimal('0.00'), basica + asignacion + horas_extra + nov['otros_ingresos'] - faltas)
+    # D-134: régimen agrario (Ley 31110): gratificación 16.66 % y CTS 9.72 % de la RB, prorrateadas en el mes salvo que el
+    # trabajador elija recibirlas en sus oportunidades; BETA 30 % de la RMV, no remunerativa
+    agrario = k['regimen'] == 'agrario'
+    prorratea = agrario and k.get('prorratea', True)
+    grati_pagada = r2(basica * GRATI_AGRARIA) if prorratea else Decimal('0.00')
+    cts_pagada = r2(basica * CTS_AGRARIA) if prorratea else Decimal('0.00')
+    beta = r2(p['rmv'] * BETA * d / 30) if agrario else Decimal('0.00')
+    afecta += grati_pagada                                                # la gratificación prorrateada aporta a pensiones y 5.ª
     onp = r2(afecta * p['onp']) if k['pension'] == 'ONP' else Decimal('0.00')
     aporte = prima = comision = Decimal('0.00')
     if k['pension'] == 'AFP':
@@ -66,12 +75,15 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
         comision = r2(afecta * afp['comision_flujo']) if k['comision'] == 'flujo' else Decimal('0.00')
     computable = base + (asignacion if destajo else asig_mes)           # destajo: lo percibido en el mes
     prorrata = (Decimal('1') if d else Decimal('0')) if destajo else d / 30     # el destajo del mes ya es lo de sus días
-    grati_mes = {'general': computable / 6, 'pequena': computable / 12, 'micro': Decimal('0')}[k['regimen']] * prorrata
+    grati_mes = {'general': computable / 6, 'pequena': computable / 12, 'micro': Decimal('0'), 'agrario': Decimal('0') if prorratea else computable * GRATI_AGRARIA
+                 }[k['regimen']] * prorrata
     mes = int(periodo[5:])
     # 5.ª: lo del año más este mes, lo que falta del año a la remuneración computable y las dos gratificaciones con su bonificación
-    proyectada = anual['afecta'] + afecta + computable * (12 - mes) + {'general': 2 * computable, 'pequena': computable, 'micro': Decimal('0')}[k['regimen']] * (1 + p['essalud'])
+    gratis_anio = {'general': 2 * computable, 'pequena': computable, 'micro': Decimal('0'), 'agrario': Decimal('0') if prorratea else 2 * computable}[k['regimen']]
+    mensual = computable * (1 + GRATI_AGRARIA) if prorratea else computable
+    proyectada = anual['afecta'] + afecta + mensual * (12 - mes) + gratis_anio * (1 + p['essalud'])
     renta5 = retencion_5ta(mes, proyectada, p['uit'], anual['renta5'])
-    neto = afecta - onp - aporte - prima - comision - renta5 - nov['adelantos']
+    neto = afecta + cts_pagada + beta - onp - aporte - prima - comision - renta5 - nov['adelantos']
     # destajo: lo pagado en las planillas de destajo es a cuenta (sus descuentos por defectos son recupero, 759901); lo que falte
     # retener pasa como descuento a la siguiente planilla de destajo (D-130)
     defectos = r2(k.get('defectos', 0)) if destajo else Decimal('0.00')
@@ -81,13 +93,18 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     neto = max(neto, Decimal('0.00')) if destajo else neto
     gratificacion = r2(grati_mes)
     sis = k.get('salud') == 'sis' and d > 0                              # microempresa en el SIS semicontributivo (D-129)
+    # EsSalud: agrario con su tasa (la general si la empresa es grande), sobre la RB sin la gratificación prorrateada
+    tasa_salud = p['essalud_agrario'] if agrario and not k.get('agraria_grande') else p['essalud']
+    base_salud = afecta - grati_pagada
     return {'dias': d, 'basica': basica, 'asignacion': asignacion, 'horas_extra': horas_extra, 'otros_ingresos': r2(nov['otros_ingresos']), 'faltas': faltas,
             'afecta': afecta, 'onp': onp, 'afp_aporte': aporte, 'afp_prima': prima, 'afp_comision': comision, 'renta5': renta5, 'adelantos': r2(nov['adelantos']),
             'destajo': r2(base) if destajo else Decimal('0.00'), 'defectos': defectos, 'a_cuenta': a_cuenta,
             'por_retener': por_retener if destajo else Decimal('0.00'),
-            'neto': r2(neto), 'essalud': r2(max(afecta, p['rmv'] * d / 30) * p['essalud']) if d and not sis else Decimal('0.00'),
+            'beta': beta, 'grati_pagada': grati_pagada, 'cts_pagada': cts_pagada,
+            'neto': r2(neto), 'essalud': r2(max(base_salud, p['rmv'] * d / 30) * tasa_salud) if d and not sis else Decimal('0.00'),
             'sis': r2(p['sis']) if sis else Decimal('0.00'),
-            'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * p['essalud']),
+            'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * tasa_salud),
             # CTS: remuneración computable más 1/6 de la gratificación; la pequeña empresa, media remuneración (P-71)
-            'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': (computable + computable / 2 / 6) / 24, 'micro': Decimal('0')}[k['regimen']] * prorrata),
-            'vacaciones': r2((computable / 12 if k['regimen'] == 'general' else computable / 24) * prorrata)}
+            'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': (computable + computable / 2 / 6) / 24, 'micro': Decimal('0'),
+                       'agrario': Decimal('0') if prorratea else computable * CTS_AGRARIA}[k['regimen']] * prorrata),
+            'vacaciones': r2((computable / 12 if k['regimen'] in ('general', 'agrario') else computable / 24) * prorrata)}

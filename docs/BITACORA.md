@@ -554,3 +554,11 @@
 - Fuentes: jornales 2026 (El Peruano, convenio 2026); BUC (LP Derecho); CTS 15 % (SUNAFIL vía El Peruano); Fondo de capacitación 0.45 % (El Peruano). Movilidad, vacaciones, gratificación y Conafovicer de fuentes secundarias: P-75.
 - Pendiente: P-75; renta de 5.ª, asignación escolar, bonificaciones y boletas semanales.
 - Backend 922 de 922.
+
+## 2026-11-29 · Régimen laboral agrario (D-134)
+
+- Hecho: migración 0031 (DDL v0.39): contrato agrario (área operativa, prorrateo), EsSalud agrario por vigencia, empresa agraria grande en el perfil, BETA y beneficios prorrateados en la planilla del mes; cuenta 622101; pantallas.
+- Fuentes: Ley 31110 (texto consolidado del Congreso y El Peruano): gratificación 16.66 % y CTS 9.72 % de la RB, RD ÷ 30, BETA 30 % de la RMV no remunerativa, exclusión del personal administrativo y de soporte. EsSalud agrario 2026 de fuente secundaria: P-76.
+- Pendiente: P-76; utilidades agrarias.
+- Backend 926 de 926.
+- Sigue: lo que Pablo priorice entre taller con RUC ligado a la orden (D-130), P.4 (PLAME, T-Registro, liquidación) y boletas semanales de construcción civil.

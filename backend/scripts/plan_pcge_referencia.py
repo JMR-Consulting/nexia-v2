@@ -84,7 +84,7 @@ AGRUPADORES = {
     '50': 'Capital', '501': 'Capital social', '59': 'Resultados acumulados', '591': 'Utilidades no distribuidas',
     '60': 'Compras', '602': 'Materias primas', '603': 'Materiales auxiliares, suministros y repuestos',
     '61': 'Variación de existencias', '612': 'Materias primas', '613': 'Materiales auxiliares, suministros y repuestos',
-    '62': 'Gastos de personal y directores', '621': 'Remuneraciones', '627': 'Seguridad, previsión social y otras contribuciones',
+    '62': 'Gastos de personal y directores', '621': 'Remuneraciones', '622': 'Otras remuneraciones', '627': 'Seguridad, previsión social y otras contribuciones',
     '629': 'Beneficios sociales de los trabajadores', '63': 'Gastos de servicios prestados por terceros', '633': 'Producción encargada a terceros',
     '636': 'Servicios básicos', '639': 'Otros servicios prestados por terceros', '64': 'Gastos por tributos', '641': 'Gobierno central',
     '65': 'Otros gastos de gestión', '659': 'Otros gastos de gestión', '67': 'Gastos financieros', '676': 'Diferencia de cambio',
@@ -141,6 +141,8 @@ CUENTAS_PLANILLA = [
     ('627901', 'Otras contribuciones - Fondo de capacitación de la construcción', 'deudora', None, True),
     ('469902', 'Otras cuentas por pagar diversas - Conafovicer', 'acreedora', None, False),
     ('469903', 'Otras cuentas por pagar diversas - Fondo de capacitación de la construcción', 'acreedora', None, False),
+    # D-134: régimen agrario (por validar, P-76)
+    ('622101', 'Otras remuneraciones - Bonificación especial por trabajo agrario (BETA)', 'deudora', None, True),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {

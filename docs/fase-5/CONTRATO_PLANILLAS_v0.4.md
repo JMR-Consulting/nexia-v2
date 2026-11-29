@@ -17,7 +17,7 @@ Fecha: 29/11/2026. Decisiones de Pablo (29/11): régimen general y MYPE; planill
 | P.3 | Destajo de Confección como remuneración variable; modalidades del mercado; pago al personal desde Tesorería | Hecho (D-130), salvo el cálculo del trabajo a domicilio (P-72) y el taller con RUC ligado a la orden |
 | P.3b | Perfil laboral (sectores, REMYPE), contratos por modalidad con plazo máximo, prórrogas, documento en Word, presentación a la AAT y avisos | Hecho (D-131); texto de los modelos en P-73 |
 | P.3c | Construcción civil: obras, tabla del convenio, planilla semanal por obra (D-133); avisos de contratos por correo (D-132) | Hecho; parámetros por validar en P-75 |
-| P.3d | Régimen agrario (Ley 31110) | Pendiente |
+| P.3d | Régimen agrario (Ley 31110) | Hecho (D-134); parámetros por validar en P-76 |
 | P.4 | PLAME (archivos para SUNAT) y T-Registro; liquidación de beneficios sociales; pago de gratificación y CTS | Pendiente |
 
 ## 2. Reglas de cálculo (base legal a confirmar por Pablo en P-71)

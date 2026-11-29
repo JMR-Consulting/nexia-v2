@@ -26,7 +26,7 @@ MODALIDAD = Literal['indeterminado', 'inicio_actividad', 'necesidad_mercado', 'r
 CORREO = Annotated[str, StringConstraints(pattern=r'^[^@\s]+@[^@\s]+\.[a-z]{2,}$', max_length=120, to_lower=True)]
 SECTOR = Literal['comercio', 'servicios', 'industria', 'textil', 'agrario', 'construccion', 'pesca', 'mineria', 'transporte', 'otros']
 # D-131: regímenes propios de un sector; se ofrecen cuando el sector está en el perfil, y se calculan cuando estén construidos
-REGIMEN_SECTOR = {'agrario': 'agrario (Ley 31110)'}
+REGIMEN_SECTOR: dict[str, str] = {}                                  # D-134: agrario y construcción civil ya se calculan
 
 
 class Estricto(BaseModel):
@@ -59,7 +59,7 @@ class Trabajador(Estricto):
 
 class Contrato(Estricto):
     trabajador: Trabajador
-    regimen: Literal['general', 'pequena', 'micro', 'construccion']
+    regimen: Literal['general', 'pequena', 'micro', 'construccion', 'agrario']
     cargo: str = Field(min_length=1, max_length=80)
     centro_costo: str = Field(min_length=1, max_length=20)
     pago: Literal['mensual', 'destajo', 'domicilio', 'jornal'] = 'mensual'          # D-130: a destajo (taller) o trabajo a domicilio, con remuneración 0
@@ -82,6 +82,19 @@ class Contrato(Estricto):
     # D-133: obrero de construcción civil, por categoría y obra; su jornal sale de la tabla del convenio
     categoria: Literal['operario', 'oficial', 'peon'] | None = None
     obra: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
+    # D-134: el régimen agrario es del personal operativo; gratificación y CTS prorrateadas salvo que el trabajador elija sus oportunidades
+    area: Literal['operativa', 'administrativa', 'soporte'] = 'operativa'
+    prorratea: bool = True
+
+    @model_validator(mode='after')
+    def agrario_coherente(self):
+        if self.regimen == 'agrario' and self.area != 'operativa':
+            raise ValueError('el personal administrativo y de soporte técnico no está comprendido en el régimen agrario (Ley 31110, art. 2)')
+        if self.regimen == 'agrario' and self.pago != 'mensual':
+            raise ValueError('el régimen agrario se paga con remuneración básica mensual')
+        if self.regimen != 'agrario' and not self.prorratea:
+            raise ValueError('solo el régimen agrario prorratea o no la gratificación y la CTS')
+        return self
 
     @model_validator(mode='after')
     def construccion_coherente(self):
@@ -124,6 +137,7 @@ class Perfil(Estricto):
     representante_documento: str = Field(pattern=r'^[0-9A-Z]{8,12}$')
     representante_cargo: str = Field(min_length=3, max_length=80)
     dias_alerta: int = Field(default=30, ge=1, le=120)
+    agraria_grande: bool = False                                          # D-134: 100 o más trabajadores o ventas sobre 1,700 UIT: EsSalud general
     correos_avisos: list[CORREO] = Field(default=[], max_length=5)        # D-132: reciben el correo diario de avisos
 
     @model_validator(mode='after')
@@ -242,12 +256,21 @@ def crear_contrato(d: Contrato, token: str = Depends(token_actual)):
 def _regimenes(perfil: dict | None) -> list[str]:
     """Regímenes que la empresa puede usar en sus contratos: el general siempre; el de la MYPE solo con su REMYPE."""
     return (['general'] + ([perfil['remype']] if perfil and perfil['remype'] else [])
-            + (['construccion'] if perfil and 'construccion' in perfil['sectores'] else []))
+            + (['construccion'] if perfil and 'construccion' in perfil['sectores'] else [])
+            + (['agrario'] if perfil and 'agrario' in perfil['sectores'] else []))
 
 
 def _validar_regimen(conn, d: Contrato) -> str | None:
     """Valida el régimen contra el perfil laboral; para construcción civil devuelve la obra."""
     if d.regimen == 'general':
+        return None
+    if d.regimen == 'agrario':
+        p = repo.perfil(conn)
+        if p is None or 'agrario' not in p['sectores']:
+            raise ErrorNegocio(409, 'SIN_SECTOR', 'el régimen agrario requiere el sector agrario y agroindustrial en el perfil laboral')
+        par = repo.parametro_vigente(conn, d.ingreso.isoformat())
+        if par and d.remuneracion < par['rmv']:
+            raise ErrorNegocio(422, 'DATOS', f"la remuneración básica agraria no puede ser menor a la RMV (S/ {par['rmv']:,.2f})")
         return None
     if d.regimen == 'construccion':
         p = repo.perfil(conn)
@@ -405,7 +428,8 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
 
 
 CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0')}
-TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada',
+           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -416,6 +440,7 @@ def _calcular(conn, periodo: str) -> list[dict]:
         raise ErrorNegocio(409, 'SIN_PARAMETROS', f'no hay parámetros de planilla vigentes en {periodo} (UIT, RMV y tasas)')
     nov, anual = repo.novedades(conn, periodo), repo.acumulado_anual(conn, periodo[:4], periodo)
     destajo = repo.destajo_del_mes(conn, periodo)
+    perfil = repo.perfil(conn)
     lineas = []
     for k in repo.contratos_del_mes(conn, desde, hasta):
         if k['pago'] == 'domicilio':
@@ -423,6 +448,8 @@ def _calcular(conn, periodo: str) -> list[dict]:
         if k['pago'] == 'destajo':
             v = destajo.get(k['id'], {'remuneracion': Decimal('0.00'), 'defectos': Decimal('0.00')})
             k = {**k, 'destajo': v['remuneracion'], 'defectos': v['defectos']}
+        if k['regimen'] == 'agrario':
+            k = {**k, 'agraria_grande': bool(perfil and perfil['agraria_grande'])}
         afp = repo.afp_vigente(conn, k['afp'], periodo) if k['pension'] == 'AFP' else None
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes en {periodo}")
@@ -469,9 +496,10 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             k = repo.contrato(conn, x['contrato_id'])
             if x['centro_costo'] not in destinos:
                 destinos[x['centro_costo']] = repo.centro_destino(conn, x['centro_costo'])
-            costo = x['afecta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts'] + x['vacaciones']
+            costo = x['afecta'] + x['cts_pagada'] + x['beta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts'] + x['vacaciones']
             f = lambda v: format(v, 'f')
-            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
+            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada']),
+                               'grati_pagada': f(x['grati_pagada']), 'cts_pagada': f(x['cts_pagada']), 'beta': f(x['beta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
                                'adelantos': f(x['adelantos'] + x['a_cuenta']), 'defectos': f(x['defectos']), 'por_retener': f(x['por_retener']),
                                'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),

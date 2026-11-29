@@ -15,7 +15,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
         'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
         'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None,
         'modalidad': 'indeterminado', 'fin': None, 'vence': None, 'prorrogas': 0, 'causa': None, 'funciones': None, 'jornada': 'completa', 'horas_semana': '48.0',
-        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'obra': None})
+        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'obra': None, 'area': 'operativa', 'prorratea': True})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
 
@@ -66,7 +66,7 @@ def test_sin_permiso_o_sin_el_modulo_no_crea(cliente, url_admin_bd):
 def test_datos_invalidos_responden_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     r = cliente.post('/api/planillas/contratos', headers=cabecera(token(cliente, e['admin'])), json={**CUERPO, 'trabajador': {'tipo_documento': '6', 'numero_documento': '4123',
-                     'nombre': 'An'}, 'regimen': 'agrario', 'remuneracion': '-1', 'x': 1})
+                     'nombre': 'An'}, 'regimen': 'pesquero', 'remuneracion': '-1', 'x': 1})
     assert [x['campo'] for x in r.json()['detalle']] == ['trabajador.tipo_documento', 'trabajador.numero_documento', 'trabajador.nombre', 'regimen', 'remuneracion', 'x']
 
 
@@ -148,3 +148,22 @@ def test_obrero_de_construccion_civil_lleva_categoria_y_obra(cliente, url_admin_
     r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json=cuerpo)
     assert (r.status_code, r.json()['regimen'], r.json()['categoria'], r.json()['obra']) == (201, 'construccion', 'oficial', 'OB-01')
     assert ejecutar(url_admin_bd, 'SELECT regimen, categoria, pago FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('construccion', 'oficial', 'jornal')]
+
+
+def test_contrato_agrario_del_personal_operativo_con_la_rmv_como_piso(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    cuerpo = {**CUERPO, 'regimen': 'agrario', 'remuneracion': '1300.00', 'prorratea': False}
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'area': 'administrativa'})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el personal administrativo y de soporte técnico no está comprendido en el régimen agrario (Ley 31110, art. 2)'}])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json=cuerpo)
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_SECTOR', 'mensaje': 'el régimen agrario requiere el sector agrario y agroindustrial en el perfil laboral'})
+    planillas.perfil(url_admin_bd, e, sectores=('agrario',))
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'remuneracion': '1100.00'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la remuneración básica agraria no puede ser menor a la RMV (S/ 1,230.00)'})
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json=cuerpo)
+    assert (r.status_code, r.json()['regimen'], r.json()['area'], r.json()['prorratea']) == (201, 'agrario', 'operativa', False)
+    assert ejecutar(url_admin_bd, 'SELECT regimen, prorratea FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('agrario', False)]
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'prorratea': False})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, solo el régimen agrario prorratea o no la gratificación y la CTS'}])

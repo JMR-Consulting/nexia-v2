@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
-const REGIMEN = { general: 'General', pequena: 'Pequeña empresa', micro: 'Microempresa', construccion: 'Construcción civil' }
+const REGIMEN = { general: 'General', pequena: 'Pequeña empresa', micro: 'Microempresa', construccion: 'Construcción civil', agrario: 'Agrario (Ley 31110)' }
 const CATEGORIA = { operario: 'Operario', oficial: 'Oficial', peon: 'Peón' }
 const AFPS = ['HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO']
 // D-131: modalidades del contrato (TUO del D. Leg. 728) y sectores del perfil laboral
@@ -30,7 +30,8 @@ export function Trabajadores() {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.regimen === 'construccion' ? 'jornal' : (n.pago || 'mensual'),
         remuneracion: n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0',
-        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
+        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra } : {}),
+        ...(n.regimen === 'agrario' ? { area: 'operativa', prorratea: n.prorratea !== false } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
         modalidad: n.modalidad, horas_semana: n.horas_semana, prueba_meses: Number(n.prueba_meses), ...(n.modalidad !== 'indeterminado' ? { causa: n.causa } : {}),
         ...(!['indeterminado', 'intermitente'].includes(n.modalidad) ? { fin: n.fin } : {}), ...(n.funciones ? { funciones: n.funciones } : {}), ...(n.domicilio ? { domicilio: n.domicilio } : {}) } })
@@ -63,7 +64,9 @@ export function Trabajadores() {
           {n.regimen === 'construccion' && <>
             <label style={{ maxWidth: 160 }}>Categoría<select value={n.categoria || 'operario'} onChange={(e) => setN({ ...n, categoria: e.target.value })}>{Object.entries(CATEGORIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label style={{ maxWidth: 160 }}>Obra (código)<input required value={n.obra || ''} onChange={(e) => setN({ ...n, obra: e.target.value.toUpperCase() })} /></label></>}
-          {n.regimen !== 'construccion' && <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
+          {n.regimen === 'agrario' && <label style={{ display: 'flex', gap: 6, alignItems: 'center', maxWidth: 300 }}><input type="checkbox" checked={n.prorratea !== false}
+            onChange={(e) => setN({ ...n, prorratea: e.target.checked })} />Gratificación y CTS prorrateadas en el mes</label>}
+          {n.regimen !== 'construccion' && n.regimen !== 'agrario' && <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
             <option value="destajo">Destajo del taller</option><option value="domicilio">Trabajo a domicilio</option></select></label>}
           {n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' && <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>}
           <label style={{ maxWidth: 190 }}>Ingreso<input type="date" value={n.ingreso} onChange={(e) => setN({ ...n, ingreso: e.target.value })} /></label></div>
@@ -181,6 +184,8 @@ export function PerfilLaboral() {
         <div className="fila">
           <label style={{ maxWidth: 220 }}>REMYPE<select value={v.remype} onChange={(e) => setF({ ...v, remype: e.target.value })}><option value="">No acreditada</option><option value="micro">Microempresa</option><option value="pequena">Pequeña empresa</option></select></label>
           {v.remype && <label style={{ maxWidth: 200 }}>Acreditada desde<input type="date" required value={v.remype_desde} onChange={(e) => setF({ ...v, remype_desde: e.target.value })} /></label>}
+          {v.sectores.includes('agrario') && <label style={{ display: 'flex', gap: 6, alignItems: 'center', maxWidth: 320 }}><input type="checkbox" checked={!!v.agraria_grande}
+            onChange={(e) => setF({ ...v, agraria_grande: e.target.checked })} />Agraria con 100 o más trabajadores o ventas sobre 1,700 UIT (EsSalud general)</label>}
           <label style={{ maxWidth: 170 }}>Aviso de vencimiento (días)<input required value={v.dias_alerta} onChange={(e) => setF({ ...v, dias_alerta: e.target.value })} /></label>
           <label style={{ flex: 2 }}>Correos que reciben los avisos (hasta 5, separados por coma)<input value={Array.isArray(v.correos_avisos) ? v.correos_avisos.join(', ') : v.correos_avisos} placeholder="rrhh@empresa.pe, gerencia@empresa.pe" onChange={(e) => setF({ ...v, correos_avisos: e.target.value })} /></label></div>
         <div className="fila">
@@ -247,6 +252,8 @@ export function PlanillaMes() {
         { campo: 'afecta', titulo: 'Remuneración', num: true, ver: (x) => soles(x.afecta) }, { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => soles(x.onp) },
         { campo: 'afp', titulo: 'AFP', num: true, ver: (x) => soles(Number(x.afp_aporte) + Number(x.afp_prima) + Number(x.afp_comision)) },
         { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'adelantos', titulo: 'Adelantos', num: true, ver: (x) => soles(x.adelantos) },
+        { campo: 'grati_pagada', titulo: 'Grat. + CTS agrarias', num: true, ver: (x) => soles(Number(x.grati_pagada) + Number(x.cts_pagada)) },
+        { campo: 'beta', titulo: 'BETA', num: true, ver: (x) => soles(x.beta) },
         { campo: 'a_cuenta', titulo: 'Destajo pagado', num: true, ver: (x) => soles(x.a_cuenta) }, { campo: 'defectos', titulo: 'Defectos', num: true, ver: (x) => soles(x.defectos) },
         { campo: 'por_retener', titulo: 'Retener en destajo', num: true, ver: (x) => soles(x.por_retener) },
         { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: 'EsSalud / SIS', num: true, ver: (x) => soles(Number(x.essalud) + Number(x.sis)) }]} />}

@@ -13,7 +13,7 @@ def parametros(conn: Connection) -> list[dict]:
 
 
 def parametro_vigente(conn: Connection, fecha: str) -> dict | None:
-    return fila(conn, 'SELECT uit, rmv, essalud, onp, afp_aporte, sis FROM pla_parametro WHERE desde <= CAST(:f AS date) ORDER BY desde DESC LIMIT 1', f=fecha)
+    return fila(conn, 'SELECT uit, rmv, essalud, onp, afp_aporte, sis, essalud_agrario FROM pla_parametro WHERE desde <= CAST(:f AS date) ORDER BY desde DESC LIMIT 1', f=fecha)
 
 
 def crear_parametro(conn: Connection, d: dict) -> None:
@@ -38,7 +38,7 @@ CONTRATO = """SELECT k.id::text AS id, t.id::text AS trabajador_id, t.tipo_docum
                      k.pago, k.remuneracion, k.asignacion_familiar, k.pension, k.afp, k.comision, k.cuspp, k.salud, k.ingreso, k.cese,
                      k.modalidad, k.fin, coalesce((SELECT max(p.hasta) FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id), k.fin) AS vence,
                      (SELECT count(*)::int FROM pla_prorroga p WHERE p.empresa_id = k.empresa_id AND p.contrato_id = k.id) AS prorrogas,
-                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat, k.categoria,
+                     k.causa, k.funciones, k.jornada, k.horas_semana, k.prueba_meses, k.domicilio, k.registro_aat, k.categoria, k.area, k.prorratea,
                      (SELECT codigo FROM pla_obra o WHERE o.empresa_id = k.empresa_id AND o.id = k.obra_id) AS obra
               FROM pla_contrato k JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
               JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id"""
@@ -83,10 +83,10 @@ def centro_destino(conn: Connection, codigo: str) -> str | None:
 def crear_contrato(conn: Connection, d: dict) -> str:
     return valor(conn, """INSERT INTO pla_contrato (empresa_id, trabajador_id, regimen, cargo, centro_costo_id, pago, remuneracion, asignacion_familiar, pension, afp,
                                                     comision, cuspp, salud, ingreso, modalidad, fin, causa, funciones, jornada, horas_semana, prueba_meses, domicilio,
-                                                    categoria, obra_id)
+                                                    categoria, obra_id, area, prorratea)
                           VALUES (app_empresa_id(), CAST(:trabajador_id AS uuid), :regimen, :cargo, CAST(:centro_id AS uuid), :pago, :remuneracion, :asignacion_familiar,
                                   :pension, :afp, :comision, :cuspp, :salud, CAST(:ingreso AS date), :modalidad, CAST(:fin AS date), :causa, :funciones, :jornada,
-                                  :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid)) RETURNING id::text""", **d)
+                                  :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid), :area, :prorratea) RETURNING id::text""", **d)
 
 
 def cesar(conn: Connection, i: str, fecha: str) -> None:
@@ -131,15 +131,17 @@ def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
 
 
 CAMPOS = ('dias', 'basica', 'asignacion', 'horas_extra', 'otros_ingresos', 'faltas', 'afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5',
-          'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+          'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada', 'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
 
 
 def registrar_linea(conn: Connection, doc: str, contrato_id: str, x: dict) -> None:
     valor(conn, """INSERT INTO pla_planilla_linea (empresa_id, planilla_id, contrato_id, dias, basica, asignacion, horas_extra, otros_ingresos, faltas, afecta, onp,
-                                                   afp_aporte, afp_prima, afp_comision, renta5, adelantos, destajo, defectos, a_cuenta, por_retener, neto, essalud, sis,
+                                                   afp_aporte, afp_prima, afp_comision, renta5, adelantos, destajo, defectos, a_cuenta, por_retener, beta, grati_pagada, cts_pagada,
+                                                   neto, essalud, sis,
                                                    gratificacion, bonificacion, cts, vacaciones)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:k AS uuid), :dias, :basica, :asignacion, :horas_extra, :otros_ingresos, :faltas, :afecta, :onp,
-                           :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :destajo, :defectos, :a_cuenta, :por_retener, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones)
+                           :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :destajo, :defectos, :a_cuenta, :por_retener, :beta, :grati_pagada,
+                           :cts_pagada, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones)
                    RETURNING contrato_id""", doc=doc, k=contrato_id, **{c: x[c] for c in CAMPOS})
 
 
@@ -159,7 +161,7 @@ def planilla(conn: Connection, i: str) -> dict | None:
 def lineas(conn: Connection, i: str) -> list[dict]:
     return filas(conn, """SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, k.cargo, k.regimen, c.codigo AS centro_costo, k.pension,
                                  k.afp, l.dias, l.basica, l.asignacion, l.horas_extra, l.otros_ingresos, l.faltas, l.afecta, l.onp, l.afp_aporte, l.afp_prima,
-                                 l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones
+                                 l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.beta, l.grati_pagada, l.cts_pagada, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones
                           FROM pla_planilla_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                           JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id
@@ -177,7 +179,7 @@ def destajo_del_mes(conn: Connection, periodo: str) -> dict[str, dict]:
 
 
 # ---- D-131: perfil laboral y contratos de trabajo ----
-PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta, correos_avisos,
+PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta, agraria_grande, correos_avisos,
                    actualizado_en::text AS actualizado_en FROM pla_perfil"""
 
 
@@ -187,12 +189,12 @@ def perfil(conn: Connection, empresa: str | None = None) -> dict | None:
 
 def fijar_perfil(conn: Connection, d: dict) -> None:
     valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta,
-                                           correos_avisos)
+                                           correos_avisos, agraria_grande)
                    VALUES (app_empresa_id(), CAST(:sectores AS text[]), :remype, CAST(:remype_desde AS date), :domicilio, :representante, :representante_documento,
-                           :representante_cargo, :dias_alerta, CAST(:correos_avisos AS text[]))
+                           :representante_cargo, :dias_alerta, CAST(:correos_avisos AS text[]), :agraria_grande)
                    ON CONFLICT (empresa_id) DO UPDATE SET sectores = EXCLUDED.sectores, remype = EXCLUDED.remype, remype_desde = EXCLUDED.remype_desde,
                    domicilio = EXCLUDED.domicilio, representante = EXCLUDED.representante, representante_documento = EXCLUDED.representante_documento,
-                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, correos_avisos = EXCLUDED.correos_avisos, actualizado_en = clock_timestamp()
+                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, correos_avisos = EXCLUDED.correos_avisos, agraria_grande = EXCLUDED.agraria_grande, actualizado_en = clock_timestamp()
                    RETURNING empresa_id""", **d)
 
 
