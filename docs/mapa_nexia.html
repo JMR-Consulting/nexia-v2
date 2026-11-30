@@ -62,8 +62,8 @@ tr.sel td{background:var(--panel)}
 <body>
 <header class="band"><div class="wrap cab">
   <div>
-    <h1>NEX.IA: siete de quince componentes operan; Planillas, Confección y Costos cierran sus frentes</h1>
-    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 29/11/2026, rama fase2-culminacion.</p>
+    <h1>NEX.IA: ocho de quince componentes operan; Confección espera su piloto y Planillas los formatos de SUNAT</h1>
+    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 29/11/2026, 23:30, rama fase2-culminacion.</p>
   </div>
   <div class="cifras" id="cifras"></div>
 </div>
@@ -107,9 +107,9 @@ const M = [
   {id:'compras', piso:'modulo', n:'Compras', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de compra, detracciones, costos de la orden, conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); redondeo de la detracción (P-57)'},
   {id:'tesoreria', piso:'modulo', n:'Tesorería', e:'op', ep:7, pa:3, pr:7, hoy:'Por cobrar, por pagar, caja y bancos; pago de remuneraciones, destajo, gratificaciones, CTS y honorarios', falta:'—'},
   {id:'almacenes', piso:'modulo', n:'Almacén', e:'op', ep:4, pa:4, pr:4, hoy:'Existencias, kárdex valorizado, vales de salida, inventario inicial', falta:'—'},
-  {id:'costos', piso:'modulo', n:'Costos', e:'av', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra y CIF, resumen de costos del periodo', falta:'Alcance de mano de obra desde Planillas y distribución del CIF por base (P-63)'},
-  {id:'confeccion', piso:'modulo', n:'Confección', e:'av', ep:60, pa:12, pr:60, hoy:'Taller: órdenes de servicio, cupones, horas, destajo, planilla del destajo, riesgo laboral, calidad, talleres externos con RUC y subcontratos', falta:'Levantamiento en el taller piloto del Cono Norte (P-65); muestras reales de OC y hoja de especificaciones (P-66)'},
-  {id:'planillas', piso:'modulo', n:'Planillas', e:'av', ep:36, pa:8, pr:36, hoy:'Planilla mensual por régimen (general, pequeña, micro, agrario), construcción civil semanal, gratificaciones, CTS, liquidaciones, contratos con avisos de vencimiento, boletas', falta:'PLAME y T-Registro (P-79); trabajo a domicilio (P-72); textos de contratos (P-73); correo de avisos (P-74); asignación escolar y bonificaciones de obra (P-75)'},
+  {id:'costos', piso:'modulo', n:'Costos', e:'op', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra directa y CIF con su reparto, destino contable, resumen de costos del periodo', falta:'Nada propio; la transferencia a producto terminado y el costo de ventas van con Manufactura (P-63)'},
+  {id:'confeccion', piso:'modulo', n:'Confección', e:'av', ep:66, pa:12, pr:66, hoy:'Taller: órdenes de servicio con OC y hoja de especificaciones, cupones, horas, destajo, planilla del destajo, riesgo laboral, calidad, talleres externos con RUC y subcontratos', falta:'Validar con el taller piloto del Cono Norte (P-65) y su muestra real de OC y especificaciones (P-66)'},
+  {id:'planillas', piso:'modulo', n:'Planillas', e:'av', ep:36, pa:8, pr:36, hoy:'Planilla mensual por régimen (general, pequeña, micro, agrario) con EPS y vacaciones gozadas, construcción civil semanal con BAE y altura, gratificaciones, CTS, liquidaciones con indemnizaciones, contratos con avisos de vencimiento, boletas', falta:'PLAME y T-Registro (P-79); trabajo a domicilio (P-72); textos de contratos (P-73); correo de avisos (P-74); asignación escolar y bonificaciones de agua y nocturno (P-75)'},
   {id:'control', piso:'modulo', n:'Control tributario e interno', e:'ni', ep:0, pa:0, pr:0, hoy:'—; mientras tanto se usan las pantallas de Control de la plataforma', falta:'Definir sus reglas de control tributario e interno'},
   {id:'textil', piso:'modulo', n:'Textil', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance (tejeduría, tintorería) con el sector'},
   {id:'manufactura', piso:'modulo', n:'Manufactura', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance'},
@@ -129,7 +129,7 @@ const mods = M.filter((m) => m.piso === 'modulo');
 const n = (e) => M.filter((m) => m.e === e).length;
 document.getElementById('cifras').innerHTML = [
   [`${n('op')} de ${M.length}`, 'componentes operativos'], [String(M.reduce((a, m) => a + m.ep, 0)), 'endpoints'],
-  ['983', 'pruebas del backend en verde'], ['37', 'migraciones de base de datos']
+  ['1002', 'pruebas del backend en verde'], ['39', 'migraciones de base de datos']
 ].map(([v, r]) => `<div class="cifra"><b>${v}</b><span>${r}</span></div>`).join('');
 const bloque = (m) => `<button class="b ${m.e}" data-id="${m.id}" aria-label="${esc(m.n)}: ${EST[m.e]}"><strong>${esc(m.n)}</strong><em>${EST[m.e]}${m.ep ? ` · ${m.ep} endpoints` : ''}</em></button>`;
 document.getElementById('edificio').innerHTML =
@@ -151,6 +151,6 @@ mt.querySelector('tbody').innerHTML = mods.map((m) => `<tr><td><b>${esc(m.n)}</b
 document.querySelector('#frentes tbody').innerHTML = FR.map(([a, b, c]) => `<tr><td data-l="Frente"><b>${esc(a)}</b></td><td data-l="Qué se necesita">${esc(b)}</td><td data-l="Quién">${esc(c)}</td></tr>`).join('');
 }
 </script>
-<footer class="band"><div class="wrap"><p class="nota">● incluido en la edición · + adicional contratable. Núcleo y plataforma van en todas las ediciones. Fuente: repositorio nexia-v2, DECISIONES.md hasta D-141 y PENDIENTES.md al 29/11/2026.</p></div></footer>
+<footer class="band"><div class="wrap"><p class="nota">● incluido en la edición · + adicional contratable. Núcleo y plataforma van en todas las ediciones. Fuente: repositorio nexia-v2, DECISIONES.md hasta D-143 y PENDIENTES.md al 29/11/2026.</p></div></footer>
 </body>
 </html>
