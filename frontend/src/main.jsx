@@ -13,6 +13,7 @@ import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } fr
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, Trabajadores, VencimientosContratos } from './planillas.jsx'
+import { Pedidos } from './comercial.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -20,6 +21,7 @@ import './estilos.css'
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
+  { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['pedidos', 'Pedidos de clientes']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos']] },
@@ -38,6 +40,7 @@ const PADRE = { planilla: 'planilla-destajo', 'orden-servicio': 'ordenes-servici
 const ICONOS = {
   planillas: 'M16 11a4 4 0 1 0-8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   tesoreria: 'M3 7h18v12H3zM3 11h18M7 15h3M17 4H7',
+  comercial: 'M2 18h20M4 18l2-8h12l2 8M9 10V6h6v4M12 3v3',
   taller: 'M6 3h12l-2 5H8zM8 8v13h8V8M10 12h4M10 16h4',
   inicio: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', ventas: 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',
   compras: 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
@@ -124,6 +127,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'construccion-civil': return <ConstruccionCivil />
     case 'beneficios': return <Beneficios />
     case 'liquidaciones': return <Liquidaciones />
+    case 'pedidos': return <Pedidos />
     case 'perfil-laboral': return <PerfilLaboral />
     case 'parametros-planilla': return <ParametrosPlanilla />
     case 'planilla': return <PlanillaDetalle id={id} ir={ir} />

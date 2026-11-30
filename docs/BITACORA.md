@@ -634,3 +634,16 @@
 
 - Hecho: Comercial y Exportación unidos en un módulo y en una edición; control tributario dentro de Contabilidad. Migración 0040 (DDL v0.48). Contrato de alcance de Comercial y exportación v0.1 en fase-6.
 - Sigue: bloque C.1, pedido del cliente con su negociación.
+
+## 2026-11-30 · Comercial y exportación C.1: pedido del cliente y su negociación (D-145)
+
+- Hecho:
+  - PO del cliente con Incoterm, puerto, moneda, embarque pactado y condiciones.
+  - Líneas por estilo, color y talla.
+  - Revisiones con motivo y foto de lo anterior; aceptación y anulación.
+  - Migración 0041 (DDL v0.49). Pantalla Comercial y exportación › Pedidos de clientes, revisada con capturas en la base demo.
+- Backend 1035 de 1035.
+  - Una prueba de concurrencia de asientos falló una vez porque la demo cambió la clave del rol nexia_app a mitad de la corrida; sola pasa.
+  - No se corre la demo en paralelo con la suite.
+- Sigue: C.2, producción del pedido en planta propia o en un tercero.
+  - Enlaza el pedido aceptado con las órdenes de Confección (o del taller tercero) por evento, sin leer sus tablas.

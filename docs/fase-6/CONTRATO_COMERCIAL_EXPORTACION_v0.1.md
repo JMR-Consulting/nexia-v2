@@ -16,7 +16,7 @@ Pablo, 30/11/2026 (D-144). Se trabaja por bloques; cada uno cierra con migració
 
 | Bloque | Contenido | Estado |
 |---|---|---|
-| C.1 | Pedido del cliente: cliente, número y fecha de la PO, Incoterm (EXW, FCA, FOB, CFR, CIF, CPT, CIP, DAP, DDP), puerto, moneda y fecha de embarque pactada. Líneas por modelo, color y talla, con cantidad y precio. Negociación: cada cambio de precio, cantidad o fecha queda como revisión con su historial hasta la aceptación. Estados: en negociación, aceptado, en producción, embarcado parcial, embarcado, cerrado, anulado | Por hacer |
+| C.1 | Pedido del cliente: cliente, número y fecha de la PO, Incoterm (los 11 de Incoterms 2020), puerto, moneda, condiciones y fecha de embarque pactada. Líneas por estilo del cliente, color y talla, con cantidad y precio. Negociación: cada cambio de precio, cantidad, fecha o condición queda como revisión con su motivo y lo que había antes, hasta la aceptación. Estados: en negociación, aceptado, en producción, embarcado parcial, embarcado, cerrado, anulado | Hecho (D-145) |
 | C.2 | Producción del pedido: el pedido aceptado se desagrega en órdenes de producción, una por cada destino. A planta: orden de servicio interna de Confección. A tercero: servicio de taller externo con RUC (D-135). Seguimiento de avance y fechas por pedido | Por hacer |
 | C.3 | Embarque y packing list: cajas con prendas por modelo, color y talla, peso neto y bruto, y medidas. Factura comercial y comprobante de exportación en Ventas. DAM, con su número y fechas de numeración y de embarque. Valor FOB por línea y subpartida nacional | Por hacer |
 | C.4 | Notas de crédito de exportación ligadas a su DAM, con alerta de rectificación pendiente cuando la nota de crédito no está reflejada en la DAM | Por hacer |
