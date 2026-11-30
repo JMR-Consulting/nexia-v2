@@ -308,7 +308,7 @@ const COLS_CC = [{ campo: 'nombre', titulo: 'Obrero', ver: (x) => <b>{x.nombre}<
   { campo: 'dias', titulo: 'Días', num: true }, { campo: 'basico', titulo: 'Básico', num: true, ver: (x) => soles(x.basico) }, { campo: 'dominical', titulo: 'Dominical', num: true, ver: (x) => soles(x.dominical) },
   { campo: 'buc', titulo: 'BUC', num: true, ver: (x) => soles(x.buc) }, { campo: 'horas_extra', titulo: 'H. extra', num: true, ver: (x) => soles(x.horas_extra) },
   { campo: 'movilidad', titulo: 'Movilidad', num: true, ver: (x) => soles(x.movilidad) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
-  { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
+  { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
   { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratif.', num: true, ver: (x) => soles(x.gratificacion) }]
 
 export function ConstruccionCivil() {

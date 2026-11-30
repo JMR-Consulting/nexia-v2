@@ -38,7 +38,7 @@ def construccion(url: str, e: dict, valor: str = '500000.00') -> str:
         ejecutar(url, "INSERT INTO pla_cc_jornal (empresa_id, desde, categoria, jornal, buc, movilidad) VALUES (%s, '2026-01-01', %s, %s, %s, 8.60) RETURNING desde",
                  (e['id'], cat, jornal, buc))
     ejecutar(url, """INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
-                     VALUES (%s, '2026-01-01', 0.15, 0.10, 0.3077, 0.02, 0.0045, 0.25, 0.35) RETURNING desde""", (e['id'],))
+                     VALUES (%s, '2026-01-01', 0.15, 0.10, 0.2222, 0.02, 0.0045, 0.60, 1.00) RETURNING desde""", (e['id'],))
     return ejecutar(url, """INSERT INTO pla_obra (empresa_id, codigo, nombre, ubicacion, valor, centro_costo_id, inicio)
                             SELECT %s, 'OB-01', 'Edificio Los Álamos', 'Av. Arequipa 1200, Lince', %s, id, '2026-11-01' FROM centro_costo
                             WHERE empresa_id = %s AND codigo = 'ADM' RETURNING id::text""", (e['id'], valor, e['id']))[0][0]

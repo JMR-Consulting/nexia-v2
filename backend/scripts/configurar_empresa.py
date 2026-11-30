@@ -209,7 +209,8 @@ PLANTILLAS_PLANILLAS = {
                                _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
                                _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '469902', 'conafovicer'),
                                _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
-                               _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino')],
+                               _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
+                               _P('abono', '401731', 'quinta')],   # D-141: renta de 5.ª de la semana
     # D-136: ajuste de la provisión al importe real de la gratificación y de la CTS del semestre
     'planillas.gratificacion': [_P('cargo', '621401', 'ajuste_mas'), _P('abono', '411401', 'ajuste_mas'), _P('cargo', '411401', 'ajuste_menos'),
                                 ('abono', 'fija', '621401', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
@@ -232,7 +233,7 @@ PLANTILLAS_PLANILLAS = {
 PARAMETROS_PLANILLA = [('2026-01-01', '5500.00', '1130.00', '0.0900', '0.1300', '0.1000'), ('2026-10-01', '5500.00', '1230.00', '0.0900', '0.1300', '0.1000')]
 # D-133: construcción civil, convenio CAPECO-FTCCP 2026 (jornales del 1/1 al 31/12/2026); movilidad, vacaciones, gratificación y Conafovicer por validar (P-75)
 CC_JORNAL_2026 = [('operario', '89.30', '0.3200', '8.60'), ('oficial', '69.75', '0.3000', '8.60'), ('peon', '62.80', '0.3000', '8.60')]
-CC_TASA_2026 = ('0.1500', '0.1000', '0.3077', '0.0200', '0.0045', '0.2500', '0.3500')
+CC_TASA_2026 = ('0.1500', '0.1000', '0.2222', '0.0200', '0.0045', '0.6000', '1.0000')   # D-141: tabla CAPECO-FTCCP 2026
 AFP_2026_08 = [('HABITAT', '0.0147'), ('INTEGRA', '0.0155'), ('PRIMA', '0.0160'), ('PROFUTURO', '0.0169')]
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
 TIPOS_ALMACEN = ('SII', 'VS')

@@ -181,8 +181,8 @@ def guardar_tareo(d: Tareos, obra_id: str = Path(pattern=UUID_RE), semana: date 
 
 
 CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0')}
-TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'neto', 'essalud', 'capacitacion', 'cts', 'vacaciones',
-           'gratificacion')
+TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
+           'vacaciones', 'gratificacion', 'bonificacion')
 
 
 def _calcular(conn, obra_id: str, semana: date) -> list[dict]:
@@ -196,7 +196,8 @@ def _calcular(conn, obra_id: str, semana: date) -> list[dict]:
         afp = repo.afp_vigente(conn, k['afp'], hasta.isoformat()[:7]) if k['pension'] == 'AFP' else None
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes")
-        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp)
+        q = repo.quinta_construccion(conn, k['trabajador_id'], hasta.isoformat())
+        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp, q)
         lineas.append({'contrato_id': k['id'], 'trabajador_id': k['trabajador_id'], 'numero_documento': k['numero_documento'], 'nombre': k['nombre'],
                        'categoria': k['categoria'], 'pension': k['pension'], 'afp_nombre': k['afp'], **x})
     return lineas
@@ -238,9 +239,11 @@ def cerrar(d: Cierre, token: str = Depends(token_actual)):
         destino = repo.centro_destino(conn, o['centro_costo'])
         f = lambda v: format(v, 'f')
         publicadas = [{'cc': o['centro_costo'], 'anexo': x['trabajador_id'], 'remuneracion': f(x['afecta']), 'movilidad': f(x['movilidad']), 'essalud': f(x['essalud']),
-                       'capacitacion': f(x['capacitacion']), 'gratificacion': f(x['gratificacion']), 'cts': f(x['cts']), 'vacaciones': f(x['vacaciones']),
-                       'neto': f(x['neto']), 'onp': f(x['onp']), 'afp': f(x['afp']), 'conafovicer': f(x['conafovicer']),
-                       'destino': f(x['afecta'] + x['movilidad'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['cts'] + x['vacaciones']) if destino else '0'}
+                       'capacitacion': f(x['capacitacion']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']), 'cts': f(x['cts']),
+                       'vacaciones': f(x['vacaciones']), 'neto': f(x['neto']), 'onp': f(x['onp']), 'afp': f(x['afp']), 'conafovicer': f(x['conafovicer']),
+                       'quinta': f(x['renta5']),
+                       'destino': f(x['afecta'] + x['movilidad'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['bonificacion'] + x['cts']
+                                    + x['vacaciones']) if destino else '0'}
                       for x in lineas]
         carteras = [{'lado': 'pagar', 'clase': 'remuneracion', 'tercero_id': x['trabajador_id'], 'comprobante': f"Obra {o['codigo']} {d.semana}", 'fecha': hasta,
                      'moneda': 'PEN', 'total': f(x['neto']), 'signo': 1} for x in lineas if x['neto'] > 0]

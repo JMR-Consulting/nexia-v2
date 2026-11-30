@@ -298,7 +298,7 @@ def semana_cerrada(conn: Connection, obra_id: str, semana: str) -> str | None:
 
 
 CAMPOS_CC = ('dias', 'jornal', 'basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'neto', 'essalud', 'capacitacion',
-             'cts', 'vacaciones', 'gratificacion')
+             'cts', 'vacaciones', 'gratificacion', 'bonificacion', 'renta5')
 
 
 def crear_semana(conn: Connection, obra_id: str, semana: str, fecha: str, lineas: list[dict]) -> str:
@@ -439,3 +439,19 @@ def gratificaciones_del_anio(conn: Connection, contrato_id: str, anio: str):
     return valor(conn, """SELECT coalesce(sum(l.importe + l.bonificacion), 0) FROM pla_beneficio_linea l JOIN pla_beneficio b ON b.empresa_id = l.empresa_id
                           AND b.documento_id = l.documento_id WHERE b.tipo = 'gratificacion' AND b.periodo LIKE :a AND l.contrato_id = CAST(:k AS uuid)""",
                  a=anio + '-%', k=contrato_id)
+
+
+def quinta_construccion(conn: Connection, trabajador_id: str, hasta: str) -> dict:
+    """Renta de 5.ª del obrero para el mes en que se paga la semana (D-141): lo afecto y lo retenido del año en sus planillas semanales y
+    mensuales de los meses anteriores, y lo afecto y retenido en las semanas ya cerradas del mismo mes."""
+    anio, mes = hasta[:4], hasta[:7]
+    cc = fila(conn, """SELECT coalesce(sum(l.afecta) FILTER (WHERE to_char(s.semana + 6, 'YYYY-MM') < :m), 0) AS anterior,
+                              coalesce(sum(l.renta5) FILTER (WHERE to_char(s.semana + 6, 'YYYY-MM') < :m), 0) AS retenido,
+                              coalesce(sum(l.afecta) FILTER (WHERE to_char(s.semana + 6, 'YYYY-MM') = :m), 0) AS en_el_mes,
+                              coalesce(sum(l.renta5) FILTER (WHERE to_char(s.semana + 6, 'YYYY-MM') = :m), 0) AS retenido_mes
+                       FROM pla_cc_linea l JOIN pla_cc_semana s ON s.empresa_id = l.empresa_id AND s.documento_id = l.semana_id
+                       JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
+                       WHERE k.trabajador_id = CAST(:t AS uuid) AND to_char(s.semana + 6, 'YYYY') = :a""", t=trabajador_id, a=anio, m=mes)
+    mensual = acumulado_anual(conn, anio, mes).get(trabajador_id, {'afecta': 0, 'renta5': 0})
+    return {'mes': int(hasta[5:7]), 'anterior': cc['anterior'] + mensual['afecta'], 'retenido': cc['retenido'] + mensual['renta5'],
+            'en_el_mes': cc['en_el_mes'], 'retenido_mes': cc['retenido_mes']}

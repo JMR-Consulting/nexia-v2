@@ -11,8 +11,8 @@ def test_muestra_la_tabla_del_convenio_por_categoria_y_vigencia(cliente, url_adm
         {'desde': '2026-01-01', 'categoria': 'oficial', 'jornal': '69.75', 'buc': '0.3000', 'movilidad': '8.60'},
         {'desde': '2026-01-01', 'categoria': 'operario', 'jornal': '89.30', 'buc': '0.3200', 'movilidad': '8.60'},
         {'desde': '2026-01-01', 'categoria': 'peon', 'jornal': '62.80', 'buc': '0.3000', 'movilidad': '8.60'}],
-        'tasas': [{'desde': '2026-01-01', 'cts': '0.1500', 'vacaciones': '0.1000', 'gratificacion': '0.3077', 'conafovicer': '0.0200', 'capacitacion': '0.0045',
-                   'extra_1': '0.2500', 'extra_2': '0.3500'}]})
+        'tasas': [{'desde': '2026-01-01', 'cts': '0.1500', 'vacaciones': '0.1000', 'gratificacion': '0.2222', 'conafovicer': '0.0200', 'capacitacion': '0.0045',
+                   'extra_1': '0.6000', 'extra_2': '1.0000'}]})
 
 
 def test_sin_token_responde_401(cliente):

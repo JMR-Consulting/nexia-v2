@@ -18,7 +18,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('confeccion.mano_obra', [], 2), ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
                 ('costos.distribucion', [], 4),
                 ('planillas.construccion', ['afp', 'capacitacion', 'conafovicer', 'cts', 'destino', 'essalud', 'gratificacion', 'movilidad', 'neto', 'onp',
-                                            'remuneracion', 'vacaciones'], 18),
+                                            'quinta', 'remuneracion', 'vacaciones'], 19),
                 ('planillas.cts', ['ajuste_mas', 'ajuste_menos'], 4),
                 ('planillas.gratificacion', ['ajuste_mas', 'ajuste_menos'], 4),
                 ('planillas.liquidacion', ['afp', 'cts', 'cts_mas', 'cts_menos', 'essalud', 'grati_mas', 'grati_menos', 'gratificacion', 'indemnizaciones', 'onp', 'quinta', 'total', 'vac_mas', 'vac_menos', 'vacaciones'], 22),

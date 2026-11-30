@@ -1,14 +1,15 @@
-"""Planilla semanal de construcción civil (D-133): cálculo por obrero, sin base de datos.
+"""Planilla semanal de construcción civil (D-133, D-141): cálculo por obrero, sin base de datos.
 t: tabla de su categoría (jornal, BUC, movilidad); x: tasas del régimen; d: tareo (días, horas_1, horas_2); p: parámetros de
 Planillas (ONP, aporte AFP, EsSalud); k: contrato (pensión y comisión); afp: tasas de su AFP."""
 from decimal import Decimal
 
-from app.planillas.calculo import r2
+from app.planillas.calculo import r2, retencion_5ta
 
 CERO = Decimal('0.00')
 
 
-def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None) -> dict:
+def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta: dict | None = None) -> dict:
+    """quinta: {'mes', 'anterior', 'retenido', 'en_el_mes', 'retenido_mes'} para la renta de 5.ª del mes en que se paga la semana."""
     jornal, dias = t['jornal'], Decimal(d['dias'])
     basico = r2(jornal * dias)
     dominical = r2(jornal * dias / 6)                                      # descanso semanal proporcional a los días laborados
@@ -23,8 +24,20 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None) -> dict
         aporte, prima = r2(afecta * p['afp_aporte']), r2(min(afecta, afp['tope_prima']) * afp['prima'])
         comision = r2(afecta * afp['comision_flujo']) if k['comision'] == 'flujo' else CERO
     conafovicer = r2((basico + dominical) * x['conafovicer'])
+    # gratificación: 40 jornales en julio y 40 en diciembre, 80 por 360 días pagados (22.22 % del básico y el dominical, tabla CAPECO-FTCCP);
+    # con la bonificación extraordinaria de la Ley 30334
+    gratificacion = r2((basico + dominical) * x['gratificacion'])
+    bonificacion = r2(gratificacion * (Decimal('0.0675') if k.get('salud') == 'eps' else p['essalud']))
+    renta5 = CERO
+    if quinta is not None:
+        # renta de 5.ª del mes (art. 40 del Reglamento de la LIR): lo percibido en el año, lo del mes con esta semana, la remuneración
+        # ordinaria de una semana completa por 52/12 en los meses que faltan y las dos gratificaciones de 40 jornales con su bonificación;
+        # en la semana se retiene lo que falta de la retención del mes
+        mensual = (jornal * 7 + jornal * t['buc'] * 6) * 52 / 12
+        proyectada = quinta['anterior'] + quinta['en_el_mes'] + afecta + mensual * (12 - quinta['mes']) + 80 * jornal * (1 + p['essalud'])
+        renta5 = max(CERO, retencion_5ta(quinta['mes'], proyectada, p['uit'], quinta['retenido']) - quinta['retenido_mes'])
     return {'dias': dias, 'jornal': jornal, 'basico': basico, 'dominical': dominical, 'buc': buc, 'horas_extra': horas_extra, 'movilidad': movilidad,
             'afecta': afecta, 'onp': onp, 'afp': aporte + prima + comision, 'conafovicer': conafovicer,
-            'neto': afecta + movilidad - onp - aporte - prima - comision - conafovicer,
+            'renta5': renta5, 'neto': afecta + movilidad - onp - aporte - prima - comision - conafovicer - renta5,
             'essalud': r2(afecta * p['essalud']), 'capacitacion': r2(basico * x['capacitacion']), 'cts': r2(basico * x['cts']),
-            'vacaciones': r2(basico * x['vacaciones']), 'gratificacion': r2(basico * x['gratificacion'])}
+            'vacaciones': r2(basico * x['vacaciones']), 'gratificacion': gratificacion, 'bonificacion': bonificacion}

@@ -600,3 +600,9 @@
 - Hecho: retenciones sobre vacaciones con 5.ª definitiva al cese; indemnización vacacional y por despido; sexto de la CTS trunca según el art. 18; horas extra regulares en la computable; EPS al 6.75 %. Migración 0035 (DDL v0.43).
 - Backend 980 de 980.
 - Sigue: vacaciones gozadas (D-140) y construcción civil contra la tabla CAPECO-FTCCP 2026 (D-141).
+
+## 2026-11-29 · Vacaciones gozadas y construcción civil 2026 (D-140, D-141)
+
+- Hecho: novedad de vacaciones contra la provisión 411501. Construcción civil verificada contra la tabla CAPECO-FTCCP 2026: horas extra 60/100 %, gratificación 22.22 % con bonificación y 5.ª mensual retenida por semanas. Migraciones 0036 y 0037 (DDL v0.45).
+- Backend en verde.
+- Sigue: PLAME y T-Registro (P-79, faltan los archivos de SUNAT) y lo que queda de P-75.

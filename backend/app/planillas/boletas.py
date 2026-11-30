@@ -83,7 +83,7 @@ def _semanal(s: dict, x: dict) -> tuple:
              ('Sistema de pensiones', x['afp_nombre'] or 'ONP'), ('Días laborados', f"{x['dias']:g}")]
     ingresos = [('Jornal básico', x['basico']), ('Dominical', x['dominical']), ('BUC', x['buc']), ('Horas extra', x['horas_extra']),
                 ('Movilidad (no remunerativa)', x['movilidad'])]
-    descuentos = [('ONP', x['onp']), ('AFP', x['afp']), ('Conafovicer', x['conafovicer'])]
+    descuentos = [('ONP', x['onp']), ('AFP', x['afp']), ('Conafovicer', x['conafovicer']), ('Renta de 5.ª categoría', x.get('renta5', 0))]
     aportes = [('EsSalud', x['essalud'])]
     rotulo = f"Semana del {s['semana'].strftime('%d/%m/%Y')} al {s['hasta'].strftime('%d/%m/%Y')} · {s['registro']}"
     return rotulo, datos, ingresos, descuentos, aportes, Decimal(x['afecta']) + Decimal(x['movilidad']), x['neto']
