@@ -58,9 +58,13 @@ def _calcular(conn, tipo: str, periodo: str) -> tuple[list[dict], list[str]]:
         ac = repo.acumulado_semestre(conn, k['id'], periodos)
         asig = p['rmv'] * Decimal('0.10') if k['asignacion_familiar'] else CERO
         base = (ac['destajo'] / ac['meses_destajo'] if ac['meses_destajo'] else CERO) if k['pago'] == 'destajo' else k['remuneracion']
-        computable = calc.r2(base + asig)
+        # remuneraciones complementarias variables (horas extra) percibidas en 3 o más de los 6 meses: su promedio (D. S. 005-2002-TR, art. 3;
+        # D. S. 001-97-TR, art. 16); para la gratificación, los seis meses anteriores al de pago; para la CTS, los del semestre
+        av = repo.acumulado_semestre(conn, k['id'], calc.seis_meses_antes(periodo) if tipo == 'gratificacion' else periodos)
+        variables = calc.r2(av['horas_extra'] / 6) if av['meses_extra'] >= 3 else CERO
+        computable = calc.r2(base + asig + variables)
         if tipo == 'gratificacion':
-            tasa = p['essalud_agrario'] if k['regimen'] == 'agrario' and not (perfil and perfil['agraria_grande']) else p['essalud']
+            tasa = calc.tasa_bonificacion(k, p, perfil)
             importe, bonif = calc.gratificacion(k['regimen'], computable, meses, tasa)
             provisionado = calc.r2(ac['gratificacion'])
         else:
@@ -75,7 +79,7 @@ def _calcular(conn, tipo: str, periodo: str) -> tuple[list[dict], list[str]]:
             continue
         lineas.append({'contrato_id': k['id'], 'trabajador_id': k['trabajador_id'], 'numero_documento': k['numero_documento'], 'nombre': k['nombre'],
                        'regimen': k['regimen'], 'centro_costo': k['centro_costo'], 'cts_entidad': k.get('cts_entidad'), 'meses': meses,
-                       'dias': dias if tipo == 'cts' else 0, 'computable': computable, 'importe': importe, 'bonificacion': bonif, 'provisionado': provisionado,
+                       'dias': dias if tipo == 'cts' else 0, 'computable': computable, 'variables': variables, 'importe': importe, 'bonificacion': bonif, 'provisionado': provisionado,
                        'ajuste': importe + bonif - provisionado})
     return lineas, avisos
 

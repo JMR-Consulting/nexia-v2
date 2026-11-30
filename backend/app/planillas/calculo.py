@@ -103,7 +103,8 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
             'beta': beta, 'grati_pagada': grati_pagada, 'cts_pagada': cts_pagada,
             'neto': r2(neto), 'essalud': r2(max(base_salud, p['rmv'] * d / 30) * tasa_salud) if d and not sis else Decimal('0.00'),
             'sis': r2(p['sis']) if sis else Decimal('0.00'),
-            'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * tasa_salud),
+            # bonificación de la Ley 30334: 6.75 % si el trabajador tiene EPS (D-139)
+            'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * (Decimal('0.0675') if k.get('salud') == 'eps' else tasa_salud)),
             # CTS: remuneración computable más 1/6 de la gratificación; la pequeña empresa, media remuneración (P-71)
             'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': (computable + computable / 2 / 6) / 24, 'micro': Decimal('0'),
                        'agrario': Decimal('0') if prorratea else computable * CTS_AGRARIA}[k['regimen']] * prorrata),

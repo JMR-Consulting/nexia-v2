@@ -72,8 +72,8 @@ export function Trabajadores() {
           {n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' && <label style={{ maxWidth: 160 }}>Remuneración<input required value={n.remuneracion} placeholder="0.00" onChange={(e) => setN({ ...n, remuneracion: e.target.value })} /></label>}
           <label style={{ maxWidth: 190 }}>Ingreso<input type="date" value={n.ingreso} onChange={(e) => setN({ ...n, ingreso: e.target.value })} /></label></div>
         <div className="fila">
-          {n.regimen === 'micro' && <label style={{ maxWidth: 230 }}>Seguro de salud<select value={n.salud} onChange={(e) => setN({ ...n, salud: e.target.value })}>
-            <option value="essalud">EsSalud 9 %</option><option value="sis">SIS semicontributivo</option></select></label>}
+          <label style={{ maxWidth: 230 }}>Seguro de salud<select value={n.salud} onChange={(e) => setN({ ...n, salud: e.target.value })}>
+            <option value="essalud">EsSalud 9 %</option><option value="eps">EsSalud con EPS</option>{n.regimen === 'micro' && <option value="sis">SIS semicontributivo</option>}</select></label>
           <label style={{ maxWidth: 230 }} title={n.regimen === 'general' ? '' : 'En MYPE no es obligatoria: solo si la empresa la otorga'}>Asignación familiar{n.regimen !== 'general' && ' (voluntaria)'}<select value={n.asignacion_familiar ? 'si' : 'no'} onChange={(e) => setN({ ...n, asignacion_familiar: e.target.value === 'si' })}>
             <option value="no">No</option><option value="si">Sí</option></select></label>
           <label style={{ maxWidth: 140 }}>Pensión<select value={n.pension} onChange={(e) => setN({ ...n, pension: e.target.value })}><option value="ONP">ONP</option><option value="AFP">AFP</option></select></label>
@@ -106,7 +106,7 @@ export function Trabajadores() {
       <Tabla filas={datos} alClic={setSel} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
         { campo: 'modalidad', titulo: 'Contrato', ver: (k) => MODALIDAD[k.modalidad] }, { campo: 'vence', titulo: 'Vence', ver: (k) => k.vence || '—' },
         { campo: 'cargo', titulo: 'Cargo' }, { campo: 'regimen', titulo: 'Régimen', ver: (k) => REGIMEN[k.regimen] }, { campo: 'centro_costo', titulo: 'Centro' },
-        { campo: 'remuneracion', titulo: 'Remuneración', num: true, ver: (k) => soles(k.remuneracion) }, { campo: 'pension', titulo: 'Pensión', ver: (k) => (k.afp ? `${k.afp} · ${k.comision}` : 'ONP') }, { campo: 'salud', titulo: 'Salud', ver: (k) => (k.salud === 'sis' ? 'SIS' : 'EsSalud') },
+        { campo: 'remuneracion', titulo: 'Remuneración', num: true, ver: (k) => soles(k.remuneracion) }, { campo: 'pension', titulo: 'Pensión', ver: (k) => (k.afp ? `${k.afp} · ${k.comision}` : 'ONP') }, { campo: 'salud', titulo: 'Salud', ver: (k) => ({ sis: 'SIS', eps: 'EsSalud con EPS' }[k.salud] || 'EsSalud') },
         { campo: 'ingreso', titulo: 'Ingreso', ver: (k) => <span style={{ whiteSpace: 'nowrap' }}>{k.ingreso}</span> }, { campo: 'cese', titulo: 'Cese', ver: (k) => k.cese || <button className="secundario" onClick={() => setCese({ id: k.id, nombre: k.nombre, fecha: hoyLocal() })}>Cesar</button> }]} />
     </>
   )
@@ -427,16 +427,16 @@ export function Beneficios() {
 export function Liquidaciones() {
   const contratos = useDatos('/planillas/contratos', null, [])
   const lista = useDatos('/planillas/liquidaciones', null, [])
-  const [f, setF] = useState({ contrato_id: '', vacaciones_pendientes: 0 })
+  const [f, setF] = useState({ contrato_id: '', vacaciones_pendientes: 0, vacaciones_vencidas: 0, despido: false })
   const [err, setErr] = useState(null)
   const liquidados = new Set((lista.datos || []).map((x) => x.contrato_id))
   const cesados = (contratos.datos || []).filter((k) => k.cese && !liquidados.has(k.id))
-  const previa = useDatos(f.contrato_id ? '/planillas/liquidaciones/previa' : null, f, [f.contrato_id, f.vacaciones_pendientes])
+  const previa = useDatos(f.contrato_id ? '/planillas/liquidaciones/previa' : null, f, [f.contrato_id, f.vacaciones_pendientes, f.vacaciones_vencidas, f.despido])
   const p = f.contrato_id ? previa.datos : null
   const liquidar = async () => {
-    if (!window.confirm(`¿Registrar la liquidación de ${p.nombre} por S/ ${soles(p.total)}?`)) return
+    if (!window.confirm(`¿Registrar la liquidación de ${p.nombre} por un neto de S/ ${soles(p.neto)}?`)) return
     setErr(null)
-    try { await api('/planillas/liquidaciones', { metodo: 'POST', cuerpo: f }); setF({ contrato_id: '', vacaciones_pendientes: 0 }); lista.cargar() } catch (ex) { setErr(ex) }
+    try { await api('/planillas/liquidaciones', { metodo: 'POST', cuerpo: f }); setF({ contrato_id: '', vacaciones_pendientes: 0, vacaciones_vencidas: 0, despido: false }); lista.cargar() } catch (ex) { setErr(ex) }
   }
   return (
     <>
@@ -447,15 +447,23 @@ export function Liquidaciones() {
           <option value="">Elija…</option>{cesados.map((k) => <option key={k.id} value={k.id}>{k.nombre} · cese {k.cese}</option>)}</select></label>
         <label style={{ maxWidth: 220 }}>Días de vacaciones pendientes<input type="number" min="0" max="90" value={f.vacaciones_pendientes}
           onChange={(e) => setF({ ...f, vacaciones_pendientes: Number(e.target.value) || 0 })} /></label>
+        <label style={{ maxWidth: 240 }}>De esos, vencidos sin goce<input type="number" min="0" max="90" value={f.vacaciones_vencidas}
+          onChange={(e) => setF({ ...f, vacaciones_vencidas: Number(e.target.value) || 0 })} /></label>
+        <label style={{ maxWidth: 220 }}><span><input type="checkbox" checked={f.despido} onChange={(e) => setF({ ...f, despido: e.target.checked })} /> Despido arbitrario</span></label>
         {p && <button onClick={liquidar}>Registrar liquidación</button>}</div></div>
       {p && p.avisos.map((a) => <div key={a} className="error">{a}</div>)}
       {p && <>
-        <div className="grilla"><Indicador valor={`S/ ${soles(p.total)}`} rotulo="Total a pagar" /><Indicador valor={`S/ ${soles(p.computable)}`} rotulo="Remuneración computable" /></div>
+        <div className="grilla"><Indicador valor={`S/ ${soles(p.total)}`} rotulo="Total de beneficios" /><Indicador valor={`S/ ${soles(Number(p.onp) + Number(p.afp) + Number(p.renta5))}`} rotulo="Retenciones" />
+          <Indicador valor={`S/ ${soles(p.neto)}`} rotulo="Neto a pagar" /><Indicador valor={`S/ ${soles(p.computable)}`} rotulo="Remuneración computable" /></div>
         <Tabla filas={[
           { concepto: 'CTS trunca', tiempo: `${p.cts_meses} meses ${p.cts_dias} días`, importe: p.cts, provisionado: p.cts_provisionado },
           { concepto: 'Gratificación trunca y bonificación', tiempo: `${p.grati_meses} meses`, importe: String(Number(p.gratificacion) + Number(p.bonificacion)), provisionado: p.grati_provisionado },
           { concepto: 'Vacaciones truncas', tiempo: `${p.vac_meses} meses ${p.vac_dias} días`, importe: p.vacaciones_truncas, provisionado: p.vac_provisionado },
-          { concepto: 'Vacaciones pendientes', tiempo: `${p.vac_pendientes_dias} días`, importe: p.vacaciones_pendientes, provisionado: '' }]}
+          { concepto: 'Vacaciones pendientes', tiempo: `${p.vac_pendientes_dias} días`, importe: p.vacaciones_pendientes, provisionado: '' },
+          { concepto: 'Indemnización vacacional', tiempo: `${p.vac_vencidas_dias} días`, importe: p.indemnizacion_vacacional, provisionado: '' },
+          { concepto: 'Indemnización por despido', tiempo: p.despido ? 'Despido arbitrario' : '', importe: p.indemnizacion_despido, provisionado: '' },
+          { concepto: 'ONP / AFP sobre vacaciones', tiempo: '', importe: String(-(Number(p.onp) + Number(p.afp))), provisionado: '' },
+          { concepto: 'Renta de 5.ª (cálculo definitivo)', tiempo: '', importe: String(-Number(p.renta5)), provisionado: '' }]}
           columnas={[{ campo: 'concepto', titulo: 'Concepto', ver: (x) => <b>{x.concepto}</b> }, { campo: 'tiempo', titulo: 'Tiempo' },
             { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles(x.importe) },
             { campo: 'provisionado', titulo: 'Provisión aplicada', num: true, ver: (x) => (x.provisionado === '' ? '' : soles(x.provisionado)) }]} />
@@ -463,7 +471,8 @@ export function Liquidaciones() {
       <h3>Registradas</h3>
       <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'nombre', titulo: 'Trabajador' }, { campo: 'cese', titulo: 'Cese' },
         { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratificación', num: true, ver: (x) => soles(x.gratificacion) },
-        { campo: 'vacaciones', titulo: 'Vacaciones', num: true, ver: (x) => soles(x.vacaciones) }, { campo: 'total', titulo: 'Total', num: true, ver: (x) => soles(x.total) }]} />
+        { campo: 'vacaciones', titulo: 'Vacaciones', num: true, ver: (x) => soles(x.vacaciones) }, { campo: 'indemnizaciones', titulo: 'Indemnizaciones', num: true, ver: (x) => soles(x.indemnizaciones) },
+        { campo: 'retenciones', titulo: 'Retenciones', num: true, ver: (x) => soles(x.retenciones) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) }]} />
     </>
   )
 }

@@ -217,7 +217,10 @@ PLANTILLAS_PLANILLAS = {
     'planillas.liquidacion': [_P('cargo', '621401', 'grati_mas'), _P('abono', '411401', 'grati_mas'), _B('cargo', '411401', 'grati_menos'), _P('abono', '621401', 'grati_menos', cc=True),
                               _P('cargo', '629101', 'cts_mas'), _P('abono', '415101', 'cts_mas'), _B('cargo', '415101', 'cts_menos'), _P('abono', '629101', 'cts_menos', cc=True),
                               _P('cargo', '621501', 'vac_mas'), _P('abono', '411501', 'vac_mas'), _B('cargo', '411501', 'vac_menos'), _P('abono', '621501', 'vac_menos', cc=True),
-                              _B('cargo', '411401', 'gratificacion'), _B('cargo', '415101', 'cts'), _B('cargo', '411501', 'vacaciones'), _P('abono', '411101', 'total')],
+                              _B('cargo', '411401', 'gratificacion'), _B('cargo', '415101', 'cts'), _B('cargo', '411501', 'vacaciones'),
+                              # D-139: indemnizaciones, EsSalud sobre las vacaciones y retenciones; el neto a 411101
+                              _P('cargo', '622901', 'indemnizaciones'), _P('cargo', '627101', 'essalud'), _P('abono', '403101', 'essalud'),
+                              _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'), _P('abono', '411101', 'total')],
     # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
     'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
     'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),

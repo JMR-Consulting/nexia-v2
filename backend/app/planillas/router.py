@@ -69,7 +69,7 @@ class Contrato(Estricto):
     afp: AFP | None = None
     comision: Literal['flujo', 'mixta'] | None = None
     cuspp: str | None = Field(default=None, pattern=r'^[0-9A-Z]{12}$')
-    salud: Literal['essalud', 'sis'] = 'essalud'
+    salud: Literal['essalud', 'sis', 'eps'] = 'essalud'      # D-139: EPS, con bonificación de 6.75 %
     ingreso: date
     # D-131: modalidad del contrato (TUO del D. Leg. 728), plazo, causa objetiva y condiciones para el documento
     modalidad: MODALIDAD = 'indeterminado'

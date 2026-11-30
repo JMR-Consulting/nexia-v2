@@ -143,6 +143,8 @@ CUENTAS_PLANILLA = [
     ('469903', 'Otras cuentas por pagar diversas - Fondo de capacitación de la construcción', 'acreedora', None, False),
     # D-134: régimen agrario (por validar, P-76)
     ('622101', 'Otras remuneraciones - Bonificación especial por trabajo agrario (BETA)', 'deudora', None, True),
+    # D-139: indemnización por despido arbitrario y por vacaciones no gozadas
+    ('622901', 'Otras remuneraciones - indemnizaciones laborales', 'deudora', None, True),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {

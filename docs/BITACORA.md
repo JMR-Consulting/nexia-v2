@@ -594,3 +594,9 @@
 - Bloqueado: PLAME y T-Registro (P.4c). La PC de Pablo no respondió y el proxy bloquea orientacion.sunat.gob.pe; faltan Anexo 3, tablas paramétricas y el modelo de ejemplos.
 - Backend 975 de 975.
 - Sigue: P.4c cuando estén los archivos; P-75, P-77 y P-78 esperan a Pablo.
+
+## 2026-11-29 · Planillas: liquidación completa, variables y EPS (D-139)
+
+- Hecho: retenciones sobre vacaciones con 5.ª definitiva al cese; indemnización vacacional y por despido; sexto de la CTS trunca según el art. 18; horas extra regulares en la computable; EPS al 6.75 %. Migración 0035 (DDL v0.43).
+- Backend 980 de 980.
+- Sigue: vacaciones gozadas (D-140) y construcción civil contra la tabla CAPECO-FTCCP 2026 (D-141).

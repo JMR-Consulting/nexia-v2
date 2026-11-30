@@ -14,7 +14,8 @@ def test_lista_las_liquidaciones_de_la_empresa(cliente, url_admin_bd):
     x = cliente.post('/api/planillas/liquidaciones', headers=cabecera(t), json={'contrato_id': k}).json()
     r = cliente.get('/api/planillas/liquidaciones', headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [{'id': x['id'], 'registro': 'LBS-1', 'contrato_id': k, 'nombre': 'Ana Torres', 'cese': '2026-09-30', 'cts': '0.00',
-                                               'gratificacion': '0.00', 'vacaciones': '500.00', 'total': '500.00'}])
+                                               'gratificacion': '0.00', 'vacaciones': '500.00', 'indemnizaciones': '0.00', 'retenciones': '65.00',
+                                               'total': '500.00', 'neto': '435.00'}])
     r = cliente.get('/api/planillas/liquidaciones', headers=cabecera(token(cliente, otra['admin'])))
     assert (r.status_code, r.json()) == (200, [])
 
