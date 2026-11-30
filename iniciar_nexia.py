@@ -188,7 +188,7 @@ def main():
     # D-108, D-113, D-145, D-146: la empresa de prueba puede probar los módulos operativos; se pregunta una vez por los que le falten
     MODULOS = (('almacenes', 'contable', 'Almacén (kárdex y costos por orden)'), ('confeccion', 'confeccion', 'Taller de confección'),
                ('tesoreria', 'enterprise', 'Tesorería'), ('planillas', 'enterprise', 'Planillas'),
-               ('comercial', 'comercial', 'Comercial y exportación (pedidos de clientes)'))
+               ('comercial', 'comercial', 'Comercial y exportación (pedidos de clientes)'), ('textil', 'textil', 'Textil (hilo y partidas)'))
     k.execute("""SELECT e.id, m.fecha_corte, lower(m.vigencia), ARRAY(SELECT a.modulo FROM modulo_empresa a WHERE a.empresa_id = e.id)
                  FROM empresa e JOIN modulo_empresa m ON m.empresa_id = e.id AND m.modulo = 'contabilidad' WHERE e.ruc = '20555555551'""")
     demo = k.fetchone()

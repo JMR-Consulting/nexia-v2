@@ -36,6 +36,7 @@ from app.planillas.pagos import router as beneficios_planilla
 from app.planillas.liquidaciones import router as liquidaciones_planilla
 from app.comercial.router import router as comercial
 from app.comercial.embarques import router as embarques
+from app.textil.router import router as textil
 from app.contabilidad.expedientes import router as expedientes
 from app.seguridad.router import router as seguridad
 from app.tesoreria.router import router as tesoreria
@@ -64,7 +65,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, expedientes, sire):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, textil, expedientes, sire):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

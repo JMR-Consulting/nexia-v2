@@ -693,3 +693,16 @@
   - C.3b: comprobante de exportación en Ventas ligado al embarque.
   - C.4: notas de crédito ligadas a la DAM.
 - C.5 (drawback) espera P-81.
+
+## 2026-11-30 · Manufactura y Textil: alcance (D-149, D-150) y Textil X.1 y X.2 (D-151)
+
+- Decisiones:
+  - Manufactura con corazón genérico por OP para todos los sectores y submódulos Corte, Costura, Acabado y Calidad; Confección pasa a Costura.
+  - Proceso textil descrito por Pablo (P-82 cerrado); tolerancias de merma en tabla, cobro sobre kilos recibidos, auditoría por defectos.
+- Hecho:
+  - Ingreso de hilo por lote con guía, en kilos.
+  - Partidas con lotes de hilo del mismo dueño y especificación técnica; envío a tejer en planta o tercero.
+  - Tabla de tolerancias de merma.
+  - Migración 0045 (DDL v0.53). Revisado con capturas en la base demo. El lanzador ofrece activar Textil.
+- Backend 1156 de 1156.
+- Sigue: X.3 (rollos crudos con auditoría por defectos y merma de tejido) y X.4 (teñido y lavado).

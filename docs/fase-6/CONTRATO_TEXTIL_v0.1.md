@@ -27,9 +27,9 @@ Pablo, 30/11/2026 (D-150): proceso descrito para P-82. Va del ingreso del hilo a
 
 | Bloque | Contenido | Estado |
 |---|---|---|
-| X.1 | Ingreso de hilo por lote con GR: proveedor o cliente dueño, artículo (título y composición), lote del proveedor, bultos o conos, peso bruto, tara y neto en kg | Por hacer |
-| X.2 | Partida y orden de tejido: especificación técnica (tipo de tejido, galga, diámetro, densidad, ancho, prenda destino), lotes de hilo asignados en kg, tejeduría en planta o tercero, salida con GR | Por hacer |
-| X.3 | Recepción de rollos de tela cruda: número, kilos y auditoría de calidad por rollo; merma de tejido contra la tolerancia (1.5 %); kilos cobrados contra kilos recibidos | Por hacer |
+| X.1 | Ingreso de hilo por lote con GR: proveedor o cliente dueño, artículo (título y composición), lote del proveedor, bultos o conos, peso bruto, tara y neto en kg | Hecho (D-151) |
+| X.2 | Partida y orden de tejido: especificación técnica (tipo de tejido, galga, diámetro, densidad, ancho, prenda destino), lotes de hilo asignados en kg, tejeduría en planta o tercero, salida con GR | Hecho (D-151) |
+| X.3 | Recepción de rollos de tela cruda: número, kilos y auditoría de calidad por rollo; merma de tejido contra la tolerancia (1.5 %); kilos cobrados contra kilos recibidos; auditoría por defectos (D-151) | Por hacer |
 | X.4 | Tintorería y lavado: envío con datos técnicos y color aprobado, recepción en kilos, merma por etapa, ruta libre entre almacén y talleres | Por hacer |
 | X.5 | Liquidación de la partida: hilo, crudo, teñido, lavado y tela acabada en kilos; mermas normales y anormales; costo por kilo; entrega a Corte o al cliente | Por hacer |
 | X.6 | Control de la factura del servicio (Compras, por evento): kilos y precio pactado contra kilos recibidos | Por hacer |

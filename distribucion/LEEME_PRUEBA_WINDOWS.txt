@@ -28,9 +28,11 @@ Que se puede probar (diciembre 2026):
   - Compras y Ventas (registro de comprobantes con su asiento), SIRE, Tesoreria (cobros y pagos).
   - Almacen (kardex y costos por orden), Taller de confeccion (ordenes, tickets, especificacion de la prenda).
   - Planillas: trabajadores, planilla del mes, gratificacion, CTS, vacaciones, liquidaciones, construccion civil y boletas.
-  - Comercial y exportacion > Pedidos de clientes: PO con su negociacion, revisiones, aceptacion y anulacion.
+  - Comercial y exportacion > Pedidos de clientes: PO con su negociacion, produccion en planta o tercero, embarques con
+    packing list y DAM.
+  - Textil: ingreso de hilo por lote, partidas y envio a tejeduria; tolerancias de merma.
   - Exportacion a Excel y PDF de los reportes.
-Aun no: Textil, Manufactura, embarque y packing list, drawback.
+Aun no: recepcion de tela cruda, tenido y lavado (Textil), Manufactura (corte y acabado), drawback.
 
 Notas:
   - Cada arranque genera una clave nueva al azar para el rol nexia_app de PostgreSQL. No use este servidor para otra
