@@ -677,3 +677,19 @@
   - Migración 0043 (DDL v0.51). Capturas revisadas en la base demo.
 - Backend 1095 de 1095.
 - Sigue: C.3 embarque y packing list (con la estructura del contrato; las muestras reales de P-80 ajustarán campos).
+
+## 2026-11-30 · Comercial y exportación C.3: embarque, packing list y DAM (D-148)
+
+- Hecho:
+  - Embarques por pedido con packing list por rangos de cajas.
+  - Control de prendas y cajas contra el pedido.
+  - FOB por línea con flete y seguro prorrateados según el Incoterm.
+  - DAM que deja embarcado el embarque y actualiza el pedido; anulación antes de la DAM.
+  - PDF del packing list.
+  - Migración 0044 (DDL v0.52). Revisado con capturas en la base demo.
+- Backend 1124 de 1124.
+- Pendiente con Pablo: P-85 (tolerancia de cantidad al embarcar).
+- Sigue, con las muestras de P-80:
+  - C.3b: comprobante de exportación en Ventas ligado al embarque.
+  - C.4: notas de crédito ligadas a la DAM.
+- C.5 (drawback) espera P-81.

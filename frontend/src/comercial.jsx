@@ -1,6 +1,6 @@
 // NEXIA Comercial y exportación, bloque C.1 (D-145): pedido u orden de compra del cliente y su negociación hasta la aceptación.
 import { useState } from 'react'
-import { api, hoyLocal, soles } from './api.js'
+import { api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
@@ -111,9 +111,95 @@ function EnviarProduccion({ p, alGuardar, alCancelar }) {
   )
 }
 
+const CAJA = { desde: '', hasta: '', estilo: '', color: '', talla: '', prendas_caja: '', peso_neto: '', peso_bruto: '', largo: '60', ancho: '40', alto: '30' }
+const EMB = { preparado: 'Preparado', embarcado: 'Embarcado', anulado: 'Anulado' }
+
+function NuevoEmbarque({ p, alGuardar, alCancelar }) {
+  const siguiente = 1 + p.embarques.filter((e) => e.estado !== 'anulado').reduce((s, e) => s + e.cajas, 0)   // las cajas del pedido se numeran seguidas
+  const [f, setF] = useState({ fecha: hoyLocal(), puerto: p.puerto || 'Callao', destino: '', nave: '', contenedor: '', flete: '0', seguro: '0' })
+  const [cajas, setCajas] = useState([{ ...CAJA, desde: String(siguiente), estilo: p.lineas[0].estilo, color: p.lineas[0].color, talla: p.lineas[0].talla }])
+  const [err, setErr] = useState(null)
+  const caja = (i, k, v) => setCajas(cajas.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const combos = p.lineas.map((x) => `${x.estilo}|${x.color}|${x.talla}`)
+  const guardar = async () => {
+    setErr(null)
+    const cuerpo = { ...f, nave: f.nave || null, contenedor: f.contenedor || null,
+      cajas: cajas.map((x) => ({ ...x, desde: Number(x.desde), hasta: Number(x.hasta), prendas_caja: Number(x.prendas_caja) })) }
+    try { await api(`/comercial/pedidos/${p.id}/embarques`, { metodo: 'POST', cuerpo }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  const prendas = cajas.reduce((s, x) => s + Math.max(0, (Number(x.hasta) - Number(x.desde) + 1)) * (Number(x.prendas_caja) || 0), 0)
+  return (
+    <div className="tarjeta">
+      <h3>Nuevo embarque y su packing list</h3>
+      <Error error={err} />
+      <div className="fila">
+        {[['fecha', 'Fecha', 'date'], ['puerto', 'Puerto de embarque'], ['destino', 'Destino'], ['nave', 'Nave'], ['contenedor', 'Contenedor']].map(([k, r, t]) =>
+          <label key={k}>{r}<input type={t || 'text'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
+        {p.incoterm !== 'FOB' && <><label>Flete ({p.moneda})<input type="number" min="0" step="0.01" value={f.flete} onChange={(e) => setF({ ...f, flete: e.target.value })} /></label>
+          <label>Seguro ({p.moneda})<input type="number" min="0" step="0.01" value={f.seguro} onChange={(e) => setF({ ...f, seguro: e.target.value })} /></label></>}
+      </div>
+      <div className="tabla"><table>
+        <thead><tr><th>Caja desde</th><th>hasta</th><th>Estilo · color · talla</th><th className="n">Prendas/caja</th><th className="n">Neto kg</th><th className="n">Bruto kg</th><th>Medidas cm</th><th /></tr></thead>
+        <tbody>{cajas.map((x, i) => (
+          <tr key={i}>
+            <td><input style={{ width: 70 }} type="number" min="1" value={x.desde} onChange={(e) => caja(i, 'desde', e.target.value)} /></td>
+            <td><input style={{ width: 70 }} type="number" min="1" value={x.hasta} onChange={(e) => caja(i, 'hasta', e.target.value)} /></td>
+            <td><select value={`${x.estilo}|${x.color}|${x.talla}`} onChange={(e) => { const [estilo, color, talla] = e.target.value.split('|'); setCajas(cajas.map((y, j) => (j === i ? { ...y, estilo, color, talla } : y))) }}>
+              {combos.map((c) => <option key={c} value={c}>{c.replaceAll('|', ' · ')}</option>)}</select></td>
+            <td className="n"><input style={{ width: 70 }} type="number" min="1" value={x.prendas_caja} onChange={(e) => caja(i, 'prendas_caja', e.target.value)} /></td>
+            <td className="n"><input style={{ width: 80 }} type="number" step="0.001" value={x.peso_neto} onChange={(e) => caja(i, 'peso_neto', e.target.value)} /></td>
+            <td className="n"><input style={{ width: 80 }} type="number" step="0.001" value={x.peso_bruto} onChange={(e) => caja(i, 'peso_bruto', e.target.value)} /></td>
+            <td>{['largo', 'ancho', 'alto'].map((k) => <input key={k} style={{ width: 54 }} type="number" step="0.1" value={x[k]} onChange={(e) => caja(i, k, e.target.value)} />)}</td>
+            <td>{cajas.length > 1 && <button className="secundario" onClick={() => setCajas(cajas.filter((_, j) => j !== i))}>Quitar</button>}</td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="fila">
+        <button className="secundario" onClick={() => { const u = cajas.at(-1); setCajas([...cajas, { ...u, desde: String(Number(u.hasta) + 1), hasta: '' }]) }}>Agregar rango de cajas</button>
+        <span>{prendas.toLocaleString('es-PE')} prendas</span>
+        <button onClick={guardar}>Registrar embarque</button><button className="secundario" onClick={alCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
+function VerEmbarque({ id, alCambiar }) {
+  const d = useDatos(`/comercial/embarques/${id}`, null, [id])
+  const [dam, setDam] = useState({ dam: '', numeracion: hoyLocal(), embarque: hoyLocal() })
+  const [err, setErr] = useState(null)
+  const e = d.datos
+  if (!e) return <Error error={d.error} />
+  const accion = async (ruta, metodo, cuerpo) => { setErr(null); try { await api(`/comercial/embarques/${id}/${ruta}`, { metodo, cuerpo }); d.cargar(); alCambiar() } catch (ex) { setErr(ex) } }
+  const t = e.totales
+  return (
+    <div className="tarjeta">
+      <h3>{e.registro} · {e.fecha} · {e.puerto} → {e.destino} <span className={`etiqueta ${e.estado}`}>{EMB[e.estado]}</span></h3>
+      <Error error={err} />
+      <div className="grilla">
+        <Indicador valor={t.cajas.toLocaleString('es-PE')} rotulo="Cajas" /><Indicador valor={t.prendas.toLocaleString('es-PE')} rotulo="Prendas" />
+        <Indicador valor={`${soles(t.peso_bruto)} kg`} rotulo={`Bruto · neto ${soles(t.peso_neto)} kg · ${t.volumen} m³`} />
+        <Indicador valor={`${dinero(e.moneda, t.fob)}`} rotulo={t.flete !== '0.00' || t.seguro !== '0.00' ? `Valor FOB (${e.incoterm} ${soles(t.valor)} − flete − seguro)` : 'Valor FOB'} />
+      </div>
+      <Tabla filas={e.lineas} columnas={[{ campo: 'estilo', titulo: 'Estilo' }, { campo: 'color', titulo: 'Color' }, { campo: 'talla', titulo: 'Talla' },
+        { campo: 'cajas', titulo: 'Cajas', num: true }, { campo: 'prendas', titulo: 'Prendas', num: true, ver: (x) => x.prendas.toLocaleString('es-PE') }, { campo: 'precio', titulo: 'Precio', num: true },
+        { campo: 'valor', titulo: 'Valor', num: true, ver: (x) => soles(x.valor) }, { campo: 'fob', titulo: 'FOB', num: true, ver: (x) => soles(x.fob) }]} />
+      <div className="fila">
+        <button className="secundario" onClick={() => descargar(`/comercial/embarques/${id}/packing-list`)}>Packing list (PDF)</button>
+        {e.estado === 'preparado' && <button className="secundario" onClick={() => { const m = window.prompt('Motivo de la anulación'); if (m) accion('anulacion', 'POST', { motivo: m }) }}>Anular</button>}
+      </div>
+      {e.estado === 'preparado' ? <div className="fila">
+        <label>DAM (118-2026-40-000000)<input maxLength="18" value={dam.dam} onChange={(x) => setDam({ ...dam, dam: x.target.value })} /></label>
+        <label>Numeración<input type="date" value={dam.numeracion} onChange={(x) => setDam({ ...dam, numeracion: x.target.value })} /></label>
+        <label>Embarque<input type="date" value={dam.embarque} onChange={(x) => setDam({ ...dam, embarque: x.target.value })} /></label>
+        <button disabled={!dam.dam} onClick={() => accion('dam', 'PUT', dam)}>Registrar DAM</button>
+      </div> : e.dam && <p>DAM {e.dam} · numerada el {e.dam_numeracion} · embarcada el {e.dam_embarque}</p>}
+    </div>
+  )
+}
+
 function Detalle({ id, alCambiar }) {
   const d = useDatos(`/comercial/pedidos/${id}`, null, [id])
   const [modo, setModo] = useState(null)
+  const [embarque, setEmbarque] = useState(null)
   const [err, setErr] = useState(null)
   const p = d.datos
   if (!p) return <Error error={d.error} />
@@ -123,6 +209,7 @@ function Detalle({ id, alCambiar }) {
   }
   const aceptar = () => { const f = window.prompt('Fecha de aceptación del pedido (AAAA-MM-DD)', hoyLocal()); if (f) accion('aceptacion', { fecha: f }) }
   const anular = () => { const m = window.prompt('Motivo de la anulación'); if (m) accion('anulacion', { motivo: m }) }
+  if (modo === 'embarcar') return <NuevoEmbarque p={p} alCancelar={() => setModo(null)} alGuardar={() => { setModo(null); d.cargar(); alCambiar() }} />
   if (modo === 'producir') return <EnviarProduccion p={p} alCancelar={() => setModo(null)} alGuardar={() => { setModo(null); d.cargar(); alCambiar() }} />
   if (modo === 'revisar') {
     const inicial = { ...p, puerto: p.puerto || '', condiciones: p.condiciones || '', motivo: '',
@@ -144,6 +231,7 @@ function Detalle({ id, alCambiar }) {
       <div className="fila">
         {p.estado === 'negociacion' && <><button onClick={() => setModo('revisar')}>Revisar (negociación)</button><button onClick={aceptar}>Aceptar pedido</button></>}
         {p.estado === 'aceptado' && <button onClick={() => setModo('producir')}>Enviar a producción</button>}
+        {['aceptado', 'en_produccion', 'embarcado_parcial'].includes(p.estado) && <button className="secundario" onClick={() => setModo('embarcar')}>Nuevo embarque</button>}
         {['negociacion', 'aceptado'].includes(p.estado) && <button className="secundario" onClick={anular}>Anular</button>}
       </div>
       <Tabla filas={p.lineas} columnas={[{ campo: 'linea', titulo: '#' }, { campo: 'estilo', titulo: 'Estilo' }, { campo: 'descripcion', titulo: 'Descripción' },
@@ -156,6 +244,14 @@ function Detalle({ id, alCambiar }) {
           { campo: 'entrega', titulo: 'Entrega' }, { campo: 'orden', titulo: 'Orden del taller' },
           { campo: 'prendas', titulo: 'Avance', num: true, ver: (x) => `${x.despachadas.toLocaleString('es-PE')} de ${x.prendas.toLocaleString('es-PE')}` },
           { campo: 'estado', titulo: 'Estado', ver: (x) => <span className={`etiqueta ${x.estado}`}>{PROD[x.estado]}</span> }]} />
+      </>}
+      {p.embarques.length > 0 && <>
+        <h3>Embarques</h3>
+        <Tabla filas={p.embarques} alClic={(x) => setEmbarque(x.id)} columnas={[{ campo: 'registro', titulo: 'Embarque' }, { campo: 'fecha', titulo: 'Fecha' },
+          { campo: 'dam', titulo: 'DAM', ver: (x) => x.dam || 'Por numerar' }, { campo: 'cajas', titulo: 'Cajas', num: true },
+          { campo: 'prendas', titulo: 'Prendas', num: true, ver: (x) => x.prendas.toLocaleString('es-PE') },
+          { campo: 'estado', titulo: 'Estado', ver: (x) => <span className={`etiqueta ${x.estado}`}>{EMB[x.estado]}</span> }]} />
+        {embarque && <VerEmbarque id={embarque} alCambiar={() => { d.cargar(); alCambiar() }} />}
       </>}
       {p.revisiones.length > 0 && <>
         <h3>Historial de la negociación</h3>

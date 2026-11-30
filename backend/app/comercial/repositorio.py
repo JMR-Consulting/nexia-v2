@@ -80,6 +80,7 @@ def pedido(conn: Connection, doc: str) -> dict | None:
     p['lineas'] = filas(conn, """SELECT linea, estilo, descripcion, color, talla, cantidad, precio, round(cantidad * precio, 2) AS importe
                                  FROM com_pedido_linea WHERE pedido_id = CAST(:d AS uuid) ORDER BY linea""", d=doc)
     p['produccion'] = produccion(conn, doc)
+    p['embarques'] = embarques_del_pedido(conn, doc)
     p['revisiones'] = filas(conn, """SELECT r.revision, r.registrado::text AS registrado, u.nombre AS usuario, r.motivo, r.anterior FROM com_pedido_revision r
                                      JOIN usuario u ON u.id = r.usuario_id WHERE r.pedido_id = CAST(:d AS uuid) ORDER BY r.revision DESC""", d=doc)
     return p
@@ -118,3 +119,82 @@ def avance(conn: Connection, doc: str, estilo: str, orden: str | None, despachad
                               estado = CASE WHEN coalesce(:q, despachadas) >= prendas THEN 'despachada' WHEN coalesce(:o, orden) IS NOT NULL THEN 'en_proceso' ELSE estado END
                        WHERE pedido_id = CAST(:d AS uuid) AND estilo = :e RETURNING estilo""", d=doc, e=estilo, o=orden, q=despachadas)
     return x is not None
+
+
+# ---- C.3 (D-148): embarque, packing list y DAM ----
+def embarcado_por_linea(conn: Connection, pedido: str, salvo: str | None = None) -> dict[tuple, int]:
+    """Prendas ya puestas en embarques no anulados, por estilo, color y talla."""
+    x = filas(conn, """SELECT c.estilo, c.color, c.talla, sum((c.hasta - c.desde + 1) * c.prendas_caja)::int AS prendas
+                       FROM com_caja c JOIN com_embarque e ON e.empresa_id = c.empresa_id AND e.documento_id = c.embarque_id
+                       WHERE e.pedido_id = CAST(:p AS uuid) AND e.estado <> 'anulado' AND e.documento_id IS DISTINCT FROM CAST(:s AS uuid)
+                       GROUP BY 1, 2, 3""", p=pedido, s=salvo)
+    return {(r['estilo'], r['color'], r['talla']): r['prendas'] for r in x}
+
+
+def cajas_usadas(conn: Connection, pedido: str) -> list[tuple[int, int]]:
+    return [(r['desde'], r['hasta']) for r in filas(conn, """SELECT c.desde, c.hasta FROM com_caja c JOIN com_embarque e ON e.empresa_id = c.empresa_id
+                                                             AND e.documento_id = c.embarque_id WHERE e.pedido_id = CAST(:p AS uuid) AND e.estado <> 'anulado'""", p=pedido)]
+
+
+def crear_embarque(conn: Connection, pedido: dict, d: dict, cajas: list[dict]) -> str:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), t.id, CAST(:f AS date), e.moneda_funcional, (SELECT cliente_id FROM com_pedido WHERE documento_id = CAST(:p AS uuid))
+                         FROM tipo_documento t JOIN empresa e ON e.id = t.empresa_id WHERE t.codigo = 'EMB' RETURNING id::text""", f=d['fecha'], p=pedido['id'])
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'EMB')", d=doc)
+    valor(conn, """INSERT INTO com_embarque (empresa_id, documento_id, pedido_id, fecha, puerto, destino, nave, contenedor, flete, seguro)
+                   VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:p AS uuid), CAST(:fecha AS date), :puerto, :destino, :nave, :contenedor, :flete, :seguro)
+                   RETURNING documento_id""", doc=doc, p=pedido['id'], **d)
+    for c in cajas:
+        valor(conn, """INSERT INTO com_caja (empresa_id, embarque_id, desde, hasta, estilo, color, talla, prendas_caja, peso_neto, peso_bruto, largo, ancho, alto)
+                       VALUES (app_empresa_id(), CAST(:e AS uuid), :desde, :hasta, :estilo, :color, :talla, :prendas_caja, :peso_neto, :peso_bruto, :largo, :ancho, :alto)
+                       RETURNING desde""", e=doc, **c)
+    return doc
+
+
+EMBARQUE = """SELECT e.documento_id::text AS id, d.serie || '-' || d.numero AS registro, e.pedido_id::text AS pedido_id, pd.serie || '-' || pd.numero AS pedido,
+                     p.po_numero, t.nombre AS cliente, p.incoterm, p.moneda, e.fecha::text AS fecha, e.puerto, e.destino, e.nave, e.contenedor, e.flete, e.seguro,
+                     e.dam, e.dam_numeracion::text AS dam_numeracion, e.dam_embarque::text AS dam_embarque, e.estado, e.motivo_anulacion
+              FROM com_embarque e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
+              JOIN com_pedido p ON p.empresa_id = e.empresa_id AND p.documento_id = e.pedido_id
+              JOIN documento pd ON pd.empresa_id = p.empresa_id AND pd.id = p.documento_id
+              JOIN tercero t ON t.empresa_id = p.empresa_id AND t.id = p.cliente_id"""
+
+
+def embarque(conn: Connection, i: str) -> dict | None:
+    e = fila(conn, EMBARQUE + ' WHERE e.documento_id = CAST(:i AS uuid)', i=i)
+    if e:
+        e['cajas'] = filas(conn, """SELECT desde, hasta, (hasta - desde + 1) AS cajas, estilo, color, talla, prendas_caja, (hasta - desde + 1) * prendas_caja AS prendas,
+                                           peso_neto, peso_bruto, largo, ancho, alto FROM com_caja WHERE embarque_id = CAST(:i AS uuid) ORDER BY desde""", i=i)
+    return e
+
+
+def embarques_del_pedido(conn: Connection, pedido: str) -> list[dict]:
+    return filas(conn, """SELECT e.documento_id::text AS id, d.serie || '-' || d.numero AS registro, e.fecha::text AS fecha, e.dam, e.estado,
+                                 coalesce((SELECT sum(hasta - desde + 1) FROM com_caja c WHERE c.empresa_id = e.empresa_id AND c.embarque_id = e.documento_id), 0)::int AS cajas,
+                                 coalesce((SELECT sum((hasta - desde + 1) * prendas_caja) FROM com_caja c WHERE c.empresa_id = e.empresa_id
+                                           AND c.embarque_id = e.documento_id), 0)::int AS prendas
+                          FROM com_embarque e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
+                          WHERE e.pedido_id = CAST(:p AS uuid) ORDER BY e.fecha, d.numero""", p=pedido)
+
+
+def dam_registrada(conn: Connection, dam: str, salvo: str) -> str | None:
+    return valor(conn, """SELECT d.serie || '-' || d.numero FROM com_embarque e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
+                          WHERE e.dam = :n AND e.documento_id <> CAST(:s AS uuid)""", n=dam, s=salvo)
+
+
+def registrar_dam(conn: Connection, i: str, d: dict) -> None:
+    valor(conn, """UPDATE com_embarque SET dam = :dam, dam_numeracion = CAST(:numeracion AS date), dam_embarque = CAST(:embarque AS date), estado = 'embarcado'
+                   WHERE documento_id = CAST(:i AS uuid) RETURNING estado""", i=i, **d)
+
+
+def anular_embarque(conn: Connection, i: str, motivo: str) -> None:
+    valor(conn, "UPDATE com_embarque SET estado = 'anulado', motivo_anulacion = :m WHERE documento_id = CAST(:i AS uuid) RETURNING estado", i=i, m=motivo)
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'anulado', :m)", d=i, m=motivo)
+
+
+def fijar_estado_pedido(conn: Connection, pedido: str, estado: str) -> None:
+    valor(conn, "UPDATE com_pedido SET estado = :e WHERE documento_id = CAST(:p AS uuid) RETURNING estado", p=pedido, e=estado)
+
+
+def empresa_actual(conn: Connection) -> dict:
+    return fila(conn, 'SELECT ruc, razon_social FROM empresa WHERE id = app_empresa_id()')

@@ -20,7 +20,7 @@ def test_revision_negociada_guarda_lo_anterior_con_su_motivo_y_reemplaza_el_pedi
                                                               'lineas': [{**comercial.LINEAS[0], 'precio': '6.2500'}, {**comercial.LINEAS[1], 'cantidad': 1000, 'precio': '6.2500'},
                                                                          {**comercial.LINEAS[1], 'talla': 'XL', 'cantidad': 300, 'precio': '6.7500'}]}, headers=cabecera(t))
     registrado = ejecutar(url_admin_bd, 'SELECT registrado::text FROM com_pedido_revision WHERE pedido_id = %s', (p['id'],))[0][0]
-    assert (r.status_code, r.json()) == (200, {**{k: v for k, v in p.items() if k not in ('lineas', 'produccion', 'revisiones')}, 'incoterm': 'CIF', 'puerto': 'Miami',
+    assert (r.status_code, r.json()) == (200, {**{k: v for k, v in p.items() if k not in ('lineas', 'produccion', 'embarques', 'revisiones')}, 'incoterm': 'CIF', 'puerto': 'Miami',
                                                'embarque': '2027-01-30', 'revision': 1, 'prendas': 2500, 'valor': '15775.00',
                                                'lineas': [{'linea': 1, 'estilo': 'ST-100', 'descripcion': 'Polo jersey pima', 'color': 'NAVY', 'talla': 'M',
                                                            'cantidad': 1200, 'precio': '6.2500', 'importe': '7500.00'},
@@ -29,7 +29,7 @@ def test_revision_negociada_guarda_lo_anterior_con_su_motivo_y_reemplaza_el_pedi
                                                           {'linea': 3, 'estilo': 'ST-100', 'descripcion': 'Polo jersey pima', 'color': 'NAVY', 'talla': 'XL',
                                                            'cantidad': 300, 'precio': '6.7500', 'importe': '2025.00'}],
                                                'revisiones': [{'revision': 1, 'registrado': registrado, 'usuario': 'Administrador',
-                                                               'motivo': 'Cliente pide CIF y baja precio', 'anterior': ANTERIOR}], 'produccion': []})
+                                                               'motivo': 'Cliente pide CIF y baja precio', 'anterior': ANTERIOR}], 'produccion': [], 'embarques': []})
     # Persistencia: una revisión, tres líneas vigentes; el documento no cambia
     assert ejecutar(url_admin_bd, """SELECT (SELECT count(*) FROM com_pedido_revision WHERE pedido_id = %s), (SELECT count(*) FROM com_pedido_linea WHERE pedido_id = %s),
                                             (SELECT fecha_operativa::text FROM documento WHERE id = %s)""", (p['id'], p['id'], p['id'])) == [(1, 3, '2026-11-02')]

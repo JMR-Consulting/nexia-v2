@@ -1,0 +1,219 @@
+"""NEXIA Comercial y exportación, bloque C.3 (D-148): embarque del pedido con su packing list y su DAM.
+
+Un pedido sale en uno o varios embarques (CE-3). El packing list se arma por rangos de cajas iguales (estilo, color, talla, prendas por caja,
+pesos y medidas); no se embarca más de lo pedido ni se repite una caja del pedido. Con la DAM numerada el embarque queda embarcado y el
+pedido pasa a embarcado parcial o embarcado. El valor FOB por línea sale del precio del pedido, menos flete y seguro si el Incoterm los incluye."""
+import io
+from datetime import date
+from decimal import Decimal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Path
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from app.comercial import calculo
+from app.comercial import repositorio as repo
+from app.comercial.router import UUID_RE, Anulacion, _abrir, _pedido
+from app.comun.errores import ErrorNegocio
+from app.comun.sesion import token_actual
+from app.db import transaccion
+
+router = APIRouter(prefix='/api/comercial', tags=['comercial'])
+PUEDE_EMBARCAR = ('aceptado', 'en_produccion', 'embarcado_parcial')
+
+
+class Estricto(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class Caja(Estricto):
+    desde: int = Field(ge=1, le=99999)
+    hasta: int = Field(ge=1, le=99999)
+    estilo: str = Field(min_length=1, max_length=40)
+    color: str = Field(min_length=1, max_length=40)
+    talla: str = Field(min_length=1, max_length=10)
+    prendas_caja: int = Field(ge=1, le=10000)
+    peso_neto: Decimal = Field(gt=0, max_digits=9, decimal_places=3)
+    peso_bruto: Decimal = Field(gt=0, max_digits=9, decimal_places=3)
+    largo: Decimal = Field(gt=0, max_digits=6, decimal_places=1)
+    ancho: Decimal = Field(gt=0, max_digits=6, decimal_places=1)
+    alto: Decimal = Field(gt=0, max_digits=6, decimal_places=1)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.estilo, self.color, self.talla = self.estilo.upper(), self.color.upper(), self.talla.upper()
+        if self.hasta < self.desde:
+            raise ValueError('el rango de cajas va de menor a mayor')
+        if self.peso_bruto < self.peso_neto:
+            raise ValueError('el peso bruto no puede ser menor que el neto')
+        return self
+
+
+class Embarque(Estricto):
+    fecha: date
+    puerto: str = Field(min_length=2, max_length=60)
+    destino: str = Field(min_length=2, max_length=60)
+    nave: str | None = Field(default=None, min_length=2, max_length=60)
+    contenedor: str | None = Field(default=None, pattern=r'^[A-Za-z]{4}[0-9]{7}$')
+    flete: Decimal = Field(default=Decimal('0'), ge=0, max_digits=14, decimal_places=2)
+    seguro: Decimal = Field(default=Decimal('0'), ge=0, max_digits=14, decimal_places=2)
+    cajas: list[Caja] = Field(min_length=1, max_length=2000)
+
+    @model_validator(mode='after')
+    def sin_cruces(self):
+        self.contenedor = self.contenedor.upper() if self.contenedor else None
+        rangos = sorted((c.desde, c.hasta) for c in self.cajas)
+        for (_, h), (d, _) in zip(rangos, rangos[1:]):
+            if d <= h:
+                raise ValueError(f'la caja {d} está en dos rangos')
+        return self
+
+
+class Dam(Estricto):
+    dam: str = Field(pattern=r'^[0-9]{3}-[0-9]{4}-40-[0-9]{6}$')
+    numeracion: date
+    embarque: date
+
+    @model_validator(mode='after')
+    def fechas(self):
+        if self.embarque < self.numeracion:
+            raise ValueError('el embarque no puede ser anterior a la numeración de la DAM')
+        return self
+
+
+def _embarque(conn, i: str) -> dict:
+    e = repo.embarque(conn, i)
+    if e is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'embarque inexistente')
+    p = repo.pedido(conn, e['pedido_id'])
+    precios = {(x['estilo'], x['color'], x['talla']): x['precio'] for x in p['lineas']}
+    return {**e, **calculo.resumen(e['cajas'], precios, e['flete'], e['seguro'])}
+
+
+def _estado_pedido(conn, pedido: dict) -> None:
+    """Con cada DAM: embarcado si salió todo lo pedido; si no, embarcado parcial."""
+    salido = {}
+    for e in repo.embarques_del_pedido(conn, pedido['id']):
+        if e['estado'] == 'embarcado':
+            for c in repo.embarque(conn, e['id'])['cajas']:
+                salido[(c['estilo'], c['color'], c['talla'])] = salido.get((c['estilo'], c['color'], c['talla']), 0) + c['prendas']
+    completo = all(salido.get((x['estilo'], x['color'], x['talla']), 0) >= x['cantidad'] for x in pedido['lineas'])
+    repo.fijar_estado_pedido(conn, pedido['id'], 'embarcado' if completo else 'embarcado_parcial')
+
+
+@router.post('/pedidos/{pedido_id}/embarques', status_code=201)
+def crear(d: Embarque, pedido_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat())
+        p = _pedido(conn, pedido_id)
+        if p['estado'] not in PUEDE_EMBARCAR:
+            raise ErrorNegocio(409, 'ESTADO', f"el pedido {p['registro']} está {p['estado']}: se embarca el pedido aceptado, en producción o embarcado en parte")
+        if d.fecha < date.fromisoformat(p['aceptado']):
+            raise ErrorNegocio(422, 'DATOS', 'el embarque no puede ser anterior a la aceptación del pedido')
+        error = calculo.costos_del_incoterm(p['incoterm'], d.flete, d.seguro)
+        if error:
+            raise ErrorNegocio(422, 'DATOS', error)
+        pedido = {(x['estilo'], x['color'], x['talla']): x['cantidad'] for x in p['lineas']}
+        ya = repo.embarcado_por_linea(conn, pedido_id)
+        ahora: dict[tuple, int] = {}
+        for c in d.cajas:
+            clave = (c.estilo, c.color, c.talla)
+            if clave not in pedido:
+                raise ErrorNegocio(422, 'DATOS', f'{c.estilo} {c.color} {c.talla} no está en el pedido')
+            ahora[clave] = ahora.get(clave, 0) + (c.hasta - c.desde + 1) * c.prendas_caja
+        for clave, n in ahora.items():
+            if ya.get(clave, 0) + n > pedido[clave]:
+                raise ErrorNegocio(422, 'DATOS', f"de {' '.join(clave)} quedan {pedido[clave] - ya.get(clave, 0)} prendas por embarcar y el packing list trae {n}")
+        for desde, hasta in repo.cajas_usadas(conn, pedido_id):
+            for c in d.cajas:
+                if c.desde <= hasta and desde <= c.hasta:
+                    raise ErrorNegocio(409, 'DUPLICADO', f'las cajas {max(desde, c.desde)} a {min(hasta, c.hasta)} ya están en otro embarque del pedido')
+        datos = d.model_dump(exclude={'cajas'})
+        datos['fecha'] = d.fecha.isoformat()
+        return _embarque(conn, repo.crear_embarque(conn, p, datos, [c.model_dump() for c in d.cajas]))
+
+
+@router.get('/embarques/{embarque_id}')
+def ver(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        return _embarque(conn, embarque_id)
+
+
+@router.put('/embarques/{embarque_id}/dam')
+def dam(d: Dam, embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Con la DAM numerada el embarque queda embarcado y el pedido pasa a embarcado parcial o embarcado."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.numeracion.isoformat())
+        e = _embarque(conn, embarque_id)
+        if e['estado'] != 'preparado':
+            raise ErrorNegocio(409, 'ESTADO', f"el embarque {e['registro']} está {e['estado']}")
+        otro = repo.dam_registrada(conn, d.dam, embarque_id)
+        if otro:
+            raise ErrorNegocio(409, 'DUPLICADO', f'la DAM {d.dam} ya está en el embarque {otro}')
+        repo.registrar_dam(conn, embarque_id, {'dam': d.dam, 'numeracion': d.numeracion.isoformat(), 'embarque': d.embarque.isoformat()})
+        _estado_pedido(conn, repo.pedido(conn, e['pedido_id']))
+        return _embarque(conn, embarque_id)
+
+
+@router.post('/embarques/{embarque_id}/anulacion')
+def anular(d: Anulacion, embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Solo antes de la DAM: las cajas y prendas vuelven a quedar libres para otro embarque."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat())
+        e = _embarque(conn, embarque_id)
+        if e['estado'] != 'preparado':
+            raise ErrorNegocio(409, 'ESTADO', f"el embarque {e['registro']} está {e['estado']}: con DAM ya no se anula")
+        repo.anular_embarque(conn, embarque_id, d.motivo)
+        return _embarque(conn, embarque_id)
+
+
+def _pdf(e: dict, empresa: dict) -> bytes:
+    salida = io.BytesIO()
+    hoja = SimpleDocTemplate(salida, pagesize=landscape(A4), leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28,
+                             title=f"Packing list {e['registro']}", author=empresa['razon_social'])
+    est = getSampleStyleSheet()
+    n = lambda v, d=0: f'{v:,.{d}f}'
+    cabecera = [[f"Exportador: {empresa['razon_social']} · RUC {empresa['ruc']}", f"Embarque {e['registro']} · {e['fecha']}"],
+                [f"Cliente: {e['cliente']} · PO {e['po_numero']} · pedido {e['pedido']}", f"Incoterm {e['incoterm']} · {e['puerto']} - {e['destino']}"],
+                [f"Nave: {e['nave'] or '-'} · Contenedor: {e['contenedor'] or '-'}", f"DAM: {e['dam'] or 'por numerar'}"]]
+    filas = [['Cajas', 'N.°', 'Estilo', 'Color', 'Talla', 'Prendas/caja', 'Prendas', 'Neto kg/caja', 'Bruto kg/caja', 'Medidas cm']]
+    for c in e['cajas']:
+        filas.append([f"{c['desde']}-{c['hasta']}", c['cajas'], c['estilo'], c['color'], c['talla'], c['prendas_caja'], n(c['prendas']),
+                      n(c['peso_neto'], 3), n(c['peso_bruto'], 3), f"{c['largo']} x {c['ancho']} x {c['alto']}"])
+    t = e['totales']
+    filas.append(['Total', n(t['cajas']), '', '', '', '', n(t['prendas']), f"{n(t['peso_neto'], 3)} kg", f"{n(t['peso_bruto'], 3)} kg", f"{n(t['volumen'], 3)} m3"])
+    tabla = Table(filas, repeatRows=1)
+    tabla.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1F3864')), ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                               ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'), ('FONTSIZE', (0, 0), (-1, -1), 8),
+                               ('GRID', (0, 0), (-1, -1), 0.3, colors.grey), ('ALIGN', (5, 1), (8, -1), 'RIGHT'), ('ALIGN', (1, 1), (1, -1), 'RIGHT')]))
+    valores = [['Estilo', 'Color', 'Talla', 'Prendas', f"Precio {e['moneda']}", 'Valor', 'Valor FOB']]
+    for x in e['lineas']:
+        valores.append([x['estilo'], x['color'], x['talla'], n(x['prendas']), n(x['precio'], 4), n(x['valor'], 2), n(x['fob'], 2)])
+    valores.append(['Total', '', '', n(t['prendas']), '', n(t['valor'], 2), n(t['fob'], 2)])
+    tv = Table(valores, repeatRows=1)
+    tv.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#BF8F00')), ('TEXTCOLOR', (0, 0), (-1, 0), colors.white), ('FONTSIZE', (0, 0), (-1, -1), 8),
+                            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'), ('GRID', (0, 0), (-1, -1), 0.3, colors.grey),
+                            ('ALIGN', (3, 1), (-1, -1), 'RIGHT')]))
+    partes = [Paragraph('PACKING LIST', est['Title']), Table(cabecera, colWidths=[420, 330]), Spacer(1, 10), tabla, Spacer(1, 12), tv]
+    if t['flete'] or t['seguro']:
+        partes.append(Paragraph(f"Valor FOB = valor {e['incoterm']} {n(t['valor'], 2)} - flete {n(t['flete'], 2)} - seguro {n(t['seguro'], 2)}, prorrateados por línea.",
+                                est['Normal']))
+    hoja.build(partes)
+    return salida.getvalue()
+
+
+@router.get('/embarques/{embarque_id}/packing-list')
+def packing_list(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        e = _embarque(conn, embarque_id)
+        contenido = _pdf(e, repo.empresa_actual(conn))
+    return Response(content=contenido, media_type='application/pdf',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote('Packing list ' + e['registro'] + '.pdf')}",
+                             'X-Content-Type-Options': 'nosniff'})

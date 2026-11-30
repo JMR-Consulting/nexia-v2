@@ -86,3 +86,17 @@ def orden_aprobada(cliente_http, url: str, e: dict, t: str) -> dict:
                                                                                           'resultado': 'aprobada'})
     assert r.status_code == 201, r.text
     return {'pedido': p, 'orden': o}
+
+
+CAJA = {'prendas_caja': 25, 'peso_neto': '5.200', 'peso_bruto': '5.800', 'largo': '60.0', 'ancho': '40.0', 'alto': '30.0'}
+EMBARQUE = {'fecha': '2026-12-28', 'puerto': 'Callao', 'destino': 'Miami', 'nave': 'MSC Lima', 'contenedor': 'MSCU1234567',
+            'cajas': [{**CAJA, 'desde': 1, 'hasta': 12, 'estilo': 'POLO-B01', 'color': 'NEGRO', 'talla': 'S'},
+                      {**CAJA, 'desde': 13, 'hasta': 32, 'estilo': 'POLO-B01', 'color': 'NEGRO', 'talla': 'M'}]}
+
+
+def embarque(cliente_http, url: str, e: dict, t: str, **cambios) -> dict:
+    """Pedido en producción (ver en_produccion) con el embarque EMB-1: cajas 1-12 NEGRO S y 13-32 NEGRO M de 25 prendas (800 prendas)."""
+    p = en_produccion(cliente_http, url, e, t)
+    r = cliente_http.post(f"/api/comercial/pedidos/{p['id']}/embarques", json={**EMBARQUE, **cambios}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
