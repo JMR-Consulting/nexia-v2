@@ -31,7 +31,7 @@ def test_trabajador_afp_en_flujo_con_horas_extra_faltas_y_quinta():
     assert x == {'dias': D('30'), 'basica': D('5000.00'), 'asignacion': D('123.00'), 'horas_extra': D('164.36'), 'otros_ingresos': D('0.00'), 'faltas': D('181.44'),
                  'afecta': D('5105.92'), 'onp': D('0.00'), 'afp_aporte': D('510.59'), 'afp_prima': D('69.95'), 'afp_comision': D('75.06'), 'renta5': D('238.90'),
                  'adelantos': D('500.00'), 'destajo': D('0.00'), 'defectos': D('0.00'), 'a_cuenta': D('0.00'), 'por_retener': D('0.00'), 'beta': D('0.00'), 'grati_pagada': D('0.00'), 'cts_pagada': D('0.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'sis': D('0.00'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
-                 'vacaciones': D('426.92')}
+                 'vacaciones': D('426.92'), 'vacaciones_gozadas': D('0.00')}
 
 
 def test_onp_sin_quinta_y_essalud_minimo_sobre_la_rmv():
@@ -69,7 +69,7 @@ def test_destajo_del_mes_es_la_remuneracion_y_lo_pagado_en_las_semanas_va_a_cuen
     assert x == {'dias': D('30'), 'basica': D('2000.00'), 'asignacion': D('0.00'), 'horas_extra': D('0.00'), 'otros_ingresos': D('0.00'), 'faltas': D('0.00'),
                  'afecta': D('2000.00'), 'onp': D('260.00'), 'afp_aporte': D('0.00'), 'afp_prima': D('0.00'), 'afp_comision': D('0.00'), 'renta5': D('0.00'),
                  'adelantos': D('0.00'), 'destajo': D('2000.00'), 'defectos': D('50.00'), 'a_cuenta': D('1950.00'), 'por_retener': D('260.00'), 'beta': D('0.00'), 'grati_pagada': D('0.00'), 'cts_pagada': D('0.00'), 'neto': D('0.00'),
-                 'essalud': D('180.00'), 'sis': D('0.00'), 'gratificacion': D('333.33'), 'bonificacion': D('30.00'), 'cts': D('194.44'), 'vacaciones': D('166.67')}
+                 'essalud': D('180.00'), 'sis': D('0.00'), 'gratificacion': D('333.33'), 'bonificacion': D('30.00'), 'cts': D('194.44'), 'vacaciones': D('166.67'), 'vacaciones_gozadas': D('0.00')}
 
 
 def test_destajo_que_ingresa_a_mitad_de_mes_no_prorratea_lo_producido_y_su_asignacion_si():
@@ -93,3 +93,11 @@ def test_agrario_que_elige_sus_oportunidades_provisiona_y_la_empresa_grande_apor
     assert {k: x[k] for k in ('grati_pagada', 'cts_pagada', 'beta', 'afecta', 'essalud', 'gratificacion', 'bonificacion', 'cts')} == {
         'grati_pagada': D('0.00'), 'cts_pagada': D('0.00'), 'beta': D('369.00'), 'afecta': D('1300.00'), 'essalud': D('117.00'), 'gratificacion': D('216.58'),
         'bonificacion': D('19.49'), 'cts': D('126.36')}
+
+
+def test_vacaciones_gozadas_son_la_basica_de_los_dias_de_descanso():
+    k = {'regimen': 'general', 'remuneracion': D('3000'), 'asignacion_familiar': True, 'pension': 'ONP', 'ingreso': date(2025, 1, 1), 'cese': None}
+    nov = {'faltas': D('0'), 'tardanza': 0, 'horas_25': D('0'), 'horas_35': D('0'), 'otros_ingresos': D('0'), 'adelantos': D('0'), 'vacaciones': 10}
+    p = {'rmv': D('1130'), 'onp': D('0.13'), 'essalud': D('0.09'), 'uit': D('5500'), 'sis': D('15'), 'essalud_agrario': D('0.07')}
+    x = calculo.linea('2026-08', k, nov, p, None, {'afecta': D('0'), 'renta5': D('0')})
+    assert (x['basica'], x['asignacion'], x['vacaciones_gozadas']) == (D('3000.00'), D('113.00'), D('1000.00'))

@@ -23,7 +23,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('planillas.gratificacion', ['ajuste_mas', 'ajuste_menos'], 4),
                 ('planillas.liquidacion', ['afp', 'cts', 'cts_mas', 'cts_menos', 'essalud', 'grati_mas', 'grati_menos', 'gratificacion', 'indemnizaciones', 'onp', 'quinta', 'total', 'vac_mas', 'vac_menos', 'vacaciones'], 22),
                 ('planillas.planilla', ['adelantos', 'afp', 'beta', 'cts', 'cts_pagada', 'defectos', 'destino', 'essalud', 'grati_pagada', 'gratificacion', 'neto', 'onp',
-                                        'por_retener', 'quinta', 'remuneracion', 'sis', 'vacaciones'], 23),
+                                        'por_retener', 'quinta', 'remuneracion', 'sis', 'vacaciones', 'vacaciones_gozadas'], 24),
                 ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),

@@ -94,15 +94,15 @@ def cesar(conn: Connection, i: str, fecha: str) -> None:
 
 
 def novedades(conn: Connection, periodo: str) -> dict[str, dict]:
-    return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, faltas, tardanza, horas_25, horas_35, otros_ingresos, adelantos
-                                                        FROM pla_novedad WHERE periodo = :p""", p=periodo)}
+    return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, faltas, tardanza, horas_25, horas_35, otros_ingresos, adelantos,
+                                                               vacaciones FROM pla_novedad WHERE periodo = :p""", p=periodo)}
 
 
 def guardar_novedades(conn: Connection, periodo: str, filas_: list[dict]) -> None:
     valor(conn, 'WITH x AS (DELETE FROM pla_novedad WHERE periodo = :p RETURNING 1) SELECT count(*) FROM x', p=periodo)
     for n in filas_:
-        valor(conn, """INSERT INTO pla_novedad (empresa_id, periodo, contrato_id, faltas, tardanza, horas_25, horas_35, otros_ingresos, adelantos)
-                       VALUES (app_empresa_id(), :p, CAST(:contrato_id AS uuid), :faltas, :tardanza, :horas_25, :horas_35, :otros_ingresos, :adelantos)
+        valor(conn, """INSERT INTO pla_novedad (empresa_id, periodo, contrato_id, faltas, tardanza, horas_25, horas_35, otros_ingresos, adelantos, vacaciones)
+                       VALUES (app_empresa_id(), :p, CAST(:contrato_id AS uuid), :faltas, :tardanza, :horas_25, :horas_35, :otros_ingresos, :adelantos, :vacaciones)
                        RETURNING periodo""", p=periodo, **n)
 
 
@@ -131,17 +131,18 @@ def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
 
 
 CAMPOS = ('dias', 'basica', 'asignacion', 'horas_extra', 'otros_ingresos', 'faltas', 'afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5',
-          'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada', 'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+          'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada', 'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones',
+          'vacaciones_gozadas')
 
 
 def registrar_linea(conn: Connection, doc: str, contrato_id: str, x: dict) -> None:
     valor(conn, """INSERT INTO pla_planilla_linea (empresa_id, planilla_id, contrato_id, dias, basica, asignacion, horas_extra, otros_ingresos, faltas, afecta, onp,
                                                    afp_aporte, afp_prima, afp_comision, renta5, adelantos, destajo, defectos, a_cuenta, por_retener, beta, grati_pagada, cts_pagada,
                                                    neto, essalud, sis,
-                                                   gratificacion, bonificacion, cts, vacaciones)
+                                                   gratificacion, bonificacion, cts, vacaciones, vacaciones_gozadas)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:k AS uuid), :dias, :basica, :asignacion, :horas_extra, :otros_ingresos, :faltas, :afecta, :onp,
                            :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :destajo, :defectos, :a_cuenta, :por_retener, :beta, :grati_pagada,
-                           :cts_pagada, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones)
+                           :cts_pagada, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones, :vacaciones_gozadas)
                    RETURNING contrato_id""", doc=doc, k=contrato_id, **{c: x[c] for c in CAMPOS})
 
 
@@ -161,7 +162,8 @@ def planilla(conn: Connection, i: str) -> dict | None:
 def lineas(conn: Connection, i: str) -> list[dict]:
     return filas(conn, """SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, k.cargo, k.regimen, c.codigo AS centro_costo, k.pension,
                                  k.afp, l.dias, l.basica, l.asignacion, l.horas_extra, l.otros_ingresos, l.faltas, l.afecta, l.onp, l.afp_aporte, l.afp_prima,
-                                 l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.beta, l.grati_pagada, l.cts_pagada, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones
+                                 l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.beta, l.grati_pagada, l.cts_pagada, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones,
+                                 l.vacaciones_gozadas
                           FROM pla_planilla_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                           JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id
@@ -384,14 +386,15 @@ def beneficios(conn: Connection) -> list[dict]:
 # ---- D-137: liquidación de beneficios sociales ----
 def provisiones_trabajador(conn: Connection, contrato_id: str) -> dict:
     """Lo que queda de cada provisión del contrato: lo provisionado en las planillas menos lo aplicado en los cierres de gratificación y CTS
-    (cada cierre ajusta la provisión de su semestre al importe real). Las vacaciones gozadas no consumen la provisión (P-78)."""
+    (cada cierre ajusta la provisión de su semestre al importe real); de vacaciones, menos la remuneración vacacional ya gozada (D-140)."""
     return fila(conn, """SELECT coalesce((SELECT sum(l.gratificacion + l.bonificacion) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0)
                                   - coalesce((SELECT sum(b.provisionado) FROM pla_beneficio_linea b JOIN pla_beneficio p ON p.empresa_id = b.empresa_id
                                               AND p.documento_id = b.documento_id WHERE p.tipo = 'gratificacion' AND b.contrato_id = CAST(:k AS uuid)), 0) AS gratificacion,
                                 coalesce((SELECT sum(l.cts) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0)
                                   - coalesce((SELECT sum(b.provisionado) FROM pla_beneficio_linea b JOIN pla_beneficio p ON p.empresa_id = b.empresa_id
                                               AND p.documento_id = b.documento_id WHERE p.tipo = 'cts' AND b.contrato_id = CAST(:k AS uuid)), 0) AS cts,
-                                coalesce((SELECT sum(l.vacaciones) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0) AS vacaciones""", k=contrato_id)
+                                coalesce((SELECT sum(l.vacaciones - l.vacaciones_gozadas) FROM pla_planilla_linea l WHERE l.contrato_id = CAST(:k AS uuid)), 0)
+                                  AS vacaciones""", k=contrato_id)
 
 
 def cts_depositada(conn: Connection, contrato_id: str, periodo: str) -> bool:

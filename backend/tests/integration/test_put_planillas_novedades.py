@@ -12,7 +12,7 @@ def test_reemplaza_las_novedades_del_mes(cliente, url_admin_bd):
     cliente.put('/api/planillas/novedades/2026-11', headers=cabecera(t), json={'novedades': [{'contrato_id': a, 'faltas': '1'}, {'contrato_id': b, 'horas_35': '2'}]})
     r = cliente.put('/api/planillas/novedades/2026-11', headers=cabecera(t), json={'novedades': [{'contrato_id': b, 'tardanza': 45, 'otros_ingresos': '150.00'}]})
     assert (r.status_code, r.json()) == (200, [{'contrato_id': b, 'faltas': '0.00', 'tardanza': 45, 'horas_25': '0.00', 'horas_35': '0.00', 'otros_ingresos': '150.00',
-                                               'adelantos': '0.00'}])
+                                               'adelantos': '0.00', 'vacaciones': 0}])
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_novedad WHERE empresa_id = %s', (e['id'],)) == [(1,)]
 
 

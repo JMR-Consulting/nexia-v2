@@ -108,4 +108,7 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
             # CTS: remuneración computable más 1/6 de la gratificación; la pequeña empresa, media remuneración (P-71)
             'cts': r2({'general': (computable + computable / 6) / 12, 'pequena': (computable + computable / 2 / 6) / 24, 'micro': Decimal('0'),
                        'agrario': Decimal('0') if prorratea else computable * CTS_AGRARIA}[k['regimen']] * prorrata),
-            'vacaciones': r2((computable / 12 if k['regimen'] in ('general', 'agrario') else computable / 24) * prorrata)}
+            'vacaciones': r2((computable / 12 if k['regimen'] in ('general', 'agrario') else computable / 24) * prorrata),
+            # D-140: remuneración vacacional de los días de descanso del mes (la parte de la básica; la asignación familiar sigue en su
+            # línea), que se carga a la provisión 411501
+            'vacaciones_gozadas': Decimal('0.00') if destajo else min(r2(base * Decimal(min(nov.get('vacaciones', 0), d)) / 30), basica)}

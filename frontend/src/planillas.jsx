@@ -112,7 +112,7 @@ export function Trabajadores() {
   )
 }
 
-const NOV = [['faltas', 'Faltas (días)'], ['tardanza', 'Tardanza (min)'], ['horas_25', 'H. extra 25 %'], ['horas_35', 'H. extra 35 %'], ['otros_ingresos', 'Otros ingresos'], ['adelantos', 'Adelantos']]
+const NOV = [['faltas', 'Faltas (días)'], ['tardanza', 'Tardanza (min)'], ['horas_25', 'H. extra 25 %'], ['horas_35', 'H. extra 35 %'], ['otros_ingresos', 'Otros ingresos'], ['adelantos', 'Adelantos'], ['vacaciones', 'Vacaciones (días)']]
 
 function ContratoAcciones({ k, alCambiar }) {
   const [p, setP] = useState({ hasta: '', causa: k.causa || '' })
@@ -222,7 +222,7 @@ export function PlanillaMes() {
     setErr(null)
     try {
       await api(`/planillas/novedades/${periodo}`, { metodo: 'PUT', cuerpo: { novedades: Object.entries(edit).filter(([, v]) => Object.values(v).some((x) => x && Number(x)))
-        .map(([contrato_id, v]) => ({ contrato_id, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '').map(([k, x]) => [k, k === 'tardanza' ? Number(x) : x])) })) } })
+        .map(([contrato_id, v]) => ({ contrato_id, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '').map(([k, x]) => [k, k === 'tardanza' || k === 'vacaciones' ? Number(x) : x])) })) } })
       setEdit(null); nov.cargar(); previa.cargar()
     } catch (ex) { setErr(ex) }
   }

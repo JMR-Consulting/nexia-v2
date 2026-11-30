@@ -66,7 +66,8 @@ def _mensual(p: dict, x: dict) -> tuple:
     datos = [('Trabajador', x['nombre']), ('Documento', x['numero_documento']), ('Cargo', x['cargo']), ('Régimen', REGIMEN[x['regimen']]),
              ('Sistema de pensiones', x['afp'] or 'ONP'), ('Días laborados', f"{x['dias']:g}")]
     destajo = Decimal(x['destajo']) > 0
-    ingresos = [('Destajo del mes' if destajo else 'Remuneración básica', x['basica']), ('Asignación familiar', x['asignacion']), ('Horas extra', x['horas_extra']),
+    vac = Decimal(x.get('vacaciones_gozadas', 0))
+    ingresos = [('Destajo del mes' if destajo else 'Remuneración básica', Decimal(x['basica']) - vac), ('Remuneración vacacional', vac), ('Asignación familiar', x['asignacion']), ('Horas extra', x['horas_extra']),
                 ('Otros ingresos', x['otros_ingresos']), ('Faltas y tardanzas', -x['faltas']), ('Gratificación (Ley 31110)', x['grati_pagada']),
                 ('CTS (Ley 31110)', x['cts_pagada']), ('BETA (no remunerativa)', x['beta'])]
     descuentos = [('ONP', x['onp']), ('AFP aporte', x['afp_aporte']), ('AFP prima de seguro', x['afp_prima']), ('AFP comisión', x['afp_comision']),

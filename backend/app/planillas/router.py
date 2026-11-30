@@ -174,6 +174,7 @@ class Novedad(Estricto):
     horas_35: Decimal = Field(default=Decimal('0'), ge=0, le=200, max_digits=6, decimal_places=2)
     otros_ingresos: Decimal = Field(default=Decimal('0'), ge=0, max_digits=12, decimal_places=2)
     adelantos: Decimal = Field(default=Decimal('0'), ge=0, max_digits=12, decimal_places=2)
+    vacaciones: int = Field(default=0, ge=0, le=30)                    # D-140: días de descanso vacacional en el mes
 
 
 class Novedades(Estricto):
@@ -430,9 +431,10 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
         return list(repo.novedades(conn, periodo).values())
 
 
-CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0')}
+CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0'),
+        'vacaciones': 0}
 TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada',
-           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones')
+           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones', 'vacaciones_gozadas')
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -499,9 +501,12 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             k = repo.contrato(conn, x['contrato_id'])
             if x['centro_costo'] not in destinos:
                 destinos[x['centro_costo']] = repo.centro_destino(conn, x['centro_costo'])
-            costo = x['afecta'] + x['cts_pagada'] + x['beta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts'] + x['vacaciones']
+            # la remuneración vacacional del mes ya es costo: se reconoció en la provisión de vacaciones de cada mes (D-140)
+            costo = (x['afecta'] - x['vacaciones_gozadas'] + x['cts_pagada'] + x['beta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts']
+                     + x['vacaciones'])
             f = lambda v: format(v, 'f')
-            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada']),
+            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada'] - x['vacaciones_gozadas']),
+                               'vacaciones_gozadas': f(x['vacaciones_gozadas']),
                                'grati_pagada': f(x['grati_pagada']), 'cts_pagada': f(x['cts_pagada']), 'beta': f(x['beta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
                                'adelantos': f(x['adelantos'] + x['a_cuenta']), 'defectos': f(x['defectos']), 'por_retener': f(x['por_retener']),

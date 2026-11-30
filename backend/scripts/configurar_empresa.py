@@ -200,7 +200,9 @@ PLANTILLAS_PLANILLAS = {
                            # D-130: destajo: descuentos por defectos como recupero y lo que falta retener, por cobrar al trabajador
                            _P('abono', '759901', 'defectos'), ('cargo', 'fija', '141201', 'dato', 'linea', 'por_retener', None, None, None),
                            # D-134: régimen agrario: gratificación y CTS prorrateadas del mes y BETA
-                           _P('cargo', '621401', 'grati_pagada'), _P('cargo', '629101', 'cts_pagada'), _P('cargo', '622101', 'beta')],
+                           _P('cargo', '621401', 'grati_pagada'), _P('cargo', '629101', 'cts_pagada'), _P('cargo', '622101', 'beta'),
+                           # D-140: remuneración vacacional del mes contra la provisión
+                           _B('cargo', '411501', 'vacaciones_gozadas')],
     # D-133: planilla semanal de construcción civil por obra (línea por obrero, con el centro de costo de la obra)
     'planillas.construccion': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627101', 'essalud'),
                                _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629101', 'cts'),

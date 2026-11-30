@@ -10,7 +10,7 @@ def test_devuelve_las_novedades_del_mes(cliente, url_admin_bd):
     cliente.put('/api/planillas/novedades/2026-11', headers=cabecera(t), json={'novedades': [{'contrato_id': a, 'adelantos': '200.00'}]})
     r = cliente.get('/api/planillas/novedades/2026-11', headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [{'contrato_id': a, 'faltas': '0.00', 'tardanza': 0, 'horas_25': '0.00', 'horas_35': '0.00', 'otros_ingresos': '0.00',
-                                               'adelantos': '200.00'}])
+                                               'adelantos': '200.00', 'vacaciones': 0}])
     assert cliente.get('/api/planillas/novedades/2026-12', headers=cabecera(t)).json() == []
 
 
