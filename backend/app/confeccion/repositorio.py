@@ -1004,3 +1004,61 @@ def facturas_servicio(conn: Connection, orden_id: str) -> list[dict]:
 
 def prendas_orden(conn: Connection, orden_id: str) -> int:
     return valor(conn, 'SELECT coalesce(sum(cantidad), 0)::int FROM conf_orden_linea WHERE documento_id = CAST(:o AS uuid)', o=orden_id)
+
+
+# ---- Bloque 4.3b: OC del cliente y hoja de especificaciones (D-143) ----
+def especificacion(conn: Connection, orden_id: str) -> dict | None:
+    e = fila(conn, """SELECT oc_numero, oc_fecha::text AS oc_fecha, costura, empaque FROM conf_especificacion WHERE orden_id = CAST(:o AS uuid)""", o=orden_id)
+    if e is None:
+        return None
+    medidas: dict[int, dict] = {}
+    for r in filas(conn, """SELECT posicion, punto, talla, medida, tolerancia FROM conf_especificacion_medida WHERE orden_id = CAST(:o AS uuid)
+                            ORDER BY posicion""", o=orden_id):
+        m = medidas.setdefault(r['posicion'], {'punto': r['punto'], 'tolerancia': r['tolerancia'], 'valores': {}})
+        m['valores'][r['talla']] = r['medida']
+    return {**e, 'medidas': list(medidas.values())}
+
+
+def guardar_especificacion(conn: Connection, orden_id: str, d: dict) -> None:
+    valor(conn, """INSERT INTO conf_especificacion (empresa_id, orden_id, oc_numero, oc_fecha, costura, empaque)
+                   VALUES (app_empresa_id(), CAST(:o AS uuid), :oc_numero, CAST(:oc_fecha AS date), :costura, :empaque)
+                   ON CONFLICT (empresa_id, orden_id) DO UPDATE SET oc_numero = EXCLUDED.oc_numero, oc_fecha = EXCLUDED.oc_fecha,
+                       costura = EXCLUDED.costura, empaque = EXCLUDED.empaque RETURNING orden_id""",
+          o=orden_id, oc_numero=d['oc_numero'], oc_fecha=d['oc_fecha'], costura=d['costura'], empaque=d['empaque'])
+    valor(conn, """WITH x AS (DELETE FROM conf_especificacion_medida WHERE orden_id = CAST(:o AS uuid) RETURNING 1) SELECT count(*) FROM x""", o=orden_id)
+    for i, m in enumerate(d['medidas'], 1):
+        for talla, medida in m['valores'].items():
+            valor(conn, """INSERT INTO conf_especificacion_medida (empresa_id, orden_id, posicion, punto, talla, medida, tolerancia)
+                           VALUES (app_empresa_id(), CAST(:o AS uuid), :p, :punto, :talla, :medida, :tolerancia) RETURNING posicion""",
+                  o=orden_id, p=i, punto=m['punto'], talla=talla, medida=medida, tolerancia=m['tolerancia'])
+
+
+def archivos(conn: Connection, orden_id: str) -> list[dict]:
+    return filas(conn, """SELECT id::text AS id, nombre, mime, length(contenido) AS bytes, sha256, subido_en FROM conf_orden_archivo
+                          WHERE orden_id = CAST(:o AS uuid) ORDER BY subido_en, nombre""", o=orden_id)
+
+
+def archivo_existe(conn: Connection, orden_id: str, sha: str) -> str | None:
+    return valor(conn, 'SELECT nombre FROM conf_orden_archivo WHERE orden_id = CAST(:o AS uuid) AND sha256 = :h', o=orden_id, h=sha)
+
+
+def guardar_archivo(conn: Connection, orden_id: str, nombre: str, mime: str, contenido: bytes, sha: str) -> str:
+    return valor(conn, """INSERT INTO conf_orden_archivo (empresa_id, orden_id, nombre, mime, contenido, sha256)
+                          VALUES (app_empresa_id(), CAST(:o AS uuid), :n, :m, :c, :h) RETURNING id::text""", o=orden_id, n=nombre, m=mime, c=contenido, h=sha)
+
+
+def archivo(conn: Connection, orden_id: str, archivo_id: str) -> dict | None:
+    return fila(conn, """SELECT nombre, mime, contenido FROM conf_orden_archivo WHERE orden_id = CAST(:o AS uuid) AND id = CAST(:a AS uuid)""",
+                o=orden_id, a=archivo_id)
+
+
+def borrar_archivo(conn: Connection, orden_id: str, archivo_id: str) -> int:
+    return valor(conn, """WITH x AS (DELETE FROM conf_orden_archivo WHERE orden_id = CAST(:o AS uuid) AND id = CAST(:a AS uuid) RETURNING 1)
+                          SELECT count(*) FROM x""", o=orden_id, a=archivo_id)
+
+
+def tallas_orden(conn: Connection, orden_id: str) -> list[str]:
+    """Tallas de la orden en el orden del modelo."""
+    return [r['talla'] for r in filas(conn, """SELECT l.talla FROM conf_orden_linea l JOIN conf_orden o ON o.empresa_id = l.empresa_id AND o.documento_id = l.documento_id
+                                                JOIN conf_modelo m ON m.empresa_id = o.empresa_id AND m.id = o.modelo_id
+                                                WHERE l.documento_id = CAST(:o AS uuid) GROUP BY l.talla, m.tallas ORDER BY array_position(m.tallas, l.talla)""", o=orden_id)]

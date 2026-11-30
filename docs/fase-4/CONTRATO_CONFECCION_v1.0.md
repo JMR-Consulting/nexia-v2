@@ -147,7 +147,7 @@ servicio, planilla semanal de destajo.
 | 4.2 | Orden de servicio con matriz talla × color, precio y entrega; parámetros del taller y cotizador | Hecho (D-114) |
 | 4.3 | Estados de la orden de punta a punta; avíos por prenda del modelo; recepción con la guía del cliente (paquetes y avíos) y control de lo recibido | Hecho (D-115) |
 | 4.3c | Reposición de piezas falladas o faltantes: solicitud al cliente en PDF, llegada con su guía, efecto en las prendas útiles del paquete (útiles = recibidas − falladas − faltantes + repuestas) | Hecho (D-121) |
-| 4.3b | OC del cliente (número y fecha) y hoja de especificaciones de la orden: medidas por talla con tolerancia e indicaciones, más el archivo del cliente adjunto | Pendiente P-66 (muestra real) |
+| 4.3b | OC del cliente (número y fecha) y hoja de especificaciones de la orden: medidas por talla con tolerancia e indicaciones, más el archivo del cliente adjunto | Hecho (D-143); la muestra real (P-66) confirma los puntos de medida |
 | 4.4 | Sistemas de costura y tramos; ticket con cupones; fichas; registro por escaneo o tecleo; horas del día; destajo semanal con reparto del módulo y eficiencia | Hecho (D-116) |
 | 4.5 | Liquidación de avíos (recibido − consumo estándar de las prendas útiles − merma permitida = saldo a devolver) y devolución con guía del taller (DAV); calidad interna: defecto leído desde el cupón, a cargo de quien lo cobró, con tipo y acción (reproceso o segunda) | Hecho (D-117) |
 | 4.6 | Planilla semanal del destajo: cupones propios, parte del módulo por horas neta de sus defectos, defectos a la tarifa del tramo, descuentos del cliente y otros, adelantos; cierre que paga cada cosa una sola vez, saldo negativo a la semana siguiente; boletas en PDF para firma | Hecho (D-120) |

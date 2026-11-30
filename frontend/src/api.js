@@ -51,7 +51,9 @@ export async function descargar(ruta, params) {
   Object.entries(params || {}).forEach(([k, v]) => v !== undefined && v !== '' && url.searchParams.set(k, v))
   const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
   if (!r.ok) throw new ErrorApi(r.status, await r.json().catch(() => null))
-  const nombre = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || 'reporte'
+  const cd = r.headers.get('Content-Disposition') || ''
+  const utf = /filename\*=UTF-8''([^;]+)/.exec(cd)?.[1]
+  const nombre = (utf && decodeURIComponent(utf)) || /filename="([^"]+)"/.exec(cd)?.[1] || 'reporte'
   const enlace = document.createElement('a')
   enlace.href = URL.createObjectURL(await r.blob()); enlace.download = nombre
   document.body.appendChild(enlace); enlace.click(); enlace.remove()

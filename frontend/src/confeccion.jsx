@@ -1,7 +1,7 @@
 // NEXIA Confección (D-113): maestros del taller — operaciones con minutos y tarifa de destajo, modelos con su ruta y tallas,
 // líneas y operarios. Los minutos y tarifas se ajustan con el levantamiento del taller piloto (P-65).
 import { useState } from 'react'
-import { api, descargar, hoyLocal, soles as importe } from './api.js'
+import { api, descargar, hoyLocal, soles as importe, subir } from './api.js'
 import { Encabezado, Error, Etiqueta, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const MAQUINAS = { recta: 'Recta', remalladora: 'Remalladora', recubridora: 'Recubridora', atracadora: 'Atracadora', ojaladora: 'Ojaladora',
@@ -368,6 +368,7 @@ export function OrdenServicioDetalle({ id, ir }) {
       </div>
       <RecepcionesOrden o={o} ir={ir} />
       <ReposicionesOrden o={o} />
+      <EspecificacionOrden o={o} />
       <TramosOrden o={o} />
       <AviosOrden o={o} />
       <TalleresExternos o={o} />
@@ -1251,6 +1252,68 @@ function TalleresExternos({ o }) {
         <button>Guardar</button><button type="button" className="secundario" onClick={() => setN(null)}>Cancelar</button></div></form>}
       {datos.facturas.length > 0 && <Tabla filas={datos.facturas} columnas={[{ campo: 'comprobante', titulo: 'Factura' }, { campo: 'taller', titulo: 'Taller' },
         { campo: 'fecha', titulo: 'Fecha' }, { campo: 'cantidad', titulo: 'Prendas', num: true, ver: (x) => Number(x.cantidad) }, { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles2(x.importe) }]} />}
+    </div>
+  )
+}
+
+
+// ---- Bloque 4.3b: OC del cliente y hoja de especificaciones (D-143) ----
+function EspecificacionOrden({ o }) {
+  const { datos, error, cargar } = useDatos(`/confeccion/ordenes/${o.id}/especificacion`, null, [o.id])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const abierta = ['registrada', 'recibida', 'en_proceso', 'en_auditoria', 'observada'].includes(o.estado)
+  const editar = () => setF({ oc_numero: datos.oc_numero || o.referencia || '', oc_fecha: datos.oc_fecha || '', costura: datos.costura || '', empaque: datos.empaque || '',
+    medidas: datos.medidas.length ? datos.medidas.map((m) => ({ ...m, valores: { ...m.valores } })) : [{ punto: '', tolerancia: '1', valores: {} }] })
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const medidas = f.medidas.filter((m) => m.punto.trim()).map((m) => ({ punto: m.punto, tolerancia: m.tolerancia || '0',
+      valores: Object.fromEntries(Object.entries(m.valores).filter(([, v]) => v !== '' && v != null)) })).filter((m) => Object.keys(m.valores).length)
+    try {
+      await api(`/confeccion/ordenes/${o.id}/especificacion`, { metodo: 'PUT', cuerpo: { ...(f.oc_numero ? { oc_numero: f.oc_numero } : {}), ...(f.oc_fecha ? { oc_fecha: f.oc_fecha } : {}),
+        ...(f.costura ? { costura: f.costura } : {}), ...(f.empaque ? { empaque: f.empaque } : {}), medidas } })
+      setF(null); cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const adjuntar = async (e) => {
+    const a = e.target.files?.[0]; e.target.value = ''
+    if (!a) return
+    setErr(null)
+    try { await subir(`/confeccion/ordenes/${o.id}/archivos`, {}, a); cargar() } catch (ex) { setErr(ex) }
+  }
+  const quitar = async (a) => { setErr(null); try { await api(`/confeccion/ordenes/${o.id}/archivos/${a.id}`, { metodo: 'DELETE' }); cargar() } catch (ex) { setErr(ex) } }
+  if (!datos) return <Error error={error} />
+  const m = (i, campo, v) => setF({ ...f, medidas: f.medidas.map((x, j) => (j === i ? (campo === 'valores' ? { ...x, valores: { ...x.valores, ...v } } : { ...x, [campo]: v }) : x)) })
+  return (
+    <div className="tarjeta">
+      <div className="fila" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>OC del cliente y hoja de especificaciones</h3>
+        <div className="acciones">{datos.oc_numero || datos.medidas.length ? <button type="button" className="secundario" onClick={() => descargar(`/confeccion/ordenes/${o.id}/especificacion/pdf`).catch(setErr)}>Hoja en PDF</button> : null}
+          {abierta && !f && <button type="button" onClick={editar}>Editar</button>}</div></div>
+      <Error error={err} />
+      {!f && <>
+        <p className="nota">{datos.oc_numero ? `OC ${datos.oc_numero}${datos.oc_fecha ? ` del ${datos.oc_fecha}` : ''}` : 'OC sin registrar'}</p>
+        {datos.medidas.length > 0 && <Tabla filas={datos.medidas} columnas={[{ campo: 'punto', titulo: 'Punto de medida (cm)' },
+          ...datos.tallas.map((t) => ({ campo: t, titulo: t, num: true, ver: (x) => x.valores[t] ?? '—' })), { campo: 'tolerancia', titulo: '± Tolerancia', num: true }]} />}
+        {datos.costura && <p><b>Costura:</b> {datos.costura}</p>}{datos.empaque && <p><b>Empaque:</b> {datos.empaque}</p>}</>}
+      {f && <form onSubmit={guardar}>
+        <div className="fila"><label style={{ maxWidth: 220 }}>N.° de OC del cliente<input value={f.oc_numero} maxLength={40} onChange={(e) => setF({ ...f, oc_numero: e.target.value })} /></label>
+          <label style={{ maxWidth: 180 }}>Fecha de la OC<input type="date" value={f.oc_fecha} onChange={(e) => setF({ ...f, oc_fecha: e.target.value })} /></label></div>
+        <table className="matriz"><thead><tr><th>Punto de medida (cm)</th>{datos.tallas.map((t) => <th key={t} className="n">{t}</th>)}<th className="n">± Tol.</th><th /></tr></thead>
+          <tbody>{f.medidas.map((x, i) => <tr key={i}>
+            <td><input value={x.punto} maxLength={60} placeholder="Largo total" onChange={(e) => m(i, 'punto', e.target.value)} /></td>
+            {datos.tallas.map((t) => <td key={t} className="n"><input style={{ width: 70, textAlign: 'right' }} value={x.valores[t] ?? ''} onChange={(e) => m(i, 'valores', { [t]: e.target.value })} /></td>)}
+            <td className="n"><input style={{ width: 60, textAlign: 'right' }} value={x.tolerancia} onChange={(e) => m(i, 'tolerancia', e.target.value)} /></td>
+            <td><button type="button" className="secundario" onClick={() => setF({ ...f, medidas: f.medidas.filter((_, j) => j !== i) })}>Quitar</button></td></tr>)}</tbody></table>
+        <button type="button" className="secundario" onClick={() => setF({ ...f, medidas: [...f.medidas, { punto: '', tolerancia: '1', valores: {} }] })}>+ Punto de medida</button>
+        <label>Indicaciones de costura<textarea maxLength={2000} value={f.costura} onChange={(e) => setF({ ...f, costura: e.target.value })} /></label>
+        <label>Indicaciones de empaque<textarea maxLength={2000} value={f.empaque} onChange={(e) => setF({ ...f, empaque: e.target.value })} /></label>
+        <div className="acciones"><button>Guardar</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button></div></form>}
+      <h4>Archivos del cliente</h4>
+      {datos.archivos.length === 0 && <p className="nota">Sin archivos. Adjunte la OC, la ficha técnica o fotos (PDF, JPEG o PNG, hasta 5 MB).</p>}
+      {datos.archivos.length > 0 && <Tabla filas={datos.archivos} columnas={[{ campo: 'nombre', titulo: 'Archivo' }, { campo: 'bytes', titulo: 'Tamaño', num: true, ver: (x) => `${(x.bytes / 1024).toFixed(0)} KB` },
+        { campo: 'id', titulo: '', ver: (x) => <div className="acciones"><button type="button" className="secundario" onClick={() => descargar(`/confeccion/ordenes/${o.id}/archivos/${x.id}`).catch(setErr)}>Descargar</button>
+          {abierta && <button type="button" className="secundario" onClick={() => quitar(x)}>Quitar</button>}</div> }]} />}
+      {abierta && <label style={{ maxWidth: 320 }}>Adjuntar archivo<input type="file" accept="application/pdf,image/jpeg,image/png" onChange={adjuntar} /></label>}
     </div>
   )
 }

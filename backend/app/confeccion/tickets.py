@@ -146,3 +146,64 @@ def solicitud_reposicion(empresa: dict, r: dict) -> bytes:
     lienzo.drawCentredString(x1 - 35 * mm, MARGEN + 10 * mm, 'Recibí (cliente)')
     lienzo.save()
     return buf.getvalue()
+
+
+def hoja_especificacion(empresa: dict, o: dict, e: dict) -> bytes:
+    """Hoja de especificaciones de la orden (D-143): OC del cliente, cuadro de medidas por talla con su tolerancia e indicaciones,
+    en A4 horizontal para colgarla en la línea de costura."""
+    from reportlab.lib.pagesizes import landscape
+    buf = io.BytesIO()
+    hoja = landscape(A4)
+    lienzo = Canvas(buf, pagesize=hoja)
+    lienzo.setTitle(f"Especificaciones {o['registro']}")
+    ancho, alto = hoja
+    x0, x1, y = MARGEN, ancho - MARGEN, alto - MARGEN
+    lienzo.setFont('Helvetica-Bold', 13)
+    lienzo.drawString(x0, y - 6 * mm, empresa['razon_social'])
+    lienzo.drawRightString(x1, y - 6 * mm, f"Hoja de especificaciones · {o['registro']}")
+    lienzo.setFont('Helvetica', 9)
+    oc = ' · '.join(x for x in (f"OC {e['oc_numero']}" if e['oc_numero'] else '', f"del {e['oc_fecha']}" if e['oc_fecha'] else '') if x) or 'OC sin registrar'
+    lienzo.drawString(x0, y - 11 * mm, f"Cliente {o['cliente']} · {oc} · modelo {o['modelo']} {o['modelo_nombre']} · {o['prendas']} prendas · entrega {o['fecha_entrega']}")
+    y -= 22 * mm
+    tallas = o['tallas']
+    if e['medidas']:
+        ancho_punto, ancho_tol = 70 * mm, 24 * mm
+        ancho_talla = min(28 * mm, (x1 - x0 - ancho_punto - ancho_tol) / max(len(tallas), 1))
+        lienzo.setFont('Helvetica-Bold', 9)
+        lienzo.drawString(x0, y, 'Punto de medida (cm)')
+        for i, t in enumerate(tallas):
+            lienzo.drawRightString(x0 + ancho_punto + ancho_talla * (i + 1) - 2 * mm, y, t)
+        lienzo.drawRightString(x0 + ancho_punto + ancho_talla * len(tallas) + ancho_tol, y, '± Tol.')
+        fin = x0 + ancho_punto + ancho_talla * len(tallas) + ancho_tol
+        lienzo.line(x0, y - 2 * mm, fin, y - 2 * mm)
+        lienzo.setFont('Helvetica', 10)
+        for m in e['medidas']:
+            y -= 7 * mm
+            if y < MARGEN + 40 * mm:
+                lienzo.showPage(); y = alto - MARGEN; lienzo.setFont('Helvetica', 10)
+            lienzo.drawString(x0, y, m['punto'][:40])
+            for i, t in enumerate(tallas):
+                v = m['valores'].get(t)
+                lienzo.drawRightString(x0 + ancho_punto + ancho_talla * (i + 1) - 2 * mm, y, f'{v:.1f}' if v is not None else '-')
+            lienzo.drawRightString(fin, y, f"{m['tolerancia']:.1f}")
+            lienzo.setStrokeGray(0.85); lienzo.line(x0, y - 2.5 * mm, fin, y - 2.5 * mm); lienzo.setStrokeGray(0)
+        y -= 12 * mm
+    for titulo, texto in (('Indicaciones de costura', e['costura']), ('Indicaciones de empaque', e['empaque'])):
+        if not texto:
+            continue
+        lienzo.setFont('Helvetica-Bold', 10)
+        lienzo.drawString(x0, y, titulo); y -= 5 * mm
+        lienzo.setFont('Helvetica', 9)
+        for parrafo in texto.splitlines():
+            palabras, linea = parrafo.split(), ''
+            for p in palabras + ['']:
+                if p and lienzo.stringWidth(f'{linea} {p}'.strip(), 'Helvetica', 9) < x1 - x0:
+                    linea = f'{linea} {p}'.strip()
+                    continue
+                if y < MARGEN + 10 * mm:
+                    lienzo.showPage(); y = alto - MARGEN; lienzo.setFont('Helvetica', 9)
+                lienzo.drawString(x0, y, linea); y -= 4.5 * mm
+                linea = p
+        y -= 4 * mm
+    lienzo.save()
+    return buf.getvalue()

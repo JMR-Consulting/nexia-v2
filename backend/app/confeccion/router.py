@@ -1,10 +1,12 @@
 """NEXIA Confección (D-113): maestros del taller. Operaciones con minutos estándar y tarifa de destajo, modelos con su ruta y
 tallas, líneas de costura y operarios a destajo o jornal (C-2). El permiso confeccion.maestro.administrar lo exige la base."""
+import hashlib
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, File, Path, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -1553,3 +1555,119 @@ def recibir_del_taller(d: RecepcionTaller, subcontrato_id: str = Path(pattern=UU
             raise ErrorNegocio(422, 'DATOS', f"{s['taller']} tiene {en_taller} prendas de la orden en su poder")
         repo.crear_movimiento_subcontrato(conn, subcontrato_id, 'recepcion', d.fecha.isoformat(), d.buenas, d.defectuosas, d.guia)
         return _control_subcontratos(conn, s['orden_id'])
+
+
+# ---- Bloque 4.3b: OC del cliente y hoja de especificaciones de la orden (D-143) ----
+class Medida(Estricto):
+    punto: str = Field(min_length=1, max_length=60)
+    tolerancia: Decimal = Field(ge=0, le=20, max_digits=6, decimal_places=2)
+    valores: dict[str, Decimal] = Field(min_length=1, max_length=20)        # talla → centímetros
+
+    @model_validator(mode='after')
+    def positivos(self):
+        self.punto = self.punto.strip()
+        if any(v <= 0 or v >= 1000 or v.as_tuple().exponent < -2 for v in self.valores.values()):
+            raise ValueError('cada medida va en centímetros, mayor que cero y con dos decimales como máximo')
+        return self
+
+
+class Especificacion(Estricto):
+    oc_numero: str | None = Field(default=None, min_length=1, max_length=40)
+    oc_fecha: date | None = None
+    costura: str | None = Field(default=None, max_length=2000)
+    empaque: str | None = Field(default=None, max_length=2000)
+    medidas: list[Medida] = Field(default=[], max_length=60)
+
+    @model_validator(mode='after')
+    def puntos_unicos(self):
+        if len({m.punto.upper() for m in self.medidas}) < len(self.medidas):
+            raise ValueError('cada punto de medida va una sola vez')
+        return self
+
+
+EDITABLE = ('registrada', 'recibida', 'en_proceso', 'en_auditoria', 'observada')
+TIPOS = {b'%PDF': 'application/pdf', b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG': 'image/png'}
+
+
+def _orden_editable(conn, orden_id: str) -> dict:
+    o = _no_existe(repo.orden(conn, orden_id), 'orden de servicio')
+    if o['estado'] not in EDITABLE:
+        raise ErrorNegocio(409, 'ESTADO', f"la orden {o['registro']} está {o['estado']}: su especificación ya no cambia")
+    return o
+
+
+@router.get('/ordenes/{orden_id}/especificacion')
+def ver_especificacion(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        o = _no_existe(repo.orden(conn, orden_id), 'orden de servicio')
+        e = repo.especificacion(conn, orden_id) or {'oc_numero': None, 'oc_fecha': None, 'costura': None, 'empaque': None, 'medidas': []}
+        return {**e, 'tallas': repo.tallas_orden(conn, orden_id), 'archivos': repo.archivos(conn, orden_id)}
+
+
+@router.put('/ordenes/{orden_id}/especificacion')
+def guardar_especificacion(d: Especificacion, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Número y fecha de la OC del cliente, puntos de medida por talla con su tolerancia e indicaciones de costura y empaque."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        o = _orden_editable(conn, orden_id)
+        tallas = {x['talla'] for x in o['lineas']}
+        for m in d.medidas:
+            fuera = sorted(set(m.valores) - tallas)
+            if fuera:
+                raise ErrorNegocio(422, 'DATOS', f"la talla {fuera[0]} no está en la orden {o['registro']}")
+        if d.oc_fecha and d.oc_fecha > date.fromisoformat(o['fecha_recepcion']):
+            raise ErrorNegocio(422, 'DATOS', 'la fecha de la OC no puede ser posterior a la recepción de la orden')
+        repo.guardar_especificacion(conn, orden_id, {**d.model_dump(exclude={'medidas'}), 'oc_fecha': d.oc_fecha.isoformat() if d.oc_fecha else None,
+                                                     'medidas': [m.model_dump() for m in d.medidas]})
+        return {**repo.especificacion(conn, orden_id), 'tallas': repo.tallas_orden(conn, orden_id), 'archivos': repo.archivos(conn, orden_id)}
+
+
+@router.get('/ordenes/{orden_id}/especificacion/pdf')
+def hoja_especificacion(orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Hoja de especificaciones para la línea de costura: OC, medidas por talla con tolerancia e indicaciones."""
+    with transaccion(token) as conn:
+        o = _no_existe(repo.orden(conn, orden_id), 'orden de servicio')
+        e = repo.especificacion(conn, orden_id)
+        if e is None:
+            raise ErrorNegocio(409, 'SIN_ESPECIFICACION', f"la orden {o['registro']} no tiene hoja de especificaciones")
+        contenido = tickets.hoja_especificacion(repo.empresa_actual(conn), {**o, 'tallas': repo.tallas_orden(conn, orden_id)}, e)
+    return Response(content=contenido, media_type='application/pdf', headers={'Content-Disposition': f'inline; filename="especificacion-{o["registro"]}.pdf"'})
+
+
+@router.post('/ordenes/{orden_id}/archivos', status_code=201)
+async def subir_archivo(orden_id: str = Path(pattern=UUID_RE), archivo: UploadFile = File(), token: str = Depends(token_actual)):
+    """Archivo del cliente (OC, ficha técnica o foto): PDF, JPEG o PNG de hasta 5 MB; el tipo se lee del contenido, no del nombre."""
+    contenido = await archivo.read(5 * 1024 * 1024 + 1)
+    if not contenido or len(contenido) > 5 * 1024 * 1024:
+        raise ErrorNegocio(422, 'DATOS', 'el archivo va de 1 byte a 5 MB')
+    mime = next((m for firma, m in TIPOS.items() if contenido.startswith(firma)), None)
+    if mime is None:
+        raise ErrorNegocio(422, 'DATOS', 'solo se aceptan archivos PDF, JPEG o PNG')
+    nombre = ''.join(c for c in (archivo.filename or 'archivo').split('/')[-1].split('\\')[-1] if c.isprintable() and c not in '<>:"|?*')[:120] or 'archivo'
+    huella = hashlib.sha256(contenido).hexdigest()
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        _orden_editable(conn, orden_id)
+        previo = repo.archivo_existe(conn, orden_id, huella)
+        if previo:
+            raise ErrorNegocio(409, 'DUPLICADO', f'ese archivo ya está en la orden como {previo}')
+        repo.guardar_archivo(conn, orden_id, nombre, mime, contenido, huella)
+        return repo.archivos(conn, orden_id)
+
+
+@router.get('/ordenes/{orden_id}/archivos/{archivo_id}')
+def descargar_archivo(orden_id: str = Path(pattern=UUID_RE), archivo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        a = _no_existe(repo.archivo(conn, orden_id, archivo_id), 'archivo')
+    return Response(content=bytes(a['contenido']), media_type=a['mime'],
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(a['nombre'])}", 'X-Content-Type-Options': 'nosniff'})
+
+
+@router.delete('/ordenes/{orden_id}/archivos/{archivo_id}', status_code=204)
+def borrar_archivo(orden_id: str = Path(pattern=UUID_RE), archivo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        _orden_editable(conn, orden_id)
+        if repo.borrar_archivo(conn, orden_id, archivo_id) == 0:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'archivo inexistente')
+    return Response(status_code=204)

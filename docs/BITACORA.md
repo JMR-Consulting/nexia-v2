@@ -622,3 +622,10 @@
 - Hecho: crédito EPS en la planilla y en el asiento; altura, BAE, feriados y asfalto caliente en el tareo, el cálculo, el asiento, la boleta y la pantalla. Migración 0038 (DDL v0.46).
 - Backend 987 de 987.
 - Sigue: Costos, de la orden a producto terminado y costo de ventas (P-63); Confección, bloque 4.3b.
+
+## 2026-11-29 · Confección 4.3b y revisión de Costos (D-143)
+
+- Hecho: OC del cliente, medidas por talla con tolerancia, indicaciones, archivos del cliente con huella y hoja en PDF. Migración 0039 (DDL v0.47).
+- Costos: lo que queda de P-63 pertenece a Manufactura (tipos de objeto 'op' y 'terminado'); no se programa sin abrir ese módulo.
+- Corregido antes del commit: una constante nueva pisaba ABIERTA de la reposición; se renombró a EDITABLE.
+- Backend 1002 de 1002.
