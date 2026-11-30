@@ -16,10 +16,21 @@ Padron de SUNAT (clientes y proveedores):
   estado y condicion de domicilio; si no esta ACTIVO o es NO HABIDO, aparece un aviso en rojo. Si no hay internet,
   NEX.IA arranca igual con el padron anterior.
 
-Que se puede probar: inicio de sesion, tablero, terceros (con el padron de SUNAT), plan de cuentas, periodos, asientos manuales, extorno,
-libro diario, libro mayor, balance de comprobacion, trazabilidad, usuarios, roles y permisos, documento por plantilla,
-diferencia de cambio y plantillas de asiento.
-Aun no: registro de documentos operativos (compras, almacen, produccion), exportacion a Excel/PDF.
+Actualizar una instalacion anterior:
+  Reemplace las carpetas backend y frontend y los archivos iniciar_nexia.py, INICIAR_NEXIA.bat y LEEME.txt. No borre
+  .venv ni .clave_cifrado. Al hacer doble clic en INICIAR_NEXIA.bat se aplican solas las migraciones pendientes sobre la
+  base nexia_demo (sus datos se conservan) y se ofrece activar los modulos nuevos en la empresa de prueba.
+
+Que se puede probar (diciembre 2026):
+  - Contabilidad: plan de cuentas, periodos, asientos, extorno, libros diario y mayor, balance de comprobacion,
+    documento por plantilla, diferencia de cambio. Contabilidad > Expediente tributario: sustento de cada comprobante
+    (OC, guias de remision, correos, XML, constancias) y paquete ZIP para SUNAT con indice en Excel.
+  - Compras y Ventas (registro de comprobantes con su asiento), SIRE, Tesoreria (cobros y pagos).
+  - Almacen (kardex y costos por orden), Taller de confeccion (ordenes, tickets, especificacion de la prenda).
+  - Planillas: trabajadores, planilla del mes, gratificacion, CTS, vacaciones, liquidaciones, construccion civil y boletas.
+  - Comercial y exportacion > Pedidos de clientes: PO con su negociacion, revisiones, aceptacion y anulacion.
+  - Exportacion a Excel y PDF de los reportes.
+Aun no: Textil, Manufactura, embarque y packing list, drawback.
 
 Notas:
   - Cada arranque genera una clave nueva al azar para el rol nexia_app de PostgreSQL. No use este servidor para otra
