@@ -96,12 +96,15 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     # EsSalud: agrario con su tasa (la general si la empresa es grande), sobre la RB sin la gratificación prorrateada
     tasa_salud = p['essalud_agrario'] if agrario and not k.get('agraria_grande') else p['essalud']
     base_salud = afecta - grati_pagada
+    essalud = r2(max(base_salud, p['rmv'] * d / 30) * tasa_salud) if d and not sis else Decimal('0.00')
+    # D-142: con EPS, el 25 % del aporte a EsSalud es crédito que se paga a la EPS (Ley 26790, art. 15), con tope de 10 % de la UIT por afiliado
+    credito_eps = min(r2(essalud * Decimal('0.25')), r2(p['uit'] * Decimal('0.10'))) if k.get('salud') == 'eps' else Decimal('0.00')
     return {'dias': d, 'basica': basica, 'asignacion': asignacion, 'horas_extra': horas_extra, 'otros_ingresos': r2(nov['otros_ingresos']), 'faltas': faltas,
             'afecta': afecta, 'onp': onp, 'afp_aporte': aporte, 'afp_prima': prima, 'afp_comision': comision, 'renta5': renta5, 'adelantos': r2(nov['adelantos']),
             'destajo': r2(base) if destajo else Decimal('0.00'), 'defectos': defectos, 'a_cuenta': a_cuenta,
             'por_retener': por_retener if destajo else Decimal('0.00'),
             'beta': beta, 'grati_pagada': grati_pagada, 'cts_pagada': cts_pagada,
-            'neto': r2(neto), 'essalud': r2(max(base_salud, p['rmv'] * d / 30) * tasa_salud) if d and not sis else Decimal('0.00'),
+            'neto': r2(neto), 'essalud': essalud, 'credito_eps': credito_eps,
             'sis': r2(p['sis']) if sis else Decimal('0.00'),
             # bonificación de la Ley 30334: 6.75 % si el trabajador tiene EPS (D-139)
             'gratificacion': gratificacion, 'bonificacion': r2(gratificacion * (Decimal('0.0675') if k.get('salud') == 'eps' else tasa_salud)),

@@ -18,7 +18,7 @@ def test_agrega_una_vigencia_y_conserva_la_anterior(cliente, url_admin_bd):
         ('2026-01-01', 'oficial', '69.75'), ('2026-01-01', 'operario', '89.30'), ('2026-01-01', 'peon', '62.80'),
         ('2027-01-01', 'oficial', '71.00'), ('2027-01-01', 'operario', '91.50'), ('2027-01-01', 'peon', '64.00')],
         {'desde': '2027-01-01', 'cts': '0.1500', 'vacaciones': '0.1000', 'gratificacion': '0.3077', 'conafovicer': '0.0200', 'capacitacion': '0.0045',
-         'extra_1': '0.6000', 'extra_2': '1.0000'})
+         'extra_1': '0.6000', 'extra_2': '1.0000', 'altura': '0.0800', 'asfalto': '4.50', 'bae_equipo_mediano': '0.0800', 'bae_equipo_pesado': '0.1000', 'bae_electromecanico': '0.2200', 'bae_soldador_6g': '0.2500', 'bae_topografo': '0.0900'})
     assert cliente.get('/api/planillas/construccion/tabla', headers=cabecera(t)).json() == x
     r = cliente.post('/api/planillas/construccion/tabla', headers=cabecera(t), json=TABLA)
     assert (r.status_code, r.json()) == (409, {'codigo': 'DUPLICADO', 'mensaje': 'ya hay una tabla vigente desde el 2027-01-01'})

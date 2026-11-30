@@ -81,6 +81,8 @@ class Contrato(Estricto):
     domicilio: str | None = Field(default=None, min_length=5, max_length=200)
     # D-133: obrero de construcción civil, por categoría y obra; su jornal sale de la tabla del convenio
     categoria: Literal['operario', 'oficial', 'peon'] | None = None
+    # D-142: especialidad del operario para la bonificación por alta especialización (BAE)
+    especialidad: Literal['equipo_mediano', 'equipo_pesado', 'electromecanico', 'soldador_6g', 'topografo'] | None = None
     obra: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
     # D-134: el régimen agrario es del personal operativo; gratificación y CTS prorrateadas salvo que el trabajador elija sus oportunidades
     area: Literal['operativa', 'administrativa', 'soporte'] = 'operativa'
@@ -104,6 +106,8 @@ class Contrato(Estricto):
         cc = self.regimen == 'construccion'
         if cc != (self.categoria is not None) or cc != (self.obra is not None) or cc != (self.pago == 'jornal'):
             raise ValueError('el obrero de construcción civil lleva su categoría, su obra y pago por jornal; los demás contratos, ninguno')
+        if self.especialidad and self.categoria != 'operario':
+            raise ValueError('la especialidad (BAE) es solo del operario de construcción civil')
         return self
 
     @model_validator(mode='after')
@@ -434,7 +438,7 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
 CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0'),
         'vacaciones': 0}
 TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada',
-           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones', 'vacaciones_gozadas')
+           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones', 'vacaciones_gozadas', 'credito_eps')
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -508,6 +512,7 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada'] - x['vacaciones_gozadas']),
                                'vacaciones_gozadas': f(x['vacaciones_gozadas']),
                                'grati_pagada': f(x['grati_pagada']), 'cts_pagada': f(x['cts_pagada']), 'beta': f(x['beta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
+                               'credito_eps': f(x['credito_eps']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
                                'adelantos': f(x['adelantos'] + x['a_cuenta']), 'defectos': f(x['defectos']), 'por_retener': f(x['por_retener']),
                                'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),

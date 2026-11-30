@@ -30,7 +30,7 @@ export function Trabajadores() {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.regimen === 'construccion' ? 'jornal' : (n.pago || 'mensual'),
         remuneracion: n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0',
-        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra } : {}),
+        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra, ...((n.categoria || 'operario') === 'operario' && n.especialidad ? { especialidad: n.especialidad } : {}) } : {}),
         ...(n.regimen === 'agrario' ? { area: 'operativa', prorratea: n.prorratea !== false } : {}),
         ...(n.cts_entidad ? { cts_entidad: n.cts_entidad } : {}), ...(n.cts_cuenta ? { cts_cuenta: n.cts_cuenta } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
@@ -64,6 +64,8 @@ export function Trabajadores() {
           <label style={{ maxWidth: 140 }}>Centro de costo<input required value={n.centro_costo} onChange={(e) => setN({ ...n, centro_costo: e.target.value.toUpperCase() })} /></label>
           {n.regimen === 'construccion' && <>
             <label style={{ maxWidth: 160 }}>Categoría<select value={n.categoria || 'operario'} onChange={(e) => setN({ ...n, categoria: e.target.value })}>{Object.entries(CATEGORIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            {(n.categoria || 'operario') === 'operario' && <label style={{ maxWidth: 230 }}>Especialidad (BAE)<select value={n.especialidad || ''} onChange={(e) => setN({ ...n, especialidad: e.target.value })}>
+              <option value="">Sin especialidad</option>{Object.entries(ESPECIALIDAD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
             <label style={{ maxWidth: 160 }}>Obra (código)<input required value={n.obra || ''} onChange={(e) => setN({ ...n, obra: e.target.value.toUpperCase() })} /></label></>}
           {n.regimen === 'agrario' && <label style={{ display: 'flex', gap: 6, alignItems: 'center', maxWidth: 300 }}><input type="checkbox" checked={n.prorratea !== false}
             onChange={(e) => setN({ ...n, prorratea: e.target.checked })} />Gratificación y CTS prorrateadas en el mes</label>}
@@ -309,10 +311,13 @@ export function ParametrosPlanilla() {
 
 // ---- D-133: construcción civil, planilla semanal por obra ----
 const lunesDe = (f) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
+const ESPECIALIDAD = { equipo_mediano: 'Operario de equipo mediano', equipo_pesado: 'Operario de equipo pesado', electromecanico: 'Electromecánico', soldador_6g: 'Soldador homologado 6G', topografo: 'Topógrafo' }
+const TAREO = [['dias', 'Días'], ['horas_1', 'H. extra (2 primeras)'], ['horas_2', 'H. extra (resto)'], ['dias_altura', 'Días en altura'], ['dias_asfalto', 'Días con asfalto'], ['feriados', 'Feriados no laborados']]
 const COLS_CC = [{ campo: 'nombre', titulo: 'Obrero', ver: (x) => <b>{x.nombre}</b> }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
   { campo: 'dias', titulo: 'Días', num: true }, { campo: 'basico', titulo: 'Básico', num: true, ver: (x) => soles(x.basico) }, { campo: 'dominical', titulo: 'Dominical', num: true, ver: (x) => soles(x.dominical) },
   { campo: 'buc', titulo: 'BUC', num: true, ver: (x) => soles(x.buc) }, { campo: 'horas_extra', titulo: 'H. extra', num: true, ver: (x) => soles(x.horas_extra) },
-  { campo: 'movilidad', titulo: 'Movilidad', num: true, ver: (x) => soles(x.movilidad) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
+  { campo: 'altura', titulo: 'Altura, BAE y feriados', num: true, ver: (x) => soles(Number(x.altura) + Number(x.bae) + Number(x.feriados)) },
+  { campo: 'movilidad', titulo: 'Movilidad y asfalto', num: true, ver: (x) => soles(Number(x.movilidad) + Number(x.asfalto)) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
   { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
   { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratif.', num: true, ver: (x) => soles(x.gratificacion) }]
 
@@ -327,7 +332,11 @@ export function ConstruccionCivil() {
   const [err, setErr] = useState(null)
   const previa = useDatos(obra ? '/planillas/construccion/semanas/previa' : null, { obra_id: obra, semana }, [obra, semana])
   const p = previa.datos
-  const fila = (x) => tareo[x.contrato_id] || { dias: x.dias, horas_1: '0', horas_2: '0' }
+  const guardado = useDatos(obra ? `/planillas/construccion/tareo/${obra}/${semana}` : null, null, [obra, semana, p])
+  const fila = (x) => {
+    const g = (guardado.datos || []).find((y) => y.contrato_id === x.contrato_id)
+    return tareo[x.contrato_id] || { dias: x.dias, horas_1: g?.horas_1 || '0', horas_2: g?.horas_2 || '0', dias_altura: g?.dias_altura || '0', dias_asfalto: g?.dias_asfalto || '0', feriados: g?.feriados || '0' }
+  }
   const guardarTareo = async () => {
     setErr(null)
     try {
@@ -370,7 +379,7 @@ export function ConstruccionCivil() {
         {p && <><button type="button" className="secundario" onClick={guardarTareo}>Guardar tareo</button><button type="button" onClick={cerrar}>Cerrar semana</button></>}</div></div>
       {p && <>
         <Tabla filas={p.lineas.map((x) => ({ ...x, ...fila(x) }))} columnas={[{ campo: 'nombre', titulo: 'Obrero' }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
-          ...['dias', 'horas_1', 'horas_2'].map((c) => ({ campo: c, titulo: { dias: 'Días', horas_1: 'H. extra (2 primeras)', horas_2: 'H. extra (resto)' }[c],
+          ...TAREO.map(([c, titulo]) => ({ campo: c, titulo,
             ver: (x) => <input style={{ width: 70 }} value={fila(x)[c]} onChange={(e) => setTareo({ ...tareo, [x.contrato_id]: { ...fila(x), [c]: e.target.value } })} /> }))]} />
         <div className="grilla"><Indicador valor={`S/ ${soles(p.totales.afecta)}`} rotulo="Remuneraciones" /><Indicador valor={`S/ ${soles(p.totales.neto)}`} rotulo="Neto a pagar" />
           <Indicador valor={`S/ ${soles(p.totales.conafovicer)}`} rotulo="Conafovicer" /></div>

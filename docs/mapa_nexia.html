@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de NEX.IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work: estado del producto para la dirección y para mostrar a clientes, sobrio
+   IDEA   el plano de un edificio por pisos: el núcleo es la base, la plataforma el piso técnico, los módulos las oficinas que se alquilan por edición
+   PICTURE el edificio de NEX.IA: tres pisos, cada módulo un bloque coloreado por su estado
+   COLOUR blanco, tinta, azul marino de NEX.IA para lo operativo, dorado para lo que avanza, gris para lo no iniciado
+   TYPE   Inter 700 títulos + Inter texto
+   LAYOUT título y cifras arriba, el edificio a todo el ancho, luego tabla por módulo y matriz de ediciones; en teléfono se apila */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1422);--ink:light-dark(#121826,#e8ecf4);--soft:light-dark(#5a6475,#9aa5b8);--rule:light-dark(#e3e6ec,#253049);--navy:light-dark(#1b2c55,#4f73c9);--navyt:light-dark(#ffffff,#0e1422);--gold:light-dark(#d9a21b,#e0b13d);--goldt:#1a1405;--gray:light-dark(#eef0f4,#1a2236);--grayt:light-dark(#6b7385,#8d97ab);--panel:light-dark(#f6f7fa,#141c2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.sub{color:var(--soft)}
+.cab{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.cifra{border-top:2px solid var(--ink);padding-top:8px}
+.cifra b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;white-space:nowrap}
+.cifra span{color:var(--soft);font-size:14px}
+.edificio{margin-top:28px;display:grid;gap:10px}
+.piso{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px;align-items:stretch}
+.piso>h3{margin:0;font-size:15px;align-self:center}
+.piso>h3 small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.bloques{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:8px}
+.b{border-radius:6px;padding:12px 12px 10px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid transparent;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.b:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.b strong{font-size:15px;line-height:1.2}
+.b em{font-style:normal;font-size:13px;opacity:.85}
+.op{background:var(--navy);color:var(--navyt)}
+.av{background:var(--gold);color:var(--goldt)}
+.ni{background:var(--gray);color:var(--grayt);border:1px dashed var(--grayt)}
+.base{border-top:6px solid var(--ink);padding-top:10px;margin-top:4px;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--soft)}
+.ley{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;margin-top:14px}
+.ley i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-size:13px;color:var(--soft);font-weight:600;text-align:left;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--rule);padding:10px;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.sel td{background:var(--panel)}
+.est{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.panel{background:var(--panel)}
+.mat td,.mat th{text-align:center}
+.mat td:first-child,.mat th:first-child{text-align:left}
+.si{color:var(--navy);font-weight:700}
+.nota{font-size:14px;color:var(--soft);margin-top:12px}
+@media(max-width:820px){.cab{grid-template-columns:minmax(0,1fr)}.piso{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--soft);text-align:left;flex:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap cab">
+  <div>
+    <h1>NEX.IA: siete de quince componentes operan; Planillas, Confección y Costos cierran sus frentes</h1>
+    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 29/11/2026, rama fase2-culminacion.</p>
+  </div>
+  <div class="cifras" id="cifras"></div>
+</div>
+<div class="wrap">
+  <div class="edificio" id="edificio"></div>
+  <div class="ley">
+    <span><i class="op"></i>Operativo, en pruebas internas</span>
+    <span><i class="av"></i>Avanzado, con frentes abiertos</span>
+    <span><i class="ni" style="border-width:1px"></i>No iniciado</span>
+  </div>
+</div></header>
+
+<section class="band panel"><div class="wrap">
+  <h2>Estado por módulo</h2>
+  <p class="sub">Elija un bloque del edificio o una fila para resaltarlo. Endpoints y archivos de prueba contados en el código; los pendientes son los de PENDIENTES.md.</p>
+  <div class="scroll"><table class="stack" id="tabla">
+    <thead><tr><th>Módulo</th><th>Estado</th><th class="n">Endpoints</th><th class="n">Pantallas</th><th class="n">Archivos de prueba</th><th>Qué hace hoy</th><th>Qué falta</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="nota">Ningún módulo tiene aún aceptación funcional firmada por la dirección: todo lo operativo está probado en el sistema, falta la validación con empresas piloto.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Ediciones comerciales</h2>
+  <p class="sub">Composición propuesta (P-36). Cada módulo funciona solo; las ediciones los agrupan. Solo Exportación exige Ventas.</p>
+  <div class="scroll"><table class="mat" id="mat"><thead></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band panel"><div class="wrap">
+  <h2>Lo que destraba la siguiente etapa</h2>
+  <div class="scroll"><table class="stack" id="frentes"><thead><tr><th>Frente</th><th>Qué se necesita</th><th>Quién</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<script>
+{
+const M = [
+  {id:'nucleo', piso:'nucleo', n:'Núcleo', e:'op', ep:31, pa:9, pr:21, hoy:'Empresas, usuarios, roles y permisos con segregación en la base, terceros con verificación en el padrón de SUNAT, maestros de ítems, rubros, centros, almacenes y unidades', falta:'Sumar a otra empresa un usuario que ya existe (P-53); configuración general'},
+  {id:'plataforma', piso:'plataforma', n:'Documentos, kárdex y costos', e:'op', ep:7, pa:4, pr:0, hoy:'Documentos con numeración y estados, eventos entre módulos, kárdex único, motor de costos, conciliación entre módulos y auditoría', falta:'Pruebas de integración de sus consultas; rediseño del control de total contabilizado (P-49)'},
+  {id:'contabilidad', piso:'modulo', n:'Contabilidad', e:'op', ep:18, pa:9, pr:14, hoy:'Asientos, extorno, plantillas por tipo de documento, diferencia de cambio, diario, mayor, balance, periodos, plan PCGE a 6 dígitos', falta:'Libros electrónicos PLE (P-54); selector de anexos en el asiento manual (P-58)'},
+  {id:'ventas', piso:'modulo', n:'Ventas', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de venta con su asiento y cartera por cobrar; conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); motivos de notas de crédito (P-60)'},
+  {id:'compras', piso:'modulo', n:'Compras', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de compra, detracciones, costos de la orden, conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); redondeo de la detracción (P-57)'},
+  {id:'tesoreria', piso:'modulo', n:'Tesorería', e:'op', ep:7, pa:3, pr:7, hoy:'Por cobrar, por pagar, caja y bancos; pago de remuneraciones, destajo, gratificaciones, CTS y honorarios', falta:'—'},
+  {id:'almacenes', piso:'modulo', n:'Almacén', e:'op', ep:4, pa:4, pr:4, hoy:'Existencias, kárdex valorizado, vales de salida, inventario inicial', falta:'—'},
+  {id:'costos', piso:'modulo', n:'Costos', e:'av', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra y CIF, resumen de costos del periodo', falta:'Alcance de mano de obra desde Planillas y distribución del CIF por base (P-63)'},
+  {id:'confeccion', piso:'modulo', n:'Confección', e:'av', ep:60, pa:12, pr:60, hoy:'Taller: órdenes de servicio, cupones, horas, destajo, planilla del destajo, riesgo laboral, calidad, talleres externos con RUC y subcontratos', falta:'Levantamiento en el taller piloto del Cono Norte (P-65); muestras reales de OC y hoja de especificaciones (P-66)'},
+  {id:'planillas', piso:'modulo', n:'Planillas', e:'av', ep:36, pa:8, pr:36, hoy:'Planilla mensual por régimen (general, pequeña, micro, agrario), construcción civil semanal, gratificaciones, CTS, liquidaciones, contratos con avisos de vencimiento, boletas', falta:'PLAME y T-Registro (P-79); trabajo a domicilio (P-72); textos de contratos (P-73); correo de avisos (P-74); asignación escolar y bonificaciones de obra (P-75)'},
+  {id:'control', piso:'modulo', n:'Control tributario e interno', e:'ni', ep:0, pa:0, pr:0, hoy:'—; mientras tanto se usan las pantallas de Control de la plataforma', falta:'Definir sus reglas de control tributario e interno'},
+  {id:'textil', piso:'modulo', n:'Textil', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance (tejeduría, tintorería) con el sector'},
+  {id:'manufactura', piso:'modulo', n:'Manufactura', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance'},
+  {id:'comercial', piso:'modulo', n:'Comercial', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance'},
+  {id:'exportacion', piso:'modulo', n:'Exportación', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance; depende de Ventas'}
+];
+const EST = {op:'Operativo', av:'Avanzado', ni:'No iniciado'};
+const ED = [['confeccion','Confección',['confeccion']],['textil','Textil',['textil']],['manufactura','Manufactura',['manufactura']],['comercial','Comercial',['comercial']],
+  ['contable','Contable',['contabilidad','tesoreria']],['export','Export',['exportacion','ventas']],['enterprise','Enterprise','*']];
+const FR = [['PLAME y T-Registro','Estructura oficial de SUNAT: Anexo 3, tablas paramétricas y modelo (P-79)','Pablo'],
+  ['SIRE en real','Usuario SOL secundario con perfil SIRE y credenciales de API (P-56)','Pablo'],
+  ['Taller piloto','Levantamiento del proceso y muestras de OC y especificaciones (P-65, P-66)','Pablo coordina'],
+  ['Producción','Plan de Railway (P-68) y cuenta de correo central para avisos (P-74)','Pablo'],
+  ['Aceptación funcional','Validar con una empresa piloto por edición','Pablo y Melanie']];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mods = M.filter((m) => m.piso === 'modulo');
+const n = (e) => M.filter((m) => m.e === e).length;
+document.getElementById('cifras').innerHTML = [
+  [`${n('op')} de ${M.length}`, 'componentes operativos'], [String(M.reduce((a, m) => a + m.ep, 0)), 'endpoints'],
+  ['983', 'pruebas del backend en verde'], ['37', 'migraciones de base de datos']
+].map(([v, r]) => `<div class="cifra"><b>${v}</b><span>${r}</span></div>`).join('');
+const bloque = (m) => `<button class="b ${m.e}" data-id="${m.id}" aria-label="${esc(m.n)}: ${EST[m.e]}"><strong>${esc(m.n)}</strong><em>${EST[m.e]}${m.ep ? ` · ${m.ep} endpoints` : ''}</em></button>`;
+document.getElementById('edificio').innerHTML =
+  `<div class="piso"><h3>Módulos<small>se contratan por edición</small></h3><div class="bloques">${mods.map(bloque).join('')}</div></div>` +
+  `<div class="piso"><h3>Plataforma<small>común a todos</small></h3><div class="bloques">${M.filter((m) => m.piso === 'plataforma').map(bloque).join('')}</div></div>` +
+  `<div class="piso"><h3>Núcleo<small>siempre incluido</small></h3><div class="bloques">${M.filter((m) => m.piso === 'nucleo').map(bloque).join('')}</div></div>` +
+  `<div class="base"><span>PostgreSQL 16 con seguridad por empresa (RLS)</span><span>FastAPI</span><span>React</span><span>CI en GitHub Actions</span><span>Despliegue en Railway</span></div>`;
+const tb = document.querySelector('#tabla tbody');
+tb.innerHTML = M.map((m) => `<tr id="f-${m.id}" data-id="${m.id}"><td data-l="Módulo"><b>${esc(m.n)}</b></td><td data-l="Estado"><span class="est ${m.e}">${EST[m.e]}</span></td>` +
+  `<td class="n" data-l="Endpoints">${m.ep}</td><td class="n" data-l="Pantallas">${m.pa}</td><td class="n" data-l="Archivos de prueba">${m.pr}</td>` +
+  `<td data-l="Qué hace hoy">${esc(m.hoy)}</td><td data-l="Qué falta">${esc(m.falta)}</td></tr>`).join('');
+const sel = (id) => { document.querySelectorAll('#tabla tr').forEach((r) => r.classList.toggle('sel', r.dataset.id === id)); };
+document.querySelectorAll('.b').forEach((b) => b.addEventListener('click', () => { sel(b.dataset.id); document.getElementById(`f-${b.dataset.id}`).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'}); }));
+tb.addEventListener('click', (e) => { const r = e.target.closest('tr'); if (r) sel(r.dataset.id); });
+const mt = document.getElementById('mat');
+mt.querySelector('thead').innerHTML = `<tr><th>Módulo</th>${ED.map(([, t]) => `<th>${t}</th>`).join('')}</tr>`;
+mt.querySelector('tbody').innerHTML = mods.map((m) => `<tr><td><b>${esc(m.n)}</b> <span class="est ${m.e}" style="margin-left:6px">${EST[m.e]}</span></td>${ED.map(([, , inc]) =>
+  `<td>${inc === '*' || inc.includes(m.id) ? '<span class="si" title="incluido">●</span>' : '<span class="sub" title="adicional contratable">+</span>'}</td>`).join('')}</tr>`).join('');
+document.querySelector('#frentes tbody').innerHTML = FR.map(([a, b, c]) => `<tr><td data-l="Frente"><b>${esc(a)}</b></td><td data-l="Qué se necesita">${esc(b)}</td><td data-l="Quién">${esc(c)}</td></tr>`).join('');
+}
+</script>
+<footer class="band"><div class="wrap"><p class="nota">● incluido en la edición · + adicional contratable. Núcleo y plataforma van en todas las ediciones. Fuente: repositorio nexia-v2, DECISIONES.md hasta D-141 y PENDIENTES.md al 29/11/2026.</p></div></footer>
+</body>
+</html>

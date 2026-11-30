@@ -15,7 +15,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
         'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
         'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None,
         'modalidad': 'indeterminado', 'fin': None, 'vence': None, 'prorrogas': 0, 'causa': None, 'funciones': None, 'jornada': 'completa', 'horas_semana': '48.0',
-        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'obra': None, 'area': 'operativa', 'prorratea': True, 'cts_entidad': None, 'cts_cuenta': None})
+        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'especialidad': None, 'obra': None, 'area': 'operativa', 'prorratea': True, 'cts_entidad': None, 'cts_cuenta': None})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
 
@@ -138,7 +138,7 @@ def test_obrero_de_construccion_civil_lleva_categoria_y_obra(cliente, url_admin_
     e = empresa(url_admin_bd)
     planillas.activar(url_admin_bd, e)
     t = token(cliente, e['admin'])
-    cuerpo = {**CUERPO, 'regimen': 'construccion', 'pago': 'jornal', 'remuneracion': '0', 'categoria': 'oficial', 'obra': 'OB-01', 'modalidad': 'especifico',
+    cuerpo = {**CUERPO, 'regimen': 'construccion', 'pago': 'jornal', 'remuneracion': '0', 'categoria': 'oficial', 'especialidad': None, 'obra': 'OB-01', 'modalidad': 'especifico',
               'fin': '2027-06-30', 'causa': 'Ejecución de la obra Edificio Los Álamos hasta su culminación.'}
     r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'categoria': None})
     assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el obrero de construcción civil lleva su categoría, su obra y pago por jornal; los demás contratos, ninguno'}])

@@ -616,3 +616,9 @@
   - La planilla del mes muestra solo las columnas con importes según los regímenes de la empresa: horas extra, vacaciones gozadas, agrario y destajo.
   - Gratificaciones y CTS muestra el promedio de horas extra.
   - Se actualizaron los textos de Liquidaciones y Construcción civil.
+
+## 2026-11-29 · Crédito EPS y bonificaciones de obra (D-142)
+
+- Hecho: crédito EPS en la planilla y en el asiento; altura, BAE, feriados y asfalto caliente en el tareo, el cálculo, el asiento, la boleta y la pantalla. Migración 0038 (DDL v0.46).
+- Backend 987 de 987.
+- Sigue: Costos, de la orden a producto terminado y costo de ventas (P-63); Confección, bloque 4.3b.

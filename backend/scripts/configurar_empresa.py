@@ -202,7 +202,9 @@ PLANTILLAS_PLANILLAS = {
                            # D-134: régimen agrario: gratificación y CTS prorrateadas del mes y BETA
                            _P('cargo', '621401', 'grati_pagada'), _P('cargo', '629101', 'cts_pagada'), _P('cargo', '622101', 'beta'),
                            # D-140: remuneración vacacional del mes contra la provisión
-                           _B('cargo', '411501', 'vacaciones_gozadas')],
+                           _B('cargo', '411501', 'vacaciones_gozadas'),
+                           # D-142: crédito EPS, del aporte a EsSalud a la EPS
+                           _B('cargo', '403101', 'credito_eps'), _B('abono', '469904', 'credito_eps')],
     # D-133: planilla semanal de construcción civil por obra (línea por obrero, con el centro de costo de la obra)
     'planillas.construccion': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627101', 'essalud'),
                                _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629101', 'cts'),
@@ -210,7 +212,8 @@ PLANTILLAS_PLANILLAS = {
                                _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '469902', 'conafovicer'),
                                _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
                                _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
-                               _P('abono', '401731', 'quinta')],   # D-141: renta de 5.ª de la semana
+                               _P('abono', '401731', 'quinta'),   # D-141: renta de 5.ª de la semana
+                               _P('cargo', '621901', 'asfalto')],  # D-142: asfalto caliente, condición de trabajo
     # D-136: ajuste de la provisión al importe real de la gratificación y de la CTS del semestre
     'planillas.gratificacion': [_P('cargo', '621401', 'ajuste_mas'), _P('abono', '411401', 'ajuste_mas'), _P('cargo', '411401', 'ajuste_menos'),
                                 ('abono', 'fija', '621401', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],

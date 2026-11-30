@@ -14,9 +14,24 @@ def test_registra_y_reemplaza_el_tareo_de_la_semana(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '4'}]})
     r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '5.5', 'horas_1': '2'}]})
-    assert (r.status_code, r.json()) == (200, [{'contrato_id': k, 'dias': '5.5', 'horas_1': '2.00', 'horas_2': '0.00'}])
+    assert (r.status_code, r.json()) == (200, [{'contrato_id': k, 'dias': '5.5', 'horas_1': '2.00', 'horas_2': '0.00', 'dias_altura': '0.0', 'dias_asfalto': '0.0', 'feriados': '0.0'}])
     assert cliente.get(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t)).json() == r.json()
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_cc_tareo WHERE empresa_id = %s', (e['id'],)) == [(1,)]
+
+
+def test_registra_altura_asfalto_y_feriado_sin_pasar_de_los_dias_laborados(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    t = token(cliente, e['admin'])
+    r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t),
+                    json={'lineas': [{'contrato_id': k, 'dias': '5', 'dias_altura': '2', 'dias_asfalto': '5', 'feriados': '1'}]})
+    assert (r.status_code, r.json()) == (200, [{'contrato_id': k, 'dias': '5.0', 'horas_1': '0.00', 'horas_2': '0.00', 'dias_altura': '2.0', 'dias_asfalto': '5.0',
+                                               'feriados': '1.0'}])
+    r = cliente.put(f'/api/planillas/construccion/tareo/{obra}/{SEMANA}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '3', 'dias_altura': '4'}]})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': 'lineas.0', 'error': 'Value error, los días con altura o asfalto no pasan de los días laborados'}])
+    assert ejecutar(url_admin_bd, 'SELECT dias_altura::text, feriados::text FROM pla_cc_tareo WHERE empresa_id = %s', (e['id'],)) == [('2.0', '1.0')]
 
 
 def test_obrero_de_otra_obra_o_semana_cerrada_no_se_registra(cliente, url_admin_bd):

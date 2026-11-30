@@ -21,10 +21,10 @@ def test_cierra_la_semana_de_la_obra_con_asiento_y_neto_por_pagar(cliente, url_a
         {'contrato_id': k, 'numero_documento': '45678901', 'nombre': 'Juan Huamán', 'categoria': 'operario', 'pension': 'ONP', 'afp_nombre': None, 'dias': '6.0', 'jornal': '89.30',
          'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '58.05', 'movilidad': '51.60', 'afecta': '854.61', 'onp': '111.10', 'afp': '0.00',
          'conafovicer': '12.50', 'renta5': '0.00', 'neto': '782.61', 'essalud': '76.91', 'capacitacion': '2.41', 'cts': '80.37', 'vacaciones': '53.58',
-         'gratificacion': '138.90', 'bonificacion': '12.50'}],
+         'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00'}],
         'totales': {'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '58.05', 'movilidad': '51.60', 'afecta': '854.61', 'onp': '111.10',
                     'afp': '0.00', 'conafovicer': '12.50', 'renta5': '0.00', 'neto': '782.61', 'essalud': '76.91', 'capacitacion': '2.41', 'cts': '80.37',
-                    'vacaciones': '53.58', 'gratificacion': '138.90', 'bonificacion': '12.50'}, 'asiento_id': x['asiento_id']})
+                    'vacaciones': '53.58', 'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00'}, 'asiento_id': x['asiento_id']})
     # horas extra al 60 % (2) y al 100 % (1) sobre 89.30/8; gratificación 22.22 % del básico y el dominical, con su bonificación de 9 %
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '854.61', '0.00', 'ADM'), ('621901', '51.60', '0.00', 'ADM'), ('627101', '76.91', '0.00', 'ADM'),
         ('627901', '2.41', '0.00', 'ADM'), ('621401', '151.40', '0.00', 'ADM'), ('629101', '80.37', '0.00', 'ADM'), ('621501', '53.58', '0.00', 'ADM'),

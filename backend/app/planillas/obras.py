@@ -50,6 +50,14 @@ class Tasas(Estricto):
     capacitacion: Decimal = Field(**TASA)
     extra_1: Decimal = Field(ge=Decimal('0.25'), lt=3, max_digits=6, decimal_places=4)   # mínimo legal: 25 % y 35 %
     extra_2: Decimal = Field(ge=Decimal('0.35'), lt=3, max_digits=6, decimal_places=4)
+    # D-142: altura, asfalto caliente por día y BAE por especialidad (valores 2026 de la tabla CAPECO-FTCCP por defecto)
+    altura: Decimal = Field(default=Decimal('0.08'), **TASA)
+    asfalto: Decimal = Field(default=Decimal('4.50'), ge=0, max_digits=8, decimal_places=2)
+    bae_equipo_mediano: Decimal = Field(default=Decimal('0.08'), **TASA)
+    bae_equipo_pesado: Decimal = Field(default=Decimal('0.10'), **TASA)
+    bae_electromecanico: Decimal = Field(default=Decimal('0.22'), **TASA)
+    bae_soldador_6g: Decimal = Field(default=Decimal('0.25'), **TASA)
+    bae_topografo: Decimal = Field(default=Decimal('0.09'), **TASA)
 
 
 class Tabla(Estricto):
@@ -69,6 +77,16 @@ class Tareo(Estricto):
     dias: Decimal = Field(ge=0, le=6, max_digits=3, decimal_places=1)
     horas_1: Decimal = Field(default=Decimal('0'), ge=0, le=12, max_digits=5, decimal_places=2)
     horas_2: Decimal = Field(default=Decimal('0'), ge=0, le=40, max_digits=5, decimal_places=2)
+    # D-142: días con riesgo de caída libre y con asfalto caliente (no más que los días laborados) y feriados no laborados de la semana
+    dias_altura: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
+    dias_asfalto: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
+    feriados: Decimal = Field(default=Decimal('0'), ge=0, le=2, max_digits=3, decimal_places=1)
+
+    @model_validator(mode='after')
+    def dentro_de_los_dias(self):
+        if self.dias_altura > self.dias or self.dias_asfalto > self.dias:
+            raise ValueError('los días con altura o asfalto no pasan de los días laborados')
+        return self
 
 
 class Tareos(Estricto):
@@ -180,8 +198,8 @@ def guardar_tareo(d: Tareos, obra_id: str = Path(pattern=UUID_RE), semana: date 
         return list(repo.tareo(conn, obra_id, semana.isoformat()).values())
 
 
-CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0')}
-TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
+CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0'), 'dias_altura': Decimal('0'), 'dias_asfalto': Decimal('0'), 'feriados': Decimal('0')}
+TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'movilidad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
            'vacaciones', 'gratificacion', 'bonificacion')
 
 
@@ -241,8 +259,8 @@ def cerrar(d: Cierre, token: str = Depends(token_actual)):
         publicadas = [{'cc': o['centro_costo'], 'anexo': x['trabajador_id'], 'remuneracion': f(x['afecta']), 'movilidad': f(x['movilidad']), 'essalud': f(x['essalud']),
                        'capacitacion': f(x['capacitacion']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']), 'cts': f(x['cts']),
                        'vacaciones': f(x['vacaciones']), 'neto': f(x['neto']), 'onp': f(x['onp']), 'afp': f(x['afp']), 'conafovicer': f(x['conafovicer']),
-                       'quinta': f(x['renta5']),
-                       'destino': f(x['afecta'] + x['movilidad'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['bonificacion'] + x['cts']
+                       'quinta': f(x['renta5']), 'asfalto': f(x['asfalto']),
+                       'destino': f(x['afecta'] + x['movilidad'] + x['asfalto'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['bonificacion'] + x['cts']
                                     + x['vacaciones']) if destino else '0'}
                       for x in lineas]
         carteras = [{'lado': 'pagar', 'clase': 'remuneracion', 'tercero_id': x['trabajador_id'], 'comprobante': f"Obra {o['codigo']} {d.semana}", 'fecha': hasta,

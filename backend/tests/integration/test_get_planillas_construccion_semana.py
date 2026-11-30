@@ -17,7 +17,7 @@ def test_muestra_la_semana_cerrada_con_sus_obreros(cliente, url_admin_bd):
         {'contrato_id': k, 'numero_documento': '45678902', 'nombre': 'Pedro Quispe', 'categoria': 'peon', 'pension': 'ONP', 'afp_nombre': None, 'dias': '3.0', 'jornal': '62.80',
          'basico': '188.40', 'dominical': '31.40', 'buc': '56.52', 'horas_extra': '0.00', 'movilidad': '25.80', 'afecta': '276.32', 'onp': '35.92', 'afp': '0.00',
          'conafovicer': '4.40', 'neto': '261.80', 'essalud': '24.87', 'capacitacion': '0.85', 'cts': '28.26', 'vacaciones': '18.84', 'gratificacion': '48.84',
-         'bonificacion': '4.40', 'renta5': '0.00'}]})
+         'bonificacion': '4.40', 'renta5': '0.00', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00'}]})
 
 
 def test_semana_de_otra_empresa_responde_404(cliente, url_admin_bd):

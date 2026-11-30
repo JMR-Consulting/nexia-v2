@@ -145,6 +145,8 @@ CUENTAS_PLANILLA = [
     ('622101', 'Otras remuneraciones - Bonificación especial por trabajo agrario (BETA)', 'deudora', None, True),
     # D-139: indemnización por despido arbitrario y por vacaciones no gozadas
     ('622901', 'Otras remuneraciones - indemnizaciones laborales', 'deudora', None, True),
+    # D-142: crédito EPS por pagar a la entidad prestadora de salud
+    ('469904', 'Otras cuentas por pagar diversas - entidades prestadoras de salud (EPS)', 'acreedora', None, False),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {

@@ -82,11 +82,12 @@ def _semanal(s: dict, x: dict) -> tuple:
     datos = [('Trabajador', x['nombre']), ('Documento', x['numero_documento']), ('Categoría', CATEGORIA[x['categoria']]), ('Obra', s['obra']),
              ('Sistema de pensiones', x['afp_nombre'] or 'ONP'), ('Días laborados', f"{x['dias']:g}")]
     ingresos = [('Jornal básico', x['basico']), ('Dominical', x['dominical']), ('BUC', x['buc']), ('Horas extra', x['horas_extra']),
-                ('Movilidad (no remunerativa)', x['movilidad'])]
+                ('Bonificación por altura', x.get('altura', 0)), ('Alta especialización (BAE)', x.get('bae', 0)), ('Feriados no laborados', x.get('feriados', 0)),
+                ('Movilidad (no remunerativa)', x['movilidad']), ('Asfalto caliente (no remun.)', x.get('asfalto', 0))]
     descuentos = [('ONP', x['onp']), ('AFP', x['afp']), ('Conafovicer', x['conafovicer']), ('Renta de 5.ª categoría', x.get('renta5', 0))]
     aportes = [('EsSalud', x['essalud'])]
     rotulo = f"Semana del {s['semana'].strftime('%d/%m/%Y')} al {s['hasta'].strftime('%d/%m/%Y')} · {s['registro']}"
-    return rotulo, datos, ingresos, descuentos, aportes, Decimal(x['afecta']) + Decimal(x['movilidad']), x['neto']
+    return rotulo, datos, ingresos, descuentos, aportes, Decimal(x['afecta']) + Decimal(x['movilidad']) + Decimal(x.get('asfalto', 0)), x['neto']
 
 
 def _documento(titulo: str, partes: list[tuple], empresa: dict) -> bytes:

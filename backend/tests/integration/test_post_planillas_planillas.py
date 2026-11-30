@@ -15,7 +15,7 @@ def test_cierra_la_planilla_del_mes_con_su_asiento_por_centro_y_trabajador(clien
     x = r.json()
     assert (r.status_code, {k: v for k, v in x.items() if k != 'lineas'}) == (201, {'id': x['id'], 'registro': 'PLA-1', 'periodo': '2026-11', 'fecha': '2026-11-30',
         'asiento_id': x['asiento_id'], 'totales': {'afecta': '5677.65', 'onp': '390.00', 'afp_aporte': '267.77', 'afp_prima': '36.68', 'afp_comision': '39.36',
-        'renta5': '0.00', 'adelantos': '300.00', 'destajo': '0.00', 'defectos': '0.00', 'a_cuenta': '0.00', 'por_retener': '0.00', 'beta': '0.00', 'grati_pagada': '0.00', 'cts_pagada': '0.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58', 'vacaciones_gozadas': '0.00'}})
+        'renta5': '0.00', 'adelantos': '300.00', 'destajo': '0.00', 'defectos': '0.00', 'a_cuenta': '0.00', 'por_retener': '0.00', 'beta': '0.00', 'grati_pagada': '0.00', 'cts_pagada': '0.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58', 'vacaciones_gozadas': '0.00', 'credito_eps': '0.00'}})
     assert x['lineas'] == previa['lineas']
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '3000.00', '0.00', 'ADM'), ('621101', '2677.65', '0.00', 'PRO'), ('627101', '270.00', '0.00', 'ADM'),
         ('627101', '240.99', '0.00', 'PRO'), ('621401', '545.00', '0.00', 'ADM'), ('621401', '476.52', '0.00', 'PRO'), ('629101', '291.67', '0.00', 'ADM'),
@@ -40,6 +40,18 @@ def test_las_vacaciones_gozadas_se_cargan_a_la_provision(cliente, url_admin_bd):
     assert [y for y in lineas_asiento(url_admin_bd, x['asiento_id']) if y[0] in ('621101', '621501', '411501')] == [
         ('621101', '1500.00', '0.00', 'ADM'), ('621501', '250.00', '0.00', 'ADM'), ('411501', '0.00', '250.00', None), ('411501', '1500.00', '0.00', None)]
     assert ejecutar(url_admin_bd, 'SELECT vacaciones_gozadas::text FROM pla_planilla_linea WHERE empresa_id = %s AND contrato_id = %s', (e['id'], k)) == [('1500.00',)]
+
+
+def test_con_eps_el_credito_pasa_del_aporte_a_essalud_a_la_eps(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.contrato(url_admin_bd, e, '43456789', 'Rosa Mamani', '3000.00', salud='eps')
+    t = token(cliente, e['admin'])
+    x = cliente.post('/api/planillas/planillas', headers=cabecera(t), json={'periodo': '2026-11'}).json()
+    # EsSalud 270.00: el 25 % (67.50) es crédito que se paga a la EPS; la bonificación de la gratificación provisionada va al 6.75 %
+    assert (x['lineas'][0]['credito_eps'], x['lineas'][0]['bonificacion']) == ('67.50', '33.75')
+    assert [y for y in lineas_asiento(url_admin_bd, x['asiento_id']) if y[0] in ('403101', '469904')] == [
+        ('403101', '0.00', '270.00', None), ('403101', '67.50', '0.00', None), ('469904', '0.00', '67.50', None)]
 
 
 def test_el_centro_con_cuenta_de_destino_lleva_su_destino(cliente, url_admin_bd):
@@ -120,7 +132,7 @@ def test_el_destajo_del_mes_es_remuneracion_y_lo_que_falta_retener_pasa_a_la_pla
         'centro_costo': 'ADM', 'pension': 'ONP', 'afp': None, 'dias': '30.00', 'basica': '14.70', 'asignacion': '0.00', 'horas_extra': '0.00', 'otros_ingresos': '0.00',
         'faltas': '0.00', 'afecta': '14.70', 'onp': '1.91', 'afp_aporte': '0.00', 'afp_prima': '0.00', 'afp_comision': '0.00', 'renta5': '0.00', 'adelantos': '0.00',
         'destajo': '14.70', 'defectos': '1.90', 'a_cuenta': '12.80', 'por_retener': '1.91', 'beta': '0.00', 'grati_pagada': '0.00', 'cts_pagada': '0.00', 'neto': '0.00', 'essalud': '110.70', 'sis': '0.00', 'gratificacion': '2.45',
-        'bonificacion': '0.22', 'cts': '1.43', 'vacaciones': '1.23', 'vacaciones_gozadas': '0.00'}])
+        'bonificacion': '0.22', 'cts': '1.43', 'vacaciones': '1.23', 'vacaciones_gozadas': '0.00', 'credito_eps': '0.00'}])
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, t.nombre FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
                                      LEFT JOIN tercero t ON t.id = l.anexo_id WHERE l.asiento_id = %s AND c.codigo IN ('141201', '759901', '411101') ORDER BY l.orden""",
                     (x['asiento_id'],)) == [('141201', '0.00', '12.80', 'Ana'), ('759901', '0.00', '1.90', None), ('141201', '1.91', '0.00', 'Ana')]
@@ -162,7 +174,7 @@ def test_planilla_agraria_con_gratificacion_y_cts_prorrateadas_beta_y_essalud_ag
         'centro_costo': 'ADM', 'pension': 'ONP', 'afp': None, 'dias': '30.00', 'basica': '1300.00', 'asignacion': '0.00', 'horas_extra': '0.00', 'otros_ingresos': '0.00',
         'faltas': '0.00', 'afecta': '1516.58', 'onp': '197.16', 'afp_aporte': '0.00', 'afp_prima': '0.00', 'afp_comision': '0.00', 'renta5': '0.00', 'adelantos': '0.00',
         'destajo': '0.00', 'defectos': '0.00', 'a_cuenta': '0.00', 'por_retener': '0.00', 'beta': '369.00', 'grati_pagada': '216.58', 'cts_pagada': '126.36',
-        'neto': '1814.78', 'essalud': '91.00', 'sis': '0.00', 'gratificacion': '0.00', 'bonificacion': '0.00', 'cts': '0.00', 'vacaciones': '108.33', 'vacaciones_gozadas': '0.00'}])
+        'neto': '1814.78', 'essalud': '91.00', 'sis': '0.00', 'gratificacion': '0.00', 'bonificacion': '0.00', 'cts': '0.00', 'vacaciones': '108.33', 'vacaciones_gozadas': '0.00', 'credito_eps': '0.00'}])
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
                                      WHERE l.asiento_id = %s AND c.codigo IN ('621101', '621401', '629101', '622101', '411101', '403101') ORDER BY l.orden""",
                     (x['asiento_id'],)) == [('621101', '1300.00', '0.00'), ('411101', '0.00', '1814.78'), ('403101', '0.00', '91.00'), ('621401', '216.58', '0.00'),

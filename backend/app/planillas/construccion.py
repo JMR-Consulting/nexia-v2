@@ -1,5 +1,6 @@
 """Planilla semanal de construcción civil (D-133, D-141): cálculo por obrero, sin base de datos.
-t: tabla de su categoría (jornal, BUC, movilidad); x: tasas del régimen; d: tareo (días, horas_1, horas_2); p: parámetros de
+t: tabla de su categoría (jornal, BUC, movilidad); x: tasas del régimen; d: tareo (días, horas_1, horas_2, días con altura y con asfalto
+caliente, feriados no laborados); p: parámetros de
 Planillas (ONP, aporte AFP, EsSalud); k: contrato (pensión y comisión); afp: tasas de su AFP."""
 from decimal import Decimal
 
@@ -17,7 +18,13 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
     hora = jornal / 8
     horas_extra = r2(Decimal(d['horas_1']) * hora * (1 + x['extra_1']) + Decimal(d['horas_2']) * hora * (1 + x['extra_2']))
     movilidad = r2(t['movilidad'] * dias)                                  # condición de trabajo: no es remuneración
-    afecta = basico + dominical + buc + horas_extra
+    # D-142 (tabla CAPECO-FTCCP 2026): altura 8 % del jornal por día con riesgo de caída libre; BAE por especialidad del operario sobre
+    # el jornal de los días laborados; jornal de los feriados no laborados; asfalto caliente por día, condición de trabajo
+    altura = r2(jornal * Decimal(d.get('dias_altura', 0)) * x.get('altura', CERO))
+    bae = r2(jornal * dias * x.get(f"bae_{k['especialidad']}", CERO)) if k.get('especialidad') else CERO
+    feriados = r2(jornal * Decimal(d.get('feriados', 0)))
+    asfalto = r2(x.get('asfalto', CERO) * Decimal(d.get('dias_asfalto', 0)))
+    afecta = basico + dominical + buc + horas_extra + altura + bae + feriados
     onp = r2(afecta * p['onp']) if k['pension'] == 'ONP' else CERO
     aporte = prima = comision = CERO
     if k['pension'] == 'AFP':
@@ -38,6 +45,7 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
         renta5 = max(CERO, retencion_5ta(quinta['mes'], proyectada, p['uit'], quinta['retenido']) - quinta['retenido_mes'])
     return {'dias': dias, 'jornal': jornal, 'basico': basico, 'dominical': dominical, 'buc': buc, 'horas_extra': horas_extra, 'movilidad': movilidad,
             'afecta': afecta, 'onp': onp, 'afp': aporte + prima + comision, 'conafovicer': conafovicer,
-            'renta5': renta5, 'neto': afecta + movilidad - onp - aporte - prima - comision - conafovicer - renta5,
+            'altura': altura, 'bae': bae, 'feriados': feriados, 'asfalto': asfalto,
+            'renta5': renta5, 'neto': afecta + movilidad + asfalto - onp - aporte - prima - comision - conafovicer - renta5,
             'essalud': r2(afecta * p['essalud']), 'capacitacion': r2(basico * x['capacitacion']), 'cts': r2(basico * x['cts']),
             'vacaciones': r2(basico * x['vacaciones']), 'gratificacion': gratificacion, 'bonificacion': bonificacion}

@@ -14,7 +14,7 @@ def test_operario_onp_semana_completa_con_horas_extra():
     assert x == {'dias': D('6'), 'jornal': D('89.30'), 'basico': D('535.80'), 'dominical': D('89.30'), 'buc': D('171.46'), 'horas_extra': D('58.05'),
                  'movilidad': D('51.60'), 'afecta': D('854.61'), 'onp': D('111.10'), 'afp': D('0.00'), 'conafovicer': D('12.50'), 'renta5': D('0.00'),
                  'neto': D('782.61'), 'essalud': D('76.91'), 'capacitacion': D('2.41'), 'cts': D('80.37'), 'vacaciones': D('53.58'), 'gratificacion': D('138.90'),
-                 'bonificacion': D('12.50')}
+                 'bonificacion': D('12.50'), 'altura': D('0.00'), 'bae': D('0.00'), 'feriados': D('0.00'), 'asfalto': D('0.00')}
 
 
 def test_peon_afp_con_dias_parciales():
@@ -34,3 +34,14 @@ def test_renta_de_quinta_del_mes_se_retiene_en_sus_semanas():
     # segunda semana del mes: la retención del mes sube con lo percibido en él (59.77) y se retiene lo que falta
     q = {**q, 'en_el_mes': D('854.61'), 'retenido_mes': D('54.07')}
     assert construccion.linea(TABLA, TASAS, d, P, k, None, q)['renta5'] == D('5.70')
+
+
+def test_altura_bae_feriado_y_asfalto_caliente():
+    x = construccion.linea({**TABLA}, {**TASAS, 'altura': D('0.08'), 'asfalto': D('4.50'), 'bae_soldador_6g': D('0.25')},
+                           {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0'), 'dias_altura': D('2'), 'dias_asfalto': D('3'), 'feriados': D('1')}, P,
+                           {'pension': 'ONP', 'comision': None, 'especialidad': 'soldador_6g'}, None)
+    # altura 8 % de 2 jornales; BAE del soldador 6G 25 % de los 6 jornales; un feriado no laborado; asfalto 4.50 x 3 días, no remunerativo
+    assert (x['altura'], x['bae'], x['feriados'], x['asfalto'], x['afecta'], x['onp'], x['neto']) == (
+        D('14.29'), D('133.95'), D('89.30'), D('13.50'), D('1034.10'), D('134.43'), D('952.27'))
+    # las provisiones siguen sobre el básico (CTS y vacaciones) y el básico con el dominical (gratificación)
+    assert (x['cts'], x['vacaciones'], x['gratificacion']) == (D('80.37'), D('53.58'), D('138.90'))
