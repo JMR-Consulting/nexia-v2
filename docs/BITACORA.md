@@ -647,3 +647,18 @@
   - No se corre la demo en paralelo con la suite.
 - Sigue: C.2, producción del pedido en planta propia o en un tercero.
   - Enlaza el pedido aceptado con las órdenes de Confección (o del taller tercero) por evento, sin leer sus tablas.
+
+## 2026-11-30 · Control tributario T.1: expediente de sustento y paquete para SUNAT (D-146)
+
+- Hecho:
+  - Índice de comprobantes de Contabilidad armado con los eventos, con carga inicial de los ya registrados.
+  - Sustentos por comprobante (PDF, imagen, XML, .eml, .msg) con huella; un archivo ampara varios comprobantes.
+  - Búsqueda por número de comprobante, RUC, razón social o número de OC o guía; sustento exigido y faltantes.
+  - Paquete ZIP por periodo o por lista de SUNAT, con INDICE.xlsx.
+  - Migración 0042 (DDL v0.50). Pantalla Contabilidad › Expediente tributario, revisada con capturas en la base demo.
+  - Contrato de alcance del control tributario v0.1 en fase-6.
+- Backend 1082 de 1082.
+- Pendiente con Pablo:
+  - P-83: la factura de servicio no lleva guía del remitente; hoy la marca como faltante.
+  - P-84: modelos de requerimiento y controles a priorizar.
+- Sigue: Comercial y exportación C.2.

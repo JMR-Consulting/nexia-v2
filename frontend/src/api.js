@@ -46,10 +46,12 @@ export async function subir(ruta, campos, archivo) {
 }
 
 // D-099: descarga de un reporte exportado (Excel o PDF) con la sesión vigente
-export async function descargar(ruta, params) {
+// con `cuerpo`, la descarga se pide por POST con JSON (D-146: paquete del expediente)
+export async function descargar(ruta, params, cuerpo) {
   const url = new URL('/api' + ruta, window.location.origin)
   Object.entries(params || {}).forEach(([k, v]) => v !== undefined && v !== '' && url.searchParams.set(k, v))
-  const r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const auth = token ? { Authorization: `Bearer ${token}` } : {}
+  const r = await fetch(url, cuerpo ? { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : { headers: auth })
   if (!r.ok) throw new ErrorApi(r.status, await r.json().catch(() => null))
   const cd = r.headers.get('Content-Disposition') || ''
   const utf = /filename\*=UTF-8''([^;]+)/.exec(cd)?.[1]

@@ -24,7 +24,7 @@ ROLES = {
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
-                 'confeccion.planilla.cerrar', 'comercial.pedido.registrar'],
+                 'confeccion.planilla.cerrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar'],
     # D-118: taller. Jefe de taller: órdenes, recepciones, tramos, devoluciones y producción. Digitador: solo producción.
     'jefe_taller': ['confeccion.orden.registrar', 'confeccion.produccion.registrar'],
     'digitador': ['confeccion.produccion.registrar'],
@@ -243,6 +243,8 @@ TIPOS_ALMACEN = ('SII', 'VS')
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
 TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC', 'COC', 'RHD', 'ADC')   # D-130: recibo por honorarios del destajo y adelanto
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
+SUSTENTO_EXIGIDO = (('compra', '01', 'orden_compra'), ('compra', '01', 'guia_remitente'), ('compra', '01', 'constancia_pago'), ('compra', '02', 'conformidad'),
+                    ('venta', '01', 'orden_compra'), ('venta', '01', 'guia_remitente'))
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
 
@@ -314,9 +316,15 @@ def completar(conn, e):
                    ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar'),
                    ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar'),
                    ('contador', 'planillas.planilla.cerrar'), ('contador', 'planillas.trabajador.administrar'),
-                   ('administrador', 'comercial.pedido.registrar'), ('contador', 'comercial.pedido.registrar')):
+                   ('administrador', 'comercial.pedido.registrar'), ('contador', 'comercial.pedido.registrar'),
+                   ('contador', 'contabilidad.expediente.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
+    # D-146: sustento que se espera en el expediente de cada tipo de comprobante (editable; por validar, P-83)
+    k.execute("SELECT 1 FROM ctb_sustento_exigido WHERE empresa_id = %s LIMIT 1", (e,))
+    if not k.fetchone():                                               # una vez: si la empresa lo cambió, no se repone
+        for lado, tipo, clase in SUSTENTO_EXIGIDO:
+            k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
     for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED')] + list(TIPOS_COSTEO):
