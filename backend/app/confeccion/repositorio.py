@@ -1062,3 +1062,37 @@ def tallas_orden(conn: Connection, orden_id: str) -> list[str]:
     return [r['talla'] for r in filas(conn, """SELECT l.talla FROM conf_orden_linea l JOIN conf_orden o ON o.empresa_id = l.empresa_id AND o.documento_id = l.documento_id
                                                 JOIN conf_modelo m ON m.empresa_id = o.empresa_id AND m.id = o.modelo_id
                                                 WHERE l.documento_id = CAST(:o AS uuid) GROUP BY l.talla, m.tallas ORDER BY array_position(m.tallas, l.talla)""", o=orden_id)]
+
+
+# ---- D-147: requerimientos de producción que llegan de Comercial ----
+REQUERIMIENTO = """SELECT r.id::text AS id, r.pedido, r.po, c.nombre AS cliente, r.estilo, r.descripcion, r.destino, t.numero_documento AS ruc_taller,
+                          t.nombre AS taller, r.servicio, r.precio_servicio, r.entrega::text AS entrega, r.lineas,
+                          (SELECT sum((x ->> 'cantidad')::int) FROM jsonb_array_elements(r.lineas) x)::int AS prendas, r.estado,
+                          d.serie || '-' || d.numero AS orden, r.orden_id::text AS orden_id
+                   FROM conf_requerimiento r JOIN tercero c ON c.empresa_id = r.empresa_id AND c.id = r.cliente_id
+                   LEFT JOIN tercero t ON t.empresa_id = r.empresa_id AND t.id = r.tercero_id
+                   LEFT JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.orden_id"""
+
+
+def requerimientos(conn: Connection, estado: str | None) -> list[dict]:
+    return filas(conn, REQUERIMIENTO + ' WHERE (CAST(:e AS text) IS NULL OR r.estado = :e) ORDER BY r.entrega, r.pedido, r.estilo', e=estado)
+
+
+def requerimiento(conn: Connection, i: str) -> dict | None:
+    r = fila(conn, REQUERIMIENTO + ' WHERE r.id = CAST(:i AS uuid)', i=i)
+    if r:
+        r.update(fila(conn, """SELECT pedido_id::text AS pedido_id, cliente_id::text AS cliente_id, tercero_id::text AS tercero_id
+                               FROM conf_requerimiento WHERE id = CAST(:i AS uuid)""", i=i))
+    return r
+
+
+def atender(conn: Connection, i: str, orden_id: str) -> None:
+    valor(conn, "UPDATE conf_requerimiento SET estado = 'atendido', orden_id = CAST(:o AS uuid) WHERE id = CAST(:i AS uuid) RETURNING id", i=i, o=orden_id)
+
+
+def requerimiento_de_orden(conn: Connection, orden_id: str) -> dict | None:
+    return fila(conn, "SELECT pedido_id::text AS pedido_id, estilo FROM conf_requerimiento WHERE orden_id = CAST(:o AS uuid)", o=orden_id)
+
+
+def registro_orden(conn: Connection, orden_id: str) -> str:
+    return valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=orden_id)

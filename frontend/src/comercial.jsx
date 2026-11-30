@@ -71,6 +71,46 @@ function Formulario({ inicial, revision, alGuardar, alCancelar }) {
   )
 }
 
+const DESTINO = { planta: 'Planta propia', tercero: 'Taller tercero' }
+const PROD = { solicitada: 'Solicitada', en_proceso: 'En proceso', despachada: 'Despachada' }
+
+function EnviarProduccion({ p, alGuardar, alCancelar }) {
+  const estilos = [...new Set(p.lineas.map((x) => x.estilo))]
+  const [fecha, setFecha] = useState(hoyLocal())
+  const [a, setA] = useState(estilos.map((estilo) => ({ estilo, destino: 'planta', ruc_taller: '', servicio: 'Confección completa', precio: '', entrega: p.embarque })))
+  const [err, setErr] = useState(null)
+  const cambiar = (i, k, v) => setA(a.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const enviar = async () => {
+    setErr(null)
+    const asignaciones = a.map((x) => (x.destino === 'planta' ? { estilo: x.estilo, destino: 'planta', entrega: x.entrega }
+      : { estilo: x.estilo, destino: 'tercero', ruc_taller: x.ruc_taller, servicio: x.servicio, precio: String(x.precio), entrega: x.entrega }))
+    try { await api(`/comercial/pedidos/${p.id}/produccion`, { metodo: 'POST', cuerpo: { fecha, asignaciones } }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3>Enviar a producción: cada estilo a planta propia o a un taller tercero</h3>
+      <Error error={err} />
+      <label style={{ maxWidth: 220 }}>Fecha de la orden<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+      <div className="tabla"><table>
+        <thead><tr><th>Estilo</th><th className="n">Prendas</th><th>Destino</th><th>RUC del taller</th><th>Servicio</th><th className="n">S/ por prenda</th><th>Entrega</th></tr></thead>
+        <tbody>{a.map((x, i) => (
+          <tr key={x.estilo}>
+            <td><b>{x.estilo}</b></td>
+            <td className="n">{p.lineas.filter((l) => l.estilo === x.estilo).reduce((s, l) => s + l.cantidad, 0).toLocaleString('es-PE')}</td>
+            <td><select value={x.destino} onChange={(e) => cambiar(i, 'destino', e.target.value)}><option value="planta">Planta propia</option><option value="tercero">Taller tercero</option></select></td>
+            {x.destino === 'tercero' ? <>
+              <td><input style={{ width: 120 }} maxLength="11" value={x.ruc_taller} onChange={(e) => cambiar(i, 'ruc_taller', e.target.value)} /></td>
+              <td><input style={{ width: 180 }} maxLength="80" value={x.servicio} onChange={(e) => cambiar(i, 'servicio', e.target.value)} /></td>
+              <td className="n"><input style={{ width: 90 }} type="number" min="0" step="0.0001" value={x.precio} onChange={(e) => cambiar(i, 'precio', e.target.value)} /></td>
+            </> : <td colSpan="3" style={{ color: 'var(--texto-suave)' }}>La orden se abre en el taller propio</td>}
+            <td><input type="date" value={x.entrega} max={p.embarque} onChange={(e) => cambiar(i, 'entrega', e.target.value)} /></td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="fila"><button onClick={enviar}>Enviar a producción</button><button className="secundario" onClick={alCancelar}>Cancelar</button></div>
+    </div>
+  )
+}
+
 function Detalle({ id, alCambiar }) {
   const d = useDatos(`/comercial/pedidos/${id}`, null, [id])
   const [modo, setModo] = useState(null)
@@ -83,6 +123,7 @@ function Detalle({ id, alCambiar }) {
   }
   const aceptar = () => { const f = window.prompt('Fecha de aceptación del pedido (AAAA-MM-DD)', hoyLocal()); if (f) accion('aceptacion', { fecha: f }) }
   const anular = () => { const m = window.prompt('Motivo de la anulación'); if (m) accion('anulacion', { motivo: m }) }
+  if (modo === 'producir') return <EnviarProduccion p={p} alCancelar={() => setModo(null)} alGuardar={() => { setModo(null); d.cargar(); alCambiar() }} />
   if (modo === 'revisar') {
     const inicial = { ...p, puerto: p.puerto || '', condiciones: p.condiciones || '', motivo: '',
       lineas: p.lineas.map(({ estilo, descripcion, color, talla, cantidad, precio }) => ({ estilo, descripcion, color, talla, cantidad, precio })) }
@@ -102,11 +143,20 @@ function Detalle({ id, alCambiar }) {
       {p.motivo_anulacion && <div className="error">Anulado: {p.motivo_anulacion}</div>}
       <div className="fila">
         {p.estado === 'negociacion' && <><button onClick={() => setModo('revisar')}>Revisar (negociación)</button><button onClick={aceptar}>Aceptar pedido</button></>}
+        {p.estado === 'aceptado' && <button onClick={() => setModo('producir')}>Enviar a producción</button>}
         {['negociacion', 'aceptado'].includes(p.estado) && <button className="secundario" onClick={anular}>Anular</button>}
       </div>
       <Tabla filas={p.lineas} columnas={[{ campo: 'linea', titulo: '#' }, { campo: 'estilo', titulo: 'Estilo' }, { campo: 'descripcion', titulo: 'Descripción' },
         { campo: 'color', titulo: 'Color' }, { campo: 'talla', titulo: 'Talla' }, { campo: 'cantidad', titulo: 'Cantidad', num: true, ver: (x) => x.cantidad.toLocaleString('es-PE') },
         { campo: 'precio', titulo: 'Precio', num: true }, { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles(x.importe) }]} />
+      {p.produccion.length > 0 && <>
+        <h3>Producción del pedido</h3>
+        <Tabla filas={p.produccion} columnas={[{ campo: 'estilo', titulo: 'Estilo', ver: (x) => <b>{x.estilo}</b> }, { campo: 'destino', titulo: 'Destino', ver: (x) => DESTINO[x.destino] },
+          { campo: 'taller', titulo: 'Taller', ver: (x) => (x.taller ? `${x.taller} · ${x.servicio} · S/ ${x.precio}` : '') }, { campo: 'solicitado', titulo: 'Solicitado' },
+          { campo: 'entrega', titulo: 'Entrega' }, { campo: 'orden', titulo: 'Orden del taller' },
+          { campo: 'prendas', titulo: 'Avance', num: true, ver: (x) => `${x.despachadas.toLocaleString('es-PE')} de ${x.prendas.toLocaleString('es-PE')}` },
+          { campo: 'estado', titulo: 'Estado', ver: (x) => <span className={`etiqueta ${x.estado}`}>{PROD[x.estado]}</span> }]} />
+      </>}
       {p.revisiones.length > 0 && <>
         <h3>Historial de la negociación</h3>
         <Tabla filas={p.revisiones} columnas={[{ campo: 'revision', titulo: 'Revisión' }, { campo: 'registrado', titulo: 'Fecha', ver: (x) => x.registrado.slice(0, 16) },

@@ -155,6 +155,7 @@ tr.clic { cursor: pointer; } tr.clic:hover td { background: var(--azul-suave); }
 table.matriz { box-shadow: none; }
 table.matriz input { padding: 6px 8px; }
 .etiqueta.registrada { background: var(--azul-suave); color: var(--marino-2); }
+.etiqueta.solicitada { background: var(--azul-suave); color: var(--marino); }
 .etiqueta.en_proceso { background: var(--oro-suave); color: #8a6700; }
 .etiqueta.despachada { background: var(--verde-suave); color: var(--verde); }
 .etiqueta.recibida { background: var(--azul-suave); color: var(--marino-2); }

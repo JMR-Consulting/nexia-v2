@@ -1,6 +1,9 @@
 """Confección como suscriptor de eventos (D-013): lo que la planilla mensual no pudo retener al trabajador a destajo se le
 descuenta en la siguiente planilla de destajo (D-130), por su DNI; y la factura de un servicio que Compras carga a una orden
-de servicio queda para controlarla contra las prendas que devolvió el taller (D-135). Sin leer tablas de otros módulos."""
+de servicio queda para controlarla contra las prendas que devolvió el taller (D-135); y lo que Comercial pide producir de un pedido
+llega como requerimiento (D-147). Sin leer tablas de otros módulos."""
+import json
+
 from sqlalchemy.engine import Connection
 
 from app.db import fila, valor
@@ -33,5 +36,16 @@ def consumir(conn: Connection, evento_id: str, tipo: str) -> dict:
                   d=e['documento'], l=c['linea'], o=orden, t=e['cartera']['tercero_id'], c=e['cartera']['comprobante'], f=e['cartera']['fecha'],
                   q=c.get('cantidad', '0'), i=c['importe'])
             servicios += 1
+    requerimiento = None
+    if tipo == 'comercial.produccion':                                    # D-147: lo que Comercial pide producir, por estilo del pedido
+        x = fila(conn, "SELECT datos -> 'produccion' AS p FROM evento WHERE id = CAST(:e AS uuid)", e=evento_id)['p']
+        requerimiento = valor(conn, """INSERT INTO conf_requerimiento (empresa_id, evento_id, pedido_id, pedido, po, cliente_id, estilo, descripcion, destino,
+                                                                    tercero_id, servicio, precio_servicio, entrega, lineas)
+                                       VALUES (app_empresa_id(), CAST(:e AS uuid), CAST(:pedido_id AS uuid), :pedido, :po, CAST(:cliente_id AS uuid), :estilo,
+                                               :descripcion, :destino, CAST(:tercero_id AS uuid), :servicio, CAST(:precio_servicio AS numeric),
+                                               CAST(:entrega AS date), CAST(:lineas AS jsonb))
+                                       ON CONFLICT DO NOTHING RETURNING id::text""",
+                              e=evento_id, **{**{k: x.get(k) for k in ('pedido_id', 'pedido', 'po', 'cliente_id', 'estilo', 'descripcion', 'destino', 'tercero_id',
+                                                                          'servicio', 'precio_servicio', 'entrega')}, 'lineas': json.dumps(x['lineas'])})
     valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'confeccion')", e=evento_id)
-    return {'sin_operario': faltan, 'servicios': servicios}
+    return {'sin_operario': faltan, 'servicios': servicios, 'requerimiento': requerimiento}

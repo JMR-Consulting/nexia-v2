@@ -662,3 +662,18 @@
   - P-83: la factura de servicio no lleva guía del remitente; hoy la marca como faltante.
   - P-84: modelos de requerimiento y controles a priorizar.
 - Sigue: Comercial y exportación C.2.
+
+## 2026-11-30 · Comercial y exportación C.2: producción del pedido en planta o tercero (D-147)
+
+- Actualización de la laptop de Pablo:
+  - La instalación de prueba en Windows pasó de la migración 0008 a la 0042.
+  - Se escribieron 188 archivos sin tocar .venv, .clave_cifrado ni la base nexia_demo.
+  - Se ensayó antes la actualización sobre una base creada con la versión antigua.
+  - El lanzador ofrece en una sola pregunta los módulos operativos que falten.
+- Hecho C.2:
+  - Envío a producción por estilo (planta o taller con RUC, servicio, precio y entrega).
+  - Evento a Confección, que lo recibe como requerimiento («Pedidos por producir») y lo convierte en orden, con su subcontrato si va a tercero.
+  - Eventos de vuelta (orden abierta y prendas despachadas) a «Producción del pedido».
+  - Migración 0043 (DDL v0.51). Capturas revisadas en la base demo.
+- Backend 1095 de 1095.
+- Sigue: C.3 embarque y packing list (con la estructura del contrato; las muestras reales de P-80 ajustarán campos).

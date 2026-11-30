@@ -304,18 +304,23 @@ def cotizar(d: Cotizacion, token: str = Depends(token_actual)):
 def crear_orden(d: OrdenNueva, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         repo.exigir_permiso_orden(conn)
-        p = _parametros(conn)
-        if not repo.cliente_existe(conn, d.cliente_id):
-            raise ErrorNegocio(404, 'NO_EXISTE', 'cliente inexistente')
-        m = _modelo_listo(conn, d.modelo_id)
-        fuera = sorted({x.talla for x in d.lineas} - set(m['tallas']))
-        if fuera:
-            raise ErrorNegocio(422, 'DATOS', f"la talla {fuera[0]} no es del modelo {m['codigo']} ({', '.join(m['tallas'])})")
-        cab = {'cliente_id': d.cliente_id, 'modelo_id': d.modelo_id, 'referencia': d.referencia, 'precio': d.precio,
-               'fecha_recepcion': d.fecha_recepcion.isoformat(), 'fecha_entrega': d.fecha_entrega.isoformat(), 'minutos_prenda': m['minutos'],
-               'destajo_prenda': m['tarifa'], 'costo_minuto': p['costo_minuto'], 'eficiencia': p['eficiencia'],
-               'costo_prenda': calculo.costo_prenda(m['minutos'], p['costo_minuto'], p['eficiencia']), 'sistema': d.sistema, 'nombre_objeto': f"{m['codigo']} · {m['nombre']}"[:200]}
-        return _detalle(conn, repo.crear_orden(conn, cab, [x.model_dump() for x in d.lineas]))
+        return _detalle(conn, _nueva_orden(conn, d))
+
+
+def _nueva_orden(conn, d: OrdenNueva) -> str:
+    """Valida contra los parámetros y el modelo y registra la orden; la usan el registro directo y el requerimiento de Comercial (D-147)."""
+    p = _parametros(conn)
+    if not repo.cliente_existe(conn, d.cliente_id):
+        raise ErrorNegocio(404, 'NO_EXISTE', 'cliente inexistente')
+    m = _modelo_listo(conn, d.modelo_id)
+    fuera = sorted({x.talla for x in d.lineas} - set(m['tallas']))
+    if fuera:
+        raise ErrorNegocio(422, 'DATOS', f"la talla {fuera[0]} no es del modelo {m['codigo']} ({', '.join(m['tallas'])})")
+    cab = {'cliente_id': d.cliente_id, 'modelo_id': d.modelo_id, 'referencia': d.referencia, 'precio': d.precio,
+           'fecha_recepcion': d.fecha_recepcion.isoformat(), 'fecha_entrega': d.fecha_entrega.isoformat(), 'minutos_prenda': m['minutos'],
+           'destajo_prenda': m['tarifa'], 'costo_minuto': p['costo_minuto'], 'eficiencia': p['eficiencia'],
+           'costo_prenda': calculo.costo_prenda(m['minutos'], p['costo_minuto'], p['eficiencia']), 'sistema': d.sistema, 'nombre_objeto': f"{m['codigo']} · {m['nombre']}"[:200]}
+    return repo.crear_orden(conn, cab, [x.model_dump() for x in d.lineas])
 
 
 def _detalle(conn, i: str) -> dict:
@@ -1319,6 +1324,10 @@ def registrar_salida(d: Salida, orden_id: str = Path(pattern=UUID_RE), token: st
         repo.crear_salida(conn, orden_id, {'guia': d.guia, 'emisor': d.emisor, 'fecha': d.fecha.isoformat(), 'recibe': d.recibe}, [x.model_dump() for x in d.lineas])
         if sum(saldo.values()) == sum(x.cantidad for x in d.lineas):
             repo.fijar_estado(conn, orden_id, 'despachada')
+        r = repo.requerimiento_de_orden(conn, orden_id)
+        if r:                                                              # D-147: Comercial sigue lo despachado de su pedido
+            despachadas = sum(x['despachadas'] for x in repo.saldo_salida(conn, orden_id))
+            eventos.publicar(conn, 'confeccion.pedido', orden_id, {'pedido': {**r, 'despachadas': despachadas}}, d.fecha.isoformat(), solo=('comercial',))
         return _entrega(conn, orden_id)
 
 
@@ -1671,3 +1680,38 @@ def borrar_archivo(orden_id: str = Path(pattern=UUID_RE), archivo_id: str = Path
         if repo.borrar_archivo(conn, orden_id, archivo_id) == 0:
             raise ErrorNegocio(404, 'NO_EXISTE', 'archivo inexistente')
     return Response(status_code=204)
+
+
+# ---- D-147: requerimientos de producción que Comercial envía por evento; se convierten en orden (y en servicio de taller si van a tercero) ----
+class OrdenDeRequerimiento(Estricto):
+    modelo_id: str = Field(pattern=UUID_RE)
+    precio: Decimal = Field(gt=0, max_digits=12, decimal_places=4)
+    fecha_recepcion: date
+    sistema: SISTEMA = 'linea'
+
+
+@router.get('/requerimientos')
+def listar_requerimientos(estado: Literal['pendiente', 'atendido'] | None = None, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        return repo.requerimientos(conn, estado)
+
+
+@router.post('/requerimientos/{requerimiento_id}/orden', status_code=201)
+def atender_requerimiento(d: OrdenDeRequerimiento, requerimiento_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Abre la orden del estilo pedido con su matriz de colores y tallas; si va a tercero, con el servicio del taller al precio pactado."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso_orden(conn)
+        r = _no_existe(repo.requerimiento(conn, requerimiento_id), 'requerimiento')
+        if r['estado'] != 'pendiente':
+            raise ErrorNegocio(409, 'ESTADO', f"el requerimiento ya está atendido con la orden {r['orden']}")
+        if d.fecha_recepcion > date.fromisoformat(r['entrega']):
+            raise ErrorNegocio(422, 'DATOS', f"la orden no puede empezar después de la entrega comprometida ({r['entrega']})")
+        orden = _nueva_orden(conn, OrdenNueva(cliente_id=r['cliente_id'], modelo_id=d.modelo_id, referencia=f"{r['po']} · {r['pedido']}"[:60], precio=d.precio,
+                                             fecha_recepcion=d.fecha_recepcion, fecha_entrega=date.fromisoformat(r['entrega']), sistema=d.sistema,
+                                             lineas=[LineaOrden(**x) for x in r['lineas']]))
+        if r['destino'] == 'tercero':
+            repo.crear_subcontrato(conn, orden, r['tercero_id'], r['servicio'], r['precio_servicio'])
+        repo.atender(conn, requerimiento_id, orden)
+        eventos.publicar(conn, 'confeccion.pedido', orden, {'pedido': {'pedido_id': r['pedido_id'], 'estilo': r['estilo'], 'orden': repo.registro_orden(conn, orden)}},
+                         d.fecha_recepcion.isoformat(), solo=('comercial',))
+        return {**repo.requerimiento(conn, requerimiento_id), 'detalle_orden': _detalle(conn, orden)}

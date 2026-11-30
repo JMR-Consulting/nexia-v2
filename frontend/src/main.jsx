@@ -3,7 +3,7 @@ import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
 import { ManoObraCif, OrdenDetalle, Ordenes } from './costos.jsx'
-import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad, PlanillaDestajo, PlanillaDetalle, RiesgoLaboral, TableroTaller } from './confeccion.jsx'
+import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad, PlanillaDestajo, PlanillaDetalle, RiesgoLaboral, TableroTaller, RequerimientosComercial } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
@@ -21,7 +21,7 @@ import './estilos.css'
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
-  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
+  { grupo: 'Taller', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['pedidos', 'Pedidos de clientes']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
@@ -119,6 +119,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'planilla-destajo': return <PlanillaDestajo ir={ir} />
     case 'riesgo-laboral': return <RiesgoLaboral />
     case 'tablero-taller': return <TableroTaller ir={ir} />
+    case 'pedidos-por-producir': return <RequerimientosComercial ir={ir} />
     case 'por-cobrar': return <Cartera key="cobrar" lado="cobrar" />
     case 'por-pagar': return <Cartera key="pagar" lado="pagar" />
     case 'caja-bancos': return <CajaBancos />

@@ -166,3 +166,71 @@ def anular(d: Anulacion, pedido_id: str = Path(pattern=UUID_RE), token: str = De
             raise ErrorNegocio(409, 'ESTADO', f"el pedido {p['registro']} está {p['estado']}: ya no se anula")
         repo.anular(conn, pedido_id, d.motivo)
         return repo.pedido(conn, pedido_id)
+
+
+# ---- C.2 (D-147): el pedido aceptado se produce en planta o en un taller tercero, por estilo ----
+class Asignacion(Estricto):
+    estilo: str = Field(min_length=1, max_length=40)
+    destino: Literal['planta', 'tercero']
+    ruc_taller: str | None = Field(default=None, pattern=r'^(10|15|17|20)[0-9]{9}$')
+    servicio: str | None = Field(default=None, min_length=3, max_length=80)
+    precio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=4)
+    entrega: date
+
+    @model_validator(mode='after')
+    def segun_destino(self):
+        self.estilo = self.estilo.upper()
+        datos_taller = (self.ruc_taller, self.servicio, self.precio)
+        if self.destino == 'tercero' and None in datos_taller:
+            raise ValueError('a tercero se indican el RUC del taller, el servicio y el precio por prenda')
+        if self.destino == 'planta' and any(x is not None for x in datos_taller):
+            raise ValueError('a planta no lleva taller, servicio ni precio')
+        return self
+
+
+class Produccion(Estricto):
+    fecha: date
+    asignaciones: list[Asignacion] = Field(min_length=1, max_length=100)
+
+
+@router.post('/pedidos/{pedido_id}/produccion')
+def producir(d: Produccion, pedido_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Cada estilo del pedido aceptado va a planta o a un taller con RUC. Confección lo recibe por evento como requerimiento (D-013)."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat())
+        p = _pedido(conn, pedido_id)
+        if p['estado'] != 'aceptado':
+            raise ErrorNegocio(409, 'ESTADO', f"el pedido {p['registro']} está {p['estado']}: a producción pasa el pedido aceptado")
+        if d.fecha < date.fromisoformat(p['aceptado']):
+            raise ErrorNegocio(422, 'DATOS', 'la orden de producción no puede ser anterior a la aceptación del pedido')
+        estilos = {}
+        for x in p['lineas']:
+            estilos.setdefault(x['estilo'], []).append(x)
+        pedidas = [a.estilo for a in d.asignaciones]
+        if sorted(pedidas) != sorted(estilos):
+            faltan, sobran = sorted(set(estilos) - set(pedidas)), sorted(set(pedidas) - set(estilos))
+            repetidos = sorted({e for e in pedidas if pedidas.count(e) > 1})
+            detalle = '; '.join(x for x in (f"sin asignar: {', '.join(faltan)}" if faltan else '', f"no son del pedido: {', '.join(sobran)}" if sobran else '',
+                                            f"repetidos: {', '.join(repetidos)}" if repetidos else '') if x)
+            raise ErrorNegocio(422, 'DATOS', f'cada estilo del pedido se asigna una vez ({detalle})')
+        for a in d.asignaciones:
+            if not d.fecha <= a.entrega <= date.fromisoformat(p['embarque']):
+                raise ErrorNegocio(422, 'DATOS', f"la entrega de {a.estilo} va entre la orden ({d.fecha}) y el embarque pactado ({p['embarque']})")
+        cliente = repo.cliente(conn, p['ruc'])
+        for a in d.asignaciones:
+            tercero = None
+            if a.destino == 'tercero':
+                tercero = repo.taller(conn, a.ruc_taller)
+                if tercero is None:
+                    raise ErrorNegocio(422, 'DATOS', f'el taller con RUC {a.ruc_taller} no está registrado en Terceros')
+            lineas = estilos[a.estilo]
+            prendas = sum(x['cantidad'] for x in lineas)
+            repo.asignar(conn, pedido_id, {'estilo': a.estilo, 'destino': a.destino, 'tercero_id': tercero, 'servicio': a.servicio, 'precio': a.precio,
+                                           'entrega': a.entrega.isoformat(), 'solicitado': d.fecha.isoformat(), 'prendas': prendas})
+            eventos.publicar(conn, 'comercial.produccion', pedido_id, {'produccion': {
+                'pedido_id': pedido_id, 'pedido': p['registro'], 'po': p['po_numero'], 'cliente_id': cliente['id'], 'estilo': a.estilo,
+                'descripcion': lineas[0]['descripcion'], 'destino': a.destino, 'tercero_id': tercero, 'servicio': a.servicio,
+                'precio_servicio': str(a.precio) if a.precio else None, 'entrega': a.entrega.isoformat(),
+                'lineas': [{'color': x['color'], 'talla': x['talla'], 'cantidad': x['cantidad']} for x in lineas]}}, d.fecha.isoformat(), solo=('confeccion',))
+        repo.en_produccion(conn, pedido_id)
+        return repo.pedido(conn, pedido_id)

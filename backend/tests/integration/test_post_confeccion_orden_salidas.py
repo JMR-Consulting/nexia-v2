@@ -1,6 +1,6 @@
 import uuid
 
-from tests.integration.utils import confeccion
+from tests.integration.utils import comercial, confeccion
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 
 
@@ -63,3 +63,22 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post(f'/api/confeccion/ordenes/{uuid.uuid4()}/salidas', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_despacho_de_una_orden_que_viene_de_un_pedido_avanza_el_pedido_en_comercial(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    x = comercial.orden_aprobada(cliente, url_admin_bd, e, t)
+    r = cliente.post(f"/api/confeccion/ordenes/{x['orden']['id']}/salidas", headers=cabecera(t), json={'guia': 'T001-10', 'emisor': 'taller', 'fecha': '2026-11-27',
+                     'lineas': [{'color': 'NEGRO', 'talla': 'S', 'cantidad': 24}]})
+    assert r.status_code == 201
+    # Comercial anotó lo despachado por evento (D-147); despachado todo lo pedido, el estilo queda despachado
+    assert ejecutar(url_admin_bd, "SELECT orden, despachadas, estado FROM com_pedido_produccion WHERE pedido_id = %s AND estilo = 'POLO-B01'",
+                    (x['pedido']['id'],)) == [('OSC-1', 24, 'en_proceso')]
+    # la orden de prueba solo tiene 74 prendas útiles: se iguala lo pedido para ver el cierre del estilo
+    ejecutar(url_admin_bd, "UPDATE com_pedido_produccion SET prendas = 74 WHERE pedido_id = %s AND estilo = 'POLO-B01' RETURNING 1", (x['pedido']['id'],))
+    cliente.post(f"/api/confeccion/ordenes/{x['orden']['id']}/salidas", headers=cabecera(t), json={'guia': 'T001-11', 'emisor': 'taller', 'fecha': '2026-11-28',
+                 'lineas': [{'color': 'NEGRO', 'talla': 'M', 'cantidad': 25}, {'color': 'BLANCO', 'talla': 'L', 'cantidad': 25}]})
+    r = cliente.get(f"/api/comercial/pedidos/{x['pedido']['id']}", headers=cabecera(t))
+    assert [(y['estilo'], y['orden'], y['despachadas'], y['estado']) for y in r.json()['produccion']] == [('CAM-22', None, 0, 'solicitada'),
+                                                                                                          ('POLO-B01', 'OSC-1', 74, 'despachada')]

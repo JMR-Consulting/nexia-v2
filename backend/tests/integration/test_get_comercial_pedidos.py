@@ -3,7 +3,7 @@ from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_
 
 
 def _fila(p: dict) -> dict:
-    return {k: v for k, v in p.items() if k not in ('lineas', 'revisiones')}
+    return {k: v for k, v in p.items() if k not in ('lineas', 'produccion', 'revisiones')}
 
 
 def test_lista_por_fecha_de_embarque_y_filtra_por_estado_y_cliente(cliente, url_admin_bd):

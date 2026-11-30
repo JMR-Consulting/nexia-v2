@@ -18,7 +18,7 @@ def test_detalle_con_lineas_y_revisiones_para_rol_consulta(cliente, url_admin_bd
                                                            'cantidad': 1200, 'precio': '6.5000', 'importe': '7800.00'},
                                                           {'linea': 2, 'estilo': 'ST-100', 'descripcion': 'Polo jersey pima', 'color': 'NAVY', 'talla': 'L',
                                                            'cantidad': 800, 'precio': '6.5000', 'importe': '5200.00'}],
-                                               'revisiones': []})
+                                               'produccion': [], 'revisiones': []})
 
 
 def test_pedido_de_otra_empresa_o_inexistente_404_y_uuid_invalido_422(cliente, url_admin_bd):

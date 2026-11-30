@@ -21,6 +21,7 @@ import app.costos.consumidor  # noqa: F401,E402  (Costos acumula lo imputado a �
 import app.tesoreria.consumidor  # noqa: F401,E402  (Tesorería arma la cartera por cobrar y por pagar)
 import app.planillas.consumidor  # noqa: F401,E402  (Planillas recibe el destajo de Confección)
 import app.confeccion.consumidor  # noqa: F401,E402  (Confección descuenta lo que la planilla mensual no retuvo)
+import app.comercial.consumidor  # noqa: F401,E402  (Comercial sigue la producción de sus pedidos, D-147)
 from app.almacenes.router import router as almacenes
 from app.costos.router import router as costos
 from app.confeccion.router import router as confeccion

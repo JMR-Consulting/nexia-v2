@@ -18,7 +18,7 @@ def test_registra_la_po_en_negociacion_con_sus_lineas_y_totales(cliente, url_adm
     assert (r.status_code, p) == (201, {'id': p['id'], 'registro': 'PED-1', 'ruc': '20100047218', 'cliente': 'Importadora del Norte S.A.C.', 'po_numero': 'PO-4501',
                                         'po_fecha': '2026-11-02', 'incoterm': 'FOB', 'puerto': 'Callao', 'moneda': 'USD', 'embarque': '2027-01-15',
                                         'condiciones': 'Pago a 60 días de la fecha de embarque; tolerancia de cantidad 3%', 'estado': 'negociacion', 'revision': 0,
-                                        'aceptado': None, 'motivo_anulacion': None, 'prendas': 2000, 'valor': '13000.00', 'lineas': LINEAS, 'revisiones': []})
+                                        'aceptado': None, 'motivo_anulacion': None, 'prendas': 2000, 'valor': '13000.00', 'lineas': LINEAS, 'produccion': [], 'revisiones': []})
     # Persistencia: cabecera, líneas y documento numerado a nombre del cliente, en la moneda funcional (no lleva importes ni asiento)
     assert ejecutar(url_admin_bd, """SELECT p.cliente_id::text, p.estado, d.estado, d.tercero_id::text, d.moneda, (SELECT count(*) FROM com_pedido_linea WHERE pedido_id = p.documento_id),
                                             (SELECT count(*) FROM asiento WHERE documento_id = p.documento_id)

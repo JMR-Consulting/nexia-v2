@@ -1317,3 +1317,49 @@ function EspecificacionOrden({ o }) {
     </div>
   )
 }
+
+
+// D-147: lo que Comercial pide producir de un pedido aceptado; aquí se abre su orden (con el servicio del taller si va a tercero)
+export function RequerimientosComercial({ ir }) {
+  const [estado, setEstado] = useState('pendiente')
+  const lista = useDatos('/confeccion/requerimientos', estado ? { estado } : null, [estado])
+  const modelos = useDatos('/confeccion/modelos', null, [])
+  const [sel, setSel] = useState(null)
+  const [f, setF] = useState({ modelo_id: '', precio: '', fecha_recepcion: hoyLocal(), sistema: 'linea' })
+  const [err, setErr] = useState(null)
+  const abrir = async () => {
+    setErr(null)
+    try {
+      const r = await api(`/confeccion/requerimientos/${sel.id}/orden`, { metodo: 'POST', cuerpo: { ...f, precio: String(f.precio) } })
+      setSel(null); lista.cargar(); ir(`orden-servicio/${r.orden_id}`)
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Pedidos por producir" descripcion="Lo que el área comercial pide producir de cada pedido aceptado, por estilo, con su matriz de colores y tallas y la fecha comprometida. Al abrir la orden se elige el modelo del taller; si el estilo va a un taller tercero, la orden nace con su servicio al precio pactado." />
+      <div className="fila"><label style={{ maxWidth: 220 }}>Estado<select value={estado} onChange={(e) => setEstado(e.target.value)}>
+        <option value="pendiente">Por atender</option><option value="atendido">Con orden</option><option value="">Todos</option></select></label></div>
+      <Error error={lista.error} />
+      {sel && <div className="tarjeta">
+        <h3>Abrir la orden de {sel.estilo} · {sel.pedido} (PO {sel.po}) · {sel.prendas.toLocaleString('es-PE')} prendas · entrega {sel.entrega}</h3>
+        {sel.destino === 'tercero' && <p>Va al taller {sel.taller} (RUC {sel.ruc_taller}): {sel.servicio} a S/ {sel.precio_servicio} por prenda.</p>}
+        <Error error={err} />
+        <div className="fila">
+          <label>Modelo del taller<select value={f.modelo_id} onChange={(e) => setF({ ...f, modelo_id: e.target.value })}><option value="">Elija…</option>
+            {(modelos.datos || []).filter((m) => m.activo).map((m) => <option key={m.id} value={m.id}>{m.codigo} · {m.nombre}</option>)}</select></label>
+          <label>Precio por prenda (S/, sin IGV)<input type="number" min="0" step="0.0001" value={f.precio} onChange={(e) => setF({ ...f, precio: e.target.value })} /></label>
+          <label>Inicio<input type="date" value={f.fecha_recepcion} max={sel.entrega} onChange={(e) => setF({ ...f, fecha_recepcion: e.target.value })} /></label>
+          <label>Sistema<select value={f.sistema} onChange={(e) => setF({ ...f, sistema: e.target.value })}><option value="linea">Línea</option>
+            <option value="modular">Modular</option><option value="prenda_completa">Prenda completa</option></select></label>
+        </div>
+        <div className="fila"><button disabled={!f.modelo_id || !f.precio} onClick={abrir}>Abrir orden</button><button className="secundario" onClick={() => setSel(null)}>Cancelar</button></div>
+      </div>}
+      <Tabla filas={lista.datos} alClic={(x) => (x.estado === 'pendiente' ? setSel(x) : ir(`orden-servicio/${x.orden_id}`))} columnas={[
+        { campo: 'entrega', titulo: 'Entrega' }, { campo: 'pedido', titulo: 'Pedido' }, { campo: 'po', titulo: 'PO' }, { campo: 'cliente', titulo: 'Cliente' },
+        { campo: 'estilo', titulo: 'Estilo', ver: (x) => <b>{x.estilo}</b> }, { campo: 'descripcion', titulo: 'Descripción' },
+        { campo: 'prendas', titulo: 'Prendas', num: true, ver: (x) => x.prendas.toLocaleString('es-PE') },
+        { campo: 'destino', titulo: 'Destino', ver: (x) => (x.destino === 'planta' ? 'Planta propia' : `Tercero: ${x.taller}`) },
+        { campo: 'orden', titulo: 'Orden', ver: (x) => x.orden || 'Por abrir' }]} />
+    </>
+  )
+}

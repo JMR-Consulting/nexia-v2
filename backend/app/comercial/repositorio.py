@@ -79,6 +79,7 @@ def pedido(conn: Connection, doc: str) -> dict | None:
         return None
     p['lineas'] = filas(conn, """SELECT linea, estilo, descripcion, color, talla, cantidad, precio, round(cantidad * precio, 2) AS importe
                                  FROM com_pedido_linea WHERE pedido_id = CAST(:d AS uuid) ORDER BY linea""", d=doc)
+    p['produccion'] = produccion(conn, doc)
     p['revisiones'] = filas(conn, """SELECT r.revision, r.registrado::text AS registrado, u.nombre AS usuario, r.motivo, r.anterior FROM com_pedido_revision r
                                      JOIN usuario u ON u.id = r.usuario_id WHERE r.pedido_id = CAST(:d AS uuid) ORDER BY r.revision DESC""", d=doc)
     return p
@@ -87,3 +88,33 @@ def pedido(conn: Connection, doc: str) -> dict | None:
 def pedidos(conn: Connection, estado: str | None, cliente: str | None) -> list[dict]:
     return filas(conn, PEDIDO + """ WHERE (CAST(:e AS text) IS NULL OR p.estado = :e) AND (CAST(:c AS text) IS NULL OR t.numero_documento = :c)
                                   ORDER BY p.embarque, d.numero""", e=estado, c=cliente)
+
+
+# ---- C.2 (D-147): producción del pedido en planta o en un taller tercero ----
+def taller(conn: Connection, ruc: str) -> str | None:
+    return valor(conn, "SELECT id::text FROM tercero WHERE numero_documento = :r AND tipo_documento = '6'", r=ruc)
+
+
+def asignar(conn: Connection, doc: str, a: dict) -> None:
+    valor(conn, """INSERT INTO com_pedido_produccion (empresa_id, pedido_id, estilo, destino, tercero_id, servicio, precio, entrega, solicitado, prendas)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), :estilo, :destino, CAST(:tercero_id AS uuid), :servicio, :precio, CAST(:entrega AS date),
+                           CAST(:solicitado AS date), :prendas) RETURNING estilo""", d=doc, **a)
+
+
+def en_produccion(conn: Connection, doc: str) -> None:
+    valor(conn, "UPDATE com_pedido SET estado = 'en_produccion' WHERE documento_id = CAST(:d AS uuid) RETURNING estado", d=doc)
+
+
+def produccion(conn: Connection, doc: str) -> list[dict]:
+    return filas(conn, """SELECT p.estilo, p.destino, t.numero_documento AS ruc_taller, t.nombre AS taller, p.servicio, p.precio, p.entrega::text AS entrega,
+                                 p.solicitado::text AS solicitado, p.prendas, p.orden, p.despachadas, p.estado
+                          FROM com_pedido_produccion p LEFT JOIN tercero t ON t.empresa_id = p.empresa_id AND t.id = p.tercero_id
+                          WHERE p.pedido_id = CAST(:d AS uuid) ORDER BY p.estilo""", d=doc)
+
+
+def avance(conn: Connection, doc: str, estilo: str, orden: str | None, despachadas: int | None) -> bool:
+    """Lo que Confección informa por evento: la orden abierta o las prendas despachadas."""
+    x = valor(conn, """UPDATE com_pedido_produccion SET orden = coalesce(:o, orden), despachadas = coalesce(:q, despachadas),
+                              estado = CASE WHEN coalesce(:q, despachadas) >= prendas THEN 'despachada' WHEN coalesce(:o, orden) IS NOT NULL THEN 'en_proceso' ELSE estado END
+                       WHERE pedido_id = CAST(:d AS uuid) AND estilo = :e RETURNING estilo""", d=doc, e=estilo, o=orden, q=despachadas)
+    return x is not None
