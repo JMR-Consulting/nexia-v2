@@ -62,8 +62,8 @@ tr.sel td{background:var(--panel)}
 <body>
 <header class="band"><div class="wrap cab">
   <div>
-    <h1>NEX.IA: ocho de quince componentes operan; Confección espera su piloto y Planillas los formatos de SUNAT</h1>
-    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 29/11/2026, 23:30, rama fase2-culminacion.</p>
+    <h1>NEX.IA: ocho de trece componentes operan; sigue Comercial y exportación</h1>
+    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 30/11/2026, rama fase2-culminacion.</p>
   </div>
   <div class="cifras" id="cifras"></div>
 </div>
@@ -88,7 +88,7 @@ tr.sel td{background:var(--panel)}
 
 <section class="band"><div class="wrap">
   <h2>Ediciones comerciales</h2>
-  <p class="sub">Composición propuesta (P-36). Cada módulo funciona solo; las ediciones los agrupan. Solo Exportación exige Ventas.</p>
+  <p class="sub">Composición vigente (D-144). Cada módulo funciona solo; las ediciones los agrupan. Comercial y exportación exige Ventas.</p>
   <div class="scroll"><table class="mat" id="mat"><thead></thead><tbody></tbody></table></div>
 </div></section>
 
@@ -102,7 +102,7 @@ tr.sel td{background:var(--panel)}
 const M = [
   {id:'nucleo', piso:'nucleo', n:'Núcleo', e:'op', ep:31, pa:9, pr:21, hoy:'Empresas, usuarios, roles y permisos con segregación en la base, terceros con verificación en el padrón de SUNAT, maestros de ítems, rubros, centros, almacenes y unidades', falta:'Sumar a otra empresa un usuario que ya existe (P-53); configuración general'},
   {id:'plataforma', piso:'plataforma', n:'Documentos, kárdex y costos', e:'op', ep:7, pa:4, pr:0, hoy:'Documentos con numeración y estados, eventos entre módulos, kárdex único, motor de costos, conciliación entre módulos y auditoría', falta:'Pruebas de integración de sus consultas; rediseño del control de total contabilizado (P-49)'},
-  {id:'contabilidad', piso:'modulo', n:'Contabilidad', e:'op', ep:18, pa:9, pr:14, hoy:'Asientos, extorno, plantillas por tipo de documento, diferencia de cambio, diario, mayor, balance, periodos, plan PCGE a 6 dígitos', falta:'Libros electrónicos PLE (P-54); selector de anexos en el asiento manual (P-58)'},
+  {id:'contabilidad', piso:'modulo', n:'Contabilidad', e:'op', ep:18, pa:9, pr:14, hoy:'Asientos, extorno, plantillas por tipo de documento, diferencia de cambio, diario, mayor, balance, periodos, plan PCGE a 6 dígitos; el control tributario e interno es parte de este módulo (D-144)', falta:'Libros electrónicos PLE (P-54); selector de anexos en el asiento manual (P-58); reglas de control tributario'},
   {id:'ventas', piso:'modulo', n:'Ventas', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de venta con su asiento y cartera por cobrar; conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); motivos de notas de crédito (P-60)'},
   {id:'compras', piso:'modulo', n:'Compras', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de compra, detracciones, costos de la orden, conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); redondeo de la detracción (P-57)'},
   {id:'tesoreria', piso:'modulo', n:'Tesorería', e:'op', ep:7, pa:3, pr:7, hoy:'Por cobrar, por pagar, caja y bancos; pago de remuneraciones, destajo, gratificaciones, CTS y honorarios', falta:'—'},
@@ -110,15 +110,13 @@ const M = [
   {id:'costos', piso:'modulo', n:'Costos', e:'op', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra directa y CIF con su reparto, destino contable, resumen de costos del periodo', falta:'Nada propio; la transferencia a producto terminado y el costo de ventas van con Manufactura (P-63)'},
   {id:'confeccion', piso:'modulo', n:'Confección', e:'av', ep:66, pa:12, pr:66, hoy:'Taller: órdenes de servicio con OC y hoja de especificaciones, cupones, horas, destajo, planilla del destajo, riesgo laboral, calidad, talleres externos con RUC y subcontratos', falta:'Validar con el taller piloto del Cono Norte (P-65) y su muestra real de OC y especificaciones (P-66)'},
   {id:'planillas', piso:'modulo', n:'Planillas', e:'av', ep:36, pa:8, pr:36, hoy:'Planilla mensual por régimen (general, pequeña, micro, agrario) con EPS y vacaciones gozadas, construcción civil semanal con BAE y altura, gratificaciones, CTS, liquidaciones con indemnizaciones, contratos con avisos de vencimiento, boletas', falta:'PLAME y T-Registro (P-79); trabajo a domicilio (P-72); textos de contratos (P-73); correo de avisos (P-74); asignación escolar y bonificaciones de agua y nocturno (P-75)'},
-  {id:'control', piso:'modulo', n:'Control tributario e interno', e:'ni', ep:0, pa:0, pr:0, hoy:'—; mientras tanto se usan las pantallas de Control de la plataforma', falta:'Definir sus reglas de control tributario e interno'},
-  {id:'textil', piso:'modulo', n:'Textil', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance (tejeduría, tintorería) con el sector'},
+  {id:'textil', piso:'modulo', n:'Textil', e:'ni', ep:0, pa:0, pr:0, hoy:'Alcance acordado (D-144): del ingreso del hilo a la tela acabada, en planta o con tercero', falta:'Levantamiento en una tejeduría o tintorería (P-82)'},
   {id:'manufactura', piso:'modulo', n:'Manufactura', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance'},
-  {id:'comercial', piso:'modulo', n:'Comercial', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance'},
-  {id:'exportacion', piso:'modulo', n:'Exportación', e:'ni', ep:0, pa:0, pr:0, hoy:'—', falta:'Definir alcance; depende de Ventas'}
+  {id:'comercial', piso:'modulo', n:'Comercial y exportación', e:'ni', ep:0, pa:0, pr:0, hoy:'Alcance acordado (D-144): del pedido del cliente con su negociación al packing list, la exportación y el drawback', falta:'Programar los bloques C.1 a C.6; muestras reales (P-80); tratamiento del drawback (P-81)'}
 ];
 const EST = {op:'Operativo', av:'Avanzado', ni:'No iniciado'};
-const ED = [['confeccion','Confección',['confeccion']],['textil','Textil',['textil']],['manufactura','Manufactura',['manufactura']],['comercial','Comercial',['comercial']],
-  ['contable','Contable',['contabilidad','tesoreria']],['export','Export',['exportacion','ventas']],['enterprise','Enterprise','*']];
+const ED = [['confeccion','Confección',['confeccion','ventas']],['textil','Textil',['textil']],['manufactura','Manufactura',['manufactura']],['comercial','Comercial y Export',['comercial','ventas']],
+  ['contable','Contable',['contabilidad','tesoreria']],['enterprise','Enterprise','*']];
 const FR = [['PLAME y T-Registro','Estructura oficial de SUNAT: Anexo 3, tablas paramétricas y modelo (P-79)','Pablo'],
   ['SIRE en real','Usuario SOL secundario con perfil SIRE y credenciales de API (P-56)','Pablo'],
   ['Taller piloto','Levantamiento del proceso y muestras de OC y especificaciones (P-65, P-66)','Pablo coordina'],
@@ -129,7 +127,7 @@ const mods = M.filter((m) => m.piso === 'modulo');
 const n = (e) => M.filter((m) => m.e === e).length;
 document.getElementById('cifras').innerHTML = [
   [`${n('op')} de ${M.length}`, 'componentes operativos'], [String(M.reduce((a, m) => a + m.ep, 0)), 'endpoints'],
-  ['1002', 'pruebas del backend en verde'], ['39', 'migraciones de base de datos']
+  ['1002', 'pruebas del backend en verde'], ['40', 'migraciones de base de datos']
 ].map(([v, r]) => `<div class="cifra"><b>${v}</b><span>${r}</span></div>`).join('');
 const bloque = (m) => `<button class="b ${m.e}" data-id="${m.id}" aria-label="${esc(m.n)}: ${EST[m.e]}"><strong>${esc(m.n)}</strong><em>${EST[m.e]}${m.ep ? ` · ${m.ep} endpoints` : ''}</em></button>`;
 document.getElementById('edificio').innerHTML =
@@ -151,6 +149,6 @@ mt.querySelector('tbody').innerHTML = mods.map((m) => `<tr><td><b>${esc(m.n)}</b
 document.querySelector('#frentes tbody').innerHTML = FR.map(([a, b, c]) => `<tr><td data-l="Frente"><b>${esc(a)}</b></td><td data-l="Qué se necesita">${esc(b)}</td><td data-l="Quién">${esc(c)}</td></tr>`).join('');
 }
 </script>
-<footer class="band"><div class="wrap"><p class="nota">● incluido en la edición · + adicional contratable. Núcleo y plataforma van en todas las ediciones. Fuente: repositorio nexia-v2, DECISIONES.md hasta D-143 y PENDIENTES.md al 29/11/2026.</p></div></footer>
+<footer class="band"><div class="wrap"><p class="nota">● incluido en la edición · + adicional contratable. Núcleo y plataforma van en todas las ediciones. Fuente: repositorio nexia-v2, DECISIONES.md hasta D-144 y PENDIENTES.md al 29/11/2026.</p></div></footer>
 </body>
 </html>

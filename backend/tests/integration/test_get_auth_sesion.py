@@ -1,9 +1,9 @@
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
 MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
-           ('inventario', 'Kárdex único', 'plataforma'), ('almacenes', 'Almacenes', 'modulo'), ('comercial', 'Comercial', 'modulo'),
+           ('inventario', 'Kárdex único', 'plataforma'), ('almacenes', 'Almacenes', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Confección', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
-           ('control', 'Control tributario e interno', 'modulo'), ('exportacion', 'Exportación', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
+           ('manufactura', 'Manufactura', 'modulo'),
            ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('ventas', 'Ventas', 'modulo')]
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',

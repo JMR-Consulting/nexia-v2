@@ -629,3 +629,8 @@
 - Costos: lo que queda de P-63 pertenece a Manufactura (tipos de objeto 'op' y 'terminado'); no se programa sin abrir ese módulo.
 - Corregido antes del commit: una constante nueva pisaba ABIERTA de la reposición; se renombró a EDITABLE.
 - Backend 1002 de 1002.
+
+## 2026-11-30 · Catálogo de módulos y alcance de Comercial y exportación (D-144)
+
+- Hecho: Comercial y Exportación unidos en un módulo y en una edición; control tributario dentro de Contabilidad. Migración 0040 (DDL v0.48). Contrato de alcance de Comercial y exportación v0.1 en fase-6.
+- Sigue: bloque C.1, pedido del cliente con su negociación.
