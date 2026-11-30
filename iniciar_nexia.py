@@ -185,24 +185,20 @@ def main():
     for (eid,) in k.fetchall():
         completar(c, eid)
     c.commit()
-    # D-108: la empresa de prueba puede probar el kárdex y los costos por orden con el módulo Almacenes (se pregunta una sola vez)
-    k.execute("""SELECT e.id, m.edicion, m.fecha_corte, lower(m.vigencia) FROM empresa e JOIN modulo_empresa m ON m.empresa_id = e.id AND m.modulo = 'contabilidad'
-                 WHERE e.ruc = '20555555551' AND NOT EXISTS (SELECT 1 FROM modulo_empresa a WHERE a.empresa_id = e.id AND a.modulo = 'almacenes')""")
+    # D-108, D-113, D-145, D-146: la empresa de prueba puede probar los módulos operativos; se pregunta una vez por los que le falten
+    MODULOS = (('almacenes', 'contable', 'Almacén (kárdex y costos por orden)'), ('confeccion', 'confeccion', 'Taller de confección'),
+               ('tesoreria', 'enterprise', 'Tesorería'), ('planillas', 'enterprise', 'Planillas'),
+               ('comercial', 'comercial', 'Comercial y exportación (pedidos de clientes)'))
+    k.execute("""SELECT e.id, m.fecha_corte, lower(m.vigencia), ARRAY(SELECT a.modulo FROM modulo_empresa a WHERE a.empresa_id = e.id)
+                 FROM empresa e JOIN modulo_empresa m ON m.empresa_id = e.id AND m.modulo = 'contabilidad' WHERE e.ruc = '20555555551'""")
     demo = k.fetchone()
-    if demo and preguntar('\n¿Activar el módulo Almacenes (kárdex y costos por orden) en la empresa de prueba? (S/N)', 'S').strip().upper() == 'S':
-        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
-                     VALUES (%s, 'almacenes', %s, 'activo', %s, daterange(%s, NULL))""", demo)
+    faltan = [x for x in MODULOS if demo and x[0] not in demo[3]]
+    if faltan and preguntar('\n¿Activar en la empresa de prueba: ' + '; '.join(x[2] for x in faltan) + '? (S/N)', 'S').strip().upper() == 'S':
+        for modulo, edicion, nombre in faltan:
+            k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
+                         VALUES (%s, %s, %s, 'activo', %s, daterange(%s, NULL))""", (demo[0], modulo, edicion, demo[1], demo[2]))
         c.commit()
-        print('  Almacenes activo: aparece «Almacén» en el menú.')
-    # D-113: y el módulo Confección para probar los maestros del taller (se pregunta una sola vez)
-    k.execute("""SELECT e.id, m.fecha_corte, lower(m.vigencia) FROM empresa e JOIN modulo_empresa m ON m.empresa_id = e.id AND m.modulo = 'contabilidad'
-                 WHERE e.ruc = '20555555551' AND NOT EXISTS (SELECT 1 FROM modulo_empresa a WHERE a.empresa_id = e.id AND a.modulo = 'confeccion')""")
-    demo = k.fetchone()
-    if demo and preguntar('\n¿Activar el módulo Confección (taller: modelos, operaciones, operarios) en la empresa de prueba? (S/N)', 'S').strip().upper() == 'S':
-        k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
-                     VALUES (%s, 'confeccion', 'confeccion', 'activo', %s, daterange(%s, NULL))""", demo)
-        c.commit()
-        print('  Confección activo: aparece «Taller» en el menú.')
+        print('  Activados: ' + ', '.join(x[2] for x in faltan) + '.')
     padron_sunat(c)
     c.close()
     # D-106: llave local que cifra las credenciales SIRE; se crea una vez y queda solo en esta PC (no se copia ni se versiona)
