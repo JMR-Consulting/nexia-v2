@@ -1,0 +1,32 @@
+# Contrato de alcance · NEXIA Manufactura · v0.1
+
+Pablo, 30/11/2026 (D-149). Retoma D-014, D-015 y la fase 3 del PLAN. Se trabaja por bloques; cada uno cierra con migración, endpoints, pruebas, pantalla y su línea en DECISIONES.md.
+
+## Principios
+
+| N.° | Principio |
+|---|---|
+| M-1 | El corazón es para todos los sectores y trabaja por OP (D-005). La OP lleva producto, cantidad, fechas y, si lo hay, el pedido del cliente. Tiene una ruta de etapas, la receta de materiales, el avance por etapa (entra, sale, merma, segunda), el producto terminado al almacén y la liquidación por proceso con su costo de ventas (D-007, P-63). |
+| M-2 | Las etapas son configuración, no tablas por sector. Prendas: corte, costura, acabado y calidad. Alimentos: recepción, selección, proceso y envasado. Cada empresa arma su ruta. |
+| M-3 | Corte, Costura, Acabado y Calidad son submódulos desmontables. Cada uno funciona en planta propia o con un tercero con RUC (D-012, CE-2) y se comunica por documentos y eventos (D-013). |
+| M-4 | El actual módulo Confección del taller pasa a ser el submódulo Costura, sin perder datos ni funciones. La edición Confección es Manufactura con solo Costura y Calidad activas: el recorte de D-015. |
+| M-5 | En la cadena, Textil entrega tela a Corte, y Manufactura entrega prendas acabadas a Comercial y exportación para el packing list. |
+
+## Bloques
+
+| Bloque | Contenido | Estado |
+|---|---|---|
+| M.1 | Catálogo: Manufactura con submódulos Corte, Costura, Acabado y Calidad. Confección pasa a Costura y su edición se mantiene | Por hacer |
+| M.2 | Núcleo por OP para todos los sectores: OP, ruta de etapas, receta, avance por etapa, producto terminado en el kárdex, liquidación por proceso y costo de ventas (cierra P-63). El pedido de Comercial puede generar la OP por evento | Por hacer |
+| M.3 | Corte: orden de corte desde la OP, consumo de tela por talla, paquetes numerados hacia Costura, retazos y mermas | Por hacer |
+| M.4 | Costura: el taller actual, que recibe paquetes de Corte (OP propia) o del cliente (servicio) | Hecho como Confección; falta enlazarlo a la OP |
+| M.5 | Acabado: planchado, etiquetado, embolsado y empaque por caja; prendas listas para el packing list; saldos de primera (D-022) | Por hacer |
+| M.6 | Calidad: auditorías por etapa, defectos, segundas (D-022) y reprocesos, para todas las etapas | Parte hecha en Confección; falta extenderla |
+
+## Lo que se necesita de la dirección
+
+| N.° | Qué | Para |
+|---|---|---|
+| P-02 | Documento de ingreso a producto terminado | M.2 |
+| P-03 | Parte diario de mano de obra: minutos por trabajador en planta y acabado | M.2 y M.5 |
+| P-86 | Orden de corte real (datos tachados): tizado, consumo por talla, numeración de paquetes | M.3 |
