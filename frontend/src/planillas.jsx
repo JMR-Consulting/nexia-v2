@@ -231,6 +231,8 @@ export function PlanillaMes() {
     try { const r = await api('/planillas/planillas', { metodo: 'POST', cuerpo: { periodo } }); setAviso(`${r.registro} cerrada${r.asiento_id ? ' con su asiento' : ''}`); cerradas.cargar() } catch (ex) { setErr(ex) }
   }
   const t = d?.totales
+  // columnas según los regímenes y modalidades de la empresa: solo las que tienen importes en el mes
+  const hay = (...cs) => (d?.lineas || []).some((x) => cs.some((c) => Number(x[c] || 0) !== 0))
   return (
     <>
       <Encabezado titulo="Planilla del mes" descripcion="Registre las novedades del mes (faltas, tardanzas, horas extra, otros ingresos y adelantos), revise el cálculo y ciérrela: queda el asiento de remuneraciones, aportes, retenciones y provisiones, y las boletas de pago.">
@@ -255,11 +257,14 @@ export function PlanillaMes() {
         { campo: 'afecta', titulo: 'Remuneración', num: true, ver: (x) => soles(x.afecta) }, { campo: 'onp', titulo: 'ONP', num: true, ver: (x) => soles(x.onp) },
         { campo: 'afp', titulo: 'AFP', num: true, ver: (x) => soles(Number(x.afp_aporte) + Number(x.afp_prima) + Number(x.afp_comision)) },
         { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'adelantos', titulo: 'Adelantos', num: true, ver: (x) => soles(x.adelantos) },
-        { campo: 'grati_pagada', titulo: 'Grat. + CTS agrarias', num: true, ver: (x) => soles(Number(x.grati_pagada) + Number(x.cts_pagada)) },
-        { campo: 'beta', titulo: 'BETA', num: true, ver: (x) => soles(x.beta) },
-        { campo: 'a_cuenta', titulo: 'Destajo pagado', num: true, ver: (x) => soles(x.a_cuenta) }, { campo: 'defectos', titulo: 'Defectos', num: true, ver: (x) => soles(x.defectos) },
-        { campo: 'por_retener', titulo: 'Retener en destajo', num: true, ver: (x) => soles(x.por_retener) },
-        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: 'EsSalud / SIS', num: true, ver: (x) => soles(Number(x.essalud) + Number(x.sis)) }]} />}
+        ...(hay('horas_extra') ? [{ campo: 'horas_extra', titulo: 'Horas extra', num: true, ver: (x) => soles(x.horas_extra) }] : []),
+        ...(hay('vacaciones_gozadas') ? [{ campo: 'vacaciones_gozadas', titulo: 'Vacaciones gozadas', num: true, ver: (x) => soles(x.vacaciones_gozadas) }] : []),
+        ...(hay('grati_pagada', 'cts_pagada') ? [{ campo: 'grati_pagada', titulo: 'Grat. + CTS agrarias', num: true, ver: (x) => soles(Number(x.grati_pagada) + Number(x.cts_pagada)) }] : []),
+        ...(hay('beta') ? [{ campo: 'beta', titulo: 'BETA', num: true, ver: (x) => soles(x.beta) }] : []),
+        ...(hay('a_cuenta', 'defectos', 'por_retener') ? [{ campo: 'a_cuenta', titulo: 'Destajo pagado', num: true, ver: (x) => soles(x.a_cuenta) },
+          { campo: 'defectos', titulo: 'Defectos', num: true, ver: (x) => soles(x.defectos) },
+          { campo: 'por_retener', titulo: 'Retener en destajo', num: true, ver: (x) => soles(x.por_retener) }] : []),
+        { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> }, { campo: 'essalud', titulo: hay('sis') ? 'EsSalud / SIS' : 'EsSalud', num: true, ver: (x) => soles(Number(x.essalud) + Number(x.sis)) }]} />}
     </>
   )
 }
@@ -343,7 +348,7 @@ export function ConstruccionCivil() {
   const vigente = (tabla?.jornales || []).filter((j) => j.desde === (tabla?.tasas || []).slice(-1)[0]?.desde)
   return (
     <>
-      <Encabezado titulo="Construcción civil" descripcion="Planilla semanal (lunes a domingo) de los obreros de cada obra de más de 50 UIT: jornal de su categoría, dominical, BUC, movilidad y horas extra; ONP o AFP y Conafovicer; EsSalud, Fondo de capacitación y provisiones de CTS, vacaciones y gratificación. La renta de 5.ª no se calcula en la semana (P-75).">
+      <Encabezado titulo="Construcción civil" descripcion="Planilla semanal (lunes a domingo) de los obreros de cada obra de más de 50 UIT: jornal de su categoría, dominical, BUC, movilidad y horas extra; ONP o AFP y Conafovicer; EsSalud, Fondo de capacitación y provisiones de CTS, vacaciones y gratificación. Renta de 5.ª del mes retenida en sus semanas; horas extra al 60 % y 100 % y gratificación de 40 jornales por semestre con su bonificación (tabla CAPECO-FTCCP).">
         <button className="secundario" onClick={() => setNueva({ codigo: '', nombre: '', ubicacion: '', valor: '', renocc: '', centro_costo: '', inicio: hoyLocal(), fin: '' })}>+ Nueva obra</button>
       </Encabezado>
       <Error error={err || previa.error || obras.error} />
@@ -411,7 +416,8 @@ export function Beneficios() {
         <div className="grilla"><Indicador valor={`S/ ${soles(Number(p.totales.importe) + Number(p.totales.bonificacion))}`} rotulo="A pagar" />
           <Indicador valor={`S/ ${soles(p.totales.provisionado)}`} rotulo="Provisionado" /><Indicador valor={`S/ ${soles(p.totales.ajuste)}`} rotulo="Ajuste de la provisión" /></div>
         <Tabla filas={p.lineas} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (x) => <b>{x.nombre}</b> }, { campo: 'regimen', titulo: 'Régimen', ver: (x) => REGIMEN[x.regimen] },
-          { campo: 'meses', titulo: 'Meses', num: true }, { campo: 'dias', titulo: 'Días', num: true }, { campo: 'computable', titulo: 'Computable', num: true, ver: (x) => soles(x.computable) },
+          { campo: 'meses', titulo: 'Meses', num: true }, { campo: 'dias', titulo: 'Días', num: true }, { campo: 'variables', titulo: 'Horas extra (prom.)', num: true, ver: (x) => soles(x.variables) },
+          { campo: 'computable', titulo: 'Computable', num: true, ver: (x) => soles(x.computable) },
           { campo: 'importe', titulo: f.tipo === 'cts' ? 'CTS' : 'Gratificación', num: true, ver: (x) => soles(x.importe) },
           ...(f.tipo === 'gratificacion' ? [{ campo: 'bonificacion', titulo: 'Bonificación', num: true, ver: (x) => soles(x.bonificacion) }] : [{ campo: 'cts_entidad', titulo: 'Entidad' }]),
           { campo: 'provisionado', titulo: 'Provisionado', num: true, ver: (x) => soles(x.provisionado) }, { campo: 'ajuste', titulo: 'Ajuste', num: true, ver: (x) => soles(x.ajuste) }]} />
@@ -440,7 +446,7 @@ export function Liquidaciones() {
   }
   return (
     <>
-      <Encabezado titulo="Liquidación de beneficios sociales" descripcion="Al cese: CTS trunca desde el inicio del semestre de depósito en curso (con 1/6 de la última gratificación), gratificación trunca por meses completos del semestre con su bonificación, vacaciones truncas desde el último aniversario y vacaciones pendientes. Aplica lo que queda de cada provisión del trabajador y deja el total por pagar en Tesorería. Requiere el cese registrado y la planilla del mes del cese cerrada." />
+      <Encabezado titulo="Liquidación de beneficios sociales" descripcion="Al cese: CTS trunca del semestre de depósito en curso (con 1/6 de la gratificación percibida en ese semestre), gratificación trunca con su bonificación, vacaciones truncas y pendientes, indemnización vacacional y por despido arbitrario según el régimen. Retiene ONP o AFP sobre las vacaciones y la renta de 5.ª definitiva del año; aplica lo que queda de cada provisión y deja el neto por pagar en Tesorería. Requiere el cese registrado y la planilla del mes del cese cerrada." />
       <Error error={err || (f.contrato_id && previa.error)} />
       <div className="tarjeta"><div className="fila">
         <label style={{ flex: 2 }}>Trabajador cesado<select value={f.contrato_id} onChange={(e) => setF({ ...f, contrato_id: e.target.value })}>

@@ -606,3 +606,13 @@
 - Hecho: novedad de vacaciones contra la provisión 411501. Construcción civil verificada contra la tabla CAPECO-FTCCP 2026: horas extra 60/100 %, gratificación 22.22 % con bonificación y 5.ª mensual retenida por semanas. Migraciones 0036 y 0037 (DDL v0.45).
 - Backend en verde.
 - Sigue: PLAME y T-Registro (P-79, faltan los archivos de SUNAT) y lo que queda de P-75.
+
+## 2026-11-29 · Revisión visual de Planillas con cuatro empresas de prueba
+
+- Empresas de prueba: régimen general textil, pequeña empresa REMYPE, agraria y constructora. Base local nx_rrhh, que no se sube.
+- Corregido en pantalla:
+  - Una respuesta tardía de una consulta anterior pisaba la actual (useDatos ahora atiende solo la última consulta).
+  - La planilla cerrada mostraba el error de la previa.
+  - La planilla del mes muestra solo las columnas con importes según los regímenes de la empresa: horas extra, vacaciones gozadas, agrario y destajo.
+  - Gratificaciones y CTS muestra el promedio de horas extra.
+  - Se actualizaron los textos de Liquidaciones y Construcción civil.
