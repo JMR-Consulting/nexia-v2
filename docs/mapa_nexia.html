@@ -63,7 +63,7 @@ tr.sel td{background:var(--panel)}
 <header class="band"><div class="wrap cab">
   <div>
     <h1>NEX.IA: ocho de trece componentes operan; Comercial y exportación ya embarca</h1>
-    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 30/11/2026, rama fase2-culminacion.</p>
+    <p class="sub">ERP multisectorial para pymes peruanas, construido por capas: un núcleo común, una plataforma de documentos, kárdex y costos, y módulos que se contratan por edición. Corte al 01/12/2026, rama fase2-culminacion.</p>
   </div>
   <div class="cifras" id="cifras"></div>
 </div>
@@ -106,12 +106,12 @@ const M = [
   {id:'ventas', piso:'modulo', n:'Ventas', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de venta con su asiento y cartera por cobrar; conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); motivos de notas de crédito (P-60)'},
   {id:'compras', piso:'modulo', n:'Compras', e:'op', ep:7, pa:3, pr:7, hoy:'Comprobantes de compra, detracciones, costos de la orden, conciliación con SIRE', falta:'Probar SIRE con SUNAT real (P-56, P-59); redondeo de la detracción (P-57)'},
   {id:'tesoreria', piso:'modulo', n:'Tesorería', e:'op', ep:7, pa:3, pr:7, hoy:'Por cobrar, por pagar, caja y bancos; pago de remuneraciones, destajo, gratificaciones, CTS y honorarios', falta:'—'},
-  {id:'almacenes', piso:'modulo', n:'Almacén', e:'op', ep:4, pa:4, pr:4, hoy:'Existencias, kárdex valorizado, vales de salida, inventario inicial', falta:'—'},
-  {id:'costos', piso:'modulo', n:'Costos', e:'op', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra directa y CIF con su reparto, destino contable, resumen de costos del periodo', falta:'Nada propio; la transferencia a producto terminado y el costo de ventas van con Manufactura (P-63)'},
+  {id:'almacenes', piso:'modulo', n:'Almacén', e:'op', ep:4, pa:4, pr:4, hoy:'Existencias, kárdex valorizado, vales de salida, inventario inicial; producto terminado por lotes de cada OP con identificación específica (D-163)', falta:'Devolución de una venta que salió de varios lotes'},
+  {id:'costos', piso:'modulo', n:'Costos', e:'op', ep:6, pa:3, pr:6, hoy:'Órdenes y proyectos, mano de obra directa y CIF con su reparto, destino contable, resumen de costos del periodo', falta:'Nada propio: la transferencia a producto terminado y el costo de ventas por OP quedaron hechos con Manufactura (P-63 cerrado)'},
   {id:'confeccion', piso:'modulo', n:'Manufactura · Costura', e:'av', ep:68, pa:13, pr:68, hoy:'Pedidos por producir que llegan de Comercial (D-147); Taller: órdenes de servicio con OC y hoja de especificaciones, cupones, horas, destajo, planilla del destajo, riesgo laboral, calidad, talleres externos con RUC y subcontratos', falta:'Validar con el taller piloto del Cono Norte (P-65) y su muestra real de OC y especificaciones (P-66)'},
   {id:'planillas', piso:'modulo', n:'Planillas', e:'av', ep:36, pa:8, pr:36, hoy:'Planilla mensual por régimen (general, pequeña, micro, agrario) con EPS y vacaciones gozadas, construcción civil semanal con BAE y altura, gratificaciones, CTS, liquidaciones con indemnizaciones, contratos con avisos de vencimiento, boletas', falta:'PLAME y T-Registro (P-79); trabajo a domicilio (P-72); textos de contratos (P-73); correo de avisos (P-74); asignación escolar y bonificaciones de agua y nocturno (P-75)'},
   {id:'textil', piso:'modulo', n:'Textil', e:'av', ep:22, pa:5, pr:87, hoy:'Completo de X.1 a X.6 (D-151 a D-154, D-158, D-159): hilo por lote con guía; partidas en kilos; tejido, teñido con color aprobado y lavado, en planta o con talleres, de taller en taller; rollos crudos auditados con tabla de defectos; merma por proceso contra tablas de tolerancia; reclamos al taller con nota de crédito; liquidación con rendimiento, merma invisible y costo por kilo; la tela propia entra a la 24; control de la factura del taller; tablero textil', falta:'Validar con una tejeduría o tintorería real'},
-  {id:'manufactura', piso:'modulo', n:'Manufactura', e:'av', ep:7, pa:2, pr:23, hoy:'Núcleo por OP para todos los sectores (D-161): etapas de la empresa, OP con ruta en planta o con talleres, receta y avance por etapa (entra, sale, merma, segunda); Costura (el taller de confección) opera como submódulo (D-155)', falta:'M.2b: ingreso a producto terminado, minutos por trabajador, liquidación y costo de ventas (P-02, P-03); M.3 Corte (P-86); Acabado y Calidad'},
+  {id:'manufactura', piso:'modulo', n:'Manufactura', e:'av', ep:19, pa:5, pr:67, hoy:'Núcleo por OP (D-161): etapas, OP con ruta en planta o con talleres, receta y avance por etapa. Corte (D-162): orden de corte con tizado, tela y partida por componente, vale de tela a la OP, tendidos, mermas por tipo y merma invisible. M.2b (D-163): minutos por colaborador, control de producción, liquidación al costo real con ingreso a la 21 y costo de ventas por OP proporcional al embarque. Costura opera como submódulo (D-155)', falta:'Devoluciones del corte, retazos y puntas (P-89); segundas a la 211103, valor de los minutos e ingresos parciales (P-90); consumo por talla y paquetes (P-86); OP desde el pedido de Comercial; Acabado y Calidad'},
   {id:'comercial', piso:'modulo', n:'Comercial y exportación', e:'av', ep:17, pa:3, pr:55, hoy:'Pedido del cliente con su negociación y revisiones (C.1), producción por estilo en planta o en taller tercero con avance desde el taller (C.2), embarques con packing list, DAM y valor FOB por línea (C.3) y tolerancia de embarque por cliente hasta 5 % (D-156); tablero comercial (D-160)', falta:'Comprobante de exportación en Ventas y notas de crédito ligadas a la DAM (muestras P-80); drawback (P-81: cuentas y momento)'}
 ];
 const EST = {op:'Operativo', av:'Avanzado', ni:'No iniciado'};
@@ -121,7 +121,7 @@ const FR = [['PLAME y T-Registro','Estructura oficial de SUNAT: Anexo 3, tablas 
   ['SIRE en real','Usuario SOL secundario con perfil SIRE y credenciales de API (P-56)','Pablo'],
   ['Exportación','Muestras de PO, packing list y DAM (P-80); cuentas de 6 dígitos y momento del drawback (P-81)','Pablo'],
   ['Control tributario','Modelo de requerimiento SUNAT y controles a priorizar (P-84)','Pablo'],
-  ['Manufactura por OP','Documento de ingreso a producto terminado (P-02), parte diario de mano de obra (P-03) y orden de corte real (P-86); si no llegan, se buscan en el ERP Gestión','Pablo'],
+  ['Manufactura por OP','Devoluciones del corte, retazos y puntas (P-89); segundas, valor del minuto e ingresos parciales (P-90); una orden de corte con detalle de tallas (P-86)','Pablo'],
   ['Taller piloto','Levantamiento del proceso y muestras de OC y especificaciones (P-65, P-66)','Pablo coordina'],
   ['Producción','Plan de Railway (P-68) y cuenta de correo central para avisos (P-74)','Pablo'],
   ['Aceptación funcional','Validar con una empresa piloto por edición','Pablo y Melanie']];
@@ -130,7 +130,7 @@ const mods = M.filter((m) => m.piso === 'modulo');
 const n = (e) => M.filter((m) => m.e === e).length;
 document.getElementById('cifras').innerHTML = [
   [`${n('op')} de ${M.length}`, 'componentes operativos'], [String(M.reduce((a, m) => a + m.ep, 0)), 'endpoints'],
-  ['1124', 'pruebas del backend en verde'], ['44', 'migraciones de base de datos']
+  ['1283', 'pruebas del backend en verde'], ['53', 'migraciones de base de datos']
 ].map(([v, r]) => `<div class="cifra"><b>${v}</b><span>${r}</span></div>`).join('');
 const bloque = (m) => `<button class="b ${m.e}" data-id="${m.id}" aria-label="${esc(m.n)}: ${EST[m.e]}"><strong>${esc(m.n)}</strong><em>${EST[m.e]}${m.ep ? ` · ${m.ep} endpoints` : ''}</em></button>`;
 document.getElementById('edificio').innerHTML =
