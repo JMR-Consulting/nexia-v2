@@ -65,3 +65,35 @@ def sin_movimiento(linea: int, componente: str, item_id: str, tela: str, descrip
     return {'linea': linea, 'componente': componente, 'item_id': item_id, 'tela': tela, 'descripcion': descripcion, 'partida': partida, 'programado': programado,
             'atendido': cero, 'bultos': 0, 'costo': '0.00', 'tendido': cero, 'panos': 0, 'piezas': 0, 'retazo': cero, 'punta': cero, 'entrecorte': cero,
             'fallada': cero, 'devolucion_primera': cero, 'devolucion_segunda': cero, 'sin_explicar': cero}
+
+
+def producto_almacen(url: str, e: dict) -> str:
+    """Rubro PTER almacenable por identificación específica (existencia 211101, variación 711101, venta 702111, costo de ventas 692111) con la
+    prenda POLO-ALM. Requiere el almacén PRINCIPAL (tela_almacen)."""
+    rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'PTER','Productos terminados',true,'identificacion_especifica')
+                                       RETURNING id)
+                             INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
+                             SELECT %s, id, '601111', '211101', '711101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+    return ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'POLO-ALM','Polo pima navy','prenda','NIU',%s)
+                            RETURNING id::text""", (e['id'], rubro))[0][0]
+
+
+def terminada(cliente_http, t: str, op_: dict) -> None:
+    """Avance completo de la OP de 1,000: Corte 1,000 → 990 (merma 10); Costura 990 → 970 (segunda 15, merma 5); Acabado 970 → 960 (segunda 10)."""
+    for etapa, entra, sale, merma, segunda in (('CORTE', '1000', '990', '10', '0'), ('COSTURA', '990', '970', '5', '15'), ('ACABADO', '970', '960', '0', '10')):
+        r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/avances", json={'fecha': '2026-12-05', 'etapa': etapa, 'entra': entra, 'sale': sale, 'merma': merma,
+                              'segunda': segunda}, headers=cabecera(t))
+        assert r.status_code == 201, r.text
+
+
+def con_tela_cortada(cliente_http, url: str, e: dict, t: str, m: dict) -> dict:
+    """OP de 1,000 POLO-ALM con la orden de corte OCO-1 cerrada: 210 kg de TEL-ALM atendidos a S/ 18.00 (S/ 3,780.00 cargados a la OP), 200 tendidos y
+    10 de retazo."""
+    tela = tela_almacen(cliente_http, url, e, t)
+    x = op(cliente_http, t, m, item_id=producto_almacen(url, e), materiales=[])
+    c = corte(cliente_http, t, x, [{'componente': 'CUERPO', 'item_id': tela, 'programado': '210'}])
+    for ruta, cuerpo in (('atenciones', {'linea': 1, 'almacen': 'PRINCIPAL', 'kilos': '210'}), ('tendidos', {'linea': 1, 'kilos': '200', 'panos': 300, 'largo': '1.2',
+                         'ancho': '1.4', 'piezas_pano': 4}), ('mermas', {'linea': 1, 'tipo': 'retazo', 'kilos': '10'}), ('cierre', {})):
+        r = cliente_http.post(f"/api/manufactura/cortes/{c['id']}/{ruta}", json={'fecha': '2026-12-03', **cuerpo}, headers=cabecera(t))
+        assert r.status_code in (200, 201), r.text
+    return x

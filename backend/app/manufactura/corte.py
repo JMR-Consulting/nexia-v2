@@ -152,7 +152,7 @@ def atender(d: Atencion, corte_id: str = Path(pattern=UUID_RE), token: str = Dep
             'kardex': [{'linea': 1, 'tipo': 'consumo', 'item_id': t['item_id'], 'almacen': d.almacen.upper(), 'cantidad': str(d.kilos),
                         'objeto_id': repo.objeto_op(conn, x['op_id'])}],
             'glosa': f"Tela {t['tela']} al corte {x['registro']} ({t['componente']}) de la OP {x['op']}"[:200]}, fecha)
-        costo = r['almacenes']['movimientos'][0]['costo_total']
+        costo = sum((m['costo_total'] for m in r['almacenes']['movimientos']), Decimal('0.00'))
         repo.atender(conn, doc, corte_id, {'linea': d.linea, 'fecha': fecha, 'almacen': d.almacen.upper(), 'kilos': d.kilos, 'bultos': d.bultos, 'costo': costo})
         return repo.corte(conn, corte_id)
 

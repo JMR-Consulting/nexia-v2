@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { api, hoyLocal } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
+import { LiquidacionOP } from './produccion.jsx'
 
 const num = (v) => Number(v).toLocaleString('es-PE', { maximumFractionDigits: 3 })
 const ESTADO = { abierta: 'Abierta', en_proceso: 'En proceso', terminada: 'Terminada', liquidada: 'Liquidada', anulada: 'Anulada' }
@@ -161,6 +162,7 @@ function DetalleOP({ id, alCambiar }) {
         <label style={{ flex: 2 }}>Motivo de anulación<input maxLength="300" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
         <button className="secundario" disabled={motivo.length < 3} onClick={anular}>Anular OP</button></div>}
       {x.motivo_anulacion && <p>Anulada: {x.motivo_anulacion}</p>}
+      <LiquidacionOP op={x} alCambiar={recargar} />
     </div>
   )
 }

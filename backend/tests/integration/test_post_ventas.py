@@ -254,3 +254,38 @@ def test_nota_de_credito_por_devolucion_reingresa_al_costo_con_que_salio(cliente
                                                                     ('691111', '0.00', '50.00', None)]
     r = nc('2', '4')
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'se devolvería más MOC-01 del que salió con el comprobante (4.000000)'})
+
+
+def test_producto_terminado_por_identificacion_especifica_sale_de_los_lotes_de_cada_op_a_su_costo(cliente, url_admin_bd):
+    # D-163: la prenda de cada OP liquidada entra en su lote; la venta descarga del lote más antiguo y el costo de ventas lleva la OP como anexo
+    from tests.integration.utils import manufactura
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    a = manufactura.con_tela_cortada(cliente, url_admin_bd, e, t, m)
+    polo = ejecutar(url_admin_bd, "SELECT id::text FROM item WHERE codigo = 'POLO-ALM' AND empresa_id = %s", (e['id'],))[0][0]
+    tela = ejecutar(url_admin_bd, "SELECT id::text FROM item WHERE codigo = 'TEL-ALM' AND empresa_id = %s", (e['id'],))[0][0]
+    b = manufactura.op(cliente, t, m, item_id=polo, materiales=[])
+    c = manufactura.corte(cliente, t, b, [{'componente': 'CUERPO', 'item_id': tela, 'programado': '90'}])
+    for ruta, cuerpo in (('atenciones', {'linea': 1, 'almacen': 'PRINCIPAL', 'kilos': '90'}), ('tendidos', {'linea': 1, 'kilos': '90', 'panos': 100, 'largo': '1.2',
+                         'ancho': '1.4', 'piezas_pano': 10}), ('cierre', {})):
+        assert cliente.post(f"/api/manufactura/cortes/{c['id']}/{ruta}", json={'fecha': '2026-12-03', **cuerpo}, headers=cabecera(t)).status_code in (200, 201)
+    for x in (a, b):
+        manufactura.terminada(cliente, t, x)
+        assert cliente.post(f"/api/manufactura/ops/{x['id']}/liquidacion", json={'fecha': '2026-12-06', 'almacen': 'PRINCIPAL'}, headers=cabecera(t)).status_code == 201
+    cli = ejecutar(url_admin_bd, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s,'6','20100047218','Cliente S.A.C.',true)
+                                    RETURNING id::text""", (e['id'],))[0][0]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': cli, 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-12-07',
+                     'lineas': [{'item_id': polo, 'cantidad': '1000', 'base': '12500.00', 'almacen': 'PRINCIPAL'}]})
+    assert r.status_code == 201, r.text
+    # 960 de OPR-1 a S/ 3,780.00 y 40 de OPR-2 a 40/960 de S/ 1,620.00 = S/ 67.50
+    assert ejecutar(url_admin_bd, """SELECT l.codigo, k.cantidad_base::text, k.costo_total::text, o.codigo FROM movimiento_inventario k JOIN lote l ON l.id = k.lote_id
+                                     JOIN objeto_costo o ON o.id = k.objeto_costo_id WHERE k.tipo = 'venta' AND k.empresa_id = %s ORDER BY l.codigo""", (e['id'],)) == [
+        ('OPR-1', '960.000000', '3780.00', 'OPR-1'), ('OPR-2', '40.000000', '67.50', 'OPR-2')]
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, o.codigo FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                                     JOIN cuenta c ON c.id = l.cuenta_id JOIN objeto_costo o ON o.id = l.anexo_id WHERE a.documento_id = %s AND c.codigo IN ('692111', '211101')
+                                     ORDER BY l.orden, o.codigo""", (r.json()['id'],)) == [
+        ('692111', '3780.00', '0.00', 'OPR-1'), ('692111', '67.50', '0.00', 'OPR-2'), ('211101', '0.00', '3780.00', 'OPR-1'), ('211101', '0.00', '67.50', 'OPR-2')]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': cli, 'serie': 'F001', 'numero': '2', 'fecha_emision': '2026-12-07',
+                     'lineas': [{'item_id': polo, 'cantidad': '921', 'base': '100.00', 'almacen': 'PRINCIPAL'}]})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'NX082', 'mensaje': 'existencia insuficiente de POLO-ALM: hay 920, se pide 921'})

@@ -794,3 +794,16 @@
 - Sigue: M.2b (minutos por colaborador, ingreso a producto terminado a la 21, liquidación de la OP y costo de ventas).
 - Backend 1270 de 1270.
 
+## 2026-12-01 · Manufactura M.2b: minutos, control de producción y liquidación de la OP (D-163)
+
+- Hecho:
+  - Parte diario de minutos por colaborador (código, sin nombres), con totales por colaborador y por OP.
+  - Control de producción por OP: a producir, en proceso, terminadas, segundas, merma, ingresadas y por ingresar.
+  - Liquidación de la OP: costo real por componente y la prenda buena entra a la 21 en un lote con el número de la OP.
+  - Costo de ventas proporcional al embarque: Almacenes descarga por lotes (identificación específica) con la OP como anexo en 692111 y 211101.
+  - Migración 0053 (DDL v0.61).
+- Hallazgo: el plan exige anexo de la OP en 211101 y 692111; la venta de prendas fallaba sin esto. Queda resuelto por lotes.
+- Abierto: P-90 (segundas a la 211103, valorización de minutos, ingresos parciales). P-02 y P-63 cerrados; P-03 en parte.
+- Pendiente técnico: la devolución de una venta descargada de varios lotes toma el primer movimiento; revisarla cuando se use con producto terminado.
+- Backend 1283 de 1283.
+

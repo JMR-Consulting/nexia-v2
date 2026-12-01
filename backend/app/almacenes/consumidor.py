@@ -26,8 +26,11 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
                 raise ErrorNegocio(404, 'NO_EXISTE', f"almacén inexistente: {k['almacen']}")
             if not item['afecta_almacen']:
                 raise ErrorNegocio(422, 'DATOS', f"el ítem {item['codigo']} es de un rubro que no se almacena")
-        lote = repo.lote_general(conn, k['item_id'], e['fecha'])
         entra = k['tipo'] in ('ingreso', 'ajuste_mas')
+        if not entra and 'lote' not in k and item['metodo_valuacion'] == 'identificacion_especifica':
+            movimientos += _por_lotes(conn, e, evento_id, k, item)
+            continue
+        lote = repo.lote(conn, k['item_id'], k['lote'], e['fecha']) if 'lote' in k else repo.lote_general(conn, k['item_id'], e['fecha'])
         m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea']}", e['documento'], evento_id, k['tipo'], lote,
                            None if entra else k['ubicacion_id'], k['ubicacion_id'] if entra else None, k.get('objeto_id'),
                            Decimal(k['cantidad']), item['unidad_base'], Decimal(k['costo']) if entra else None, e['fecha'])
@@ -37,6 +40,27 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
         movimientos.append(m)
     valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'almacenes')", e=evento_id)
     return {'movimientos': movimientos}
+
+
+def _por_lotes(conn: Connection, e: dict, evento_id: str, k: dict, item: dict) -> list[dict]:
+    """D-163: salida de un ítem por identificación específica (p. ej. la prenda de varias OP): se descarga de los lotes más antiguos y cada
+    parte sale al costo de su lote con la OP que lo produjo como objeto, así el costo de ventas es proporcional a lo embarcado de cada OP."""
+    falta, movs = Decimal(k['cantidad']), []
+    for n, x in enumerate(repo.lotes_con_saldo(conn, k['item_id'], k['ubicacion_id']), 1):
+        if falta <= 0:
+            break
+        parte = min(falta, x['cantidad_base'])
+        m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, k['tipo'], x['id'], k['ubicacion_id'], None,
+                           k.get('objeto_id') or x['objeto'], parte, item['unidad_base'], None, e['fecha'])
+        if k['tipo'] == 'consumo' and m['costo_total'] > 0:
+            repo.acumular(conn, f"costo:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, e['fecha'][:7], 'consumo', m['id'],
+                          k['objeto_id'], repo.componente(conn, 'material'), m['costo_total'], m['cantidad_base'], m['id'])
+        movs.append(m)
+        falta -= parte
+    if falta > 0:
+        disponible = Decimal(k['cantidad']) - falta
+        raise ErrorNegocio(409, 'NX082', f"existencia insuficiente de {item['codigo']}: hay {disponible.normalize():f}, se pide {Decimal(k['cantidad']).normalize():f}")
+    return movs
 
 
 def _devolucion(conn: Connection, e: dict, evento_id: str, k: dict) -> dict:

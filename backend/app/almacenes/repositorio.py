@@ -17,7 +17,7 @@ def ubicaciones(conn: Connection, codigos: list[str]) -> dict[str, str]:
 
 
 def items(conn: Connection, ids: list[str]) -> dict[str, dict]:
-    return {r['id']: r for r in filas(conn, """SELECT i.id::text AS id, i.codigo, i.descripcion, i.unidad_base, r.afecta_almacen, r.codigo AS rubro
+    return {r['id']: r for r in filas(conn, """SELECT i.id::text AS id, i.codigo, i.descripcion, i.unidad_base, r.afecta_almacen, r.codigo AS rubro, r.metodo_valuacion
                                                FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                                                WHERE i.id = ANY(CAST(:ids AS uuid[]))""", ids=ids)}
 
@@ -29,6 +29,25 @@ def lote_general(conn: Connection, item_id: str, fecha: str) -> str:
                                     ON CONFLICT (empresa_id, item_id, codigo) DO NOTHING RETURNING id)
                           SELECT id::text FROM n UNION ALL SELECT id::text FROM lote WHERE item_id = CAST(:i AS uuid) AND codigo = 'GENERAL' LIMIT 1""",
                  i=item_id, f=fecha)
+
+
+def lote(conn: Connection, item_id: str, codigo: str, fecha: str) -> str:
+    """D-163: lote propio de lo que se produce (p. ej. la OP que ingresa producto terminado), para valorizarlo por identificación específica."""
+    return valor(conn, """WITH n AS (INSERT INTO lote (empresa_id, item_id, codigo, origen, fecha)
+                                    VALUES (app_empresa_id(), CAST(:i AS uuid), :c, 'transformacion', CAST(:f AS date))
+                                    ON CONFLICT (empresa_id, item_id, codigo) DO NOTHING RETURNING id)
+                          SELECT id::text FROM n UNION ALL SELECT id::text FROM lote WHERE item_id = CAST(:i AS uuid) AND codigo = :c LIMIT 1""",
+                 i=item_id, c=codigo, f=fecha)
+
+
+def lotes_con_saldo(conn: Connection, item_id: str, ubicacion_id: str) -> list[dict]:
+    """Lotes del ítem con existencia en la ubicación, del más antiguo al más reciente, con la orden u OP que los produjo (si la hay)."""
+    return filas(conn, """SELECT l.id::text AS id, l.codigo, e.cantidad_base,
+                                 (SELECT m.objeto_costo_id::text FROM movimiento_inventario m WHERE m.empresa_id = l.empresa_id AND m.lote_id = l.id
+                                  AND m.tipo = 'ingreso' AND m.objeto_costo_id IS NOT NULL ORDER BY m.fecha LIMIT 1) AS objeto
+                          FROM existencia e JOIN lote l ON l.empresa_id = e.empresa_id AND l.id = e.lote_id
+                          WHERE l.item_id = CAST(:i AS uuid) AND e.ubicacion_id = CAST(:u AS uuid) AND e.cantidad_base > 0
+                          ORDER BY l.fecha, l.codigo""", i=item_id, u=ubicacion_id)
 
 
 def registrar(conn: Connection, clave: str, documento: str, evento: str, tipo: str, lote: str, origen: str | None, destino: str | None,
