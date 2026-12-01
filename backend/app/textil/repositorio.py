@@ -98,7 +98,7 @@ def partida(conn: Connection, i: str) -> dict | None:
                                     JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.documento_id JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                                     WHERE h.partida_id = CAST(:i AS uuid) ORDER BY d.numero""", i=i)
         p['movimientos'] = filas(conn, """SELECT m.id::text AS id, m.etapa, m.tipo, m.fecha::text AS fecha, m.guia, m.destino, t.numero_documento AS ruc_taller,
-                                                 t.nombre AS taller, m.kilos, m.cierra, m.clase, m.color, o.numero_documento AS ruc_origen, o.nombre AS origen FROM tex_movimiento m LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id
+                                                 t.nombre AS taller, m.kilos, m.cierra, m.clase, m.color, o.numero_documento AS ruc_origen, o.nombre AS origen, m.precio_kilo FROM tex_movimiento m LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id
                                           LEFT JOIN tercero o ON o.empresa_id = m.empresa_id AND o.id = m.origen_id
                                           WHERE m.partida_id = CAST(:i AS uuid) ORDER BY m.fecha, m.registrado""", i=i)
         for etapa in ('tejido', 'tenido', 'lavado'):
@@ -116,9 +116,10 @@ def guia_usada(conn: Connection, partida_id: str, tipo: str, guia: str) -> bool:
 
 
 def mover(conn: Connection, partida_id: str, d: dict) -> None:
-    valor(conn, """INSERT INTO tex_movimiento (empresa_id, partida_id, etapa, tipo, fecha, guia, destino, tercero_id, kilos, clase, color, origen_id)
+    valor(conn, """INSERT INTO tex_movimiento (empresa_id, partida_id, etapa, tipo, fecha, guia, destino, tercero_id, kilos, clase, color, origen_id, precio_kilo)
                    VALUES (app_empresa_id(), CAST(:p AS uuid), :etapa, :tipo, CAST(:fecha AS date), :guia, :destino, CAST(:tercero_id AS uuid), :kilos,
-                           :clase, :color, CAST(:origen_id AS uuid)) RETURNING id""", p=partida_id, **{'clase': 'general', 'color': None, 'origen_id': None, **d})
+                           :clase, :color, CAST(:origen_id AS uuid), :precio_kilo) RETURNING id""", p=partida_id,
+          **{'clase': 'general', 'color': None, 'origen_id': None, 'precio_kilo': None, **d})
     valor(conn, "UPDATE tex_partida SET estado = 'en_proceso' WHERE documento_id = CAST(:p AS uuid) AND estado = 'abierta' RETURNING estado", p=partida_id)
 
 
@@ -279,3 +280,53 @@ def agregar_hilo(conn: Connection, partida_id: str, lote_id: str, kilos) -> None
     valor(conn, """INSERT INTO tex_partida_hilo (empresa_id, partida_id, lote_id, kilos) VALUES (app_empresa_id(), CAST(:p AS uuid), CAST(:l AS uuid), :k)
                    ON CONFLICT (empresa_id, partida_id, lote_id) DO UPDATE SET kilos = tex_partida_hilo.kilos + EXCLUDED.kilos RETURNING kilos""",
           p=partida_id, l=lote_id, k=kilos)
+
+
+
+# ---- X.5 y X.6: liquidación y control de la factura del taller (D-154) ----
+def partida_interna(conn: Connection, partida_id: str) -> dict:
+    return fila(conn, """SELECT cliente_id::text AS cliente_id, objeto_costo_id::text AS objeto_costo_id, densidad, ancho FROM tex_partida
+                         WHERE documento_id = CAST(:p AS uuid)""", p=partida_id)
+
+
+def documento_liquidacion(conn: Connection, fecha: str, tercero_id: str | None) -> str:
+    return _documento(conn, 'LTX', fecha, tercero_id)
+
+
+def registrar_liquidacion(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO tex_liquidacion (empresa_id, partida_id, documento_id, fecha, hilo, crudo, rechazado, tenido_enviado, tenido, lavado_enviado, lavado,
+                                                acabado, metros, item_id, almacen, material, mano_obra, servicio, cif_variable, cif_fijo, observacion)
+                   VALUES (app_empresa_id(), CAST(:partida_id AS uuid), CAST(:documento_id AS uuid), CAST(:fecha AS date), :hilo, :crudo, :rechazado, :tenido_enviado,
+                           :tenido, :lavado_enviado, :lavado, :acabado, :metros, CAST(:item_id AS uuid), :almacen, :material, :mano_obra,
+                           :servicio, :cif_variable, :cif_fijo, :observacion) RETURNING partida_id""", **d)
+    valor(conn, "UPDATE tex_partida SET estado = 'liquidada' WHERE documento_id = CAST(:p AS uuid) RETURNING estado", p=d['partida_id'])
+
+
+def liquidacion(conn: Connection, partida_id: str) -> dict | None:
+    return fila(conn, """SELECT d.serie || '-' || d.numero AS registro, l.fecha::text AS fecha, l.observacion, l.hilo, l.crudo, l.rechazado, l.tenido_enviado, l.tenido,
+                                l.lavado_enviado, l.lavado, l.acabado, l.metros, l.material, l.mano_obra, l.servicio, l.cif_variable, l.cif_fijo, p.densidad, p.ancho,
+                                i.codigo AS tela, l.almacen
+                         FROM tex_liquidacion l JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.documento_id
+                         JOIN tex_partida p ON p.empresa_id = l.empresa_id AND p.documento_id = l.partida_id
+                         LEFT JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id WHERE l.partida_id = CAST(:p AS uuid)""", p=partida_id)
+
+
+def factura_servicio(conn: Connection, d: dict) -> int:
+    return len(filas(conn, """INSERT INTO tex_servicio_factura (empresa_id, documento_id, linea, partida_id, tercero_id, comprobante, fecha, cantidad, importe)
+                              SELECT app_empresa_id(), CAST(:d AS uuid), :l, p.documento_id, CAST(:t AS uuid), :c, CAST(:f AS date), CAST(:q AS numeric), CAST(:i AS numeric)
+                              FROM tex_partida p WHERE p.objeto_costo_id = CAST(:o AS uuid) ON CONFLICT DO NOTHING RETURNING linea""", **d))
+
+
+def control_talleres(conn: Connection, partida_id: str) -> list[dict]:
+    return filas(conn, """
+        WITH e AS (SELECT tercero_id, sum(kilos) AS kilos, sum(kilos * precio_kilo) AS pactado, bool_and(precio_kilo IS NOT NULL) AS con_precio,
+                          array_agg(DISTINCT etapa ORDER BY etapa) AS etapas
+                   FROM tex_movimiento WHERE partida_id = CAST(:p AS uuid) AND tipo = 'envio' AND destino = 'tercero' GROUP BY tercero_id),
+             f AS (SELECT tercero_id, sum(cantidad) AS kilos, sum(importe) AS importe, count(DISTINCT comprobante) AS comprobantes
+                   FROM tex_servicio_factura WHERE partida_id = CAST(:p AS uuid) GROUP BY tercero_id)
+        SELECT t.numero_documento AS ruc, t.nombre AS taller, e.etapas, CAST(e.kilos AS numeric(12,3)) AS kilos_cobrables,
+               CAST(CASE WHEN e.con_precio THEN round(e.pactado, 2) END AS numeric(14,2)) AS pactado,
+               CAST(coalesce(f.kilos, 0) AS numeric(12,3)) AS kilos_facturados, CAST(coalesce(f.importe, 0) AS numeric(14,2)) AS facturado,
+               coalesce(f.comprobantes, 0)::int AS comprobantes
+        FROM e JOIN tercero t ON t.empresa_id = app_empresa_id() AND t.id = e.tercero_id LEFT JOIN f ON f.tercero_id = e.tercero_id
+        ORDER BY t.nombre""", p=partida_id)

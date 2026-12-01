@@ -20,7 +20,7 @@ def test_el_hilo_sale_a_tejer_al_taller_tercero_en_varias_guias(cliente, url_adm
     assert (r.status_code, {**r.json(), 'movimientos': None, 'tejido': None}) == (201, {**p, 'estado': 'en_proceso', 'enviado_tejer': '400.000', 'movimientos': None,
                                                                                          'tejido': None})
     assert mov == [{'id': mov[0]['id'], 'etapa': 'tejido', 'tipo': 'envio', 'fecha': '2026-11-12', 'guia': 'T001-90', 'destino': 'tercero', 'ruc_taller': '20512345671',
-                    'taller': 'Tejidos Rímac S.A.C.', 'kilos': '400.000', 'cierra': False, 'clase': 'general', 'color': None, 'ruc_origen': None, 'origen': None}]
+                    'taller': 'Tejidos Rímac S.A.C.', 'kilos': '400.000', 'cierra': False, 'clase': 'general', 'color': None, 'ruc_origen': None, 'origen': None, 'precio_kilo': None}]
     # Aún sin crudo recibido: la merma provisional es todo lo enviado y no hay exceso hasta cerrar el tejido
     assert r.json()['tejido'] == [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'clase': 'general', 'enviado': '400.000', 'recibido': '0.000',
                                    'cerrado': False, 'merma': '400.000', 'merma_pct': '100.00', 'tolerancia_min': '0.00', 'tolerancia_pct': '1.50', 'exceso': None, 'rechazado': '0.000', 'cobrable': '400.000'}]
@@ -83,7 +83,7 @@ def test_el_crudo_apto_sale_a_tenir_con_el_color_aprobado_y_su_clase(cliente, ur
     x = r.json()
     assert (r.status_code, x['movimientos'][-1]) == (201, {'id': x['movimientos'][-1]['id'], 'etapa': 'tenido', 'tipo': 'envio', 'fecha': '2026-11-15', 'guia': 'T001-120',
                                                            'destino': 'tercero', 'ruc_taller': '20547896321', 'taller': 'Tintorería Lima S.A.C.', 'kilos': '394.500',
-                                                           'cierra': False, 'clase': 'oscuro', 'color': 'Navy 19-4024', 'ruc_origen': None, 'origen': None})
+                                                           'cierra': False, 'clase': 'oscuro', 'color': 'Navy 19-4024', 'ruc_origen': None, 'origen': None, 'precio_kilo': None})
     assert x['tenido'] == [{'destino': 'tercero', 'ruc_taller': '20547896321', 'taller': 'Tintorería Lima S.A.C.', 'clase': 'oscuro', 'enviado': '394.500',
                             'recibido': '0.000', 'cerrado': False, 'merma': '394.500', 'merma_pct': '100.00', 'tolerancia_min': '8.00', 'tolerancia_pct': '15.00',
                             'exceso': None, 'rechazado': '0.000', 'cobrable': '394.500'}]

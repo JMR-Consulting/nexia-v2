@@ -21,7 +21,7 @@ def test_el_crudo_llega_en_rollos_y_la_ultima_guia_cierra_el_tejido_con_su_merma
     assert (r.status_code, {**x, 'movimientos': None, 'tejido': None, 'rollos': None}) == (201, {**p, 'movimientos': None, 'tejido': None, 'rollos': None})
     assert x['rollos'] == [_rollo(x['rollos'][0], 'R-1', '198.200', 'R001-14', '2026-11-13')]
     assert x['movimientos'][1] == {'id': x['movimientos'][1]['id'], 'etapa': 'tejido', 'tipo': 'recepcion', 'fecha': '2026-11-13', 'guia': 'R001-14', 'destino': 'tercero',
-                                   'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'kilos': '198.200', 'cierra': False, 'clase': 'general', 'color': None, 'ruc_origen': None, 'origen': None}
+                                   'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'kilos': '198.200', 'cierra': False, 'clase': 'general', 'color': None, 'ruc_origen': None, 'origen': None, 'precio_kilo': None}
     # Segunda guía, última: 394.5 kg de crudo por 400 de hilo, merma 5.5 kg (1.38 %), dentro del 1.5 % (6 kg)
     r = cliente.post(url, json={'fecha': '2026-11-14', 'guia': 'R001-15', 'destino': 'tercero', 'ruc_taller': '20512345671', 'cierra': True, 'rollos': [ROLLOS[1]]},
                      headers=cabecera(t))

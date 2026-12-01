@@ -85,3 +85,44 @@ def proceso(cliente_http, t: str, p: dict, ruta: str, cuerpo: dict) -> dict:
     r = cliente_http.post(f"/api/textil/partidas/{p['id']}/{ruta}", json=cuerpo, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def almacen_tela(url: str, e: dict) -> dict:
+    """Almacenes activo con el almacén PRINCIPAL; rubro TELA (existencia 241101, consumo 612101) con la tela TEL-JER-NAV; rubro HILA
+    almacenable con el hilo HIL-ALM y 600 kg de saldo a S/ 15.00 el kilo; el centro PRO con destino 921101."""
+    from tests.integration.utils import almacenes
+    almacenes.activar(url, e)
+    almacenes.almacen(url, e)
+    ejecutar(url, "UPDATE centro_costo SET cuenta_destino = '921101' WHERE empresa_id = %s AND codigo = 'PRO' RETURNING id", (e['id'],))
+    rubro = lambda codigo: ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,%s,%s,true,'promedio')
+                                            RETURNING id)
+                                            INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_consumo)
+                                            SELECT %s, id, '602101', '241101', '612101', '612101' FROM r RETURNING rubro_id::text""", (e['id'], codigo, codigo, e['id']))[0][0]
+    item = lambda codigo, desc, tipo, r: ejecutar(url, "INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,%s,%s,%s,'KGM',%s) RETURNING id::text",
+                                                  (e['id'], codigo, desc, tipo, r))[0][0]
+    return {'tela': item('TEL-JER-NAV', 'Jersey 30/1 pima navy acabado', 'tela', rubro('TELA')), 'hilo_almacen': item('HIL-ALM', 'Hilo pima 30/1 en almacén', 'hilo', rubro('HILA'))}
+
+
+def lista_para_liquidar(cliente_http, url: str, e: dict) -> tuple[dict, str, dict]:
+    """PTX-1 propia: 400 kg de hilo a Tejidos Rímac (a S/ 2.50 el kilo pactado), 394.5 de crudo conforme, teñido en Tintorería Lima (S/ 6.00 el
+    kilo, clase oscuro) 394.5 → 350, lavado en planta 350 → 341; el hilo se cargó a la partida con un vale de 400 kg a S/ 15.00 (S/ 6,000.00)."""
+    m = almacen_tela(url, e)
+    p, t = cruda(cliente_http, url, e)
+    ejecutar(url, "UPDATE tex_movimiento SET precio_kilo = 2.5 WHERE partida_id = %s AND tipo = 'envio' RETURNING 1", (p['id'],))
+    ejecutar(url, 'UPDATE tex_partida_hilo SET kilos = 400 WHERE partida_id = %s RETURNING 1', (p['id'],))
+    for r in p['rollos']:
+        assert cliente_http.put(f"/api/textil/rollos/{r['id']}/auditoria", json={'dictamen': 'conforme'}, headers=cabecera(t)).status_code == 200
+    proceso(cliente_http, t, p, 'envios', {'fecha': '2026-11-15', 'etapa': 'tenido', 'guia': 'T001-120', 'destino': 'tercero', 'ruc_taller': '20547896321',
+                                           'kilos': '394.5', 'clase': 'oscuro', 'color': 'Navy', 'precio_kilo': '6', 'ruc_origen': '20512345671'})
+    proceso(cliente_http, t, p, 'recepciones', {'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'R005-77', 'destino': 'tercero', 'ruc_taller': '20547896321',
+                                                'kilos': '350', 'cierra': True})
+    proceso(cliente_http, t, p, 'envios', {'fecha': '2026-11-19', 'etapa': 'lavado', 'guia': 'T001-130', 'destino': 'planta', 'kilos': '350'})
+    proceso(cliente_http, t, p, 'recepciones', {'fecha': '2026-11-20', 'etapa': 'lavado', 'guia': 'L010-5', 'destino': 'planta', 'kilos': '341', 'cierra': True})
+    r = cliente_http.post('/api/almacenes/saldo-inicial', json={'fecha': '2026-11-01', 'almacen': 'PRINCIPAL', 'lineas': [{'item_id': m['hilo_almacen'], 'cantidad': '600',
+                          'costo_total': '9000.00'}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    objeto = ejecutar(url, 'SELECT objeto_costo_id::text FROM tex_partida WHERE documento_id = %s', (p['id'],))[0][0]
+    r = cliente_http.post('/api/almacenes/salidas', json={'fecha': '2026-11-12', 'almacen': 'PRINCIPAL', 'objeto_id': objeto, 'lineas': [{'item_id': m['hilo_almacen'],
+                          'cantidad': '400'}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return p, t, m

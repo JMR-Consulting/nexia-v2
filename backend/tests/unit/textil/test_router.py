@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.textil.router import Auditoria, Envio, IngresoHilo, Partida, Recepcion, Reclamo, TablaDefectos, Tolerancias
+from app.textil.router import Auditoria, Envio, IngresoHilo, Liquidacion, Partida, Recepcion, Reclamo, TablaDefectos, Tolerancias
 
 ID = '0e74c968-c49d-4682-9d69-1bf1698b8da8'
 INGRESO = {'fecha': '2026-11-10', 'guia': 't001-4587', 'ruc_remitente': '20131312955', 'dueno': 'propio', 'item_id': ID, 'lote': ' l-26 ', 'bultos': 2,
@@ -80,3 +80,15 @@ def test_recepcion_de_tenido_o_lavado_en_kilos_y_de_tejido_en_rollos():
         Recepcion(fecha='2026-11-18', etapa='tenido', guia='L1-5', destino='planta', kilos='10', rollos=[{'numero': 'R-1', 'kilos': '1'}])
     with pytest.raises(ValidationError, match='rollo por rollo'):
         Recepcion(fecha='2026-11-18', guia='L1-5', destino='planta', kilos='10', rollos=[{'numero': 'R-1', 'kilos': '1'}])
+
+
+def test_precio_por_kilo_solo_con_taller_tercero():
+    assert Envio(fecha='2026-11-12', guia='T1-9', destino='tercero', ruc_taller='20512345671', kilos='5', precio_kilo='2.5').precio_kilo == 2.5
+    with pytest.raises(ValidationError, match='taller tercero'):
+        Envio(fecha='2026-11-12', guia='T1-9', destino='planta', kilos='5', precio_kilo='2.5')
+
+
+def test_liquidacion_de_tela_propia_lleva_item_y_almacen_juntos():
+    assert Liquidacion(fecha='2026-11-21').item_id is None
+    with pytest.raises(ValidationError, match='ítem y su almacén'):
+        Liquidacion(fecha='2026-11-21', almacen='PRINCIPAL')

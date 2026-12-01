@@ -735,3 +735,15 @@
   - Ruta libre: el envío sale del almacén o directo del taller anterior que devolvió la tela.
 - Backend 1190 de 1190.
 - Sigue: X.5 (liquidación de la partida) y X.6 (control de la factura del taller), luego Manufactura M.1.
+
+## 2026-11-30 · Textil X.5 y X.6: liquidación de la partida y control de la factura del taller (D-154)
+
+- Decisiones de Pablo: costo por kilo con hilo, servicios y costos de planta; toda la merma al costo; tela propia a la 24 y de la 24 a producción.
+- Hecho:
+  - Liquidación con rendimiento, merma por proceso, merma invisible y visible, metros por kilo y costo por kilo; la tela propia entra a la 24 por Almacenes con su asiento.
+  - Precio pactado por kilo en el envío a tercero; factura del taller recibida por el evento de Compras y controlada por taller.
+  - Almacenes resuelve el almacén por su código cuando otro módulo se lo envía en el evento.
+  - Migración 0048 (DDL v0.56).
+- Pendiente con Pablo: P-88 (contrapartida 711101 y tela del cliente).
+- Backend 1202 de 1202.
+- Textil queda completo (X.1 a X.6). Sigue Manufactura M.1.

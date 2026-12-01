@@ -1,4 +1,5 @@
-// NEXIA Textil X.1 a X.4 (D-150 a D-153): ingreso de hilo por lote, partidas, tejido con rollos crudos auditados, teñido, lavado y tolerancias de merma.
+// NEXIA Textil X.1 a X.6 (D-150 a D-154): ingreso de hilo por lote, partidas, tejido con rollos crudos auditados, teñido, lavado, liquidación, control de
+// la factura del taller y tolerancias de merma.
 import { useState } from 'react'
 import { api, hoyLocal } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
@@ -211,12 +212,71 @@ function Reposicion({ partida, alGuardar }) {
   )
 }
 
+function Liquidacion({ partida, alGuardar }) {
+  const liq = useDatos(`/textil/partidas/${partida.id}/liquidacion`, null, [partida.id, partida.estado])
+  const talleres = useDatos(`/textil/partidas/${partida.id}/talleres`, null, [partida.id])
+  const items = useDatos('/maestros/items', null, [])
+  const [f, setF] = useState({ fecha: hoyLocal(), item_id: '', almacen: 'PRINCIPAL', metros: '', observacion: '' })
+  const [err, setErr] = useState(null)
+  const liquidar = async () => {
+    setErr(null)
+    const propia = partida.dueno === 'propio'
+    try {
+      await api(`/textil/partidas/${partida.id}/liquidacion`, { metodo: 'POST', cuerpo: { fecha: f.fecha, item_id: propia ? f.item_id : null, almacen: propia ? f.almacen : null,
+        metros: f.metros ? String(f.metros) : null, observacion: f.observacion || null } })
+      alGuardar()
+    } catch (ex) { setErr(ex) }
+  }
+  const x = liq.datos
+  const sol = (v) => `S/ ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+  return (
+    <div className="tarjeta">
+      <h3>Talleres: kilos que cobran contra su factura</h3>
+      <Tabla filas={talleres.datos} columnas={[{ campo: 'taller', titulo: 'Taller' }, { campo: 'etapas', titulo: 'Procesos', ver: (t) => t.etapas.map((e) => ETAPA[e]).join(', ') },
+        { campo: 'kilos_cobrables', titulo: 'Kilos que cobra', num: true, ver: (t) => kg(t.kilos_cobrables) }, { campo: 'pactado', titulo: 'Valor pactado', num: true, ver: (t) => (t.pactado === null ? 'Sin precio' : sol(t.pactado)) },
+        { campo: 'kilos_facturados', titulo: 'Kilos facturados', num: true, ver: (t) => kg(t.kilos_facturados) }, { campo: 'facturado', titulo: 'Facturado', num: true, ver: (t) => sol(t.facturado) },
+        { campo: 'por_facturar', titulo: 'Por facturar', num: true, ver: (t) => kg(t.por_facturar) },
+        { campo: 'alertas', titulo: 'Alertas', ver: (t) => t.alertas.map((a) => <div key={a}><b className="alerta">{a}</b></div>) }]} />
+      {x ? <>
+        <h3>Liquidación {x.registro} · {x.fecha}</h3>
+        <div className="grilla">
+          <Indicador valor={kg(x.kilos.acabado)} rotulo="Tela acabada" />
+          <Indicador valor={`${Number(x.rendimiento_pct).toFixed(2)} %`} rotulo={`Rendimiento sobre ${kg(x.kilos.hilo)} de hilo`} />
+          <Indicador valor={sol(x.costo_kilo)} rotulo={`Costo por kilo · total ${sol(x.costo.total)}`} />
+          {x.metros_kilo_teorico && <Indicador valor={`${x.metros_kilo ?? '—'} m/kg`} rotulo={`Metros por kilo (teórico ${x.metros_kilo_teorico})`} />}
+        </div>
+        <Tabla filas={[x.merma]} columnas={[{ campo: 'tejido', titulo: 'Merma tejido', num: true, ver: (m) => kg(m.tejido) }, { campo: 'tenido', titulo: 'Merma teñido', num: true, ver: (m) => kg(m.tenido) },
+          { campo: 'lavado', titulo: 'Merma lavado', num: true, ver: (m) => kg(m.lavado) }, { campo: 'invisible', titulo: 'Merma invisible', num: true, ver: (m) => <b>{kg(m.invisible)}</b> },
+          { campo: 'visible', titulo: 'Merma visible (rollos rechazados)', num: true, ver: (m) => kg(m.visible) }, { campo: 'total', titulo: 'Merma total', num: true, ver: (m) => `${kg(m.total)} · ${pct(m.total_pct)}` }]} />
+        <Tabla filas={[x.costo]} columnas={[{ campo: 'material', titulo: 'Material (hilo)', num: true, ver: (c) => sol(c.material) }, { campo: 'servicio', titulo: 'Servicios de talleres', num: true, ver: (c) => sol(c.servicio) },
+          { campo: 'mano_obra', titulo: 'Mano de obra', num: true, ver: (c) => sol(c.mano_obra) }, { campo: 'cif_variable', titulo: 'CIF variable', num: true, ver: (c) => sol(c.cif_variable) },
+          { campo: 'cif_fijo', titulo: 'CIF fijo', num: true, ver: (c) => sol(c.cif_fijo) }, { campo: 'total', titulo: 'Costo total', num: true, ver: (c) => <b>{sol(c.total)}</b> }]} />
+        <p>{x.tela ? `La tela ${x.tela.item} entró al almacén ${x.tela.almacen} (cuenta 24) con ${kg(x.tela.kilos)} a ${sol(x.tela.costo)}.` : 'Tela del cliente: se devuelve; el servicio se factura en Ventas.'}
+          {x.observacion ? ` ${x.observacion}` : ''}</p>
+      </> : partida.estado === 'en_proceso' && <>
+        <h3>Liquidar la partida</h3>
+        <p>Con todos los procesos cerrados y los rollos auditados, Costos cierra la partida con el hilo, los servicios de los talleres y los costos de planta: toda la merma queda en el costo. La tela propia entra a la 24.</p>
+        <Error error={err} />
+        <div className="fila">
+          <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          {partida.dueno === 'propio' && <label>Tela acabada<select value={f.item_id} onChange={(e) => setF({ ...f, item_id: e.target.value })}><option value="">Elija…</option>
+            {(items.datos || []).filter((i) => i.tipo === 'tela').map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.descripcion}</option>)}</select></label>}
+          {partida.dueno === 'propio' && <label>Almacén<input maxLength="20" value={f.almacen} onChange={(e) => setF({ ...f, almacen: e.target.value.toUpperCase() })} /></label>}
+          <label>Metros medidos<input type="number" step="0.01" value={f.metros} onChange={(e) => setF({ ...f, metros: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Observación<input maxLength="300" value={f.observacion} onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label>
+        </div>
+        <button disabled={partida.dueno === 'propio' && !f.item_id} onClick={liquidar}>Liquidar partida</button>
+      </>}
+    </div>
+  )
+}
+
 function DetallePartida({ id, alCambiar }) {
   const d = useDatos(`/textil/partidas/${id}`, null, [id])
   const defectos = useDatos('/textil/defectos', null, [])
   const [rollo, setRollo] = useState(null)
   const tol = useDatos('/textil/tolerancias', null, [])
-  const [env, setEnv] = useState({ fecha: hoyLocal(), etapa: 'tejido', guia: '', destino: 'tercero', ruc_taller: '', kilos: '', clase: 'general', color: '', ruc_origen: '' })
+  const [env, setEnv] = useState({ fecha: hoyLocal(), etapa: 'tejido', guia: '', destino: 'tercero', ruc_taller: '', kilos: '', clase: 'general', color: '', ruc_origen: '', precio_kilo: '' })
   const [err, setErr] = useState(null)
   const p = d.datos
   if (!p) return <Error error={d.error} />
@@ -228,7 +288,8 @@ function DetallePartida({ id, alCambiar }) {
     setErr(null)
     try {
       await api(`/textil/partidas/${id}/envios`, { metodo: 'POST', cuerpo: { ...env, ruc_taller: env.destino === 'tercero' ? env.ruc_taller : null, kilos: String(env.kilos),
-        color: env.etapa === 'tenido' ? env.color : null, ruc_origen: env.etapa !== 'tejido' && env.ruc_origen ? env.ruc_origen : null } })
+        color: env.etapa === 'tenido' ? env.color : null, ruc_origen: env.etapa !== 'tejido' && env.ruc_origen ? env.ruc_origen : null,
+        precio_kilo: env.destino === 'tercero' && env.precio_kilo ? String(env.precio_kilo) : null } })
       setEnv({ ...env, guia: '', kilos: '' }); recargar()
     } catch (ex) { setErr(ex) }
   }
@@ -267,12 +328,14 @@ function DetallePartida({ id, alCambiar }) {
       {rollo && <AuditarRollo key={rollo.id} rollo={rollo} defectos={defectos.datos || []} alCancelar={() => setRollo(null)} alGuardar={() => { setRollo(null); recargar() }} />}
       {vigente && Number(p.enviado_tejer) > 0 && <RecepcionProceso key={p.tenido.length + p.lavado.length} partida={p} alGuardar={recargar} />}
       {vigente && porReponer && <Reposicion partida={p} alGuardar={recargar} />}
+      {p.movimientos.length > 0 && <Liquidacion partida={p} alGuardar={recargar} />}
       {vigente && <div className="fila">
         <label>Proceso<select value={env.etapa} onChange={(e) => setEnv({ ...env, etapa: e.target.value, clase: 'general' })}>{Object.entries(ETAPA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
         <label>Fecha<input type="date" value={env.fecha} onChange={(e) => setEnv({ ...env, fecha: e.target.value })} /></label>
         <label>Guía<input maxLength="13" value={env.guia} onChange={(e) => setEnv({ ...env, guia: e.target.value })} /></label>
         <label>{TALLER[env.etapa]}<select value={env.destino} onChange={(e) => setEnv({ ...env, destino: e.target.value })}><option value="tercero">Taller tercero</option><option value="planta">Planta propia</option></select></label>
         {env.destino === 'tercero' && <label>RUC del taller<input maxLength="11" value={env.ruc_taller} onChange={(e) => setEnv({ ...env, ruc_taller: e.target.value })} /></label>}
+        {env.destino === 'tercero' && <label>Precio pactado (S/ por kg)<input type="number" step="0.0001" value={env.precio_kilo} onChange={(e) => setEnv({ ...env, precio_kilo: e.target.value })} /></label>}
         {env.etapa !== 'tejido' && <label>Clase de merma<select value={env.clase} onChange={(e) => setEnv({ ...env, clase: e.target.value })}>
           {(tol.datos || []).filter((x) => x.etapa === env.etapa).map((x) => <option key={x.clase} value={x.clase}>{x.clase} ({x.minima} % a {x.maxima} %)</option>)}</select></label>}
         {env.etapa !== 'tejido' && <label>Sale de (RUC del taller anterior; vacío: almacén)<input maxLength="11" value={env.ruc_origen} onChange={(e) => setEnv({ ...env, ruc_origen: e.target.value })} /></label>}

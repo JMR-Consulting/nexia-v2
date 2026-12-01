@@ -84,6 +84,7 @@ class Envio(Estricto):
     clase: str = Field(default='general', min_length=2, max_length=30)      # de la tabla de tolerancias (D-153)
     color: str | None = Field(default=None, min_length=2, max_length=60)    # color aprobado, solo al teñir
     ruc_origen: str | None = Field(default=None, pattern=RUC)               # taller anterior que despacha directo; vacío: almacén del dueño
+    precio_kilo: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=4)  # pactado con el tercero, por kilo recibido (D-154)
 
     @model_validator(mode='after')
     def taller(self):
@@ -92,6 +93,8 @@ class Envio(Estricto):
             raise ValueError('a tercero va con el RUC del taller; a planta, sin él')
         if (self.etapa == 'tenido') != (self.color is not None):
             raise ValueError('el envío a teñir lleva el color aprobado; a tejer o lavar, no')
+        if self.precio_kilo is not None and self.destino != 'tercero':
+            raise ValueError('el precio por kilo se pacta con un taller tercero')
         if self.etapa == 'tejido' and self.ruc_origen is not None:
             raise ValueError('el hilo sale a tejer desde el almacén, sin taller de origen')
         return self
@@ -126,6 +129,7 @@ NUMERO_ROLLO = r'^[A-Za-z0-9-]{1,20}$'
 ETAPA = {'tejido': 'tejido', 'tenido': 'teñido', 'lavado': 'lavado'}
 VERBO = {'tejido': 'tejer', 'tenido': 'teñir', 'lavado': 'lavar'}
 QUE_ENVIA = {'tejido': 'hilo por enviar a tejer', 'tenido': 'crudo apto por enviar a teñir', 'lavado': 'tela por enviar a lavar'}
+ESTADO_TXT = {'abierta': 'abierta', 'en_proceso': 'en proceso', 'liquidada': 'liquidada', 'anulada': 'anulada'}
 ANTERIOR = {'tenido': ('tejido',), 'lavado': ('tenido', 'tejido')}
 QUE_SALE = {'tejido': 'hilo', 'tenido': 'crudo', 'lavado': 'tela'}
 QUE_VUELVE = {'tejido': 'crudo', 'tenido': 'tela teñida', 'lavado': 'tela lavada'}
@@ -321,7 +325,8 @@ def enviar(d: Envio, partida_id: str = Path(pattern=UUID_RE), token: str = Depen
         if origen and origen not in repo.talleres_que_devolvieron(conn, partida_id, ANTERIOR[d.etapa]):
             raise ErrorNegocio(422, 'DATOS', f"el taller {d.ruc_origen} no devolvió tela de la partida {p['registro']} en {' ni '.join(ETAPA[e] for e in ANTERIOR[d.etapa])}")
         repo.mover(conn, partida_id, {'etapa': d.etapa, 'tipo': 'envio', 'fecha': d.fecha.isoformat(), 'guia': d.guia, 'destino': d.destino,
-                                      'tercero_id': taller, 'kilos': d.kilos, 'clase': d.clase, 'color': d.color, 'origen_id': origen})
+                                      'tercero_id': taller, 'kilos': d.kilos, 'clase': d.clase, 'color': d.color, 'origen_id': origen,
+                                      'precio_kilo': d.precio_kilo})
         return repo.partida(conn, partida_id)
 
 
@@ -449,3 +454,114 @@ def agregar_hilo(d: LoteKilos, partida_id: str = Path(pattern=UUID_RE), token: s
             raise ErrorNegocio(422, 'DATOS', f"del lote {lote['lote']} ({lote['registro']}) quedan {lote['saldo']} kg")
         repo.agregar_hilo(conn, partida_id, d.lote_id, d.kilos)
         return repo.partida(conn, partida_id)
+
+
+# ---- X.5 y X.6: liquidación de la partida y control de la factura del taller (D-154) ----
+class Liquidacion(Estricto):
+    fecha: date
+    item_id: str | None = Field(default=None, pattern=UUID_RE)              # la tela acabada propia, que entra a la 24
+    almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{2,20}$')
+    metros: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    observacion: str | None = Field(default=None, min_length=2, max_length=300)
+
+    @model_validator(mode='after')
+    def destino(self):
+        if (self.item_id is None) != (self.almacen is None):
+            raise ValueError('la tela propia entra con su ítem y su almacén')
+        return self
+
+
+def _resumen(x: dict) -> dict:
+    """Kilos por etapa, mermas visibles (rollos rechazados) e invisibles (peso que se pierde en cada proceso), rendimiento y costo por kilo."""
+    tejido, tenido, lavado = x['hilo'] - x['crudo'], x['tenido_enviado'] - x['tenido'], x['lavado_enviado'] - x['lavado']
+    costo = {k: x[k] for k in ('material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo')}
+    total = sum(costo.values(), Decimal('0.00'))
+    teorico = (Decimal(100000) / (x['densidad'] * x['ancho'])).quantize(Decimal('0.01')) if x['densidad'] and x['ancho'] else None
+    return {'registro': x['registro'], 'fecha': x['fecha'], 'observacion': x['observacion'],
+            'kilos': {'hilo': x['hilo'], 'crudo': x['crudo'], 'rechazado': x['rechazado'], 'apto': x['crudo'] - x['rechazado'],
+                      'tenido_enviado': x['tenido_enviado'], 'tenido': x['tenido'], 'lavado_enviado': x['lavado_enviado'], 'lavado': x['lavado'],
+                      'acabado': x['acabado']},
+            'merma': {'tejido': tejido, 'tenido': tenido, 'lavado': lavado, 'invisible': tejido + tenido + lavado, 'visible': x['rechazado'],
+                      'total': x['hilo'] - x['acabado'], 'total_pct': ((x['hilo'] - x['acabado']) * 100 / x['hilo']).quantize(Decimal('0.01'))},
+            'rendimiento_pct': (x['acabado'] * 100 / x['hilo']).quantize(Decimal('0.01')),
+            'metros': x['metros'], 'metros_kilo': (x['metros'] / x['acabado']).quantize(Decimal('0.01')) if x['metros'] else None, 'metros_kilo_teorico': teorico,
+            'costo': {**costo, 'total': total}, 'costo_kilo': (total / x['acabado']).quantize(Decimal('0.0001')),
+            'tela': {'item': x['tela'], 'almacen': x['almacen'], 'kilos': x['acabado'], 'costo': total} if x['tela'] else None}
+
+
+@router.get('/partidas/{partida_id}/liquidacion')
+def ver_liquidacion(partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        _existe(repo.partida(conn, partida_id), 'partida')
+        return _resumen(_existe(repo.liquidacion(conn, partida_id), 'liquidación de la partida'))
+
+
+@router.post('/partidas/{partida_id}/liquidacion', status_code=201)
+def liquidar(d: Liquidacion, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Liquidación de la partida con todos sus procesos cerrados: Costos cierra su objeto de costo y devuelve el costo real (hilo, servicios y
+    costos de planta); toda la merma queda en el costo. La tela propia entra a la 24 al costo de la partida; la del cliente se devuelve y su
+    servicio se factura en Ventas."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat())
+        p = _existe(repo.partida(conn, partida_id), 'partida')
+        if p['estado'] != 'en_proceso':
+            raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {ESTADO_TXT[p['estado']]}: se liquida en proceso")
+        if (p['dueno'] == 'propio') != (d.item_id is not None):
+            raise ErrorNegocio(422, 'DATOS', 'la tela propia entra al almacén con su ítem; la del cliente se devuelve y no entra')
+        if (h := repo.disponible(conn, partida_id, 'tejido')) > 0:
+            raise ErrorNegocio(409, 'PENDIENTE', f"quedan {h} kg de hilo de la partida sin enviar a tejer")
+        abiertos = [f"{ETAPA[e]} en {g['taller'] or 'planta'}" for e in ETAPA for g in p[e] if not g['cerrado']]
+        if abiertos:
+            raise ErrorNegocio(409, 'PENDIENTE', f"faltan cerrar: {', '.join(abiertos)}")
+        for e, sig in (('tejido', 'tenido'), ('tenido', 'lavado')):
+            if p[sig] and (k := repo.disponible(conn, partida_id, sig)) > 0:
+                raise ErrorNegocio(409, 'PENDIENTE', f"quedan {k} kg de {QUE_VUELVE[e]} sin enviar a {VERBO[sig]}")
+        if sin := [r['numero'] for r in p['rollos'] if r['dictamen'] is None]:
+            raise ErrorNegocio(409, 'PENDIENTE', f"faltan auditar los rollos {', '.join(sin[:10])}{'…' if len(sin) > 10 else ''}")
+        if rec := [r['numero'] for r in p['rollos'] if r['reclamo'] == 'pendiente']:
+            raise ErrorNegocio(409, 'PENDIENTE', f"tienen reclamo pendiente los rollos {', '.join(rec)}")
+        suma = lambda e, tipo: sum((Decimal(g['enviado' if tipo == 'envio' else 'recibido']) for g in p[e]), Decimal('0.000'))
+        k = {'hilo': suma('tejido', 'envio'), 'crudo': suma('tejido', 'recepcion'), 'rechazado': sum((Decimal(r['kilos']) for r in p['rollos']
+             if r['dictamen'] == 'rechazado'), Decimal('0.000')), 'tenido_enviado': suma('tenido', 'envio'), 'tenido': suma('tenido', 'recepcion'),
+             'lavado_enviado': suma('lavado', 'envio'), 'lavado': suma('lavado', 'recepcion')}
+        k['acabado'] = k['lavado'] if p['lavado'] else k['tenido'] if p['tenido'] else k['crudo'] - k['rechazado']
+        if k['acabado'] <= 0:
+            raise ErrorNegocio(409, 'PENDIENTE', f"la partida {p['registro']} no tiene tela acabada que liquidar")
+        if d.item_id:
+            tela = _existe(repo.hilo(conn, d.item_id), 'ítem')
+            if tela['tipo'] != 'tela':
+                raise ErrorNegocio(422, 'DATOS', f"el ítem {tela['codigo']} no es una tela")
+            if not eventos.habilitado(conn, 'almacenes', d.fecha.isoformat()):
+                raise ErrorNegocio(409, 'MODULO', 'la tela propia entra a la 24 por Almacenes: la empresa no tiene contratado el módulo Almacenes')
+        x = repo.partida_interna(conn, partida_id)
+        doc = repo.documento_liquidacion(conn, d.fecha.isoformat(), x['cliente_id'])
+        _, r = eventos.publicar(conn, 'textil.liquidacion', doc, {'cierre': {'objeto_id': x['objeto_costo_id']}, 'glosa': f"Liquidación de la partida {p['registro']}"},
+                                d.fecha.isoformat(), solo=('costos',))
+        costo = {c: Decimal(str(v)) for c, v in r['costos']['costo'].items()}
+        componentes = {c: costo.get(c, Decimal('0.00')) for c in ('material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo')}
+        if d.item_id:
+            total = sum(componentes.values(), Decimal('0.00'))
+            eventos.publicar(conn, 'textil.ingreso_tela', doc, {'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': d.item_id, 'almacen': d.almacen,
+                             'cantidad': str(k['acabado']), 'costo': str(total)}], 'glosa': f"Tela acabada de la partida {p['registro']}"}, d.fecha.isoformat(),
+                             solo=('almacenes', 'contabilidad'))
+        repo.registrar_liquidacion(conn, {'partida_id': partida_id, 'documento_id': doc, 'fecha': d.fecha.isoformat(), **k, 'metros': d.metros, 'item_id': d.item_id,
+                                          'almacen': d.almacen, **componentes, 'observacion': d.observacion})
+        return _resumen(repo.liquidacion(conn, partida_id))
+
+
+@router.get('/partidas/{partida_id}/talleres')
+def control_talleres(partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """X.6: por taller tercero, kilos que cobra (los que recibió) y su valor al precio pactado contra lo que facturó en Compras."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        _existe(repo.partida(conn, partida_id), 'partida')
+        salida = []
+        for t in repo.control_talleres(conn, partida_id):
+            alertas = []
+            if t['kilos_facturados'] > t['kilos_cobrables']:
+                alertas.append(f"facturó {t['kilos_facturados'] - t['kilos_cobrables']} kg más de los que recibió")
+            if t['pactado'] is not None and t['facturado'] > t['pactado']:
+                alertas.append(f"facturó S/ {t['facturado'] - t['pactado']} más que el precio pactado")
+            salida.append({**t, 'por_facturar': max(t['kilos_cobrables'] - t['kilos_facturados'], Decimal('0.000')), 'alertas': alertas})
+        return salida

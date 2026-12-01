@@ -20,6 +20,12 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
             movimientos.append(_devolucion(conn, e, evento_id, k))
             continue
         item = repo.items(conn, [k['item_id']])[k['item_id']]
+        if 'almacen' in k:                                            # D-154: otro módulo nombra el almacén por su código; aquí se resuelve
+            k = {**k, 'ubicacion_id': repo.ubicaciones(conn, [k['almacen']]).get(k['almacen'])}
+            if k['ubicacion_id'] is None:
+                raise ErrorNegocio(404, 'NO_EXISTE', f"almacén inexistente: {k['almacen']}")
+            if not item['afecta_almacen']:
+                raise ErrorNegocio(422, 'DATOS', f"el ítem {item['codigo']} es de un rubro que no se almacena")
         lote = repo.lote_general(conn, k['item_id'], e['fecha'])
         entra = k['tipo'] in ('ingreso', 'ajuste_mas')
         m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea']}", e['documento'], evento_id, k['tipo'], lote,
