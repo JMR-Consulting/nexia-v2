@@ -234,3 +234,41 @@ def producir(d: Produccion, pedido_id: str = Path(pattern=UUID_RE), token: str =
                 'lineas': [{'color': x['color'], 'talla': x['talla'], 'cantidad': x['cantidad']} for x in lineas]}}, d.fecha.isoformat(), solo=('confeccion',))
         repo.en_produccion(conn, pedido_id)
         return repo.pedido(conn, pedido_id)
+
+
+# ---- P-85 (D-156): tolerancia de embarque acordada con cada cliente ----
+class ToleranciaCliente(Estricto):
+    ruc: str = Field(pattern=r'^(10|15|17|20)[0-9]{9}$')
+    porcentaje: Decimal = Field(gt=0, le=5, max_digits=4, decimal_places=2)
+
+
+class Tolerancias(Estricto):
+    clientes: list[ToleranciaCliente] = Field(max_length=500)
+
+    @model_validator(mode='after')
+    def sin_repetir(self):
+        if len({c.ruc for c in self.clientes}) < len(self.clientes):
+            raise ValueError('cada cliente va una sola vez')
+        return self
+
+
+@router.get('/tolerancias')
+def ver_tolerancias(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        return repo.tolerancias(conn)
+
+
+@router.put('/tolerancias')
+def cambiar_tolerancias(d: Tolerancias, token: str = Depends(token_actual)):
+    """Lo que cada cliente acepta recibir de más sobre lo pedido por estilo, color y talla (hasta 5 %); sin acuerdo, nada de más."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat())
+        filas = []
+        for c in d.clientes:
+            t = repo.cliente(conn, c.ruc)
+            if t is None:
+                raise ErrorNegocio(422, 'DATOS', f'el cliente con RUC {c.ruc} no está registrado en Terceros')
+            filas.append({'cliente_id': t['id'], 'porcentaje': c.porcentaje})
+        repo.reemplazar_tolerancias(conn, filas)
+        return repo.tolerancias(conn)

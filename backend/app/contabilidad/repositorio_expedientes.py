@@ -10,6 +10,8 @@ COMPROBANTE = """SELECT c.documento_id::text AS id, c.lado, c.tipo, c.comprobant
                         c.periodo, c.moneda, c.total, d.estado,
                         (SELECT count(*)::int FROM ctb_sustento s WHERE s.empresa_id = c.empresa_id AND s.documento_id = c.documento_id) AS sustentos,
                         ARRAY(SELECT x.clase FROM ctb_sustento_exigido x WHERE x.empresa_id = c.empresa_id AND x.lado = c.lado AND x.tipo = c.tipo
+                                AND NOT (x.clase = 'guia_remitente' AND cardinality(c.rubros) > 0      -- D-157: solo servicios, sin guía
+                                         AND c.rubros <@ ARRAY(SELECT g.rubro_id FROM ctb_rubro_sin_guia g WHERE g.empresa_id = c.empresa_id))
                                 AND NOT EXISTS (SELECT 1 FROM ctb_sustento s WHERE s.empresa_id = c.empresa_id AND s.documento_id = c.documento_id
                                                 AND s.clase = x.clase)
                               ORDER BY array_position(CAST(:clases AS text[]), x.clase)) AS faltantes
@@ -122,3 +124,18 @@ def reemplazar_exigidos(conn: Connection, reglas: list[dict]) -> None:
 
 def empresa_actual(conn: Connection) -> dict:
     return fila(conn, 'SELECT ruc, razon_social FROM empresa WHERE id = app_empresa_id()')
+
+
+# ---- D-157 (P-83): rubros cuyo comprobante no lleva guía del remitente ----
+def rubros_sin_guia(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT r.codigo, r.nombre FROM ctb_rubro_sin_guia g JOIN rubro r ON r.empresa_id = g.empresa_id AND r.id = g.rubro_id ORDER BY r.codigo""")
+
+
+def rubros_por_codigo(conn: Connection, codigos: list[str]) -> dict[str, str]:
+    return {r['codigo']: r['id'] for r in filas(conn, 'SELECT codigo, id::text AS id FROM rubro WHERE codigo = ANY(CAST(:c AS text[]))', c=codigos)}
+
+
+def reemplazar_rubros_sin_guia(conn: Connection, ids: list[str]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM ctb_rubro_sin_guia RETURNING 1) SELECT count(*) FROM x')
+    for i in ids:
+        valor(conn, 'INSERT INTO ctb_rubro_sin_guia (empresa_id, rubro_id) VALUES (app_empresa_id(), CAST(:i AS uuid)) RETURNING rubro_id', i=i)

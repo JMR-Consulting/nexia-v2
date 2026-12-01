@@ -12,17 +12,18 @@ def _indexar(conn: Connection, evento_id: str, tipo: str) -> None:
     modulo, _, clase = tipo.partition('.')
     if modulo not in ('compras', 'ventas') or clase not in TIPO_SUNAT:
         return
-    e = fila(conn, """SELECT e.documento_id::text AS documento, e.datos -> 'cartera' AS c, e.datos ->> 'total' AS total, to_char(d.fecha_operativa, 'YYYY-MM') AS periodo
+    e = fila(conn, """SELECT e.documento_id::text AS documento, e.datos -> 'cartera' AS c, e.datos ->> 'total' AS total, to_char(d.fecha_operativa, 'YYYY-MM') AS periodo,
+                             ARRAY(SELECT DISTINCT l ->> 'rubro_id' FROM jsonb_array_elements(coalesce(e.datos -> 'lineas', '[]')) l WHERE l ? 'rubro_id') AS rubros
                       FROM evento e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id WHERE e.id = CAST(:e AS uuid)""", e=evento_id)
     c = e['c'] if e else None
     if not c:
         return
-    valor(conn, """INSERT INTO ctb_comprobante (empresa_id, documento_id, lado, tipo, comprobante, tercero_id, fecha, periodo, moneda, total)
+    valor(conn, """INSERT INTO ctb_comprobante (empresa_id, documento_id, lado, tipo, comprobante, tercero_id, fecha, periodo, moneda, total, rubros)
                    VALUES (app_empresa_id(), CAST(:d AS uuid), :lado, :tipo, :comprobante, CAST(:tercero AS uuid), CAST(:fecha AS date), :periodo, :moneda,
-                           CAST(:total AS numeric))
+                           CAST(:total AS numeric), CAST(:rubros AS uuid[]))
                    ON CONFLICT DO NOTHING RETURNING 1""",
           d=e['documento'], lado='compra' if modulo == 'compras' else 'venta', tipo=TIPO_SUNAT[clase], comprobante=c['comprobante'], tercero=c['tercero_id'],
-          fecha=c['fecha'], periodo=e['periodo'], moneda=c['moneda'], total=e['total'] or c['total'])
+          fecha=c['fecha'], periodo=e['periodo'], moneda=c['moneda'], total=e['total'] or c['total'], rubros=e['rubros'])
 
 
 @suscribir('contabilidad')

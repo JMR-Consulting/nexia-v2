@@ -521,6 +521,8 @@ def liquidar(d: Liquidacion, partida_id: str = Path(pattern=UUID_RE), token: str
             raise ErrorNegocio(409, 'PENDIENTE', f"faltan auditar los rollos {', '.join(sin[:10])}{'…' if len(sin) > 10 else ''}")
         if rec := [r['numero'] for r in p['rollos'] if r['reclamo'] == 'pendiente']:
             raise ErrorNegocio(409, 'PENDIENTE', f"tienen reclamo pendiente los rollos {', '.join(rec)}")
+        if rec := [f"{ETAPA[r['etapa']]} de {r['taller']}" for r in p['reclamos_merma'] if r['nota_credito'] is None]:
+            raise ErrorNegocio(409, 'PENDIENTE', f"falta acordar el descuento por la mayor merma de {', '.join(rec)}")
         suma = lambda e, tipo: sum((Decimal(g['enviado' if tipo == 'envio' else 'recibido']) for g in p[e]), Decimal('0.000'))
         k = {'hilo': suma('tejido', 'envio'), 'crudo': suma('tejido', 'recepcion'), 'rechazado': sum((Decimal(r['kilos']) for r in p['rollos']
              if r['dictamen'] == 'rechazado'), Decimal('0.000')), 'tenido_enviado': suma('tenido', 'envio'), 'tenido': suma('tenido', 'recepcion'),
@@ -565,3 +567,43 @@ def control_talleres(partida_id: str = Path(pattern=UUID_RE), token: str = Depen
                 alertas.append(f"facturó S/ {t['facturado'] - t['pactado']} más que el precio pactado")
             salida.append({**t, 'por_facturar': max(t['kilos_cobrables'] - t['kilos_facturados'], Decimal('0.000')), 'alertas': alertas})
         return salida
+
+
+# ---- P-87 (D-158): la mayor merma se reclama al taller y se acuerda un descuento ----
+class ReclamoMerma(Estricto):
+    fecha: date
+    etapa: Literal['tejido', 'tenido', 'lavado']
+    ruc_taller: str = Field(pattern=RUC)
+
+
+@router.post('/partidas/{partida_id}/reclamos-merma', status_code=201)
+def reclamar_merma(d: ReclamoMerma, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Con el proceso cerrado en el taller tercero y una merma sobre la tolerancia, se le reclama el exceso en kilos."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat())
+        p = _existe(repo.partida(conn, partida_id), 'partida')
+        if p['estado'] not in ('abierta', 'en_proceso'):
+            raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {ESTADO_TXT[p['estado']]}")
+        g = next((x for x in p[d.etapa] if x['ruc_taller'] == d.ruc_taller), None)
+        if g is None:
+            raise ErrorNegocio(422, 'DATOS', f"la partida {p['registro']} no se envió a {VERBO[d.etapa]} al taller {d.ruc_taller}")
+        if not g['cerrado']:
+            raise ErrorNegocio(409, 'ESTADO', f"el {ETAPA[d.etapa]} en el taller {d.ruc_taller} no está cerrado: la merma aún no es final")
+        if not g['exceso']:
+            raise ErrorNegocio(409, 'SIN_EXCESO', f"la merma de {ETAPA[d.etapa]} en el taller {d.ruc_taller} está dentro de la tolerancia")
+        if repo.reclamo_merma_existe(conn, partida_id, d.etapa, d.ruc_taller):
+            raise ErrorNegocio(409, 'DUPLICADO', f"la merma de {ETAPA[d.etapa]} del taller {d.ruc_taller} ya se reclamó")
+        repo.reclamar_merma(conn, partida_id, d.etapa, d.ruc_taller, g['exceso'], d.fecha.isoformat())
+        return repo.partida(conn, partida_id)
+
+
+@router.put('/reclamos-merma/{reclamo_id}')
+def acordar_descuento(d: Reclamo, reclamo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """El taller acepta el reclamo: descuento acordado y número de su nota de crédito (D-158: por ahora basta el número)."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat())
+        r = _existe(repo.reclamo_merma(conn, reclamo_id), 'reclamo de merma')
+        if r['nota_credito']:
+            raise ErrorNegocio(409, 'ESTADO', f"el reclamo ya se atendió con la nota de crédito {r['nota_credito']}")
+        repo.atender_reclamo_merma(conn, reclamo_id, d.nota_credito, d.descuento)
+        return repo.partida(conn, r['partida_id'])

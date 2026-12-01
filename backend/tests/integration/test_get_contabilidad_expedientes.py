@@ -68,3 +68,15 @@ def test_filtros_invalidos_422_sin_contabilidad_403_y_sin_token_401(cliente, url
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Contabilidad'})
     assert cliente.get('/api/contabilidad/expedientes').status_code == 401
     assert cliente.get('/api/contabilidad/expedientes', headers=cabecera('x')).status_code == 401
+
+
+def test_comprobante_solo_de_rubros_de_servicio_no_pide_guia_del_remitente(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    c = x.compra(cliente, url_admin_bd, e, t)
+    assert cliente.get('/api/contabilidad/expedientes', headers=cabecera(t)).json()[0]['faltantes'] == ['orden_compra', 'guia_remitente', 'constancia_pago']
+    assert cliente.put('/api/contabilidad/expedientes/rubros-sin-guia', json={'rubros': ['SRV']}, headers=cabecera(t)).status_code == 200
+    r = cliente.get('/api/contabilidad/expedientes', headers=cabecera(t))
+    assert (r.status_code, r.json()) == (200, [_fila(c, 0, ['orden_compra', 'constancia_pago'])])
+    # El índice guarda los rubros de las líneas del comprobante, como llegaron en el evento de Compras
+    assert ejecutar(url_admin_bd, """SELECT r.codigo FROM ctb_comprobante k JOIN rubro r ON r.id = ANY(k.rubros) WHERE k.documento_id = %s""", (c['id'],)) == [('SRV',)]

@@ -104,6 +104,7 @@ def partida(conn: Connection, i: str) -> dict | None:
         for etapa in ('tejido', 'tenido', 'lavado'):
             p[etapa] = proceso(conn, i, etapa)
         p['rollos'] = rollos(conn, i)
+        p['reclamos_merma'] = reclamos_merma(conn, i)
     return p
 
 
@@ -330,3 +331,33 @@ def control_talleres(conn: Connection, partida_id: str) -> list[dict]:
                coalesce(f.comprobantes, 0)::int AS comprobantes
         FROM e JOIN tercero t ON t.empresa_id = app_empresa_id() AND t.id = e.tercero_id LEFT JOIN f ON f.tercero_id = e.tercero_id
         ORDER BY t.nombre""", p=partida_id)
+
+
+
+# ---- P-87 (D-158): reclamo de la mayor merma al taller ----
+RECLAMO_MERMA = """SELECT r.id::text AS id, r.partida_id::text AS partida_id, r.etapa, t.numero_documento AS ruc_taller, t.nombre AS taller, r.kilos, r.fecha::text AS fecha,
+                          r.nota_credito, r.descuento FROM tex_reclamo_merma r JOIN tercero t ON t.empresa_id = r.empresa_id AND t.id = r.tercero_id"""
+
+
+def reclamos_merma(conn: Connection, partida_id: str) -> list[dict]:
+    return filas(conn, RECLAMO_MERMA + """ WHERE r.partida_id = CAST(:p AS uuid)
+                                           ORDER BY array_position(ARRAY['tejido','tenido','lavado'], r.etapa), t.nombre""", p=partida_id)
+
+
+def reclamo_merma(conn: Connection, i: str) -> dict | None:
+    return fila(conn, RECLAMO_MERMA + ' WHERE r.id = CAST(:i AS uuid)', i=i)
+
+
+def reclamo_merma_existe(conn: Connection, partida_id: str, etapa: str, ruc: str) -> bool:
+    return valor(conn, """SELECT 1 FROM tex_reclamo_merma r JOIN tercero t ON t.empresa_id = r.empresa_id AND t.id = r.tercero_id
+                          WHERE r.partida_id = CAST(:p AS uuid) AND r.etapa = :e AND t.numero_documento = :r""", p=partida_id, e=etapa, r=ruc) is not None
+
+
+def reclamar_merma(conn: Connection, partida_id: str, etapa: str, ruc: str, kilos, fecha: str) -> None:
+    valor(conn, """INSERT INTO tex_reclamo_merma (empresa_id, partida_id, etapa, tercero_id, kilos, fecha)
+                   SELECT app_empresa_id(), CAST(:p AS uuid), :e, t.id, :k, CAST(:f AS date) FROM tercero t WHERE t.numero_documento = :r AND t.tipo_documento = '6'
+                   RETURNING id""", p=partida_id, e=etapa, r=ruc, k=kilos, f=fecha)
+
+
+def atender_reclamo_merma(conn: Connection, i: str, nota_credito: str, descuento) -> None:
+    valor(conn, 'UPDATE tex_reclamo_merma SET nota_credito = :n, descuento = :d WHERE id = CAST(:i AS uuid) RETURNING id', i=i, n=nota_credito, d=descuento)

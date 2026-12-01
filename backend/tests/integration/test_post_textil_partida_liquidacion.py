@@ -94,3 +94,14 @@ def test_otra_empresa_404_consulta_403_sin_token_401(cliente, url_admin_bd):
     assert cliente.post(URL.format(p['id']), json={'fecha': '2026-11-21'}, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta')))).status_code == 403
     assert cliente.post(URL.format(p['id']), json={'fecha': '2026-11-21'}).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tex_liquidacion WHERE partida_id = %s', (p['id'],)) == [(0,)]
+
+
+def test_no_liquida_con_el_descuento_por_mayor_merma_sin_acordar(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t, m = textil.lista_para_liquidar(cliente, url_admin_bd, e)
+    # Tintorería: 394.5 → 330 (merma 16.35 %, exceso 5.325 kg sobre el 15 %)
+    ejecutar(url_admin_bd, "UPDATE tex_movimiento SET kilos = 330 WHERE partida_id = %s AND etapa = 'tenido' AND tipo = 'recepcion' RETURNING 1", (p['id'],))
+    textil.proceso(cliente, t, p, 'reclamos-merma', {'fecha': '2026-11-19', 'etapa': 'tenido', 'ruc_taller': '20547896321'})
+    r = cliente.post(URL.format(p['id']), json={'fecha': '2026-11-21', 'item_id': m['tela'], 'almacen': 'PRINCIPAL'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'PENDIENTE', 'mensaje': 'falta acordar el descuento por la mayor merma de teñido de Tintorería Lima S.A.C.'})
+    assert ejecutar(url_admin_bd, 'SELECT estado FROM tex_partida WHERE documento_id = %s', (p['id'],)) == [('en_proceso',)]

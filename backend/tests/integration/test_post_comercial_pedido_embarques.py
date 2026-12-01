@@ -103,3 +103,20 @@ def test_otra_empresa_404_consulta_403_sin_token_401(cliente, url_admin_bd):
     assert r.status_code == 403
     assert cliente.post(URL.format(p['id']), json=comercial.EMBARQUE).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_embarque WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_con_tolerancia_del_cliente_se_embarca_hasta_su_porcentaje_sobre_lo_pedido(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    x = comercial.embarque(cliente, url_admin_bd, e, t)
+    ejecutar(url_admin_bd, """INSERT INTO com_tolerancia_cliente (empresa_id, cliente_id, porcentaje)
+                              SELECT %s, id, 5 FROM tercero WHERE empresa_id = %s AND numero_documento = '20100047218' RETURNING 1""", (e['id'], e['id']))
+    url = URL.format(x['pedido_id'])
+    # NEGRO S: 300 pedidas y 300 embarcadas; con 5 % el tope es 315: entran 15 más, no 25
+    r = cliente.post(url, json={**comercial.EMBARQUE, 'cajas': [{**CAJA, 'desde': 33, 'hasta': 33, 'estilo': 'POLO-B01', 'color': 'NEGRO', 'talla': 'S'}]},
+                     headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'de POLO-B01 NEGRO S quedan 15 prendas por embarcar (con el 5.00 % de tolerancia del cliente) y el packing list trae 25'})
+    r = cliente.post(url, json={**comercial.EMBARQUE, 'cajas': [{**CAJA, 'desde': 33, 'hasta': 33, 'prendas_caja': 15, 'estilo': 'POLO-B01', 'color': 'NEGRO', 'talla': 'S'}]},
+                     headers=cabecera(t))
+    assert (r.status_code, r.json()['totales']['prendas']) == (201, 15)
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_embarque WHERE pedido_id = %s', (x['pedido_id'],)) == [(2,)]

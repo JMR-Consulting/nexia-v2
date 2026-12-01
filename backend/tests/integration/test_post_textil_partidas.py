@@ -22,7 +22,7 @@ def test_la_partida_toma_kilos_de_varios_lotes_y_nace_como_objeto_de_costo(clien
                                         'ancho': '180.00', 'prenda': 'Polo', 'color': 'Navy', 'estado': 'abierta', 'kilos_hilo': '600.000', 'enviado_tejer': '0.000',
                                         'lotes': [{'lote_id': a['id'], 'registro': 'IHL-1', 'hilo': 'HIL-30-1', 'lote': 'L-2611', 'kilos': '450.500'},
                                                   {'lote_id': b['id'], 'registro': 'IHL-2', 'hilo': 'HIL-30-1', 'lote': 'L-2612', 'kilos': '149.500'}],
-                                        'movimientos': [], 'tejido': [], 'tenido': [], 'lavado': [], 'rollos': []})
+                                        'movimientos': [], 'tejido': [], 'tenido': [], 'lavado': [], 'rollos': [], 'reclamos_merma': []})
     # Persistencia: objeto de costo de tipo partida (D-044) y saldos de los lotes
     assert ejecutar(url_admin_bd, """SELECT o.codigo, t.codigo FROM tex_partida p JOIN objeto_costo o ON o.id = p.objeto_costo_id
                                      JOIN tipo_objeto_costo t ON t.id = o.tipo_id WHERE p.documento_id = %s""", (x['id'],)) == [('PTX-1', 'partida')]

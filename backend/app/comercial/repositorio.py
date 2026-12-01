@@ -198,3 +198,21 @@ def fijar_estado_pedido(conn: Connection, pedido: str, estado: str) -> None:
 
 def empresa_actual(conn: Connection) -> dict:
     return fila(conn, 'SELECT ruc, razon_social FROM empresa WHERE id = app_empresa_id()')
+
+
+# ---- P-85 (D-156): tolerancia de embarque por cliente ----
+def tolerancias(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT t.numero_documento AS ruc, t.nombre AS cliente, x.porcentaje FROM com_tolerancia_cliente x
+                          JOIN tercero t ON t.empresa_id = x.empresa_id AND t.id = x.cliente_id ORDER BY t.nombre""")
+
+
+def reemplazar_tolerancias(conn: Connection, reglas: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM com_tolerancia_cliente RETURNING 1) SELECT count(*) FROM x')
+    for r in reglas:
+        valor(conn, """INSERT INTO com_tolerancia_cliente (empresa_id, cliente_id, porcentaje) VALUES (app_empresa_id(), CAST(:cliente_id AS uuid), :porcentaje)
+                       RETURNING porcentaje""", **r)
+
+
+def tolerancia_del_pedido(conn: Connection, pedido_id: str):
+    return valor(conn, """SELECT coalesce((SELECT x.porcentaje FROM com_tolerancia_cliente x WHERE x.cliente_id = p.cliente_id), 0)
+                          FROM com_pedido p WHERE p.documento_id = CAST(:p AS uuid)""", p=pedido_id)

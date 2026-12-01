@@ -292,3 +292,36 @@ export function Pedidos() {
     </>
   )
 }
+
+// D-156 (P-85): lo que cada cliente acepta recibir de más sobre lo pedido por estilo, color y talla (hasta 5 %)
+export function ToleranciasEmbarque() {
+  const d = useDatos('/comercial/tolerancias', null, [])
+  const [filas, setFilas] = useState(null)
+  const [err, setErr] = useState(null)
+  const lista = filas || d.datos || []
+  const cambiar = (i, k, v) => setFilas(lista.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const guardar = async () => {
+    setErr(null)
+    try { await api('/comercial/tolerancias', { metodo: 'PUT', cuerpo: { clientes: lista.map((x) => ({ ruc: x.ruc, porcentaje: String(x.porcentaje) })) } }); setFilas(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Tolerancia de embarque por cliente" descripcion="Lo que cada cliente acepta recibir de más sobre lo pedido por estilo, color y talla, según su acuerdo (por ejemplo 3 % o 5 %; como máximo 5 %). Sin acuerdo, no se embarca más de lo pedido." />
+      <Error error={err || d.error} />
+      <div className="tabla"><table>
+        <thead><tr><th>RUC del cliente</th><th>Cliente</th><th className="n">Tolerancia %</th><th /></tr></thead>
+        <tbody>{lista.map((x, i) => (
+          <tr key={i}>
+            <td><input maxLength="11" value={x.ruc} onChange={(e) => cambiar(i, 'ruc', e.target.value)} /></td>
+            <td>{x.cliente || ''}</td>
+            <td className="n"><input style={{ width: 80 }} type="number" step="0.01" min="0.01" max="5" value={x.porcentaje} onChange={(e) => cambiar(i, 'porcentaje', e.target.value)} /></td>
+            <td><button className="secundario" onClick={() => setFilas(lista.filter((_, j) => j !== i))}>Quitar</button></td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="fila">
+        <button className="secundario" onClick={() => setFilas([...lista, { ruc: '', porcentaje: '3' }])}>Agregar cliente</button>
+        <button disabled={!filas} onClick={guardar}>Guardar tolerancias</button>
+      </div>
+    </>
+  )
+}

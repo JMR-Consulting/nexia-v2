@@ -113,6 +113,40 @@ def cambiar_exigidos(d: Exigidos, token: str = Depends(token_actual)):
         return repo.exigidos(conn)
 
 
+class RubrosSinGuia(Estricto):
+    rubros: list[str] = Field(max_length=200)
+
+    @model_validator(mode='after')
+    def mayusculas(self):
+        self.rubros = [r.upper() for r in self.rubros]
+        if any(not r or len(r) > 20 for r in self.rubros):
+            raise ValueError('código de rubro inválido')
+        if len(set(self.rubros)) < len(self.rubros):
+            raise ValueError('rubro repetido')
+        return self
+
+
+@router.get('/rubros-sin-guia')
+def ver_rubros_sin_guia(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn)
+        return repo.rubros_sin_guia(conn)
+
+
+@router.put('/rubros-sin-guia')
+def cambiar_rubros_sin_guia(d: RubrosSinGuia, token: str = Depends(token_actual)):
+    """D-157 (P-83): rubros de servicios (transporte, mantenimiento…) cuyo comprobante no lleva guía de remisión del remitente. Si todas las
+    líneas del comprobante son de estos rubros, la guía no se cuenta como faltante; en los demás, su falta queda como alerta del expediente."""
+    with transaccion(token) as conn:
+        _abrir(conn)
+        repo.exigir_permiso(conn)
+        ids = repo.rubros_por_codigo(conn, d.rubros)
+        if faltan := [r for r in d.rubros if r not in ids]:
+            raise ErrorNegocio(422, 'DATOS', f"rubro inexistente: {', '.join(faltan)}")
+        repo.reemplazar_rubros_sin_guia(conn, list(ids.values()))
+        return repo.rubros_sin_guia(conn)
+
+
 @router.get('/{documento_id}')
 def ver(documento_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:

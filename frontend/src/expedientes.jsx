@@ -76,7 +76,32 @@ function Exigidos() {
         <tbody>{filas.map(([lado, tipo]) => <tr key={lado + tipo}><td><b>{TIPO[tipo]} de {lado}</b></td>
           {CLASES.map(([k]) => <td key={k}><input type="checkbox" checked={tiene(lado, tipo, k)} onChange={() => cambiar(lado, tipo, k)} /></td>)}</tr>)}</tbody>
       </table></div>
+      <RubrosSinGuia />
     </div>
+  )
+}
+
+// D-157 (P-83): rubros de servicios cuyo comprobante no lleva guía del remitente; en los demás, su falta queda como alerta
+function RubrosSinGuia() {
+  const d = useDatos('/contabilidad/expedientes/rubros-sin-guia', null, [])
+  const [texto, setTexto] = useState(null)
+  const [err, setErr] = useState(null)
+  const actual = (d.datos || []).map((r) => r.codigo).join(', ')
+  const guardar = async () => {
+    setErr(null)
+    const rubros = (texto ?? actual).split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
+    try { await api('/contabilidad/expedientes/rubros-sin-guia', { metodo: 'PUT', cuerpo: { rubros } }); setTexto(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <h3>Rubros que no llevan guía del remitente</h3>
+      <p>Servicios como transporte o mantenimiento. Si todas las líneas del comprobante son de estos rubros, la guía no figura como faltante.</p>
+      <Error error={err} />
+      <div className="fila">
+        <label style={{ flex: 3 }}>Códigos de rubro, separados por coma<input value={texto ?? actual} onChange={(e) => setTexto(e.target.value)} /></label>
+        <button disabled={texto === null} onClick={guardar}>Guardar rubros</button>
+      </div>
+    </>
   )
 }
 

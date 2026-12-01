@@ -271,6 +271,21 @@ function Liquidacion({ partida, alGuardar }) {
   )
 }
 
+function AcordarDescuento({ reclamo, alGuardar }) {
+  const [f, setF] = useState({ nota_credito: '', descuento: '' })
+  const [err, setErr] = useState(null)
+  const guardar = async () => {
+    setErr(null)
+    try { await api(`/textil/reclamos-merma/${reclamo.id}`, { metodo: 'PUT', cuerpo: { nota_credito: f.nota_credito, descuento: String(f.descuento) } }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <span className="fila"><Error error={err} />
+      <input style={{ width: 110 }} placeholder="NC FC01-90" maxLength="13" value={f.nota_credito} onChange={(e) => setF({ ...f, nota_credito: e.target.value })} />
+      <input style={{ width: 90 }} type="number" step="0.01" placeholder="S/" value={f.descuento} onChange={(e) => setF({ ...f, descuento: e.target.value })} />
+      <button disabled={!f.nota_credito || f.descuento === ''} onClick={guardar}>Acordar</button></span>
+  )
+}
+
 function DetallePartida({ id, alCambiar }) {
   const d = useDatos(`/textil/partidas/${id}`, null, [id])
   const defectos = useDatos('/textil/defectos', null, [])
@@ -284,6 +299,10 @@ function DetallePartida({ id, alCambiar }) {
   const vigente = ['abierta', 'en_proceso'].includes(p.estado)
   const recargar = () => { d.cargar(); alCambiar() }
   const porReponer = p.rollos.some((x) => x.accion === 'reposicion')
+  const reclamar = async (etapa, ruc) => {
+    setErr(null)
+    try { await api(`/textil/partidas/${id}/reclamos-merma`, { metodo: 'POST', cuerpo: { fecha: hoyLocal(), etapa, ruc_taller: ruc } }); recargar() } catch (ex) { setErr(ex) }
+  }
   const enviar = async () => {
     setErr(null)
     try {
@@ -319,7 +338,13 @@ function DetallePartida({ id, alCambiar }) {
           { campo: 'tolerancia_pct', titulo: 'Tolerancia', num: true, ver: (x) => (x.tolerancia_pct === null ? 'Sin tabla' : `${pct(x.tolerancia_min)} a ${pct(x.tolerancia_pct)}`) },
           { campo: 'exceso', titulo: 'Exceso sobre tolerancia', num: true, ver: (x) => (x.cerrado ? (Number(x.exceso) > 0 ? <b className="alerta">{kg(x.exceso)}</b> : kg(x.exceso ?? 0)) : 'Proceso abierto') },
           ...(k === 'tejido' ? [{ campo: 'rechazado', titulo: 'Rollos rechazados', num: true, ver: (x) => kg(x.rechazado) }] : []),
-          { campo: 'cobrable', titulo: 'Kilos que cobra el taller', num: true, ver: (x) => (x.cobrable === null ? 'Planta' : kg(x.cobrable)) }]} /></div>)}
+          { campo: 'cobrable', titulo: 'Kilos que cobra el taller', num: true, ver: (x) => (x.cobrable === null ? 'Planta' : kg(x.cobrable)) },
+          { campo: 'reclamo', titulo: '', ver: (x) => (vigente && x.cerrado && Number(x.exceso) > 0 && x.ruc_taller && !p.reclamos_merma.some((r) => r.etapa === k && r.ruc_taller === x.ruc_taller)
+            ? <button className="secundario" onClick={() => reclamar(k, x.ruc_taller)}>Reclamar exceso</button> : '') }]} /></div>)}
+      {p.reclamos_merma.length > 0 && <><h3>Reclamos por mayor merma</h3>
+        <Tabla filas={p.reclamos_merma} columnas={[{ campo: 'etapa', titulo: 'Proceso', ver: (x) => ETAPA[x.etapa] }, { campo: 'taller', titulo: 'Taller' }, { campo: 'fecha', titulo: 'Fecha' },
+          { campo: 'kilos', titulo: 'Exceso reclamado', num: true, ver: (x) => kg(x.kilos) },
+          { campo: 'nota_credito', titulo: 'Descuento acordado', ver: (x) => (x.nota_credito ? `NC ${x.nota_credito} · S/ ${x.descuento}` : <AcordarDescuento reclamo={x} alGuardar={recargar} />) }]} /></>}
       {p.rollos.length > 0 && <><h3>Rollos crudos</h3>
         <Tabla filas={p.rollos} alClic={setRollo} columnas={[{ campo: 'numero', titulo: 'Rollo' }, { campo: 'guia', titulo: 'Guía' }, { campo: 'taller', titulo: 'Tejeduría', ver: (x) => x.taller || 'Planta propia' },
           { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) }, { campo: 'dictamen', titulo: 'Auditoría', ver: (x) => (x.dictamen ? DICTAMEN[x.dictamen] : 'Por auditar') },

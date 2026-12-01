@@ -754,3 +754,13 @@
 - Sigue: M.2, núcleo por OP para todos los sectores. Necesita P-02 (documento de ingreso a producto terminado) y P-03 (parte diario de mano de obra).
 - P-88 cerrado: Pablo confirmó 711101 como contrapartida del ingreso de la tela a la 24.
 - P-02 y P-03 (M.2): Pablo consigue los modelos o, en la próxima sesión con su PC conectada, se buscan en el ERP Gestión (solo consulta: nunca presionar «Generar»).
+
+## 2026-11-30 · Ajustes con las respuestas de Pablo: P-85, P-83, P-87 y parte de P-81 (D-156 a D-158)
+
+- Hecho:
+  - Tolerancia de embarque por cliente, hasta 5 %.
+  - Guía del remitente según el rubro: los rubros de servicio no la exigen y en los demás su falta es alerta.
+  - Reclamo de la mayor merma con el descuento acordado y el número de la NC; bloquea la liquidación mientras esté pendiente.
+  - Migración 0050 (DDL v0.58).
+- P-81 en parte: provisión en cuentas por cobrar diversas contra ingresos; faltan las cuentas de 6 dígitos y el momento.
+- Backend 1218 de 1218.

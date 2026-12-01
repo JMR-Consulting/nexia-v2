@@ -13,7 +13,7 @@ import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } fr
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, Trabajadores, VencimientosContratos } from './planillas.jsx'
-import { Pedidos } from './comercial.jsx'
+import { Pedidos, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { DefectosTextil, IngresoHilo, Partidas, ToleranciasMerma } from './textil.jsx'
 import './estilos.css'
@@ -24,7 +24,7 @@ const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
-  { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['pedidos', 'Pedidos de clientes']] },
+  { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos']] },
@@ -133,6 +133,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'beneficios': return <Beneficios />
     case 'liquidaciones': return <Liquidaciones />
     case 'pedidos': return <Pedidos />
+    case 'tolerancias-embarque': return <ToleranciasEmbarque />
     case 'partidas': return <Partidas />
     case 'ingreso-hilo': return <IngresoHilo />
     case 'tolerancias-merma': return <ToleranciasMerma />

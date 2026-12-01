@@ -1,7 +1,7 @@
 """NEXIA Comercial y exportación, bloque C.3 (D-148): embarque del pedido con su packing list y su DAM.
 
 Un pedido sale en uno o varios embarques (CE-3). El packing list se arma por rangos de cajas iguales (estilo, color, talla, prendas por caja,
-pesos y medidas); no se embarca más de lo pedido ni se repite una caja del pedido. Con la DAM numerada el embarque queda embarcado y el
+pesos y medidas); no se embarca más de lo pedido, salvo la tolerancia acordada con el cliente (D-156), ni se repite una caja del pedido. Con la DAM numerada el embarque queda embarcado y el
 pedido pasa a embarcado parcial o embarcado. El valor FOB por línea sale del precio del pedido, menos flete y seguro si el Incoterm los incluye."""
 import io
 from datetime import date
@@ -126,9 +126,12 @@ def crear(d: Embarque, pedido_id: str = Path(pattern=UUID_RE), token: str = Depe
             if clave not in pedido:
                 raise ErrorNegocio(422, 'DATOS', f'{c.estilo} {c.color} {c.talla} no está en el pedido')
             ahora[clave] = ahora.get(clave, 0) + (c.hasta - c.desde + 1) * c.prendas_caja
+        tolerancia = repo.tolerancia_del_pedido(conn, pedido_id)          # D-156: lo que el cliente acepta de más (hasta 5 %)
         for clave, n in ahora.items():
-            if ya.get(clave, 0) + n > pedido[clave]:
-                raise ErrorNegocio(422, 'DATOS', f"de {' '.join(clave)} quedan {pedido[clave] - ya.get(clave, 0)} prendas por embarcar y el packing list trae {n}")
+            tope = int(pedido[clave] * (100 + tolerancia) / 100)
+            if ya.get(clave, 0) + n > tope:
+                extra = f' (con el {tolerancia} % de tolerancia del cliente)' if tolerancia else ''
+                raise ErrorNegocio(422, 'DATOS', f"de {' '.join(clave)} quedan {tope - ya.get(clave, 0)} prendas por embarcar{extra} y el packing list trae {n}")
         for desde, hasta in repo.cajas_usadas(conn, pedido_id):
             for c in d.cajas:
                 if c.desde <= hasta and desde <= c.hasta:
