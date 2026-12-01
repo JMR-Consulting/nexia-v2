@@ -98,8 +98,10 @@ def partida(conn: Connection, i: str) -> dict | None:
                                     JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.documento_id JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                                     WHERE h.partida_id = CAST(:i AS uuid) ORDER BY d.numero""", i=i)
         p['movimientos'] = filas(conn, """SELECT m.id::text AS id, m.etapa, m.tipo, m.fecha::text AS fecha, m.guia, m.destino, t.numero_documento AS ruc_taller,
-                                                 t.nombre AS taller, m.kilos FROM tex_movimiento m LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id
+                                                 t.nombre AS taller, m.kilos, m.cierra FROM tex_movimiento m LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id
                                           WHERE m.partida_id = CAST(:i AS uuid) ORDER BY m.fecha, m.registrado""", i=i)
+        p['tejido'] = tejido(conn, i)
+        p['rollos'] = rollos(conn, i)
     return p
 
 
@@ -129,3 +131,119 @@ def reemplazar_tolerancias(conn: Connection, reglas: list[dict]) -> None:
     for r in reglas:
         valor(conn, 'INSERT INTO tex_tolerancia (empresa_id, etapa, clase, minima, maxima) VALUES (app_empresa_id(), :etapa, :clase, :minima, :maxima) RETURNING etapa',
               **r)
+
+
+# ---- X.3: rollos crudos, auditoría por defectos y merma de tejido (D-152) ----
+def exigir_auditor(conn: Connection) -> None:
+    valor(conn, "SELECT _exigir_permiso('textil.rollo.auditar')")
+
+
+def defectos(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT codigo, nombre FROM tex_defecto ORDER BY codigo')
+
+
+def defectos_en_uso(conn: Connection, quedan: list[str]) -> list[str]:
+    return [r['defecto'] for r in filas(conn, """SELECT DISTINCT defecto FROM tex_rollo_defecto WHERE NOT (defecto = ANY(CAST(:q AS text[]))) ORDER BY defecto""",
+                                        q=quedan)]
+
+
+def reemplazar_defectos(conn: Connection, tabla: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM tex_defecto WHERE NOT (codigo = ANY(CAST(:q AS text[]))) RETURNING 1) SELECT count(*) FROM x', q=[d['codigo'] for d in tabla])
+    for d in tabla:
+        valor(conn, """INSERT INTO tex_defecto (empresa_id, codigo, nombre) VALUES (app_empresa_id(), :codigo, :nombre)
+                       ON CONFLICT (empresa_id, codigo) DO UPDATE SET nombre = EXCLUDED.nombre RETURNING codigo""", **d)
+
+
+def talleres_enviados(conn: Connection, partida_id: str, etapa: str) -> list[str | None]:
+    return [r['t'] for r in filas(conn, """SELECT DISTINCT tercero_id::text AS t FROM tex_movimiento WHERE partida_id = CAST(:p AS uuid) AND etapa = :e
+                                           AND tipo = 'envio'""", p=partida_id, e=etapa)]
+
+
+def rollos_repetidos(conn: Connection, partida_id: str, numeros: list[str]) -> list[str]:
+    return [r['numero'] for r in filas(conn, """SELECT numero FROM tex_rollo WHERE partida_id = CAST(:p AS uuid) AND numero = ANY(CAST(:n AS text[]))
+                                               ORDER BY numero""", p=partida_id, n=numeros)]
+
+
+def recibir(conn: Connection, partida_id: str, d: dict, rollos: list[dict]) -> None:
+    mov = valor(conn, """INSERT INTO tex_movimiento (empresa_id, partida_id, etapa, tipo, fecha, guia, destino, tercero_id, kilos, cierra)
+                         VALUES (app_empresa_id(), CAST(:p AS uuid), :etapa, 'recepcion', CAST(:fecha AS date), :guia, :destino, CAST(:tercero_id AS uuid), :kilos, :cierra)
+                         RETURNING id::text""", p=partida_id, **d)
+    for r in rollos:
+        valor(conn, """INSERT INTO tex_rollo (empresa_id, partida_id, movimiento_id, numero, kilos) VALUES (app_empresa_id(), CAST(:p AS uuid), CAST(:m AS uuid), :numero, :kilos)
+                       RETURNING id""", p=partida_id, m=mov, **r)
+
+
+ROLLO = """SELECT r.id::text AS id, r.partida_id::text AS partida_id, r.numero, r.kilos, m.guia, m.fecha::text AS fecha, m.destino, t.numero_documento AS ruc_taller,
+                  t.nombre AS taller, r.dictamen, r.observacion, u.nombre AS auditor, r.reclamo, r.nota_credito, r.descuento,
+                  CASE WHEN r.dictamen IS DISTINCT FROM 'rechazado' THEN NULL WHEN m.destino = 'tercero' THEN 'reclamo' ELSE 'reposicion' END AS accion
+           FROM tex_rollo r JOIN tex_movimiento m ON m.empresa_id = r.empresa_id AND m.id = r.movimiento_id
+           LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id LEFT JOIN usuario u ON u.id = r.auditor_id"""
+
+
+def _con_defectos(conn: Connection, rs: list[dict]) -> list[dict]:
+    for r in rs:
+        r['defectos'] = filas(conn, """SELECT x.defecto AS codigo, d.nombre, x.cantidad FROM tex_rollo_defecto x
+                                       JOIN tex_defecto d ON d.empresa_id = x.empresa_id AND d.codigo = x.defecto WHERE x.rollo_id = CAST(:r AS uuid) ORDER BY x.defecto""",
+                              r=r['id'])
+    return rs
+
+
+def rollo(conn: Connection, i: str) -> dict | None:
+    r = filas(conn, ROLLO + ' WHERE r.id = CAST(:i AS uuid)', i=i)
+    return _con_defectos(conn, r)[0] if r else None
+
+
+def rollos(conn: Connection, partida_id: str) -> list[dict]:
+    return _con_defectos(conn, filas(conn, ROLLO + ' WHERE r.partida_id = CAST(:p AS uuid) ORDER BY m.fecha, m.registrado, length(r.numero), r.numero', p=partida_id))
+
+
+def codigos_defecto(conn: Connection) -> set[str]:
+    return {r['codigo'] for r in filas(conn, 'SELECT codigo FROM tex_defecto')}
+
+
+def auditar(conn: Connection, rollo_id: str, dictamen: str, observacion: str | None, defectos_rollo: list[dict], reclamo: str | None) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM tex_rollo_defecto WHERE rollo_id = CAST(:r AS uuid) RETURNING 1) SELECT count(*) FROM x', r=rollo_id)
+    valor(conn, """UPDATE tex_rollo SET dictamen = :d, observacion = :o, auditor_id = app_usuario_id(), auditado = clock_timestamp(), reclamo = :rc
+                   WHERE id = CAST(:r AS uuid) RETURNING id""", r=rollo_id, d=dictamen, o=observacion, rc=reclamo)
+    for x in defectos_rollo:
+        valor(conn, """INSERT INTO tex_rollo_defecto (empresa_id, rollo_id, defecto, cantidad) VALUES (app_empresa_id(), CAST(:r AS uuid), :codigo, :cantidad)
+                       RETURNING defecto""", r=rollo_id, **x)
+
+
+def atender_reclamo(conn: Connection, rollo_id: str, nota_credito: str, descuento) -> None:
+    valor(conn, """UPDATE tex_rollo SET reclamo = 'atendido', nota_credito = :n, descuento = :d WHERE id = CAST(:r AS uuid) RETURNING id""",
+          r=rollo_id, n=nota_credito, d=descuento)
+
+
+def tejido(conn: Connection, partida_id: str) -> list[dict]:
+    """Por tejeduría: hilo enviado, crudo recibido, merma contra la tolerancia de tejido y rollos rechazados (D-152)."""
+    return filas(conn, """
+        WITH m AS (SELECT x.*, max(x.registrado) FILTER (WHERE x.tipo = 'envio') OVER (PARTITION BY x.destino, x.tercero_id) AS ultimo_envio
+                   FROM tex_movimiento x WHERE x.partida_id = CAST(:p AS uuid) AND x.etapa = 'tejido'),
+             g AS (SELECT m.destino, m.tercero_id, sum(m.kilos) FILTER (WHERE m.tipo = 'envio') AS enviado, coalesce(sum(m.kilos) FILTER (WHERE m.tipo = 'recepcion'), 0) AS recibido,
+                          coalesce(bool_or(m.cierra) FILTER (WHERE m.tipo = 'recepcion' AND m.registrado > m.ultimo_envio), false) AS cerrado, min(m.registrado) AS orden
+                   FROM m GROUP BY m.destino, m.tercero_id)
+        SELECT g.destino, t.numero_documento AS ruc_taller, t.nombre AS taller, CAST(g.enviado AS numeric(12,3)) AS enviado, CAST(g.recibido AS numeric(12,3)) AS recibido,
+               g.cerrado, CAST(g.enviado - g.recibido AS numeric(12,3)) AS merma, round(100 * (g.enviado - g.recibido) / g.enviado, 2) AS merma_pct,
+               tl.maxima AS tolerancia_pct,
+               CAST(CASE WHEN g.cerrado AND tl.maxima IS NOT NULL THEN greatest(g.enviado - g.recibido - round(g.enviado * tl.maxima / 100, 3), 0) END AS numeric(12,3)) AS exceso,
+               CAST((SELECT coalesce(sum(r.kilos), 0) FROM tex_rollo r JOIN tex_movimiento m ON m.empresa_id = r.empresa_id AND m.id = r.movimiento_id
+                     WHERE r.partida_id = CAST(:p AS uuid) AND m.etapa = 'tejido' AND m.destino = g.destino AND m.tercero_id IS NOT DISTINCT FROM g.tercero_id
+                       AND r.dictamen = 'rechazado') AS numeric(12,3)) AS rechazado
+        FROM g LEFT JOIN tercero t ON t.empresa_id = app_empresa_id() AND t.id = g.tercero_id
+        LEFT JOIN tex_tolerancia tl ON tl.empresa_id = app_empresa_id() AND tl.etapa = 'tejido' AND tl.clase = 'general'
+        ORDER BY g.orden""", p=partida_id)
+
+
+def recepcion_tejido(conn: Connection, partida_id: str, tercero_id: str | None) -> dict:
+    return fila(conn, """WITH m AS (SELECT x.*, max(x.registrado) FILTER (WHERE x.tipo = 'envio') OVER () AS ultimo_envio FROM tex_movimiento x
+                                   WHERE x.partida_id = CAST(:p AS uuid) AND x.etapa = 'tejido' AND x.tercero_id IS NOT DISTINCT FROM CAST(:t AS uuid))
+                         SELECT coalesce(sum(kilos) FILTER (WHERE tipo = 'envio'), 0) AS enviado, coalesce(sum(kilos) FILTER (WHERE tipo = 'recepcion'), 0) AS recibido,
+                                coalesce(bool_or(cierra) FILTER (WHERE tipo = 'recepcion' AND registrado > ultimo_envio), false) AS cerrado FROM m""",
+                p=partida_id, t=tercero_id)
+
+
+def agregar_hilo(conn: Connection, partida_id: str, lote_id: str, kilos) -> None:
+    valor(conn, """INSERT INTO tex_partida_hilo (empresa_id, partida_id, lote_id, kilos) VALUES (app_empresa_id(), CAST(:p AS uuid), CAST(:l AS uuid), :k)
+                   ON CONFLICT (empresa_id, partida_id, lote_id) DO UPDATE SET kilos = tex_partida_hilo.kilos + EXCLUDED.kilos RETURNING kilos""",
+          p=partida_id, l=lote_id, k=kilos)

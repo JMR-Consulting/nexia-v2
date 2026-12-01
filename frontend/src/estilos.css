@@ -168,3 +168,7 @@ table.matriz input { padding: 6px 8px; }
 .etiqueta.atendida { background: var(--verde-suave); color: var(--verde); }
 .texto-alerta { color: var(--rojo); }
 .tabla { overflow-x: auto; padding-bottom: 2px; }
+
+/* Textil X.3 */
+b.alerta { color: var(--rojo); }
+label.casilla { flex-direction: row; align-items: center; gap: 6px; }

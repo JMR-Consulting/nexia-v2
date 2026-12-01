@@ -706,3 +706,20 @@
   - Migración 0045 (DDL v0.53). Revisado con capturas en la base demo. El lanzador ofrece activar Textil.
 - Backend 1156 de 1156.
 - Sigue: X.3 (rollos crudos con auditoría por defectos y merma de tejido) y X.4 (teñido y lavado).
+
+## 2026-11-30 · Textil X.3: rollos crudos, auditoría por defectos y merma de tejido (D-152)
+
+- Decisiones de Pablo:
+  - Auditoría por defectos por rollo, con la tabla de defectos del auditor.
+  - El rollo muy defectuoso se reclama al taller, que puede emitir nota de crédito con el descuento.
+  - Si el rollo es propio, se repone con más hilo y crudo.
+- Hecho:
+  - Recepción de crudo por guía y rollo pesado. La última guía cierra el tejido de esa tejeduría.
+  - Merma por tejeduría frente a la tolerancia, con el exceso en kilos.
+  - Tabla de defectos por empresa.
+  - Dictamen del auditor (conforme, observado, rechazado). El rechazado de tercero queda en reclamo y se atiende con la NC; el de planta se repone y el tejido se reabre.
+  - Permiso textil.rollo.auditar.
+  - Migración 0046 (DDL v0.54). Revisado con capturas en la base demo.
+- Backend 1180 de 1180.
+- Pendiente con Pablo: P-87 (exceso de merma cobrable, cruce de la NC con Compras, costo del rollo rechazado propio).
+- Sigue: X.4 (teñido y lavado).

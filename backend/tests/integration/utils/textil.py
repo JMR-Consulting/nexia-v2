@@ -1,5 +1,5 @@
 """Utilidad: empresa con el módulo Textil activo, hilos, remitentes y talleres (no son lo que se prueba)."""
-from tests.integration.utils.datos import cabecera, ejecutar
+from tests.integration.utils.datos import cabecera, ejecutar, token
 
 
 def activar(url: str, e: dict) -> None:
@@ -44,3 +44,27 @@ def partida(cliente_http, t: str, lotes: list[dict], **cambios) -> dict:
                           headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def enviada(cliente_http, url: str, e: dict, kilos: str = '400', destino: str = 'tercero') -> tuple[dict, str]:
+    """Partida PTX-1 de 600 kg de hilo propio con `kilos` enviados a tejer (guía T001-90) a Tejidos Rímac o a planta."""
+    m = preparar(url, e)
+    t = token(cliente_http, e['admin'])
+    p = partida(cliente_http, t, [{'lote_id': ingreso(cliente_http, t, m)['id'], 'kilos': '600'}])
+    cuerpo = {'fecha': '2026-11-12', 'guia': 'T001-90', 'destino': destino, 'kilos': kilos, **({'ruc_taller': '20512345671'} if destino == 'tercero' else {})}
+    r = cliente_http.post(f"/api/textil/partidas/{p['id']}/envios", json=cuerpo, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json(), t
+
+
+def recepcion(cliente_http, t: str, p: dict, rollos: list[dict], **cambios) -> dict:
+    cuerpo = {'fecha': '2026-11-14', 'guia': 'R001-15', 'destino': 'tercero', 'ruc_taller': '20512345671', 'cierra': True, 'rollos': rollos, **cambios}
+    r = cliente_http.post(f"/api/textil/partidas/{p['id']}/recepciones", json=cuerpo, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def defectos(url: str, e: dict) -> None:
+    """Tabla de defectos de la empresa: HUE hueco, MAN mancha de aceite, BAR barrado."""
+    for c, n in (('HUE', 'Hueco'), ('MAN', 'Mancha de aceite'), ('BAR', 'Barrado')):
+        ejecutar(url, 'INSERT INTO tex_defecto (empresa_id, codigo, nombre) VALUES (%s,%s,%s) RETURNING codigo', (e['id'], c, n))

@@ -17,9 +17,13 @@ def test_el_hilo_sale_a_tejer_al_taller_tercero_en_varias_guias(cliente, url_adm
     p, t = _partida(cliente, url_admin_bd, e)
     r = cliente.post(f"/api/textil/partidas/{p['id']}/envios", json={**ENVIO, 'guia': 't001-90'}, headers=cabecera(t))
     mov = r.json()['movimientos']
-    assert (r.status_code, {**r.json(), 'movimientos': None}) == (201, {**p, 'estado': 'en_proceso', 'enviado_tejer': '400.000', 'movimientos': None})
+    assert (r.status_code, {**r.json(), 'movimientos': None, 'tejido': None}) == (201, {**p, 'estado': 'en_proceso', 'enviado_tejer': '400.000', 'movimientos': None,
+                                                                                         'tejido': None})
     assert mov == [{'id': mov[0]['id'], 'etapa': 'tejido', 'tipo': 'envio', 'fecha': '2026-11-12', 'guia': 'T001-90', 'destino': 'tercero', 'ruc_taller': '20512345671',
-                    'taller': 'Tejidos Rímac S.A.C.', 'kilos': '400.000'}]
+                    'taller': 'Tejidos Rímac S.A.C.', 'kilos': '400.000', 'cierra': False}]
+    # Aún sin crudo recibido: la merma provisional es todo lo enviado y no hay exceso hasta cerrar el tejido
+    assert r.json()['tejido'] == [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'enviado': '400.000', 'recibido': '0.000',
+                                   'cerrado': False, 'merma': '400.000', 'merma_pct': '100.00', 'tolerancia_pct': '1.50', 'exceso': None, 'rechazado': '0.000'}]
     r = cliente.post(f"/api/textil/partidas/{p['id']}/envios", json={'fecha': '2026-11-13', 'guia': 'T001-91', 'destino': 'planta', 'kilos': '200'}, headers=cabecera(t))
     assert (r.status_code, r.json()['enviado_tejer'], [(x['destino'], x['taller'], x['kilos']) for x in r.json()['movimientos']]) == (
         201, '600.000', [('tercero', 'Tejidos Rímac S.A.C.', '400.000'), ('planta', None, '200.000')])

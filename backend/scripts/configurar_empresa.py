@@ -20,11 +20,11 @@ from plan_pcge_referencia import ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, CU
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
-                      'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar', 'comercial.pedido.registrar', 'textil.partida.registrar'],
+                      'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar', 'comercial.pedido.registrar', 'textil.partida.registrar', 'textil.rollo.auditar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
-                 'confeccion.planilla.cerrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar'],
+                 'confeccion.planilla.cerrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar'],
     # D-118: taller. Jefe de taller: órdenes, recepciones, tramos, devoluciones y producción. Digitador: solo producción.
     'jefe_taller': ['confeccion.orden.registrar', 'confeccion.produccion.registrar'],
     'digitador': ['confeccion.produccion.registrar'],
@@ -317,7 +317,7 @@ def completar(conn, e):
                    ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar'),
                    ('contador', 'planillas.planilla.cerrar'), ('contador', 'planillas.trabajador.administrar'),
                    ('administrador', 'comercial.pedido.registrar'), ('contador', 'comercial.pedido.registrar'),
-                   ('contador', 'contabilidad.expediente.registrar'), ('administrador', 'textil.partida.registrar'), ('contador', 'textil.partida.registrar')):
+                   ('contador', 'contabilidad.expediente.registrar'), ('administrador', 'textil.partida.registrar'), ('contador', 'textil.partida.registrar'), ('administrador', 'textil.rollo.auditar'), ('contador', 'textil.rollo.auditar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     # D-146: sustento que se espera en el expediente de cada tipo de comprobante (editable; por validar, P-83)

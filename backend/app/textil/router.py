@@ -1,4 +1,4 @@
-"""NEXIA Textil, bloques X.1 y X.2 (D-150, D-151): ingreso de hilo por lote, partida y envío a tejeduría.
+"""NEXIA Textil, bloques X.1 a X.3 (D-150 a D-152): ingreso de hilo por lote, partida, envío a tejeduría y rollos crudos auditados.
 
 El control es por partida y siempre en kilos; el hilo, además, por lote. Cada salto de la partida lleva su guía de remisión y va a planta
 o a un taller tercero con RUC. Las tolerancias de merma por etapa se llevan en tabla (tejido hasta 1.5 %, teñido de 6 % a 15 %)."""
@@ -112,6 +112,87 @@ class Tolerancias(Estricto):
         claves = [(r.etapa, r.clase) for r in self.reglas]
         if len(set(claves)) < len(claves):
             raise ValueError('cada etapa y clase va una sola vez')
+        return self
+
+
+NUMERO_ROLLO = r'^[A-Za-z0-9-]{1,20}$'
+NC = r'^[A-Za-z0-9]{4}-[0-9]{1,8}$'
+
+
+class Rollo(Estricto):
+    numero: str = Field(pattern=NUMERO_ROLLO)
+    kilos: Decimal = Field(gt=0, lt=1000, max_digits=12, decimal_places=3)
+
+
+class Recepcion(Estricto):
+    fecha: date
+    etapa: Literal['tejido'] = 'tejido'
+    guia: str = Field(pattern=GUIA)
+    destino: Literal['planta', 'tercero']
+    ruc_taller: str | None = Field(default=None, pattern=RUC)
+    cierra: bool = False
+    rollos: list[Rollo] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.guia = self.guia.upper()
+        for r in self.rollos:
+            r.numero = r.numero.upper()
+        if (self.destino == 'tercero') != (self.ruc_taller is not None):
+            raise ValueError('de tercero viene con el RUC del taller; de planta, sin él')
+        if len({r.numero for r in self.rollos}) < len(self.rollos):
+            raise ValueError('cada número de rollo va una sola vez')
+        return self
+
+
+class Defecto(Estricto):
+    codigo: str = Field(pattern=r'^[A-Za-z0-9]{1,10}$')
+    nombre: str = Field(min_length=2, max_length=60)
+
+    @model_validator(mode='after')
+    def mayusculas(self):
+        self.codigo = self.codigo.upper()
+        return self
+
+
+class TablaDefectos(Estricto):
+    defectos: list[Defecto] = Field(max_length=100)
+
+    @model_validator(mode='after')
+    def sin_repetir(self):
+        if len({d.codigo for d in self.defectos}) < len(self.defectos):
+            raise ValueError('cada código de defecto va una sola vez')
+        return self
+
+
+class DefectoRollo(Estricto):
+    codigo: str = Field(pattern=r'^[A-Za-z0-9]{1,10}$')
+    cantidad: int = Field(ge=1, le=999)
+
+
+class Auditoria(Estricto):
+    dictamen: Literal['conforme', 'observado', 'rechazado']
+    defectos: list[DefectoRollo] = Field(default_factory=list, max_length=50)
+    observacion: str | None = Field(default=None, min_length=2, max_length=200)
+
+    @model_validator(mode='after')
+    def sustentado(self):
+        for d in self.defectos:
+            d.codigo = d.codigo.upper()
+        if len({d.codigo for d in self.defectos}) < len(self.defectos):
+            raise ValueError('cada defecto va una sola vez en el rollo')
+        if self.dictamen != 'conforme' and not self.defectos:
+            raise ValueError('el rollo observado o rechazado lleva los defectos encontrados')
+        return self
+
+
+class Reclamo(Estricto):
+    nota_credito: str = Field(pattern=NC)
+    descuento: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+    @model_validator(mode='after')
+    def mayusculas(self):
+        self.nota_credito = self.nota_credito.upper()
         return self
 
 
@@ -235,3 +316,111 @@ def cambiar_tolerancias(d: Tolerancias, token: str = Depends(token_actual)):
         _abrir(conn, date.today().isoformat())
         repo.reemplazar_tolerancias(conn, [r.model_dump() for r in d.reglas])
         return repo.tolerancias(conn)
+
+
+# ---- X.3: rollos crudos, auditoría por defectos y merma de tejido (D-152) ----
+@router.get('/defectos')
+def ver_defectos(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        return repo.defectos(conn)
+
+
+@router.put('/defectos')
+def cambiar_defectos(d: TablaDefectos, token: str = Depends(token_actual)):
+    """Tabla de defectos del auditor. Un defecto ya anotado en algún rollo no se quita (solo se le cambia el nombre)."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        repo.exigir_auditor(conn)
+        usados = repo.defectos_en_uso(conn, [x.codigo for x in d.defectos])
+        if usados:
+            raise ErrorNegocio(409, 'EN_USO', f"no se puede quitar {', '.join(usados)}: ya está anotado en rollos auditados")
+        repo.reemplazar_defectos(conn, [x.model_dump() for x in d.defectos])
+        return repo.defectos(conn)
+
+
+@router.post('/partidas/{partida_id}/recepciones', status_code=201)
+def recibir_crudo(d: Recepcion, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """La tejeduría devuelve la partida en rollos crudos pesados uno por uno, con su guía. La última recepción cierra el tejido de esa tejeduría
+    y deja la merma (hilo enviado menos crudo recibido) frente a la tolerancia."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat())
+        p = _existe(repo.partida(conn, partida_id), 'partida')
+        if p['estado'] not in ('abierta', 'en_proceso'):
+            raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {p['estado']}")
+        if d.fecha < date.fromisoformat(p['fecha']):
+            raise ErrorNegocio(422, 'DATOS', 'la recepción no puede ser anterior a la partida')
+        taller = _tercero(conn, d.ruc_taller, 'taller')['id'] if d.ruc_taller else None
+        quien = f'el taller {d.ruc_taller}' if taller else 'la planta'
+        a_quien = f'al taller {d.ruc_taller}' if taller else 'a la planta'
+        if taller not in repo.talleres_enviados(conn, partida_id, d.etapa):
+            raise ErrorNegocio(422, 'DATOS', f"la partida {p['registro']} no se envió a tejer {a_quien}")
+        t = repo.recepcion_tejido(conn, partida_id, taller)
+        if t['cerrado']:
+            raise ErrorNegocio(409, 'ESTADO', f"el tejido de la partida {p['registro']} en {quien} ya está cerrado")
+        if repo.guia_usada(conn, partida_id, 'recepcion', d.guia):
+            raise ErrorNegocio(409, 'DUPLICADO', f'la guía {d.guia} ya está registrada en la partida')
+        repetidos = repo.rollos_repetidos(conn, partida_id, [r.numero for r in d.rollos])
+        if repetidos:
+            raise ErrorNegocio(409, 'DUPLICADO', f"los rollos {', '.join(repetidos)} ya están registrados en la partida")
+        kilos = sum(r.kilos for r in d.rollos)
+        if t['recibido'] + kilos > t['enviado']:
+            raise ErrorNegocio(422, 'DATOS', f"se enviaron {t['enviado']} kg de hilo {a_quien} y con esta guía se recibirían {t['recibido'] + kilos} kg de crudo")
+        repo.recibir(conn, partida_id, {'etapa': d.etapa, 'fecha': d.fecha.isoformat(), 'guia': d.guia, 'destino': d.destino, 'tercero_id': taller, 'kilos': kilos,
+                                        'cierra': d.cierra}, [r.model_dump() for r in d.rollos])
+        return repo.partida(conn, partida_id)
+
+
+def _rollo_vigente(conn, rollo_id: str) -> dict:
+    r = _existe(repo.rollo(conn, rollo_id), 'rollo')
+    estado = repo.partida(conn, r['partida_id'])['estado']
+    if estado not in ('abierta', 'en_proceso'):
+        raise ErrorNegocio(409, 'ESTADO', f'la partida del rollo {r["numero"]} está {estado}')
+    return r
+
+
+@router.put('/rollos/{rollo_id}/auditoria')
+def auditar_rollo(d: Auditoria, rollo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """El auditor califica el rollo con la tabla de defectos. El rechazado de un taller tercero queda en reclamo; el de planta, por reponer."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        repo.exigir_auditor(conn)
+        r = _rollo_vigente(conn, rollo_id)
+        if r['reclamo'] == 'atendido':
+            raise ErrorNegocio(409, 'ESTADO', f"el reclamo del rollo {r['numero']} ya se atendió con la nota de crédito {r['nota_credito']}")
+        faltan = sorted({x.codigo for x in d.defectos} - repo.codigos_defecto(conn))
+        if faltan:
+            raise ErrorNegocio(422, 'DATOS', f"{', '.join(faltan)} no está en la tabla de defectos")
+        reclamo = 'pendiente' if d.dictamen == 'rechazado' and r['destino'] == 'tercero' else None
+        repo.auditar(conn, rollo_id, d.dictamen, d.observacion, [x.model_dump() for x in d.defectos], reclamo)
+        return repo.rollo(conn, rollo_id)
+
+
+@router.put('/rollos/{rollo_id}/reclamo')
+def atender_reclamo(d: Reclamo, rollo_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """El taller atiende el reclamo del rollo rechazado con una nota de crédito por el descuento."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        repo.exigir_auditor(conn)
+        r = _rollo_vigente(conn, rollo_id)
+        if r['reclamo'] != 'pendiente':
+            raise ErrorNegocio(409, 'ESTADO', f"el rollo {r['numero']} no tiene un reclamo pendiente")
+        repo.atender_reclamo(conn, rollo_id, d.nota_credito, d.descuento)
+        return repo.rollo(conn, rollo_id)
+
+
+@router.post('/partidas/{partida_id}/hilos', status_code=201)
+def agregar_hilo(d: LoteKilos, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Reposición: la partida toma más hilo de un lote de su mismo dueño para volver a tejer lo rechazado en planta."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat())
+        p = _existe(repo.partida(conn, partida_id), 'partida')
+        if p['estado'] not in ('abierta', 'en_proceso'):
+            raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {p['estado']}")
+        lote = _existe(repo.lote(conn, d.lote_id), 'lote de hilo')
+        if lote['dueno'] != p['dueno'] or (p['ruc_cliente'] and lote['ruc'] != p['ruc_cliente']):
+            raise ErrorNegocio(422, 'DATOS', f"el lote {lote['lote']} ({lote['registro']}) es de otro dueño: una partida usa hilo de su mismo dueño")
+        if d.kilos > lote['saldo']:
+            raise ErrorNegocio(422, 'DATOS', f"del lote {lote['lote']} ({lote['registro']}) quedan {lote['saldo']} kg")
+        repo.agregar_hilo(conn, partida_id, d.lote_id, d.kilos)
+        return repo.partida(conn, partida_id)

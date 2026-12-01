@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.textil.router import Envio, IngresoHilo, Partida, Tolerancias
+from app.textil.router import Auditoria, Envio, IngresoHilo, Partida, Recepcion, Reclamo, TablaDefectos, Tolerancias
 
 ID = '0e74c968-c49d-4682-9d69-1bf1698b8da8'
 INGRESO = {'fecha': '2026-11-10', 'guia': 't001-4587', 'ruc_remitente': '20131312955', 'dueno': 'propio', 'item_id': ID, 'lote': ' l-26 ', 'bultos': 2,
@@ -40,3 +40,27 @@ def test_tolerancias_por_etapa_y_clase_sin_repetir_ni_invertir():
         Tolerancias(reglas=[{'etapa': 'tenido', 'minima': '9', 'maxima': '8'}])
     with pytest.raises(ValidationError, match='una sola vez'):
         Tolerancias(reglas=[{'etapa': 'lavado', 'minima': '1', 'maxima': '2'}, {'etapa': 'lavado', 'clase': 'GENERAL', 'minima': '1', 'maxima': '3'}])
+
+
+def test_recepcion_normaliza_guia_y_rollos_sin_repetir_numero():
+    x = Recepcion(fecha='2026-11-14', guia='r1-5', destino='planta', rollos=[{'numero': 'r-1', 'kilos': '20'}, {'numero': 'R-2', 'kilos': '19.5'}])
+    assert (x.guia, [r.numero for r in x.rollos], x.cierra) == ('R1-5', ['R-1', 'R-2'], False)
+    with pytest.raises(ValidationError, match='una sola vez'):
+        Recepcion(fecha='2026-11-14', guia='R1-5', destino='planta', rollos=[{'numero': 'r-1', 'kilos': '20'}, {'numero': 'R-1', 'kilos': '19'}])
+    with pytest.raises(ValidationError, match='RUC del taller'):
+        Recepcion(fecha='2026-11-14', guia='R1-5', destino='tercero', rollos=[{'numero': 'R-1', 'kilos': '20'}])
+
+
+def test_auditoria_observada_o_rechazada_lleva_defectos_sin_repetir():
+    assert Auditoria(dictamen='conforme').defectos == []
+    assert Auditoria(dictamen='rechazado', defectos=[{'codigo': 'hue', 'cantidad': 2}]).defectos[0].codigo == 'HUE'
+    with pytest.raises(ValidationError, match='defectos encontrados'):
+        Auditoria(dictamen='observado')
+    with pytest.raises(ValidationError, match='una sola vez'):
+        Auditoria(dictamen='observado', defectos=[{'codigo': 'hue', 'cantidad': 1}, {'codigo': 'HUE', 'cantidad': 1}])
+
+
+def test_tabla_de_defectos_y_reclamo_en_mayusculas():
+    with pytest.raises(ValidationError, match='una sola vez'):
+        TablaDefectos(defectos=[{'codigo': 'man', 'nombre': 'Mancha'}, {'codigo': 'MAN', 'nombre': 'Mancha 2'}])
+    assert Reclamo(nota_credito='fc01-9', descuento='10').nota_credito == 'FC01-9'

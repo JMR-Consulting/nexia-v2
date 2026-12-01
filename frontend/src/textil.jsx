@@ -1,4 +1,4 @@
-// NEXIA Textil X.1 y X.2 (D-150, D-151): ingreso de hilo por lote, partidas con su envío a tejeduría y tolerancias de merma.
+// NEXIA Textil X.1 a X.3 (D-150 a D-152): ingreso de hilo por lote, partidas, envío a tejeduría, rollos crudos auditados y tolerancias de merma.
 import { useState } from 'react'
 import { api, hoyLocal } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
@@ -6,6 +6,8 @@ import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 const kg = (v) => `${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`
 const ESTADO = { abierta: 'Abierta', en_proceso: 'En proceso', liquidada: 'Liquidada', anulada: 'Anulada' }
 const ETAPA = { tejido: 'Tejido', tenido: 'Teñido', lavado: 'Lavado' }
+const DICTAMEN = { conforme: 'Conforme', observado: 'Observado', rechazado: 'Rechazado' }
+const pct = (v) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2 })} %`)
 
 export function IngresoHilo() {
   const lista = useDatos('/textil/hilos', null, [])
@@ -106,18 +108,118 @@ function NuevaPartida({ alGuardar, alCancelar }) {
   )
 }
 
+function RecepcionCrudo({ partida, alGuardar }) {
+  const [f, setF] = useState({ fecha: hoyLocal(), guia: '', destino: 'tercero', ruc_taller: '', cierra: false })
+  const [texto, setTexto] = useState('')
+  const [err, setErr] = useState(null)
+  const rollos = texto.split('\n').map((l) => l.trim().split(/[\s;,]+/)).filter((x) => x.length === 2 && x[0] && Number(x[1]) > 0)
+    .map(([numero, kilos]) => ({ numero, kilos }))
+  const total = rollos.reduce((s, x) => s + Number(x.kilos), 0)
+  const guardar = async () => {
+    setErr(null)
+    try {
+      await api(`/textil/partidas/${partida.id}/recepciones`, { metodo: 'POST', cuerpo: { ...f, ruc_taller: f.destino === 'tercero' ? f.ruc_taller : null, rollos } })
+      setTexto(''); setF({ ...f, guia: '', cierra: false }); alGuardar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3>Recepción de crudo</h3>
+      <Error error={err} />
+      <div className="fila">
+        <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+        <label>Guía del taller<input maxLength="13" value={f.guia} onChange={(e) => setF({ ...f, guia: e.target.value })} /></label>
+        <label>Tejeduría<select value={f.destino} onChange={(e) => setF({ ...f, destino: e.target.value })}><option value="tercero">Taller tercero</option><option value="planta">Planta propia</option></select></label>
+        {f.destino === 'tercero' && <label>RUC del taller<input maxLength="11" value={f.ruc_taller} onChange={(e) => setF({ ...f, ruc_taller: e.target.value })} /></label>}
+        <label className="casilla"><input type="checkbox" checked={f.cierra} onChange={(e) => setF({ ...f, cierra: e.target.checked })} /> Última guía: cierra el tejido</label>
+      </div>
+      <label>Rollos: un rollo por línea, número y kilos (por ejemplo «R-1 19.85»)
+        <textarea rows="5" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
+      <div className="fila"><span>{rollos.length} rollos · <b>{kg(total)}</b></span>
+        <button disabled={!f.guia || !rollos.length} onClick={guardar}>Registrar recepción</button></div>
+    </div>
+  )
+}
+
+function AuditarRollo({ rollo, defectos, alGuardar, alCancelar }) {
+  const [dictamen, setDictamen] = useState(rollo.dictamen || 'conforme')
+  const [cant, setCant] = useState(Object.fromEntries((rollo.defectos || []).map((x) => [x.codigo, x.cantidad])))
+  const [obs, setObs] = useState(rollo.observacion || '')
+  const [nc, setNc] = useState({ nota_credito: '', descuento: '' })
+  const [err, setErr] = useState(null)
+  const guardar = async () => {
+    setErr(null)
+    const lista = Object.entries(cant).filter(([, v]) => Number(v) > 0).map(([codigo, v]) => ({ codigo, cantidad: Number(v) }))
+    try { await api(`/textil/rollos/${rollo.id}/auditoria`, { metodo: 'PUT', cuerpo: { dictamen, defectos: lista, observacion: obs || null } }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  const atender = async () => {
+    setErr(null)
+    try { await api(`/textil/rollos/${rollo.id}/reclamo`, { metodo: 'PUT', cuerpo: { nota_credito: nc.nota_credito, descuento: String(nc.descuento) } }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3>Auditoría del rollo {rollo.numero} · {kg(rollo.kilos)} · {rollo.taller || 'Planta propia'}</h3>
+      <Error error={err} />
+      {!defectos.length && <p>La tabla de defectos está vacía: regístrela en Textil › Tabla de defectos.</p>}
+      <div className="fila">
+        <label>Dictamen<select value={dictamen} onChange={(e) => setDictamen(e.target.value)}>{Object.entries(DICTAMEN).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+        <label style={{ flex: 2 }}>Observación<input maxLength="200" value={obs} onChange={(e) => setObs(e.target.value)} /></label>
+      </div>
+      <div className="fila">{defectos.map((d) => (
+        <label key={d.codigo}>{d.codigo} · {d.nombre}<input type="number" min="0" style={{ width: 80 }} value={cant[d.codigo] || ''}
+          onChange={(e) => setCant({ ...cant, [d.codigo]: e.target.value })} /></label>))}</div>
+      <div className="fila">
+        {rollo.reclamo !== 'atendido' && <button onClick={guardar}>Guardar auditoría</button>}
+        <button className="secundario" onClick={alCancelar}>Cerrar</button>
+      </div>
+      {rollo.reclamo === 'pendiente' && <div className="fila">
+        <span>Reclamo al taller pendiente. Nota de crédito recibida:</span>
+        <label>Serie y número<input maxLength="13" placeholder="FC01-88" value={nc.nota_credito} onChange={(e) => setNc({ ...nc, nota_credito: e.target.value })} /></label>
+        <label>Descuento (S/)<input type="number" step="0.01" value={nc.descuento} onChange={(e) => setNc({ ...nc, descuento: e.target.value })} /></label>
+        <button disabled={!nc.nota_credito || nc.descuento === ''} onClick={atender}>Registrar nota de crédito</button>
+      </div>}
+    </div>
+  )
+}
+
+function Reposicion({ partida, alGuardar }) {
+  const lotes = useDatos('/textil/hilos', { con_saldo: true }, [])
+  const [f, setF] = useState({ lote_id: '', kilos: '' })
+  const [err, setErr] = useState(null)
+  const disponibles = (lotes.datos || []).filter((x) => x.dueno === partida.dueno && (partida.dueno === 'propio' || x.ruc === partida.ruc_cliente))
+  const guardar = async () => {
+    setErr(null)
+    try { await api(`/textil/partidas/${partida.id}/hilos`, { metodo: 'POST', cuerpo: { lote_id: f.lote_id, kilos: String(f.kilos) } }); setF({ lote_id: '', kilos: '' }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="fila">
+      <Error error={err} />
+      <span>Reposición de lo rechazado en planta: más hilo para la partida</span>
+      <label>Lote<select value={f.lote_id} onChange={(e) => setF({ ...f, lote_id: e.target.value })}><option value="">Elija…</option>
+        {disponibles.map((x) => <option key={x.id} value={x.id}>{x.registro} · {x.hilo} · {x.lote} · saldo {kg(x.saldo)}</option>)}</select></label>
+      <label>Kilos<input type="number" step="0.001" value={f.kilos} onChange={(e) => setF({ ...f, kilos: e.target.value })} /></label>
+      <button disabled={!f.lote_id || !f.kilos} onClick={guardar}>Agregar hilo</button>
+    </div>
+  )
+}
+
 function DetallePartida({ id, alCambiar }) {
   const d = useDatos(`/textil/partidas/${id}`, null, [id])
+  const defectos = useDatos('/textil/defectos', null, [])
+  const [rollo, setRollo] = useState(null)
   const [env, setEnv] = useState({ fecha: hoyLocal(), guia: '', destino: 'tercero', ruc_taller: '', kilos: '' })
   const [err, setErr] = useState(null)
   const p = d.datos
   if (!p) return <Error error={d.error} />
   const pendiente = Number(p.kilos_hilo) - Number(p.enviado_tejer)
+  const vigente = ['abierta', 'en_proceso'].includes(p.estado)
+  const recargar = () => { d.cargar(); alCambiar() }
+  const porReponer = p.rollos.some((x) => x.accion === 'reposicion')
   const enviar = async () => {
     setErr(null)
     try {
       await api(`/textil/partidas/${id}/envios`, { metodo: 'POST', cuerpo: { ...env, ruc_taller: env.destino === 'tercero' ? env.ruc_taller : null, kilos: String(env.kilos) } })
-      setEnv({ ...env, guia: '', kilos: '' }); d.cargar(); alCambiar()
+      setEnv({ ...env, guia: '', kilos: '' }); recargar()
     } catch (ex) { setErr(ex) }
   }
   return (
@@ -135,8 +237,23 @@ function DetallePartida({ id, alCambiar }) {
         { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) }]} />
       {p.movimientos.length > 0 && <Tabla filas={p.movimientos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'etapa', titulo: 'Etapa', ver: (x) => ETAPA[x.etapa] },
         { campo: 'tipo', titulo: 'Movimiento', ver: (x) => (x.tipo === 'envio' ? 'Envío' : 'Recepción') }, { campo: 'guia', titulo: 'Guía' },
-        { campo: 'taller', titulo: 'Taller', ver: (x) => x.taller || 'Planta propia' }, { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) }]} />}
-      {pendiente > 0 && ['abierta', 'en_proceso'].includes(p.estado) && <div className="fila">
+        { campo: 'taller', titulo: 'Taller', ver: (x) => x.taller || 'Planta propia' }, { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) },
+        { campo: 'cierra', titulo: '', ver: (x) => (x.cierra ? 'Última guía' : '') }]} />}
+      {p.tejido.length > 0 && <><h3>Merma de tejido por tejeduría</h3>
+        <Tabla filas={p.tejido} columnas={[{ campo: 'taller', titulo: 'Tejeduría', ver: (x) => x.taller || 'Planta propia' },
+          { campo: 'enviado', titulo: 'Hilo enviado', num: true, ver: (x) => kg(x.enviado) }, { campo: 'recibido', titulo: 'Crudo recibido', num: true, ver: (x) => kg(x.recibido) },
+          { campo: 'merma', titulo: 'Merma', num: true, ver: (x) => `${kg(x.merma)} · ${pct(x.merma_pct)}` }, { campo: 'tolerancia_pct', titulo: 'Tolerancia', num: true, ver: (x) => pct(x.tolerancia_pct) },
+          { campo: 'exceso', titulo: 'Exceso sobre tolerancia', num: true, ver: (x) => (x.cerrado ? (Number(x.exceso) > 0 ? <b className="alerta">{kg(x.exceso)}</b> : kg(x.exceso)) : 'Tejido abierto') },
+          { campo: 'rechazado', titulo: 'Rollos rechazados', num: true, ver: (x) => kg(x.rechazado) }]} /></>}
+      {p.rollos.length > 0 && <><h3>Rollos crudos</h3>
+        <Tabla filas={p.rollos} alClic={setRollo} columnas={[{ campo: 'numero', titulo: 'Rollo' }, { campo: 'guia', titulo: 'Guía' }, { campo: 'taller', titulo: 'Tejeduría', ver: (x) => x.taller || 'Planta propia' },
+          { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) }, { campo: 'dictamen', titulo: 'Auditoría', ver: (x) => (x.dictamen ? DICTAMEN[x.dictamen] : 'Por auditar') },
+          { campo: 'defectos', titulo: 'Defectos', ver: (x) => x.defectos.map((y) => `${y.codigo}×${y.cantidad}`).join(', ') },
+          { campo: 'accion', titulo: 'Acción', ver: (x) => (x.accion === 'reclamo' ? (x.reclamo === 'atendido' ? `NC ${x.nota_credito} · S/ ${x.descuento}` : 'Reclamo pendiente') : x.accion === 'reposicion' ? 'Reponer en planta' : '') }]} /></>}
+      {rollo && <AuditarRollo key={rollo.id} rollo={rollo} defectos={defectos.datos || []} alCancelar={() => setRollo(null)} alGuardar={() => { setRollo(null); recargar() }} />}
+      {vigente && Number(p.enviado_tejer) > 0 && <RecepcionCrudo partida={p} alGuardar={recargar} />}
+      {vigente && porReponer && <Reposicion partida={p} alGuardar={recargar} />}
+      {pendiente > 0 && vigente && <div className="fila">
         <label>Fecha<input type="date" value={env.fecha} onChange={(e) => setEnv({ ...env, fecha: e.target.value })} /></label>
         <label>Guía<input maxLength="13" value={env.guia} onChange={(e) => setEnv({ ...env, guia: e.target.value })} /></label>
         <label>Tejeduría<select value={env.destino} onChange={(e) => setEnv({ ...env, destino: e.target.value })}><option value="tercero">Taller tercero</option><option value="planta">Planta propia</option></select></label>
@@ -193,6 +310,34 @@ export function ToleranciasMerma() {
       <div className="fila">
         <button className="secundario" onClick={() => setReglas([...filas, { etapa: 'lavado', clase: 'general', minima: '0', maxima: '0' }])}>Agregar</button>
         <button disabled={!reglas} onClick={guardar}>Guardar tolerancias</button>
+      </div>
+    </>
+  )
+}
+
+export function DefectosTextil() {
+  const d = useDatos('/textil/defectos', null, [])
+  const [filas, setFilas] = useState(null)
+  const [err, setErr] = useState(null)
+  const lista = filas || d.datos || []
+  const cambiar = (i, k, v) => setFilas(lista.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const guardar = async () => { setErr(null); try { await api('/textil/defectos', { metodo: 'PUT', cuerpo: { defectos: lista } }); setFilas(null); d.cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <Encabezado titulo="Tabla de defectos" descripcion="Defectos con los que el auditor califica cada rollo crudo. El auditor decide el dictamen (conforme, observado o rechazado) según los defectos que cuenta en el rollo. Un defecto ya anotado en un rollo no se puede quitar." />
+      <Error error={err || d.error} />
+      <div className="tabla"><table>
+        <thead><tr><th>Código</th><th>Defecto</th><th /></tr></thead>
+        <tbody>{lista.map((x, i) => (
+          <tr key={i}>
+            <td><input style={{ width: 110 }} maxLength="10" value={x.codigo} onChange={(e) => cambiar(i, 'codigo', e.target.value)} /></td>
+            <td><input maxLength="60" value={x.nombre} onChange={(e) => cambiar(i, 'nombre', e.target.value)} /></td>
+            <td><button className="secundario" onClick={() => setFilas(lista.filter((_, j) => j !== i))}>Quitar</button></td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="fila">
+        <button className="secundario" onClick={() => setFilas([...lista, { codigo: '', nombre: '' }])}>Agregar</button>
+        <button disabled={!filas} onClick={guardar}>Guardar tabla</button>
       </div>
     </>
   )
