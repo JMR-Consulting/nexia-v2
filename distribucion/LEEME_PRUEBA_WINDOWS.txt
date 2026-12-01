@@ -26,7 +26,7 @@ Que se puede probar (diciembre 2026):
     documento por plantilla, diferencia de cambio. Contabilidad > Expediente tributario: sustento de cada comprobante
     (OC, guias de remision, correos, XML, constancias) y paquete ZIP para SUNAT con indice en Excel.
   - Compras y Ventas (registro de comprobantes con su asiento), SIRE, Tesoreria (cobros y pagos).
-  - Almacen (kardex y costos por orden), Taller de confeccion (ordenes, tickets, especificacion de la prenda).
+  - Almacen (kardex y costos por orden), Manufactura · Costura: el taller de confeccion (ordenes, tickets, especificacion de la prenda).
   - Planillas: trabajadores, planilla del mes, gratificacion, CTS, vacaciones, liquidaciones, construccion civil y boletas.
   - Comercial y exportacion > Pedidos de clientes: PO con su negociacion, produccion en planta o tercero, embarques con
     packing list y DAM.

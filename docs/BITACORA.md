@@ -747,3 +747,8 @@
 - Pendiente con Pablo: P-88 (contrapartida 711101 y tela del cliente).
 - Backend 1202 de 1202.
 - Textil queda completo (X.1 a X.6). Sigue Manufactura M.1.
+
+## 2026-11-30 · Manufactura M.1: catálogo (D-155)
+
+- Hecho: Manufactura como familia; Confección pasa a «Manufactura · Costura» sin cambiar código, tablas, permisos ni contratos. Migración 0049 (DDL v0.57).
+- Sigue: M.2, núcleo por OP para todos los sectores. Necesita P-02 (documento de ingreso a producto terminado) y P-03 (parte diario de mano de obra).

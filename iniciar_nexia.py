@@ -186,7 +186,7 @@ def main():
         completar(c, eid)
     c.commit()
     # D-108, D-113, D-145, D-146: la empresa de prueba puede probar los módulos operativos; se pregunta una vez por los que le falten
-    MODULOS = (('almacenes', 'contable', 'Almacén (kárdex y costos por orden)'), ('confeccion', 'confeccion', 'Taller de confección'),
+    MODULOS = (('almacenes', 'contable', 'Almacén (kárdex y costos por orden)'), ('confeccion', 'confeccion', 'Manufactura · Costura (taller de confección)'),
                ('tesoreria', 'enterprise', 'Tesorería'), ('planillas', 'enterprise', 'Planillas'),
                ('comercial', 'comercial', 'Comercial y exportación (pedidos de clientes)'), ('textil', 'textil', 'Textil (hilo y partidas)'))
     k.execute("""SELECT e.id, m.fecha_corte, lower(m.vigencia), ARRAY(SELECT a.modulo FROM modulo_empresa a WHERE a.empresa_id = e.id)

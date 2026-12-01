@@ -29,8 +29,11 @@ def empresa_actual(conn: Connection) -> dict:
 
 
 def modulos(conn: Connection) -> list[dict]:
-    return filas(conn, """SELECT codigo, nombre, capa, modulo_habilitado(codigo) AS habilitado FROM modulo
-                          ORDER BY CASE capa WHEN 'nucleo' THEN 0 WHEN 'plataforma' THEN 1 ELSE 2 END, codigo""")
+    """D-155: el submódulo se muestra con su familia (Manufactura · Costura); la familia trae «familia» en verdadero y no se contrata sola."""
+    return filas(conn, """SELECT m.codigo, coalesce(f.nombre || ' · ', '') || m.nombre AS nombre, m.capa, modulo_habilitado(m.codigo) AS habilitado, m.padre,
+                                 EXISTS (SELECT 1 FROM modulo s WHERE s.padre = m.codigo) AS familia
+                          FROM modulo m LEFT JOIN modulo f ON f.codigo = m.padre
+                          ORDER BY CASE m.capa WHEN 'nucleo' THEN 0 WHEN 'plataforma' THEN 1 ELSE 2 END, m.codigo""")
 
 
 def permisos(conn: Connection) -> list[str]:

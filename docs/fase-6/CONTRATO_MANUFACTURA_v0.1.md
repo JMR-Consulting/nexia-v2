@@ -16,7 +16,7 @@ Pablo, 30/11/2026 (D-149). Retoma D-014, D-015 y la fase 3 del PLAN. Se trabaja 
 
 | Bloque | Contenido | Estado |
 |---|---|---|
-| M.1 | Catálogo: Manufactura con submódulos Corte, Costura, Acabado y Calidad. Confección pasa a Costura y su edición se mantiene | Por hacer |
+| M.1 | Catálogo: Manufactura con submódulos Corte, Costura, Acabado y Calidad. Confección pasa a Costura y su edición se mantiene | Hecho (D-155); Corte, Acabado y Calidad entran al catálogo al completarse |
 | M.2 | Núcleo por OP para todos los sectores: OP, ruta de etapas, receta, avance por etapa, producto terminado en el kárdex, liquidación por proceso y costo de ventas (cierra P-63). El pedido de Comercial puede generar la OP por evento | Por hacer |
 | M.3 | Corte: orden de corte desde la OP, consumo de tela por talla, paquetes numerados hacia Costura, retazos y mermas | Por hacer |
 | M.4 | Costura: el taller actual, que recibe paquetes de Corte (OP propia) o del cliente (servicio) | Hecho como Confección; falta enlazarlo a la OP |

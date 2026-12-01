@@ -2,7 +2,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
 MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
            ('inventario', 'Kárdex único', 'plataforma'), ('almacenes', 'Almacenes', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
-           ('compras', 'Compras', 'modulo'), ('confeccion', 'Confección', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
+           ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('manufactura', 'Manufactura', 'modulo'),
            ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('ventas', 'Ventas', 'modulo')]
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
@@ -22,7 +22,8 @@ def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
                         'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
-                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('compras', 'contabilidad', 'tesoreria', 'ventas')} for c, n, k in MODULOS],
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('compras', 'contabilidad', 'tesoreria', 'ventas'),
+                                     'padre': 'manufactura' if c == 'confeccion' else None, 'familia': c == 'manufactura'} for c, n, k in MODULOS],
                         'permisos': PERMISOS_ADMIN}
 
 
