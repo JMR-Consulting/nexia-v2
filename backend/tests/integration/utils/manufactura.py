@@ -32,3 +32,36 @@ def op(cliente_http, t: str, m: dict, **cambios) -> dict:
     r = cliente_http.post('/api/manufactura/ops', json=cuerpo, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def tela_almacen(cliente_http, url: str, e: dict, t: str) -> str:
+    """Almacenes activo con el almacén PRINCIPAL; rubro TELA (existencia 241101, consumo 612101) con la tela TEL-ALM y 300 kg de saldo a S/ 18.00
+    el kilo; el centro PRO con destino 921101."""
+    from tests.integration.utils import almacenes
+    almacenes.activar(url, e)
+    almacenes.almacen(url, e)
+    ejecutar(url, "UPDATE centro_costo SET cuenta_destino = '921101' WHERE empresa_id = %s AND codigo = 'PRO' RETURNING id", (e['id'],))
+    rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'TELA','Telas',true,'promedio') RETURNING id)
+                             INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_consumo)
+                             SELECT %s, id, '602101', '241101', '612101', '612101' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+    tela = ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'TEL-ALM','Jersey 30/1 pima navy','tela','KGM',%s)
+                            RETURNING id::text""", (e['id'], rubro))[0][0]
+    r = cliente_http.post('/api/almacenes/saldo-inicial', json={'fecha': '2026-11-01', 'almacen': 'PRINCIPAL', 'lineas': [{'item_id': tela, 'cantidad': '300',
+                          'costo_total': '5400.00'}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return tela
+
+
+def corte(cliente_http, t: str, op_: dict, telas: list[dict], **cambios) -> dict:
+    """Orden de corte del 02/12 para 1,000 prendas con las telas dadas."""
+    r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/cortes", json={'fecha': '2026-12-02', 'prendas': 1000, 'telas': telas, **cambios}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def sin_movimiento(linea: int, componente: str, item_id: str, tela: str, descripcion: str, partida: str | None, programado: str) -> dict:
+    """Línea de tela de una orden de corte recién creada."""
+    cero = '0.000'
+    return {'linea': linea, 'componente': componente, 'item_id': item_id, 'tela': tela, 'descripcion': descripcion, 'partida': partida, 'programado': programado,
+            'atendido': cero, 'bultos': 0, 'costo': '0.00', 'tendido': cero, 'panos': 0, 'piezas': 0, 'retazo': cero, 'punta': cero, 'entrecorte': cero,
+            'fallada': cero, 'devolucion_primera': cero, 'devolucion_segunda': cero, 'sin_explicar': cero}

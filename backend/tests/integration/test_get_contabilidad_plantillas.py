@@ -16,7 +16,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('confeccion.destajo', ['aplicado', 'por_pagar', 'servicio'], 3),
                 ('confeccion.honorarios', ['aplicado', 'por_pagar', 'retencion', 'servicio'], 4),
                 ('confeccion.mano_obra', [], 2), ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
-                ('costos.distribucion', [], 4),
+                ('costos.distribucion', [], 4), ('manufactura.atencion_tela', [], 4),
                 ('planillas.construccion', ['afp', 'asfalto', 'capacitacion', 'conafovicer', 'cts', 'destino', 'essalud', 'gratificacion', 'movilidad', 'neto', 'onp',
                                             'quinta', 'remuneracion', 'vacaciones'], 20),
                 ('planillas.cts', ['ajuste_mas', 'ajuste_menos'], 4),
@@ -43,7 +43,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 30 and len(ids_b) == 30 and not ids_a & ids_b
+    assert len(ids_a) == 31 and len(ids_b) == 31 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

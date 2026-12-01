@@ -780,3 +780,17 @@
   - Manufactura pasa a ser un módulo contratable propio. Migración 0051 (DDL v0.59).
 - Sigue: M.2b con P-02 y P-03 (ingreso a producto terminado, minutos y liquidación), apenas se tengan los modelos de Gestión.
 - Backend 1245 de 1245.
+
+## 2026-12-01 · Gestión revisado en conta10 y Manufactura M.3: orden de corte (D-162)
+
+- Gestión (pedidos_c.exe) revisado solo en consulta: orden de corte con tela requerida, tendidos y mermas (P-86); minutos por colaborador (P-03); control de producción por grupo y estilo (P-02). En su kárdex no hay prendas.
+- Pablo confirmó: la prenda terminada entra al kárdex como existencia valorizada (21) hasta el embarque; la falta en Gestión es una deficiencia.
+- Hecho M.3:
+  - Orden de corte por OP con tizado correlativo y tela por componente con su partida.
+  - Vale de tela del almacén al corte: consumo en el kárdex cargado a la OP y asiento con la plantilla del vale de salida.
+  - Tendidos con paños y piezas, mermas por tipo, merma invisible y cierre.
+  - Migración 0052 (DDL v0.60). Pantalla Manufactura › Órdenes de corte.
+- Abierto: P-89 (devoluciones de primera y segunda, retazos y puntas) y el consumo por talla de P-86.
+- Sigue: M.2b (minutos por colaborador, ingreso a producto terminado a la 21, liquidación de la OP y costo de ventas).
+- Backend 1270 de 1270.
+
