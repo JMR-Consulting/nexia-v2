@@ -723,3 +723,15 @@
 - Backend 1180 de 1180.
 - Pendiente con Pablo: P-87 (exceso de merma cobrable, cruce de la NC con Compras, costo del rollo rechazado propio).
 - Sigue: X.4 (teñido y lavado).
+
+## 2026-11-30 · Textil X.4: teñido y lavado (D-153)
+
+- Hecho:
+  - Envío a teñir del crudo apto, con el color aprobado y la clase de merma.
+  - Envío a lavar de la tela teñida (o del crudo apto si no se tiñe).
+  - Recepción en kilos por guía; la última guía cierra el proceso en ese taller.
+  - Merma por proceso y taller contra la tolerancia de su clase, exceso y kilos que cobra el taller (los que recibió).
+  - Migración 0047 (DDL v0.55). Pruebas de X.2 y X.3 adaptadas por los campos nuevos, sin quitar casos.
+  - Ruta libre: el envío sale del almacén o directo del taller anterior que devolvió la tela.
+- Backend 1190 de 1190.
+- Sigue: X.5 (liquidación de la partida) y X.6 (control de la factura del taller), luego Manufactura M.1.

@@ -68,3 +68,20 @@ def defectos(url: str, e: dict) -> None:
     """Tabla de defectos de la empresa: HUE hueco, MAN mancha de aceite, BAR barrado."""
     for c, n in (('HUE', 'Hueco'), ('MAN', 'Mancha de aceite'), ('BAR', 'Barrado')):
         ejecutar(url, 'INSERT INTO tex_defecto (empresa_id, codigo, nombre) VALUES (%s,%s,%s) RETURNING codigo', (e['id'], c, n))
+
+
+def cruda(cliente_http, url: str, e: dict) -> tuple[dict, str]:
+    """Partida PTX-1 tejida por Tejidos Rímac: 400 kg de hilo, 394.5 kg de crudo en los rollos R-1 (198.2) y R-2 (196.3), tejido cerrado.
+    Además: Tintorería Lima (RUC 20547896321), Lavandería Industrial (RUC 20601478523) y tolerancias teñido oscuro 8–15 % y lavado 1–4 %."""
+    p, t = enviada(cliente_http, url, e)
+    tercero(url, e, '20547896321', 'Tintorería Lima S.A.C.')
+    tercero(url, e, '20601478523', 'Lavandería Industrial S.A.C.')
+    ejecutar(url, "INSERT INTO tex_tolerancia (empresa_id, etapa, clase, minima, maxima) VALUES (%s,'tenido','oscuro',8,15), (%s,'lavado','general',1,4) RETURNING 1",
+             (e['id'], e['id']))
+    return recepcion(cliente_http, t, p, [{'numero': 'R-1', 'kilos': '198.200'}, {'numero': 'R-2', 'kilos': '196.300'}]), t
+
+
+def proceso(cliente_http, t: str, p: dict, ruta: str, cuerpo: dict) -> dict:
+    r = cliente_http.post(f"/api/textil/partidas/{p['id']}/{ruta}", json=cuerpo, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()

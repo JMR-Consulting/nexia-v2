@@ -21,14 +21,14 @@ def test_el_crudo_llega_en_rollos_y_la_ultima_guia_cierra_el_tejido_con_su_merma
     assert (r.status_code, {**x, 'movimientos': None, 'tejido': None, 'rollos': None}) == (201, {**p, 'movimientos': None, 'tejido': None, 'rollos': None})
     assert x['rollos'] == [_rollo(x['rollos'][0], 'R-1', '198.200', 'R001-14', '2026-11-13')]
     assert x['movimientos'][1] == {'id': x['movimientos'][1]['id'], 'etapa': 'tejido', 'tipo': 'recepcion', 'fecha': '2026-11-13', 'guia': 'R001-14', 'destino': 'tercero',
-                                   'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'kilos': '198.200', 'cierra': False}
+                                   'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'kilos': '198.200', 'cierra': False, 'clase': 'general', 'color': None, 'ruc_origen': None, 'origen': None}
     # Segunda guía, última: 394.5 kg de crudo por 400 de hilo, merma 5.5 kg (1.38 %), dentro del 1.5 % (6 kg)
     r = cliente.post(url, json={'fecha': '2026-11-14', 'guia': 'R001-15', 'destino': 'tercero', 'ruc_taller': '20512345671', 'cierra': True, 'rollos': [ROLLOS[1]]},
                      headers=cabecera(t))
     x = r.json()
-    assert (r.status_code, x['tejido']) == (201, [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'enviado': '400.000',
-                                                   'recibido': '394.500', 'cerrado': True, 'merma': '5.500', 'merma_pct': '1.38', 'tolerancia_pct': '1.50',
-                                                   'exceso': '0.000', 'rechazado': '0.000'}])
+    assert (r.status_code, x['tejido']) == (201, [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'clase': 'general', 'enviado': '400.000',
+                                                   'recibido': '394.500', 'cerrado': True, 'merma': '5.500', 'merma_pct': '1.38', 'tolerancia_min': '0.00', 'tolerancia_pct': '1.50',
+                                                   'exceso': '0.000', 'rechazado': '0.000', 'cobrable': '400.000'}])
     assert [y['numero'] for y in x['rollos']] == ['R-1', 'R-2']
     assert ejecutar(url_admin_bd, 'SELECT numero, kilos::text FROM tex_rollo WHERE partida_id = %s ORDER BY numero', (p['id'],)) == [('R-1', '198.200'), ('R-2', '196.300')]
     # Cerrado: no entra otra guía de esa tejeduría
@@ -42,8 +42,8 @@ def test_merma_sobre_la_tolerancia_deja_el_exceso(cliente, url_admin_bd):
     p, t = textil.enviada(cliente, url_admin_bd, e)
     x = textil.recepcion(cliente, t, p, [{'numero': 'R-1', 'kilos': '200'}, {'numero': 'R-2', 'kilos': '190'}])
     # 400 enviados, 390 recibidos: merma 10 kg (2.50 %); admitido 1.5 % = 6 kg; exceso 4 kg
-    assert x['tejido'] == [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'enviado': '400.000', 'recibido': '390.000', 'cerrado': True,
-                            'merma': '10.000', 'merma_pct': '2.50', 'tolerancia_pct': '1.50', 'exceso': '4.000', 'rechazado': '0.000'}]
+    assert x['tejido'] == [{'destino': 'tercero', 'ruc_taller': '20512345671', 'taller': 'Tejidos Rímac S.A.C.', 'clase': 'general', 'enviado': '400.000', 'recibido': '390.000', 'cerrado': True,
+                            'merma': '10.000', 'merma_pct': '2.50', 'tolerancia_min': '0.00', 'tolerancia_pct': '1.50', 'exceso': '4.000', 'rechazado': '0.000', 'cobrable': '400.000'}]
 
 
 def test_no_recibe_mas_crudo_que_hilo_ni_de_quien_no_tejio_ni_repite_guia_o_rollo(cliente, url_admin_bd):
@@ -115,5 +115,64 @@ def test_reposicion_en_planta_reabre_el_tejido_hasta_la_nueva_ultima_guia(client
     r = cliente.post(url, json={'fecha': '2026-11-16', 'guia': 'R001-20', 'destino': 'planta', 'cierra': True, 'rollos': [{'numero': 'R-3', 'kilos': '296'}]},
                      headers=cabecera(t))
     # 900 enviados, 888 recibidos: merma 12 kg (1.33 %), dentro de 13.5 kg admitidos
-    assert (r.status_code, r.json()['tejido']) == (201, [{'destino': 'planta', 'ruc_taller': None, 'taller': None, 'enviado': '900.000', 'recibido': '888.000', 'cerrado': True,
-                                                          'merma': '12.000', 'merma_pct': '1.33', 'tolerancia_pct': '1.50', 'exceso': '0.000', 'rechazado': '0.000'}])
+    assert (r.status_code, r.json()['tejido']) == (201, [{'destino': 'planta', 'ruc_taller': None, 'taller': None, 'clase': 'general', 'enviado': '900.000', 'recibido': '888.000', 'cerrado': True,
+                                                          'merma': '12.000', 'merma_pct': '1.33', 'tolerancia_min': '0.00', 'tolerancia_pct': '1.50', 'exceso': '0.000', 'rechazado': '0.000', 'cobrable': None}])
+
+
+def _tenida(cliente, url_admin_bd, e):
+    p, t = textil.cruda(cliente, url_admin_bd, e)
+    textil.proceso(cliente, t, p, 'envios', {'fecha': '2026-11-15', 'etapa': 'tenido', 'guia': 'T001-120', 'destino': 'tercero', 'ruc_taller': '20547896321',
+                                            'kilos': '394.5', 'clase': 'oscuro', 'color': 'Navy'})
+    return p, t
+
+
+def test_la_tela_tenida_vuelve_en_kilos_con_merma_dentro_de_la_tabla_y_se_cobra_lo_enviado(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t = _tenida(cliente, url_admin_bd, e)
+    url = f"/api/textil/partidas/{p['id']}/recepciones"
+    r = cliente.post(url, json={'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'R005-77', 'destino': 'tercero', 'ruc_taller': '20547896321', 'kilos': '350',
+                                'cierra': True}, headers=cabecera(t))
+    x = r.json()
+    # 394.5 enviados, 350 recibidos: merma 44.5 kg (11.28 %); admitido 15 % = 59.175 kg; la tintorería cobra los 394.5 kg que recibió
+    assert (r.status_code, x['tenido']) == (201, [{'destino': 'tercero', 'ruc_taller': '20547896321', 'taller': 'Tintorería Lima S.A.C.', 'clase': 'oscuro',
+                                                   'enviado': '394.500', 'recibido': '350.000', 'cerrado': True, 'merma': '44.500', 'merma_pct': '11.28',
+                                                   'tolerancia_min': '8.00', 'tolerancia_pct': '15.00', 'exceso': '0.000', 'rechazado': '0.000', 'cobrable': '394.500'}])
+    assert (x['movimientos'][-1]['clase'], x['movimientos'][-1]['color'], len(x['rollos'])) == ('oscuro', None, 2)
+    # Lavado de la tela teñida: 350 a la lavandería, vuelven 341 (merma 2.57 %, admitido 4 % = 14 kg)
+    textil.proceso(cliente, t, p, 'envios', {'fecha': '2026-11-19', 'etapa': 'lavado', 'guia': 'T001-130', 'destino': 'tercero', 'ruc_taller': '20601478523', 'kilos': '350'})
+    r = cliente.post(url, json={'fecha': '2026-11-20', 'etapa': 'lavado', 'guia': 'L010-5', 'destino': 'tercero', 'ruc_taller': '20601478523', 'kilos': '341',
+                                'cierra': True}, headers=cabecera(t))
+    assert (r.status_code, r.json()['lavado']) == (201, [{'destino': 'tercero', 'ruc_taller': '20601478523', 'taller': 'Lavandería Industrial S.A.C.', 'clase': 'general',
+                                                          'enviado': '350.000', 'recibido': '341.000', 'cerrado': True, 'merma': '9.000', 'merma_pct': '2.57',
+                                                          'tolerancia_min': '1.00', 'tolerancia_pct': '4.00', 'exceso': '0.000', 'rechazado': '0.000', 'cobrable': '350.000'}])
+    assert ejecutar(url_admin_bd, "SELECT etapa, kilos::text FROM tex_movimiento WHERE partida_id = %s AND tipo = 'recepcion' ORDER BY registrado", (p['id'],)) == [
+        ('tejido', '394.500'), ('tenido', '350.000'), ('lavado', '341.000')]
+
+
+def test_merma_de_tenido_sobre_la_tabla_deja_el_exceso(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t = _tenida(cliente, url_admin_bd, e)
+    x = textil.proceso(cliente, t, p, 'recepciones', {'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'R005-77', 'destino': 'tercero', 'ruc_taller': '20547896321',
+                                                      'kilos': '330', 'cierra': True})
+    # merma 64.5 kg (16.35 %); admitido 59.175 kg; exceso 5.325 kg
+    assert [(y['merma'], y['merma_pct'], y['exceso']) for y in x['tenido']] == [('64.500', '16.35', '5.325')]
+
+
+def test_tenido_en_kilos_sin_rollos_y_no_de_otro_taller_ni_mas_de_lo_enviado(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t = _tenida(cliente, url_admin_bd, e)
+    url = f"/api/textil/partidas/{p['id']}/recepciones"
+    base = {'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'R005-77', 'destino': 'tercero', 'ruc_taller': '20547896321', 'kilos': '350'}
+    for cuerpo in ({**base, 'rollos': [{'numero': 'R-9', 'kilos': '20'}]}, {**base, 'kilos': None}, {**base, 'etapa': 'tejido'}):
+        r = cliente.post(url, json=cuerpo, headers=cabecera(t))
+        assert (r.status_code, r.json()['codigo']) == (422, 'DATOS'), cuerpo
+    r = cliente.post(url, json={**base, 'kilos': '394.501'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'se enviaron 394.500 kg de crudo al taller 20547896321 y con esta guía se recibirían 394.501 kg de tela teñida'})
+    r = cliente.post(url, json={**base, 'ruc_taller': '20601478523'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la partida PTX-1 no se envió a teñir al taller 20601478523'})
+    r = cliente.post(url, json={**base, 'etapa': 'lavado'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la partida PTX-1 no se envió a lavar al taller 20547896321'})
+    assert cliente.post(url, json={**base, 'cierra': True}, headers=cabecera(t)).status_code == 201
+    r = cliente.post(url, json={**base, 'guia': 'R005-78', 'kilos': '1'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el teñido de la partida PTX-1 en el taller 20547896321 ya está cerrado'})
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM tex_movimiento WHERE partida_id = %s AND etapa = 'tenido' AND tipo = 'recepcion'", (p['id'],)) == [(1,)]

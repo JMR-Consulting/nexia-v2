@@ -64,3 +64,19 @@ def test_tabla_de_defectos_y_reclamo_en_mayusculas():
     with pytest.raises(ValidationError, match='una sola vez'):
         TablaDefectos(defectos=[{'codigo': 'man', 'nombre': 'Mancha'}, {'codigo': 'MAN', 'nombre': 'Mancha 2'}])
     assert Reclamo(nota_credito='fc01-9', descuento='10').nota_credito == 'FC01-9'
+
+
+def test_envio_a_tenir_lleva_color_y_la_clase_va_en_minusculas():
+    x = Envio(fecha='2026-11-15', etapa='tenido', guia='T1-9', destino='planta', kilos='5', clase='Oscuro', color='Navy')
+    assert (x.clase, x.color) == ('oscuro', 'Navy')
+    for d in ({'etapa': 'tenido'}, {'etapa': 'lavado', 'color': 'Navy'}, {'etapa': 'tejido', 'color': 'Navy'}):
+        with pytest.raises(ValidationError, match='color aprobado'):
+            Envio(fecha='2026-11-15', guia='T1-9', destino='planta', kilos='5', **d)
+
+
+def test_recepcion_de_tenido_o_lavado_en_kilos_y_de_tejido_en_rollos():
+    assert Recepcion(fecha='2026-11-18', etapa='lavado', guia='L1-5', destino='planta', kilos='10').rollos == []
+    with pytest.raises(ValidationError, match='sin rollos'):
+        Recepcion(fecha='2026-11-18', etapa='tenido', guia='L1-5', destino='planta', kilos='10', rollos=[{'numero': 'R-1', 'kilos': '1'}])
+    with pytest.raises(ValidationError, match='rollo por rollo'):
+        Recepcion(fecha='2026-11-18', guia='L1-5', destino='planta', kilos='10', rollos=[{'numero': 'R-1', 'kilos': '1'}])

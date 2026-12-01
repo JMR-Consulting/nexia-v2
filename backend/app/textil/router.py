@@ -76,17 +76,24 @@ class Partida(Estricto):
 
 class Envio(Estricto):
     fecha: date
-    etapa: Literal['tejido'] = 'tejido'
+    etapa: Literal['tejido', 'tenido', 'lavado'] = 'tejido'
     guia: str = Field(pattern=GUIA)
     destino: Literal['planta', 'tercero']
     ruc_taller: str | None = Field(default=None, pattern=RUC)
     kilos: Decimal = Field(**KILOS)
+    clase: str = Field(default='general', min_length=2, max_length=30)      # de la tabla de tolerancias (D-153)
+    color: str | None = Field(default=None, min_length=2, max_length=60)    # color aprobado, solo al teñir
+    ruc_origen: str | None = Field(default=None, pattern=RUC)               # taller anterior que despacha directo; vacío: almacén del dueño
 
     @model_validator(mode='after')
     def taller(self):
-        self.guia = self.guia.upper()
+        self.guia, self.clase = self.guia.upper(), self.clase.lower()
         if (self.destino == 'tercero') != (self.ruc_taller is not None):
             raise ValueError('a tercero va con el RUC del taller; a planta, sin él')
+        if (self.etapa == 'tenido') != (self.color is not None):
+            raise ValueError('el envío a teñir lleva el color aprobado; a tejer o lavar, no')
+        if self.etapa == 'tejido' and self.ruc_origen is not None:
+            raise ValueError('el hilo sale a tejer desde el almacén, sin taller de origen')
         return self
 
 
@@ -116,6 +123,12 @@ class Tolerancias(Estricto):
 
 
 NUMERO_ROLLO = r'^[A-Za-z0-9-]{1,20}$'
+ETAPA = {'tejido': 'tejido', 'tenido': 'teñido', 'lavado': 'lavado'}
+VERBO = {'tejido': 'tejer', 'tenido': 'teñir', 'lavado': 'lavar'}
+QUE_ENVIA = {'tejido': 'hilo por enviar a tejer', 'tenido': 'crudo apto por enviar a teñir', 'lavado': 'tela por enviar a lavar'}
+ANTERIOR = {'tenido': ('tejido',), 'lavado': ('tenido', 'tejido')}
+QUE_SALE = {'tejido': 'hilo', 'tenido': 'crudo', 'lavado': 'tela'}
+QUE_VUELVE = {'tejido': 'crudo', 'tenido': 'tela teñida', 'lavado': 'tela lavada'}
 NC = r'^[A-Za-z0-9]{4}-[0-9]{1,8}$'
 
 
@@ -126,12 +139,13 @@ class Rollo(Estricto):
 
 class Recepcion(Estricto):
     fecha: date
-    etapa: Literal['tejido'] = 'tejido'
+    etapa: Literal['tejido', 'tenido', 'lavado'] = 'tejido'
     guia: str = Field(pattern=GUIA)
     destino: Literal['planta', 'tercero']
     ruc_taller: str | None = Field(default=None, pattern=RUC)
     cierra: bool = False
-    rollos: list[Rollo] = Field(min_length=1, max_length=500)
+    rollos: list[Rollo] = Field(default_factory=list, max_length=500)       # el crudo, rollo por rollo
+    kilos: Decimal | None = Field(default=None, **KILOS)                     # la tela teñida o lavada, en total
 
     @model_validator(mode='after')
     def coherente(self):
@@ -140,6 +154,10 @@ class Recepcion(Estricto):
             r.numero = r.numero.upper()
         if (self.destino == 'tercero') != (self.ruc_taller is not None):
             raise ValueError('de tercero viene con el RUC del taller; de planta, sin él')
+        if self.etapa == 'tejido' and (not self.rollos or self.kilos is not None):
+            raise ValueError('el crudo se recibe rollo por rollo, sin kilos totales')
+        if self.etapa != 'tejido' and (self.rollos or self.kilos is None):
+            raise ValueError('la tela teñida o lavada se recibe con sus kilos totales, sin rollos')
         if len({r.numero for r in self.rollos}) < len(self.rollos):
             raise ValueError('cada número de rollo va una sola vez')
         return self
@@ -282,7 +300,8 @@ def ver_partida(partida_id: str = Path(pattern=UUID_RE), token: str = Depends(to
 
 @router.post('/partidas/{partida_id}/envios', status_code=201)
 def enviar(d: Envio, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
-    """El hilo de la partida sale a tejer, en planta o a un taller tercero, con su guía; puede salir en varias guías."""
+    """La partida sale a un proceso, en planta o a un taller tercero, con su guía y en una o varias guías: el hilo a tejer, el crudo apto a teñir con
+    el color aprobado y la tela teñida (o la cruda, si no se tiñe) a lavar. La clase elige la tolerancia de merma (D-153)."""
     with transaccion(token) as conn:
         _abrir(conn, d.fecha.isoformat())
         p = _existe(repo.partida(conn, partida_id), 'partida')
@@ -290,14 +309,19 @@ def enviar(d: Envio, partida_id: str = Path(pattern=UUID_RE), token: str = Depen
             raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {p['estado']}")
         if d.fecha < date.fromisoformat(p['fecha']):
             raise ErrorNegocio(422, 'DATOS', 'el envío no puede ser anterior a la partida')
-        pendiente = p['kilos_hilo'] - p['enviado_tejer']
+        pendiente = repo.disponible(conn, partida_id, d.etapa)
         if d.kilos > pendiente:
-            raise ErrorNegocio(422, 'DATOS', f"de la partida {p['registro']} quedan {pendiente} kg de hilo por enviar a tejer")
+            raise ErrorNegocio(422, 'DATOS', f"de la partida {p['registro']} quedan {pendiente} kg de {QUE_ENVIA[d.etapa]}")
         if repo.guia_usada(conn, partida_id, 'envio', d.guia):
             raise ErrorNegocio(409, 'DUPLICADO', f'la guía {d.guia} ya está registrada en la partida')
+        if d.etapa != 'tejido' and d.clase not in repo.clases_tolerancia(conn, d.etapa):
+            raise ErrorNegocio(422, 'DATOS', f"la clase {d.clase} no está en la tabla de tolerancias de {ETAPA[d.etapa]}")
         taller = _tercero(conn, d.ruc_taller, 'taller')['id'] if d.ruc_taller else None
+        origen = _tercero(conn, d.ruc_origen, 'taller de origen')['id'] if d.ruc_origen else None
+        if origen and origen not in repo.talleres_que_devolvieron(conn, partida_id, ANTERIOR[d.etapa]):
+            raise ErrorNegocio(422, 'DATOS', f"el taller {d.ruc_origen} no devolvió tela de la partida {p['registro']} en {' ni '.join(ETAPA[e] for e in ANTERIOR[d.etapa])}")
         repo.mover(conn, partida_id, {'etapa': d.etapa, 'tipo': 'envio', 'fecha': d.fecha.isoformat(), 'guia': d.guia, 'destino': d.destino,
-                                      'tercero_id': taller, 'kilos': d.kilos})
+                                      'tercero_id': taller, 'kilos': d.kilos, 'clase': d.clase, 'color': d.color, 'origen_id': origen})
         return repo.partida(conn, partida_id)
 
 
@@ -341,8 +365,8 @@ def cambiar_defectos(d: TablaDefectos, token: str = Depends(token_actual)):
 
 @router.post('/partidas/{partida_id}/recepciones', status_code=201)
 def recibir_crudo(d: Recepcion, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
-    """La tejeduría devuelve la partida en rollos crudos pesados uno por uno, con su guía. La última recepción cierra el tejido de esa tejeduría
-    y deja la merma (hilo enviado menos crudo recibido) frente a la tolerancia."""
+    """El taller devuelve la partida con su guía: la tejeduría en rollos crudos pesados uno por uno; la tintorería y la lavandería, la tela en kilos.
+    La última recepción cierra el proceso en ese taller y deja la merma (enviado menos recibido) frente a la tolerancia de su clase."""
     with transaccion(token) as conn:
         _abrir(conn, d.fecha.isoformat())
         p = _existe(repo.partida(conn, partida_id), 'partida')
@@ -354,18 +378,19 @@ def recibir_crudo(d: Recepcion, partida_id: str = Path(pattern=UUID_RE), token: 
         quien = f'el taller {d.ruc_taller}' if taller else 'la planta'
         a_quien = f'al taller {d.ruc_taller}' if taller else 'a la planta'
         if taller not in repo.talleres_enviados(conn, partida_id, d.etapa):
-            raise ErrorNegocio(422, 'DATOS', f"la partida {p['registro']} no se envió a tejer {a_quien}")
-        t = repo.recepcion_tejido(conn, partida_id, taller)
+            raise ErrorNegocio(422, 'DATOS', f"la partida {p['registro']} no se envió a {VERBO[d.etapa]} {a_quien}")
+        t = repo.recepcion_etapa(conn, partida_id, d.etapa, taller)
         if t['cerrado']:
-            raise ErrorNegocio(409, 'ESTADO', f"el tejido de la partida {p['registro']} en {quien} ya está cerrado")
+            raise ErrorNegocio(409, 'ESTADO', f"el {ETAPA[d.etapa]} de la partida {p['registro']} en {quien} ya está cerrado")
         if repo.guia_usada(conn, partida_id, 'recepcion', d.guia):
             raise ErrorNegocio(409, 'DUPLICADO', f'la guía {d.guia} ya está registrada en la partida')
         repetidos = repo.rollos_repetidos(conn, partida_id, [r.numero for r in d.rollos])
         if repetidos:
             raise ErrorNegocio(409, 'DUPLICADO', f"los rollos {', '.join(repetidos)} ya están registrados en la partida")
-        kilos = sum(r.kilos for r in d.rollos)
+        kilos = sum(r.kilos for r in d.rollos) if d.etapa == 'tejido' else d.kilos
         if t['recibido'] + kilos > t['enviado']:
-            raise ErrorNegocio(422, 'DATOS', f"se enviaron {t['enviado']} kg de hilo {a_quien} y con esta guía se recibirían {t['recibido'] + kilos} kg de crudo")
+            raise ErrorNegocio(422, 'DATOS', f"se enviaron {t['enviado']} kg de {QUE_SALE[d.etapa]} {a_quien} y con esta guía se recibirían "
+                                             f"{t['recibido'] + kilos} kg de {QUE_VUELVE[d.etapa]}")
         repo.recibir(conn, partida_id, {'etapa': d.etapa, 'fecha': d.fecha.isoformat(), 'guia': d.guia, 'destino': d.destino, 'tercero_id': taller, 'kilos': kilos,
                                         'cierra': d.cierra}, [r.model_dump() for r in d.rollos])
         return repo.partida(conn, partida_id)
