@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from reportlab.lib import colors
@@ -220,3 +220,33 @@ def packing_list(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(
     return Response(content=contenido, media_type='application/pdf',
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote('Packing list ' + e['registro'] + '.pdf')}",
                              'X-Content-Type-Options': 'nosniff'})
+
+
+# ---- Tablero comercial (D-160) ----
+@router.get('/tablero')
+def tablero(desde: date = Query(), hasta: date = Query(), al: date | None = Query(default=None), token: str = Depends(token_actual)):
+    """Pedidos vigentes con su avance de embarque y atraso contra la fecha pactada (al corte), y embarques del rango con su valor FOB y DAM."""
+    if hasta < desde or (hasta - desde).days > 366:
+        raise ErrorNegocio(422, 'DATOS', 'el rango va de desde a hasta y no pasa de un año')
+    corte = al or date.today()
+    with transaccion(token) as conn:
+        _abrir(conn, corte.isoformat(), permiso=False)
+        pedidos = []
+        for p in repo.tablero_pedidos(conn):
+            atraso = max((corte - date.fromisoformat(p['embarque'])).days, 0)
+            pedidos.append({k: p[k] for k in ('id', 'registro', 'cliente', 'po_numero', 'moneda', 'embarque', 'estado', 'prendas', 'valor', 'embarcadas')}
+                           | {'avance_pct': (Decimal(p['embarcadas'] * 100) / p['prendas']).quantize(Decimal('0.01')) if p['prendas'] else None,
+                              'dias_atraso': atraso})
+        embarques = []
+        for i in repo.embarques_en(conn, desde.isoformat(), hasta.isoformat()):
+            e = _embarque(conn, i)
+            embarques.append({'id': e['id'], 'registro': e['registro'], 'pedido': e['pedido'], 'cliente': e['cliente'], 'fecha': e['dam_embarque'] or e['fecha'],
+                              'dam': e['dam'], 'estado': e['estado'], 'moneda': e['moneda'], 'prendas': e['totales']['prendas'], 'fob': e['totales']['fob']})
+        fob: dict[str, Decimal] = {}
+        for e in embarques:
+            if e['estado'] == 'embarcado':
+                fob[e['moneda']] = fob.get(e['moneda'], Decimal('0.00')) + Decimal(str(e['fob']))
+        return {'resumen': {'pedidos_vigentes': len(pedidos), 'atrasados': sum(1 for p in pedidos if p['dias_atraso'] > 0),
+                            'prendas_por_embarcar': sum(max(p['prendas'] - p['embarcadas'], 0) for p in pedidos),
+                            'embarques': len(embarques), 'fob_embarcado': {k: fob[k] for k in sorted(fob)}},
+                'pedidos': pedidos, 'embarques': embarques}

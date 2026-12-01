@@ -216,3 +216,21 @@ def reemplazar_tolerancias(conn: Connection, reglas: list[dict]) -> None:
 def tolerancia_del_pedido(conn: Connection, pedido_id: str):
     return valor(conn, """SELECT coalesce((SELECT x.porcentaje FROM com_tolerancia_cliente x WHERE x.cliente_id = p.cliente_id), 0)
                           FROM com_pedido p WHERE p.documento_id = CAST(:p AS uuid)""", p=pedido_id)
+
+
+
+# ---- Tablero comercial (D-160) ----
+def tablero_pedidos(conn: Connection) -> list[dict]:
+    """Pedidos vigentes (aceptados, en producción o embarcados en parte) con lo embarcado con DAM."""
+    x = filas(conn, PEDIDO + " WHERE p.estado IN ('aceptado', 'en_produccion', 'embarcado_parcial') ORDER BY p.embarque, d.numero")
+    for p in x:
+        p['embarcadas'] = valor(conn, """SELECT coalesce(sum((c.hasta - c.desde + 1) * c.prendas_caja), 0)::int FROM com_caja c
+                                         JOIN com_embarque e ON e.empresa_id = c.empresa_id AND e.documento_id = c.embarque_id
+                                         WHERE e.pedido_id = CAST(:p AS uuid) AND e.estado = 'embarcado'""", p=p['id'])
+    return x
+
+
+def embarques_en(conn: Connection, desde: str, hasta: str) -> list[str]:
+    return [r['id'] for r in filas(conn, """SELECT e.documento_id::text AS id FROM com_embarque e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
+                                            WHERE e.estado <> 'anulado' AND coalesce(e.dam_embarque, e.fecha) BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                                            ORDER BY coalesce(e.dam_embarque, e.fecha), d.numero""", d=desde, h=hasta)]

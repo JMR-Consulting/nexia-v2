@@ -325,3 +325,41 @@ export function ToleranciasEmbarque() {
     </>
   )
 }
+
+// D-160: tablero comercial
+export function TableroComercial() {
+  const hoy = hoyLocal()
+  const [rango, setRango] = useState({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy })
+  const d = useDatos('/comercial/tablero', rango, [rango.desde, rango.hasta])
+  const x = d.datos
+  const monto = (m, v) => `${m} ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2 })}`
+  const ESTADO_PED = { aceptado: 'Aceptado', en_produccion: 'En producción', embarcado_parcial: 'Embarcado en parte', embarcado: 'Embarcado', preparado: 'Preparado' }
+  return (
+    <>
+      <Encabezado titulo="Tablero comercial" descripcion="Pedidos vigentes con su avance de embarque y atraso contra la fecha pactada, y embarques del rango con su valor FOB y su DAM." />
+      <div className="fila">
+        <label>Desde<input type="date" value={rango.desde} onChange={(e) => setRango({ ...rango, desde: e.target.value })} /></label>
+        <label>Hasta<input type="date" value={rango.hasta} onChange={(e) => setRango({ ...rango, hasta: e.target.value })} /></label>
+      </div>
+      <Error error={d.error} />
+      {x && <>
+        <div className="grilla">
+          <Indicador valor={x.resumen.pedidos_vigentes} rotulo="Pedidos vigentes" />
+          <Indicador valor={x.resumen.atrasados} rotulo="Con la fecha de embarque vencida" />
+          <Indicador valor={x.resumen.prendas_por_embarcar.toLocaleString('es-PE')} rotulo="Prendas por embarcar" />
+          <Indicador valor={Object.entries(x.resumen.fob_embarcado).map(([m, v]) => monto(m, v)).join(' · ') || '—'} rotulo={`FOB embarcado (${x.resumen.embarques} embarques)`} />
+        </div>
+        <h3>Pedidos vigentes</h3>
+        <Tabla filas={x.pedidos} columnas={[{ campo: 'registro', titulo: 'Pedido' }, { campo: 'cliente', titulo: 'Cliente' }, { campo: 'po_numero', titulo: 'PO' },
+          { campo: 'embarque', titulo: 'Embarque pactado' }, { campo: 'estado', titulo: 'Estado', ver: (p) => ESTADO_PED[p.estado] },
+          { campo: 'prendas', titulo: 'Prendas', num: true, ver: (p) => p.prendas.toLocaleString('es-PE') }, { campo: 'embarcadas', titulo: 'Embarcadas', num: true, ver: (p) => p.embarcadas.toLocaleString('es-PE') },
+          { campo: 'avance_pct', titulo: 'Avance', num: true, ver: (p) => `${p.avance_pct ?? 0} %` }, { campo: 'valor', titulo: 'Valor', num: true, ver: (p) => monto(p.moneda, p.valor) },
+          { campo: 'dias_atraso', titulo: 'Atraso', num: true, ver: (p) => (p.dias_atraso ? <b className="alerta">{p.dias_atraso} días</b> : '—') }]} />
+        <h3>Embarques del rango</h3>
+        <Tabla filas={x.embarques} columnas={[{ campo: 'registro', titulo: 'Embarque' }, { campo: 'pedido', titulo: 'Pedido' }, { campo: 'cliente', titulo: 'Cliente' },
+          { campo: 'fecha', titulo: 'Fecha' }, { campo: 'dam', titulo: 'DAM', ver: (e) => e.dam || 'Sin DAM' }, { campo: 'estado', titulo: 'Estado', ver: (e) => ESTADO_PED[e.estado] },
+          { campo: 'prendas', titulo: 'Prendas', num: true, ver: (e) => e.prendas.toLocaleString('es-PE') }, { campo: 'fob', titulo: 'FOB', num: true, ver: (e) => monto(e.moneda, e.fob) }]} />
+      </>}
+    </>
+  )
+}

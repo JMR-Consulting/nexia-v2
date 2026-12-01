@@ -766,3 +766,5 @@
 - Backend 1218 de 1218.
 - Tablero textil (D-159): partidas en proceso, liquidadas y talleres por rango de fechas.
 - Backend 1220 de 1220. Mapa de NEX.IA republicado con Textil, Manufactura y los ajustes del 30/11.
+- Tablero comercial (D-160): pedidos vigentes con avance y atraso, embarques con FOB y DAM.
+- Backend 1222 de 1222. Capturas de los dos tableros revisadas en la base demo.
