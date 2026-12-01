@@ -768,3 +768,15 @@
 - Backend 1220 de 1220. Mapa de NEX.IA republicado con Textil, Manufactura y los ajustes del 30/11.
 - Tablero comercial (D-160): pedidos vigentes con avance y atraso, embarques con FOB y DAM.
 - Backend 1222 de 1222. Capturas de los dos tableros revisadas en la base demo.
+
+## 2026-12-01 · Manufactura M.2, primera parte: núcleo por OP (D-161)
+
+- Actualización copiada a la PC conta10: migraciones 0048 a 0050, tableros y Manufactura · Costura.
+- Gestión (Pedidos_c) no estaba abierto en conta10: P-02, P-03 y P-86 siguen sin modelo. Pablo pidió avanzar igual.
+- Hecho:
+  - Etapas de producción por empresa.
+  - OP con ruta (planta o tercero), receta y objeto de costo.
+  - Parte de avance por etapa (entra, sale, merma, segunda) con topes en cadena; anulación sin avance.
+  - Manufactura pasa a ser un módulo contratable propio. Migración 0051 (DDL v0.59).
+- Sigue: M.2b con P-02 y P-03 (ingreso a producto terminado, minutos y liquidación), apenas se tengan los modelos de Gestión.
+- Backend 1245 de 1245.

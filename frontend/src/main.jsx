@@ -15,6 +15,7 @@ import { CajaBancos, Cartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
+import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
 import { DefectosTextil, IngresoHilo, Partidas, TableroTextil, ToleranciasMerma } from './textil.jsx'
 import './estilos.css'
 
@@ -23,6 +24,7 @@ import './estilos.css'
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
+  { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['ordenes-produccion', 'Órdenes de producción'], ['etapas-produccion', 'Etapas de producción']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
@@ -140,6 +142,8 @@ function Pagina({ ruta, ir, sesion }) {
     case 'tolerancias-merma': return <ToleranciasMerma />
     case 'defectos-textil': return <DefectosTextil />
     case 'tablero-textil': return <TableroTextil />
+    case 'ordenes-produccion': return <OrdenesProduccion />
+    case 'etapas-produccion': return <EtapasProduccion />
     case 'expedientes': return <Expedientes />
     case 'perfil-laboral': return <PerfilLaboral />
     case 'parametros-planilla': return <ParametrosPlanilla />
@@ -179,7 +183,7 @@ function App() {
   const grupo = menu.find((g) => g.items.some(([r]) => r === actual))
   const pagina = grupo?.items.find(([r]) => r === actual)?.[1]
   const iniciales = sesion.usuario.nombre.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
-  const noContratados = sesion.modulos.filter((m) => m.capa === 'modulo' && !m.familia && !m.habilitado).map((m) => m.nombre)
+  const noContratados = sesion.modulos.filter((m) => m.capa === 'modulo' && !m.habilitado).map((m) => m.nombre)
   return (
     <div className="marco">
       <nav className="lateral">

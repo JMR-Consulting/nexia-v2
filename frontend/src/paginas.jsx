@@ -30,7 +30,7 @@ export function Tablero({ sesion }) {
       <div className="accesos">{accesos.map(([, r, t, d]) => <a key={r} className="tarjeta acceso-directo" href={`#/${r}`}><b>{t}</b><span>{d}</span></a>)}</div>
       <div className="tarjeta">
         <h3 className="titulo-bloque">Módulos contratados</h3>
-        <div>{sesion.modulos.filter((m) => m.capa === 'modulo' && !m.familia && m.habilitado).map((m) => <span key={m.codigo} className="etiqueta confirmado" style={{ marginRight: 6 }}>{m.nombre}</span>)}</div>
+        <div>{sesion.modulos.filter((m) => m.capa === 'modulo' && m.habilitado).map((m) => <span key={m.codigo} className="etiqueta confirmado" style={{ marginRight: 6 }}>{m.nombre}</span>)}</div>
         <p className="nota" style={{ margin: '10px 0 0' }}>Núcleo y plataforma siempre activos. Los módulos no contratados no aparecen en el menú.</p>
       </div>
     </>
