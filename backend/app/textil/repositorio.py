@@ -361,3 +361,59 @@ def reclamar_merma(conn: Connection, partida_id: str, etapa: str, ruc: str, kilo
 
 def atender_reclamo_merma(conn: Connection, i: str, nota_credito: str, descuento) -> None:
     valor(conn, 'UPDATE tex_reclamo_merma SET nota_credito = :n, descuento = :d WHERE id = CAST(:i AS uuid) RETURNING id', i=i, n=nota_credito, d=descuento)
+
+
+
+# ---- Tablero textil (D-159): partidas en proceso, liquidadas y talleres ----
+def tablero_en_proceso(conn: Connection) -> list[dict]:
+    """Partidas abiertas o en proceso con su último proceso y los kilos que hoy están en talleres (enviados y aún no devueltos)."""
+    return filas(conn, """
+        SELECT p.documento_id::text AS id, d.serie || '-' || d.numero AS registro, p.descripcion, p.color, coalesce(c.nombre, 'Propia') AS dueno, p.estado,
+               CAST((SELECT coalesce(sum(h.kilos), 0) FROM tex_partida_hilo h WHERE h.partida_id = p.documento_id) AS numeric(12,3)) AS hilo,
+               (SELECT m.etapa FROM tex_movimiento m WHERE m.partida_id = p.documento_id ORDER BY m.registrado DESC LIMIT 1) AS proceso,
+               CAST((SELECT coalesce(sum(CASE m.tipo WHEN 'envio' THEN m.kilos ELSE -m.kilos END), 0) FROM tex_movimiento m WHERE m.partida_id = p.documento_id
+                     AND NOT EXISTS (SELECT 1 FROM tex_movimiento z WHERE z.partida_id = m.partida_id AND z.etapa = m.etapa AND z.tipo = 'recepcion' AND z.cierra
+                                     AND z.tercero_id IS NOT DISTINCT FROM m.tercero_id
+                                     AND z.registrado > (SELECT max(y.registrado) FROM tex_movimiento y WHERE y.partida_id = m.partida_id AND y.etapa = m.etapa
+                                                         AND y.tipo = 'envio' AND y.tercero_id IS NOT DISTINCT FROM m.tercero_id)))
+                    AS numeric(12,3)) AS en_talleres,
+               (SELECT count(*) FROM tex_rollo r WHERE r.partida_id = p.documento_id AND r.dictamen IS NULL)::int AS rollos_por_auditar,
+               ((SELECT count(*) FROM tex_rollo r WHERE r.partida_id = p.documento_id AND r.reclamo = 'pendiente')
+                + (SELECT count(*) FROM tex_reclamo_merma x WHERE x.partida_id = p.documento_id AND x.nota_credito IS NULL))::int AS reclamos_pendientes
+        FROM tex_partida p JOIN documento d ON d.empresa_id = p.empresa_id AND d.id = p.documento_id LEFT JOIN tercero c ON c.empresa_id = p.empresa_id AND c.id = p.cliente_id
+        WHERE p.estado IN ('abierta', 'en_proceso') ORDER BY p.fecha, d.numero""")
+
+
+def tablero_liquidadas(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, """
+        SELECT p.documento_id::text AS id, d.serie || '-' || d.numero AS registro, p.descripcion, l.fecha::text AS fecha, l.hilo, l.acabado,
+               round(100 * l.acabado / l.hilo, 2) AS rendimiento_pct,
+               CAST((l.hilo - l.crudo) + (l.tenido_enviado - l.tenido) + (l.lavado_enviado - l.lavado) AS numeric(12,3)) AS merma_invisible,
+               l.rechazado AS merma_visible, CAST(l.material + l.mano_obra + l.servicio + l.cif_variable + l.cif_fijo AS numeric(14,2)) AS costo,
+               round((l.material + l.mano_obra + l.servicio + l.cif_variable + l.cif_fijo) / l.acabado, 4) AS costo_kilo
+        FROM tex_liquidacion l JOIN tex_partida p ON p.empresa_id = l.empresa_id AND p.documento_id = l.partida_id
+        JOIN documento d ON d.empresa_id = p.empresa_id AND d.id = p.documento_id
+        WHERE l.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) ORDER BY l.fecha, d.numero""", d=desde, h=hasta)
+
+
+def tablero_talleres(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    """Por taller tercero y proceso, en las partidas con envíos del rango: kilos enviados y devueltos, lo que aún tiene en su poder (procesos
+    abiertos), la merma de los procesos cerrados y los kilos que ya facturó de esas partidas."""
+    return filas(conn, """
+        WITH x AS (SELECT m.*, max(m.registrado) FILTER (WHERE m.tipo = 'envio') OVER (PARTITION BY m.partida_id, m.etapa, m.tercero_id) AS ultimo_envio
+                   FROM tex_movimiento m WHERE m.destino = 'tercero'
+                   AND EXISTS (SELECT 1 FROM tex_movimiento y WHERE y.partida_id = m.partida_id AND y.etapa = m.etapa AND y.tercero_id = m.tercero_id AND y.tipo = 'envio'
+                               AND y.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date))),
+             g AS (SELECT partida_id, tercero_id, etapa, sum(kilos) FILTER (WHERE tipo = 'envio') AS enviado, coalesce(sum(kilos) FILTER (WHERE tipo = 'recepcion'), 0) AS recibido,
+                          coalesce(bool_or(cierra) FILTER (WHERE tipo = 'recepcion' AND registrado > ultimo_envio), false) AS cerrado
+                   FROM x GROUP BY partida_id, tercero_id, etapa),
+             t AS (SELECT tercero_id, etapa, count(*) AS partidas, sum(enviado) AS enviado, sum(recibido) AS recibido,
+                          sum(enviado - recibido) FILTER (WHERE NOT cerrado) AS en_taller, sum(enviado - recibido) FILTER (WHERE cerrado) AS merma,
+                          sum(enviado) FILTER (WHERE cerrado) AS base, array_agg(partida_id) AS ids FROM g GROUP BY tercero_id, etapa)
+        SELECT r.numero_documento AS ruc, r.nombre AS taller, t.etapa, t.partidas::int AS partidas, CAST(t.enviado AS numeric(12,3)) AS enviado,
+               CAST(t.recibido AS numeric(12,3)) AS recibido, CAST(coalesce(t.en_taller, 0) AS numeric(12,3)) AS en_taller,
+               CAST(coalesce(t.merma, 0) AS numeric(12,3)) AS merma, CASE WHEN t.base > 0 THEN round(100 * t.merma / t.base, 2) END AS merma_pct,
+               CAST((SELECT coalesce(sum(f.cantidad), 0) FROM tex_servicio_factura f WHERE f.tercero_id = t.tercero_id AND f.partida_id = ANY(t.ids)) AS numeric(12,3))
+                 AS facturado
+        FROM t JOIN tercero r ON r.empresa_id = app_empresa_id() AND r.id = t.tercero_id ORDER BY r.nombre, array_position(ARRAY['tejido','tenido','lavado'], t.etapa)""",
+                 d=desde, h=hasta)

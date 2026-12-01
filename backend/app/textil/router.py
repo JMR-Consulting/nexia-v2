@@ -607,3 +607,24 @@ def acordar_descuento(d: Reclamo, reclamo_id: str = Path(pattern=UUID_RE), token
             raise ErrorNegocio(409, 'ESTADO', f"el reclamo ya se atendió con la nota de crédito {r['nota_credito']}")
         repo.atender_reclamo_merma(conn, reclamo_id, d.nota_credito, d.descuento)
         return repo.partida(conn, r['partida_id'])
+
+
+# ---- Tablero textil (D-159) ----
+@router.get('/tablero')
+def tablero(desde: date = Query(), hasta: date = Query(), token: str = Depends(token_actual)):
+    """Partidas en proceso (dónde están y qué les falta), liquidadas en el rango (rendimiento, mermas y costo por kilo) y talleres (merma por proceso)."""
+    if hasta < desde or (hasta - desde).days > 366:
+        raise ErrorNegocio(422, 'DATOS', 'el rango va de desde a hasta y no pasa de un año')
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        en_proceso = repo.tablero_en_proceso(conn)
+        liquidadas = repo.tablero_liquidadas(conn, desde.isoformat(), hasta.isoformat())
+        hilo = sum((x['hilo'] for x in liquidadas), Decimal('0.000'))
+        acabado = sum((x['acabado'] for x in liquidadas), Decimal('0.000'))
+        costo = sum((x['costo'] for x in liquidadas), Decimal('0.00'))
+        return {'resumen': {'en_proceso': len(en_proceso), 'en_talleres': sum((x['en_talleres'] for x in en_proceso), Decimal('0.000')),
+                            'liquidadas': len(liquidadas), 'hilo': hilo, 'acabado': acabado,
+                            'rendimiento_pct': (acabado * 100 / hilo).quantize(Decimal('0.01')) if hilo else None,
+                            'merma_invisible': sum((x['merma_invisible'] for x in liquidadas), Decimal('0.000')),
+                            'costo_kilo': (costo / acabado).quantize(Decimal('0.0001')) if acabado else None},
+                'en_proceso': en_proceso, 'liquidadas': liquidadas, 'talleres': repo.tablero_talleres(conn, desde.isoformat(), hasta.isoformat())}

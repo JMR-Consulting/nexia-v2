@@ -449,3 +449,48 @@ export function DefectosTextil() {
     </>
   )
 }
+
+// D-159: tablero textil
+export function TableroTextil() {
+  const hoy = hoyLocal()
+  const [rango, setRango] = useState({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy })
+  const d = useDatos('/textil/tablero', rango, [rango.desde, rango.hasta])
+  const x = d.datos
+  const sol = (v) => (v === null ? '—' : `S/ ${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`)
+  return (
+    <>
+      <Encabezado titulo="Tablero textil" descripcion="Partidas en proceso y dónde está su tela, partidas liquidadas con su rendimiento, merma invisible y costo por kilo, y la merma de cada taller por proceso." />
+      <div className="fila">
+        <label>Desde<input type="date" value={rango.desde} onChange={(e) => setRango({ ...rango, desde: e.target.value })} /></label>
+        <label>Hasta<input type="date" value={rango.hasta} onChange={(e) => setRango({ ...rango, hasta: e.target.value })} /></label>
+      </div>
+      <Error error={d.error} />
+      {x && <>
+        <div className="grilla">
+          <Indicador valor={x.resumen.en_proceso} rotulo={`Partidas en proceso · ${kg(x.resumen.en_talleres)} en talleres`} />
+          <Indicador valor={x.resumen.liquidadas} rotulo={`Liquidadas · ${kg(x.resumen.acabado)} de tela`} />
+          <Indicador valor={x.resumen.rendimiento_pct === null ? '—' : `${x.resumen.rendimiento_pct} %`} rotulo={`Rendimiento sobre ${kg(x.resumen.hilo)} de hilo`} />
+          <Indicador valor={kg(x.resumen.merma_invisible)} rotulo="Merma invisible" />
+          <Indicador valor={sol(x.resumen.costo_kilo)} rotulo="Costo promedio por kilo" />
+        </div>
+        <h3>En proceso</h3>
+        <Tabla filas={x.en_proceso} columnas={[{ campo: 'registro', titulo: 'Partida' }, { campo: 'descripcion', titulo: 'Tela' }, { campo: 'color', titulo: 'Color' },
+          { campo: 'dueno', titulo: 'Dueño' }, { campo: 'proceso', titulo: 'Último proceso', ver: (r) => (r.proceso ? ETAPA[r.proceso] : 'Sin enviar') },
+          { campo: 'hilo', titulo: 'Hilo', num: true, ver: (r) => kg(r.hilo) }, { campo: 'en_talleres', titulo: 'En talleres', num: true, ver: (r) => kg(r.en_talleres) },
+          { campo: 'rollos_por_auditar', titulo: 'Rollos por auditar', num: true }, { campo: 'reclamos_pendientes', titulo: 'Reclamos pendientes', num: true,
+            ver: (r) => (r.reclamos_pendientes ? <b className="alerta">{r.reclamos_pendientes}</b> : 0) }]} />
+        <h3>Liquidadas en el rango</h3>
+        <Tabla filas={x.liquidadas} columnas={[{ campo: 'registro', titulo: 'Partida' }, { campo: 'descripcion', titulo: 'Tela' }, { campo: 'fecha', titulo: 'Liquidada' },
+          { campo: 'hilo', titulo: 'Hilo', num: true, ver: (r) => kg(r.hilo) }, { campo: 'acabado', titulo: 'Tela acabada', num: true, ver: (r) => kg(r.acabado) },
+          { campo: 'rendimiento_pct', titulo: 'Rendimiento', num: true, ver: (r) => `${r.rendimiento_pct} %` },
+          { campo: 'merma_invisible', titulo: 'Merma invisible', num: true, ver: (r) => kg(r.merma_invisible) }, { campo: 'merma_visible', titulo: 'Merma visible', num: true, ver: (r) => kg(r.merma_visible) },
+          { campo: 'costo', titulo: 'Costo', num: true, ver: (r) => sol(r.costo) }, { campo: 'costo_kilo', titulo: 'Costo por kilo', num: true, ver: (r) => <b>{sol(r.costo_kilo)}</b> }]} />
+        <h3>Talleres</h3>
+        <Tabla filas={x.talleres} columnas={[{ campo: 'taller', titulo: 'Taller' }, { campo: 'etapa', titulo: 'Proceso', ver: (r) => ETAPA[r.etapa] }, { campo: 'partidas', titulo: 'Partidas', num: true },
+          { campo: 'enviado', titulo: 'Enviado', num: true, ver: (r) => kg(r.enviado) }, { campo: 'recibido', titulo: 'Devuelto', num: true, ver: (r) => kg(r.recibido) },
+          { campo: 'en_taller', titulo: 'En su poder', num: true, ver: (r) => kg(r.en_taller) }, { campo: 'merma', titulo: 'Merma (procesos cerrados)', num: true, ver: (r) => `${kg(r.merma)} · ${pct(r.merma_pct)}` },
+          { campo: 'facturado', titulo: 'Kilos facturados', num: true, ver: (r) => kg(r.facturado) }]} />
+      </>}
+    </>
+  )
+}

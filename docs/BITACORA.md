@@ -764,3 +764,5 @@
   - Migración 0050 (DDL v0.58).
 - P-81 en parte: provisión en cuentas por cobrar diversas contra ingresos; faltan las cuentas de 6 dígitos y el momento.
 - Backend 1218 de 1218.
+- Tablero textil (D-159): partidas en proceso, liquidadas y talleres por rango de fechas.
+- Backend 1220 de 1220. Mapa de NEX.IA republicado con Textil, Manufactura y los ajustes del 30/11.
