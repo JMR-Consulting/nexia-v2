@@ -752,3 +752,5 @@
 
 - Hecho: Manufactura como familia; Confección pasa a «Manufactura · Costura» sin cambiar código, tablas, permisos ni contratos. Migración 0049 (DDL v0.57).
 - Sigue: M.2, núcleo por OP para todos los sectores. Necesita P-02 (documento de ingreso a producto terminado) y P-03 (parte diario de mano de obra).
+- P-88 cerrado: Pablo confirmó 711101 como contrapartida del ingreso de la tela a la 24.
+- P-02 y P-03 (M.2): Pablo consigue los modelos o, en la próxima sesión con su PC conectada, se buscan en el ERP Gestión (solo consulta: nunca presionar «Generar»).
