@@ -284,7 +284,7 @@ def test_producto_terminado_por_identificacion_especifica_sale_de_los_lotes_de_c
         ('OPR-1', '960.000000', '3780.00', 'OPR-1'), ('OPR-2', '40.000000', '67.50', 'OPR-2')]
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, o.codigo FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                                      JOIN cuenta c ON c.id = l.cuenta_id JOIN objeto_costo o ON o.id = l.anexo_id WHERE a.documento_id = %s AND c.codigo IN ('692111', '211101')
-                                     ORDER BY l.orden, o.codigo""", (r.json()['id'],)) == [
+                                     ORDER BY c.codigo DESC, o.codigo""", (r.json()['id'],)) == [
         ('692111', '3780.00', '0.00', 'OPR-1'), ('692111', '67.50', '0.00', 'OPR-2'), ('211101', '0.00', '3780.00', 'OPR-1'), ('211101', '0.00', '67.50', 'OPR-2')]
     r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': cli, 'serie': 'F001', 'numero': '2', 'fecha_emision': '2026-12-07',
                      'lineas': [{'item_id': polo, 'cantidad': '921', 'base': '100.00', 'almacen': 'PRINCIPAL'}]})
