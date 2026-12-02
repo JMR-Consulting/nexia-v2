@@ -814,3 +814,10 @@
 - Abierto en Manufactura: P-90 y P-86 (consumo por talla).
 - Backend 1284 de 1284.
 
+## 2026-12-01 · Manufactura M.5: acabado y empaque (D-165)
+
+- Hecho: distribución de la OP por color y talla, empaque por rangos de cajas con el formato del packing list y saldos de primera (D-022).
+- Tope: lo empacado más los saldos no pasa de lo programado por talla ni de lo terminado bueno. Migración 0055 (DDL v0.63). Pantalla en el detalle de la OP.
+- Sigue: M.6 Calidad, la OP desde el pedido y el paso de las cajas al packing list.
+- Backend 1298 de 1298.
+

@@ -107,3 +107,27 @@ def desperdicio(url: str, e: dict) -> str:
                              SELECT %s, id, '601111', '222101', '712101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
     return ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'RET-TEL','Retazo de tela de punto','otro','KGM',%s)
                             RETURNING id::text""", (e['id'], rubro))[0][0]
+
+
+TALLAS = [{'color': 'NAVY', 'talla': 'S', 'cantidad': 300}, {'color': 'NAVY', 'talla': 'M', 'cantidad': 400}, {'color': 'NAVY', 'talla': 'L', 'cantidad': 300}]
+
+
+def caja(desde: int, hasta: int, talla: str = 'M', prendas_caja: int = 24, color: str = 'NAVY') -> dict:
+    """Rango de cajas iguales de 24 polos: 6.5 kg netos, 7.1 brutos, 60 × 40 × 30 cm."""
+    return {'desde': desde, 'hasta': hasta, 'color': color, 'talla': talla, 'prendas_caja': prendas_caja, 'peso_neto': '6.5', 'peso_bruto': '7.1', 'largo': '60',
+            'ancho': '40', 'alto': '30'}
+
+
+def con_tallas(cliente_http, t: str, op_: dict) -> None:
+    """Distribución de la OP de 1,000: NAVY S 300, M 400, L 300."""
+    r = cliente_http.put(f"/api/manufactura/ops/{op_['id']}/tallas", json={'tallas': TALLAS}, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+
+
+DEFECTOS = [{'codigo': 'MAN', 'nombre': 'Mancha'}, {'codigo': 'COS', 'nombre': 'Costura abierta'}, {'codigo': 'MED', 'nombre': 'Fuera de medida'}]
+
+
+def con_defectos(cliente_http, t: str) -> None:
+    """Tabla de defectos de la empresa: MAN Mancha, COS Costura abierta, MED Fuera de medida."""
+    r = cliente_http.put('/api/manufactura/defectos', json={'defectos': DEFECTOS}, headers=cabecera(t))
+    assert r.status_code == 200, r.text
