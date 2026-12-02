@@ -64,7 +64,7 @@ def sin_movimiento(linea: int, componente: str, item_id: str, tela: str, descrip
     cero = '0.000'
     return {'linea': linea, 'componente': componente, 'item_id': item_id, 'tela': tela, 'descripcion': descripcion, 'partida': partida, 'programado': programado,
             'atendido': cero, 'bultos': 0, 'costo': '0.00', 'tendido': cero, 'panos': 0, 'piezas': 0, 'retazo': cero, 'punta': cero, 'entrecorte': cero,
-            'fallada': cero, 'devolucion_primera': cero, 'devolucion_segunda': cero, 'sin_explicar': cero}
+            'fallada': cero, 'devolucion_primera': cero, 'devolucion_segunda': cero, 'sin_explicar': cero, 'rebajado': '0.00'}
 
 
 def producto_almacen(url: str, e: dict) -> str:
@@ -88,12 +88,22 @@ def terminada(cliente_http, t: str, op_: dict) -> None:
 
 def con_tela_cortada(cliente_http, url: str, e: dict, t: str, m: dict) -> dict:
     """OP de 1,000 POLO-ALM con la orden de corte OCO-1 cerrada: 210 kg de TEL-ALM atendidos a S/ 18.00 (S/ 3,780.00 cargados a la OP), 200 tendidos y
-    10 de retazo."""
+    10 de entrecorte (sin valor)."""
     tela = tela_almacen(cliente_http, url, e, t)
     x = op(cliente_http, t, m, item_id=producto_almacen(url, e), materiales=[])
     c = corte(cliente_http, t, x, [{'componente': 'CUERPO', 'item_id': tela, 'programado': '210'}])
     for ruta, cuerpo in (('atenciones', {'linea': 1, 'almacen': 'PRINCIPAL', 'kilos': '210'}), ('tendidos', {'linea': 1, 'kilos': '200', 'panos': 300, 'largo': '1.2',
-                         'ancho': '1.4', 'piezas_pano': 4}), ('mermas', {'linea': 1, 'tipo': 'retazo', 'kilos': '10'}), ('cierre', {})):
+                         'ancho': '1.4', 'piezas_pano': 4}), ('mermas', {'linea': 1, 'tipo': 'entrecorte', 'kilos': '10'}), ('cierre', {})):
         r = cliente_http.post(f"/api/manufactura/cortes/{c['id']}/{ruta}", json={'fecha': '2026-12-03', **cuerpo}, headers=cabecera(t))
         assert r.status_code in (200, 201), r.text
     return x
+
+
+def desperdicio(url: str, e: dict) -> str:
+    """Rubro DESP almacenable (existencia 222101, variación 712101) con el ítem RET-TEL, retazo de tela en kilos."""
+    rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'DESP','Desechos y desperdicios',true,'promedio')
+                                       RETURNING id)
+                             INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
+                             SELECT %s, id, '601111', '222101', '712101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+    return ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'RET-TEL','Retazo de tela de punto','otro','KGM',%s)
+                            RETURNING id::text""", (e['id'], rubro))[0][0]

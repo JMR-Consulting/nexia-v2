@@ -69,6 +69,12 @@ def acumular(conn: Connection, clave: str, documento: str, evento: str, periodo:
           k=clave, d=documento, e=evento, p=periodo, ft=fuente_tipo, fi=fuente_id, o=objeto, c=componente_id, i=importe, q=cantidad, m=movimiento)
 
 
+def rebajar(conn: Connection, clave: str, documento: str, evento: str, periodo: str, objeto: str, importe) -> None:
+    """D-164: lo que vuelve de una orden al almacén (devolución de tela, desperdicio vendible) sale de su costo por el mismo importe."""
+    valor(conn, "SELECT costo_salida_importe(:k, 'baja', CAST(:d AS uuid), CAST(:e AS uuid), :p, CAST(:o AS uuid), CAST(:i AS numeric), NULL)::text",
+          k=clave, d=documento, e=evento, p=periodo, o=objeto, i=str(importe))
+
+
 def objeto(conn: Connection, objeto_id: str) -> dict | None:
     return fila(conn, """SELECT o.id::text AS id, o.codigo, o.estado, cc.codigo AS centro, cc.cuenta_destino FROM objeto_costo o
                          LEFT JOIN centro_costo cc ON cc.empresa_id = o.empresa_id AND cc.id = o.centro_costo_id WHERE o.id = CAST(:o AS uuid)""", o=objeto_id)

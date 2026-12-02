@@ -33,7 +33,7 @@ def test_cierra_cuando_cada_componente_esta_tendido(cliente, url_admin_bd):
     assert ejecutar(url_admin_bd, 'SELECT estado, cierre::text FROM mfg_corte WHERE documento_id = %s', (c['id'],)) == [('cerrada', '2026-12-03')]
     r = _cerrar(cliente, t, c)
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la orden de corte OCO-1 está cerrada'})
-    r = cliente.post(f"/api/manufactura/cortes/{c['id']}/mermas", json={'fecha': '2026-12-04', 'linea': 1, 'tipo': 'retazo', 'kilos': '0.1'}, headers=cabecera(t))
+    r = cliente.post(f"/api/manufactura/cortes/{c['id']}/mermas", json={'fecha': '2026-12-04', 'linea': 1, 'tipo': 'entrecorte', 'kilos': '0.1'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la orden de corte OCO-1 está cerrada'})
 
 

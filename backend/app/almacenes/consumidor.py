@@ -37,6 +37,8 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
         if k['tipo'] == 'consumo' and m['costo_total'] > 0:          # 171: el consumo valorizado entra al libro de costos por el mismo importe
             repo.acumular(conn, f"costo:{e['documento']}:{k['linea']}", e['documento'], evento_id, e['fecha'][:7], 'consumo', m['id'],
                           k['objeto_id'], repo.componente(conn, 'material'), m['costo_total'], m['cantidad_base'], m['id'])
+        if k.get('rebaja_objeto') and m['costo_total'] > 0:           # D-164: lo que vuelve de la orden rebaja su costo
+            repo.rebajar(conn, f"costo:{e['documento']}:{k['linea']}", e['documento'], evento_id, e['fecha'][:7], k['objeto_id'], m['costo_total'])
         movimientos.append(m)
     valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'almacenes')", e=evento_id)
     return {'movimientos': movimientos}

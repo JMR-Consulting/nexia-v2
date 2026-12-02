@@ -58,7 +58,8 @@ function DetalleCorte({ id, alCambiar }) {
   const d = useDatos(`/manufactura/cortes/${id}`, null, [id])
   const [at, setAt] = useState({ fecha: hoyLocal(), linea: 1, almacen: 'PRINCIPAL', kilos: '', bultos: '' })
   const [te, setTe] = useState({ fecha: hoyLocal(), linea: 1, kilos: '', panos: '', largo: '', ancho: '', piezas_pano: '' })
-  const [me, setMe] = useState({ fecha: hoyLocal(), linea: 1, tipo: 'retazo', kilos: '' })
+  const [me, setMe] = useState({ fecha: hoyLocal(), linea: 1, tipo: 'retazo', kilos: '', almacen: 'PRINCIPAL', item_id: '', valor_kilo: '' })
+  const items = useDatos('/maestros/items', null, [])
   const [cierre, setCierre] = useState(hoyLocal())
   const [err, setErr] = useState(null)
   const x = d.datos
@@ -81,6 +82,7 @@ function DetalleCorte({ id, alCambiar }) {
         <Indicador valor={`${num(mermas)} kg`} rotulo="Mermas y devoluciones registradas" />
         <Indicador valor={`${num(total('sin_explicar'))} kg`} rotulo="Sin explicar (merma invisible)" />
         <Indicador valor={`S/ ${sol(total('costo'))}`} rotulo="Tela cargada a la OP" />
+        <Indicador valor={`S/ ${sol(total('rebajado'))}`} rotulo="Vuelve al almacén (devolución de primera y desperdicio)" />
       </div>
       <Error error={err} />
       <Tabla filas={x.telas} columnas={[{ campo: 'componente', titulo: 'Componente' }, { campo: 'tela', titulo: 'Tela' }, { campo: 'partida', titulo: 'Partida', ver: (t) => t.partida || '' },
@@ -116,7 +118,19 @@ function DetalleCorte({ id, alCambiar }) {
           {componente(me, null, setMe)}
           <label>Tipo<select value={me.tipo} onChange={(e) => setMe({ ...me, tipo: e.target.value })}>{Object.entries(MERMA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
           <label>Kilos<input type="number" step="0.001" style={{ width: 100 }} value={me.kilos} onChange={(e) => setMe({ ...me, kilos: e.target.value })} /></label>
-          <button disabled={!me.kilos} onClick={() => enviar('mermas', { ...me, kilos: String(me.kilos) }, () => setMe({ ...me, kilos: '' }))}>Registrar</button>
+          {['retazo', 'punta', 'devolucion_primera'].includes(me.tipo) &&
+            <label>Almacén<input maxLength="20" style={{ width: 120 }} value={me.almacen} onChange={(e) => setMe({ ...me, almacen: e.target.value.toUpperCase() })} /></label>}
+          {['retazo', 'punta'].includes(me.tipo) && <>
+            <label style={{ flex: 2 }}>Ítem de desperdicio<select value={me.item_id} onChange={(e) => setMe({ ...me, item_id: e.target.value })}><option value="">Elija…</option>
+              {(items.datos || []).map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.descripcion}</option>)}</select></label>
+            <label>Valor por kilo S/<input type="number" step="0.0001" style={{ width: 100 }} value={me.valor_kilo} onChange={(e) => setMe({ ...me, valor_kilo: e.target.value })} /></label></>}
+          <button disabled={!me.kilos || (['retazo', 'punta'].includes(me.tipo) && (!me.item_id || !me.valor_kilo))} onClick={() => {
+            const vende = ['retazo', 'punta'].includes(me.tipo)
+            const cuerpo = { fecha: me.fecha, linea: me.linea, tipo: me.tipo, kilos: String(me.kilos) }
+            if (vende || me.tipo === 'devolucion_primera') cuerpo.almacen = me.almacen
+            if (vende) { cuerpo.item_id = me.item_id; cuerpo.valor_kilo = String(me.valor_kilo) }
+            enviar('mermas', cuerpo, () => setMe({ ...me, kilos: '' }))
+          }}>Registrar</button>
         </div>
         <div className="fila">
           <label>Fecha de cierre<input type="date" value={cierre} onChange={(e) => setCierre(e.target.value)} /></label>
@@ -128,6 +142,11 @@ function DetalleCorte({ id, alCambiar }) {
           { campo: 'kilos', titulo: 'Kilos', num: true, ver: (r) => num(r.kilos) }, { campo: 'panos', titulo: 'Paños', num: true }, { campo: 'kilos_pano', titulo: 'Kg por paño', num: true },
           { campo: 'largo', titulo: 'Largo', num: true }, { campo: 'ancho', titulo: 'Ancho', num: true }, { campo: 'piezas_pano', titulo: 'Piezas por paño', num: true },
           { campo: 'piezas', titulo: 'Piezas', num: true, ver: (r) => num(r.piezas) }]} /></>}
+      {x.mermas.length > 0 && <><h4>Mermas y devoluciones</h4>
+        <Tabla filas={x.mermas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'linea', titulo: 'Componente', ver: (r) => x.telas.find((t) => t.linea === r.linea)?.componente },
+          { campo: 'tipo', titulo: 'Tipo', ver: (r) => MERMA[r.tipo] }, { campo: 'kilos', titulo: 'Kilos', num: true, ver: (r) => num(r.kilos) },
+          { campo: 'registro', titulo: 'Documento', ver: (r) => r.registro || '' }, { campo: 'item', titulo: 'Ítem', ver: (r) => r.item || '' },
+          { campo: 'importe', titulo: 'Valor S/', num: true, ver: (r) => (r.importe ? sol(r.importe) : 'Sin valor') }]} /></>}
       {x.atenciones.length > 0 && <><h4>Vales de tela</h4>
         <Tabla filas={x.atenciones} columnas={[{ campo: 'registro', titulo: 'Vale' }, { campo: 'fecha', titulo: 'Fecha' },
           { campo: 'linea', titulo: 'Componente', ver: (r) => x.telas.find((t) => t.linea === r.linea)?.componente }, { campo: 'almacen', titulo: 'Almacén' },

@@ -68,10 +68,28 @@ class Tendido(Estricto):
 
 
 class Merma(Estricto):
+    """D-164 (P-89): la devolución de primera vuelve al almacén; los retazos y las puntas son desperdicio vendible que entra a la 22 con el
+    ítem de desperdicio y su valor por kilo. Lo demás (entrecorte, tela fallada, devolución de segunda) queda sin valor en el costo de la OP."""
     fecha: date
     linea: int = Field(ge=1, le=20)
     tipo: Literal['retazo', 'punta', 'entrecorte', 'fallada', 'devolucion_primera', 'devolucion_segunda']
     kilos: Decimal = Field(**KILOS)
+    almacen: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,20}$')
+    item_id: str | None = Field(default=None, pattern=UUID_RE)
+    valor_kilo: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=4)
+
+    @model_validator(mode='after')
+    def segun_tipo(self):
+        if self.tipo in ('retazo', 'punta'):
+            if not (self.almacen and self.item_id and self.valor_kilo):
+                raise ValueError('el retazo y la punta son desperdicio vendible: van con almacén, ítem de desperdicio y valor por kilo')
+        elif self.tipo == 'devolucion_primera':
+            if not self.almacen or self.item_id or self.valor_kilo:
+                raise ValueError('la devolución de primera va con el almacén que la recibe; el ítem y su costo son los de la tela atendida')
+        elif self.almacen or self.item_id or self.valor_kilo:
+            raise ValueError(f'{self.tipo.replace("_", " ")} no tiene valor: queda en el costo de la OP')
+        self.almacen = self.almacen.upper() if self.almacen else None
+        return self
 
 
 class Cierre(Estricto):
@@ -176,13 +194,38 @@ def tender(d: Tendido, corte_id: str = Path(pattern=UUID_RE), token: str = Depen
 
 @router.post('/cortes/{corte_id}/mermas', status_code=201)
 def mermar(d: Merma, corte_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
-    """Merma del corte por tipo: retazo, punta, entrecorte, tela fallada, devolución de primera o de segunda."""
+    """Merma del corte por tipo. La devolución de primera reingresa la tela al almacén al costo con que salió; el retazo y la punta entran
+    a la 22 como desperdicio vendible a su valor por kilo; ambos rebajan la OP. Lo demás queda sin valor en el costo de la OP."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        fecha = d.fecha.isoformat()
+        _abrir(conn, fecha)
         x = _corte(conn, corte_id)
         _abierta(x, d.fecha)
-        _cabe(x, _linea(x, d.linea), d.kilos, 'la merma')
-        repo.mermar(conn, corte_id, {**d.model_dump(), 'fecha': d.fecha.isoformat()})
+        t = _linea(x, d.linea)
+        _cabe(x, t, d.kilos, 'la merma')
+        fila = {'linea': d.linea, 'fecha': fecha, 'tipo': d.tipo, 'kilos': d.kilos, 'documento_id': None, 'almacen': None, 'item_id': None, 'importe': None}
+        if d.almacen:
+            if not eventos.habilitado(conn, 'almacenes', fecha):
+                raise ErrorNegocio(409, 'MODULO', 'lo que vuelve al almacén entra por el kárdex: la empresa no tiene contratado el módulo Almacenes')
+            if d.tipo == 'devolucion_primera':
+                item_id = t['item_id']
+                importe = (t['costo'] * d.kilos / t['atendido']).quantize(Decimal('0.01'))
+                tipo, evento, glosa = 'DTL', 'manufactura.devolucion_tela', f"Devolución de primera de {t['tela']}"
+            else:
+                i = repo.item(conn, d.item_id)
+                if i is None:
+                    raise ErrorNegocio(404, 'NO_EXISTE', f'ítem inexistente: {d.item_id}')
+                item_id, importe = i['id'], (d.kilos * d.valor_kilo).quantize(Decimal('0.01'))
+                tipo, evento, glosa = 'DSP', 'manufactura.desperdicio', f"{'Retazo' if d.tipo == 'retazo' else 'Punta'} de {t['tela']} como {i['codigo']}"
+            if importe <= 0:
+                raise ErrorNegocio(422, 'DATOS', 'lo que vuelve al almacén tiene que tener valor')
+            doc = repo.documento(conn, tipo, fecha)
+            eventos.publicar(conn, evento, doc, {
+                'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': item_id, 'almacen': d.almacen, 'cantidad': str(d.kilos), 'costo': str(importe),
+                            'objeto_id': repo.objeto_op(conn, x['op_id']), 'rebaja_objeto': True}],
+                'glosa': f"{glosa} del corte {x['registro']} ({t['componente']}) de la OP {x['op']}"[:200]}, fecha, solo=('almacenes', 'contabilidad'))
+            fila.update(documento_id=doc, almacen=d.almacen, item_id=item_id, importe=importe)
+        repo.mermar(conn, corte_id, fila)
         return repo.corte(conn, corte_id)
 
 

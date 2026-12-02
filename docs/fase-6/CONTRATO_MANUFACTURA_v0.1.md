@@ -18,7 +18,7 @@ Pablo, 30/11/2026 (D-149). Retoma D-014, D-015 y la fase 3 del PLAN. Se trabaja 
 |---|---|---|
 | M.1 | Catálogo: Manufactura con submódulos Corte, Costura, Acabado y Calidad. Confección pasa a Costura y su edición se mantiene | Hecho (D-155); Corte, Acabado y Calidad entran al catálogo al completarse |
 | M.2 | Núcleo por OP para todos los sectores: OP, ruta de etapas, receta, avance por etapa, producto terminado en el kárdex, liquidación por proceso y costo de ventas (cierra P-63). El pedido de Comercial puede generar la OP por evento | En parte (D-161, D-163): OP, etapas, ruta, receta, avance por etapa, minutos por colaborador, control de producción, liquidación con ingreso a la 21 y costo de ventas por OP proporcional al embarque. Falta: la OP desde el pedido de Comercial y los ajustes de P-90 |
-| M.3 | Corte: orden de corte desde la OP, consumo de tela por talla, paquetes numerados hacia Costura, retazos y mermas | En parte (D-162): orden de corte con tizado, tela por componente y partida, atención del almacén a la OP, tendidos, mermas por tipo y merma invisible. Falta: consumo por talla y paquetes numerados (P-86) y el reingreso de devoluciones (P-89) |
+| M.3 | Corte: orden de corte desde la OP, consumo de tela por talla, paquetes numerados hacia Costura, retazos y mermas | En parte (D-162): orden de corte con tizado, tela por componente y partida, atención del almacén a la OP, tendidos, mermas por tipo y merma invisible. Falta: consumo por talla y paquetes numerados (P-86); devoluciones y desperdicio hechos (D-164) |
 | M.4 | Costura: el taller actual, que recibe paquetes de Corte (OP propia) o del cliente (servicio) | Hecho como Confección; falta enlazarlo a la OP |
 | M.5 | Acabado: planchado, etiquetado, embolsado y empaque por caja; prendas listas para el packing list; saldos de primera (D-022) | Por hacer |
 | M.6 | Calidad: auditorías por etapa, defectos, segundas (D-022) y reprocesos, para todas las etapas | Parte hecha en Confección; falta extenderla |
@@ -29,4 +29,3 @@ Pablo, 30/11/2026 (D-149). Retoma D-014, D-015 y la fase 3 del PLAN. Se trabaja 
 |---|---|---|
 | P-90 | Segundas a la 211103, valorización de los minutos e ingresos parciales antes de liquidar | M.2 y M.5 |
 | P-86 | Orden de corte real (datos tachados): consumo por talla, numeración de paquetes (el resto ya se tomó de Gestión) | M.3 |
-| P-89 | Reingreso valorizado de las devoluciones de primera y segunda del corte; valor de retazos y puntas | M.3 y M.2b |

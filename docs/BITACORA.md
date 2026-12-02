@@ -807,3 +807,10 @@
 - Pendiente técnico: la devolución de una venta descargada de varios lotes toma el primer movimiento; revisarla cuando se use con producto terminado.
 - Backend 1283 de 1283.
 
+## 2026-12-01 · P-89 respondido: devoluciones y desperdicio del corte (D-164)
+
+- Pablo: la devolución de primera reingresa a la 24 y rebaja la OP; la de segunda queda sin valor; los retazos y las puntas son desperdicio vendible.
+- Hecho: vale de devolución (DTL) al costo de la tela atendida y desperdicio (DSP) a la 222101 al valor por kilo registrado. Ambos rebajan la OP en el libro de costos y en la 92. Migración 0054 (DDL v0.62).
+- Abierto en Manufactura: P-90 y P-86 (consumo por talla).
+- Backend 1284 de 1284.
+

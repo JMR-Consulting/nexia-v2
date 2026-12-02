@@ -158,7 +158,13 @@ PLANTILLAS_TEXTIL = {'textil.ingreso_tela': [_K('cargo', 'rubro_existencia', 'in
                      # D-162: la tela que el almacén atiende al corte se consume en la OP, igual que un vale de salida
                      'manufactura.atencion_tela': PLANTILLAS_ALMACENES['almacenes.salida'],
                      # D-163: la prenda buena de la OP liquidada entra a la 21 a su costo real contra la variación de productos terminados
-                     'manufactura.ingreso_producto': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='711101')]}
+                     'manufactura.ingreso_producto': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='711101')],
+                     # D-164 (P-89): la devolución de primera extorna el vale de tela a su costo; el desperdicio vendible entra a la 22 contra la
+                     # variación de desechos y desperdicios. En ambos la OP baja su costo y la 92 baja contra la 79 por el mismo importe.
+                     'manufactura.devolucion_tela': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'rubro_consumo', 'ingreso', 'objeto_costo'),
+                                                     _K('abono', 'centro_costo_destino', 'ingreso', 'objeto_costo'), _K('cargo', 'fija', 'ingreso', fija='791101')],
+                     'manufactura.desperdicio': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='712101'),
+                                                 _K('abono', 'centro_costo_destino', 'ingreso', 'objeto_costo'), _K('cargo', 'fija', 'ingreso', fija='791101')]}
 PLANTILLAS_COSTEO = {
     'confeccion.mano_obra': [_C('cargo', 'acumulacion', '923101'), _C('abono', 'acumulacion', '791101')],
     'costos.distribucion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
@@ -337,14 +343,14 @@ def completar(conn, e):
             k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'planillas': 'planillas.planilla.cerrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar', 'comercial': 'comercial.pedido.registrar', 'textil': 'textil.partida.registrar', 'manufactura': 'manufactura.op.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             # D-145: el pedido en negociación lo anula el propio comercial (no es un comprobante con asiento)
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP') else ('documentos.documento.anular', True))))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP', 'DTL', 'DSP') else ('documentos.documento.anular', True))))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA, **PLANTILLAS_PLANILLAS, **PLANTILLAS_TEXTIL}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))

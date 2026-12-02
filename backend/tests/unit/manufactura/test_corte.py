@@ -25,3 +25,13 @@ def test_tendido_y_merma_con_limites():
             Tendido(**{'fecha': '2026-12-02', 'linea': 1, 'kilos': '1', 'panos': 1, 'largo': '1', 'ancho': '1', 'piezas_pano': 1, **cambio})
     with pytest.raises(ValidationError):
         Merma(fecha='2026-12-02', linea=1, tipo='desperdicio', kilos='1')
+
+
+def test_merma_con_valor_solo_para_desperdicio_y_devolucion_de_primera():
+    assert Merma(fecha='2026-12-02', linea=1, tipo='retazo', kilos='1', almacen='principal', item_id=ITEM, valor_kilo='2.4').almacen == 'PRINCIPAL'
+    assert Merma(fecha='2026-12-02', linea=1, tipo='devolucion_primera', kilos='1', almacen='P').item_id is None
+    assert Merma(fecha='2026-12-02', linea=1, tipo='devolucion_segunda', kilos='1').almacen is None
+    for d in ({'tipo': 'punta', 'almacen': 'P'}, {'tipo': 'devolucion_primera'}, {'tipo': 'devolucion_primera', 'almacen': 'P', 'item_id': ITEM},
+              {'tipo': 'fallada', 'valor_kilo': '1'}, {'tipo': 'entrecorte', 'almacen': 'P'}):
+        with pytest.raises(ValidationError):
+            Merma(fecha='2026-12-02', linea=1, kilos='1', **d)
