@@ -141,6 +141,31 @@ def crear(d: Embarque, pedido_id: str = Path(pattern=UUID_RE), token: str = Depe
         return _embarque(conn, repo.crear_embarque(conn, p, datos, [c.model_dump() for c in d.cajas]))
 
 
+@router.get('/pedidos/{pedido_id}/cajas-listas')
+def cajas_listas(pedido_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """D-170: cajas que Manufactura dejó empacadas para el pedido y que faltan embarcar. Por estilo, color y talla se descuentan, caja por caja y en
+    orden, las prendas que ya están en embarques del pedido; lo que queda se propone para el próximo packing list con su numeración seguida."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        p = _pedido(conn, pedido_id)
+        ya = dict(repo.embarcado_por_linea(conn, pedido_id))
+        siguiente = 1 + max((h for _, h in repo.cajas_usadas(conn, pedido_id)), default=0)
+        pendientes = []
+        for c in repo.cajas_por_embarcar(conn, pedido_id):
+            clave = (c['estilo'], c['color'], c['talla'])
+            cajas = c['hasta'] - c['desde'] + 1
+            cubiertas = min(cajas, ya.get(clave, 0) // c['prendas_caja'])
+            ya[clave] = ya.get(clave, 0) - cubiertas * c['prendas_caja']
+            if cajas - cubiertas > 0:
+                n = cajas - cubiertas
+                pendientes.append({'estilo': c['estilo'], 'orden': c['orden'], 'desde': siguiente, 'hasta': siguiente + n - 1, 'color': c['color'], 'talla': c['talla'],
+                                   'prendas_caja': c['prendas_caja'], 'prendas': n * c['prendas_caja'], 'peso_neto': c['peso_neto'], 'peso_bruto': c['peso_bruto'],
+                                   'largo': c['largo'], 'ancho': c['ancho'], 'alto': c['alto']})
+                siguiente += n
+        return {'pedido': p['registro'], 'cajas': pendientes, 'total': {'cajas': sum(x['hasta'] - x['desde'] + 1 for x in pendientes),
+                                                                      'prendas': sum(x['prendas'] for x in pendientes)}}
+
+
 @router.get('/embarques/{embarque_id}')
 def ver(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:

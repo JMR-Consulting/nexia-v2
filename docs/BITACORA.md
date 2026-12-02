@@ -834,4 +834,5 @@
 - Hecho D-168: Corte, Acabado y Calidad están en el catálogo como submódulos contratables que exigen Manufactura. Cada uno valida su propio contrato en tablas y endpoints. Migración 0058 (DDL v0.66).
 - Hecho D-169: tablero de Manufactura con OP vigentes y atrasos, proceso por etapa en planta y talleres, y liquidadas con su costo por prenda.
 - En curso: las cajas que Acabado empaca pasan a Comercial para armar el packing list (D-170).
+- Hecho D-170: Comercial recibe las cajas que Acabado empaca y las propone para el packing list, descontando lo ya embarcado (botón «Traer cajas empacadas en Manufactura»). Migración 0059 (DDL v0.67). Backend 1324 de 1324.
 

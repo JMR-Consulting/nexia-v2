@@ -128,9 +128,19 @@ function NuevoEmbarque({ p, alGuardar, alCancelar }) {
     try { await api(`/comercial/pedidos/${p.id}/embarques`, { metodo: 'POST', cuerpo }); alGuardar() } catch (ex) { setErr(ex) }
   }
   const prendas = cajas.reduce((s, x) => s + Math.max(0, (Number(x.hasta) - Number(x.desde) + 1)) * (Number(x.prendas_caja) || 0), 0)
+  const traer = async () => {                                     // D-170: las cajas que Acabado de Manufactura dejó listas
+    setErr(null)
+    try {
+      const l = await api(`/comercial/pedidos/${p.id}/cajas-listas`)
+      if (!l.cajas.length) { setErr({ message: 'Manufactura no tiene cajas empacadas pendientes de embarcar para este pedido' }); return }
+      setCajas(l.cajas.map((c) => ({ desde: String(c.desde), hasta: String(c.hasta), estilo: c.estilo, color: c.color, talla: c.talla, prendas_caja: String(c.prendas_caja),
+        peso_neto: String(c.peso_neto), peso_bruto: String(c.peso_bruto), largo: String(c.largo), ancho: String(c.ancho), alto: String(c.alto) })))
+    } catch (ex) { setErr(ex) }
+  }
   return (
     <div className="tarjeta">
       <h3>Nuevo embarque y su packing list</h3>
+      <div className="fila"><button className="secundario" onClick={traer}>Traer cajas empacadas en Manufactura</button></div>
       <Error error={err} />
       <div className="fila">
         {[['fecha', 'Fecha', 'date'], ['puerto', 'Puerto de embarque'], ['destino', 'Destino'], ['nave', 'Nave'], ['contenedor', 'Contenedor']].map(([k, r, t]) =>

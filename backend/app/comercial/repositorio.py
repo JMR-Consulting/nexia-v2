@@ -121,6 +121,21 @@ def avance(conn: Connection, doc: str, estilo: str, orden: str | None, despachad
     return x is not None
 
 
+def cajas_listas(conn: Connection, pedido: str, estilo: str, orden: str | None, cajas: list[dict]) -> None:
+    """D-170: cajas empacadas por Manufactura para el estilo del pedido; cada aviso trae todas las de la OP y reemplaza las anteriores."""
+    valor(conn, 'WITH b AS (DELETE FROM com_caja_lista WHERE pedido_id = CAST(:p AS uuid) AND estilo = :e RETURNING 1) SELECT count(*) FROM b', p=pedido, e=estilo)
+    for c in cajas:
+        valor(conn, """INSERT INTO com_caja_lista (empresa_id, pedido_id, estilo, orden, desde, hasta, color, talla, prendas_caja, peso_neto, peso_bruto, largo, ancho, alto)
+                       VALUES (app_empresa_id(), CAST(:p AS uuid), :e, :o, :desde, :hasta, :color, :talla, :prendas_caja, CAST(:peso_neto AS numeric),
+                               CAST(:peso_bruto AS numeric), CAST(:largo AS numeric), CAST(:ancho AS numeric), CAST(:alto AS numeric)) RETURNING desde""",
+              p=pedido, e=estilo, o=orden, **c)
+
+
+def cajas_por_embarcar(conn: Connection, pedido: str) -> list[dict]:
+    return filas(conn, """SELECT estilo, orden, desde, hasta, color, talla, prendas_caja, peso_neto, peso_bruto, largo, ancho, alto FROM com_caja_lista
+                           WHERE pedido_id = CAST(:p AS uuid) ORDER BY estilo, desde""", p=pedido)
+
+
 # ---- C.3 (D-148): embarque, packing list y DAM ----
 def embarcado_por_linea(conn: Connection, pedido: str, salvo: str | None = None) -> dict[tuple, int]:
     """Prendas ya puestas en embarques no anulados, por estilo, color y talla."""

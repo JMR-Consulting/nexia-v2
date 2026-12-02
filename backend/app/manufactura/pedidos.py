@@ -2,7 +2,7 @@
 
 Cuando Comercial manda a producir un estilo de su pedido, Manufactura lo recibe como requerimiento (consumidor.py). Desde el requerimiento se
 abre la OP: la cantidad, la entrega y la distribución por color y talla salen del pedido; el producto, la ruta y la receta los pone Manufactura.
-Comercial se entera por evento de la OP abierta y, a medida que Acabado empaca, de las prendas listas para el embarque."""
+Comercial se entera por evento de la OP abierta y, a medida que Acabado empaca, de las prendas y las cajas listas para el packing list (D-170)."""
 from datetime import date
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -32,9 +32,11 @@ def avisar(conn, op_id: str, fecha: str) -> None:
     r = repo.de_op(conn, op_id)
     if r is None:
         return
-    empacadas = repo_acabado.acabado(conn, op_id)['totales']['empacado']
+    a = repo_acabado.acabado(conn, op_id)
+    cajas = [{k: str(c[k]) if k in ('peso_neto', 'peso_bruto', 'largo', 'ancho', 'alto') else c[k]
+              for k in ('desde', 'hasta', 'color', 'talla', 'prendas_caja', 'peso_neto', 'peso_bruto', 'largo', 'ancho', 'alto')} for c in a['cajas']]
     eventos.publicar(conn, 'manufactura.pedido', op_id, {'pedido': {'pedido_id': r['pedido_id'], 'estilo': r['estilo'], 'orden': r['op'],
-                                                                    'despachadas': empacadas or None}}, fecha, solo=('comercial',))
+                                                                    'despachadas': a['totales']['empacado'] or None, 'cajas': cajas}}, fecha, solo=('comercial',))
 
 
 @router.get('/requerimientos')
