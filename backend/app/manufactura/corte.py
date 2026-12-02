@@ -121,7 +121,7 @@ def _linea(x: dict, linea: int) -> dict:
 def crear(d: NuevoCorte, op_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Orden de corte de la OP: el tizado es correlativo dentro de la OP. Cada componente lleva una tela."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        _abrir(conn, d.fecha.isoformat(), submodulo='corte')
         o = _op(conn, op_id)
         if o['estado'] not in ('abierta', 'en_proceso'):
             raise ErrorNegocio(409, 'ESTADO', f"la OP {o['registro']} está {o['estado'].replace('_', ' ')}")
@@ -143,14 +143,14 @@ def crear(d: NuevoCorte, op_id: str = Path(pattern=UUID_RE), token: str = Depend
 def listar(op_id: str | None = Query(default=None, pattern=UUID_RE), estado: Literal['abierta', 'cerrada'] | None = Query(default=None),
            token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        _abrir(conn, date.today().isoformat(), permiso=False)
+        _abrir(conn, date.today().isoformat(), permiso=False, submodulo='corte')
         return repo.cortes(conn, op_id, estado)
 
 
 @router.get('/cortes/{corte_id}')
 def ver(corte_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        _abrir(conn, date.today().isoformat(), permiso=False)
+        _abrir(conn, date.today().isoformat(), permiso=False, submodulo='corte')
         return _corte(conn, corte_id)
 
 
@@ -159,7 +159,7 @@ def atender(d: Atencion, corte_id: str = Path(pattern=UUID_RE), token: str = Dep
     """Vale de tela del almacén al corte: el kárdex la descarga al costo promedio y la carga a la OP como material."""
     with transaccion(token) as conn:
         fecha = d.fecha.isoformat()
-        _abrir(conn, fecha)
+        _abrir(conn, fecha, submodulo='corte')
         x = _corte(conn, corte_id)
         _abierta(x, d.fecha)
         t = _linea(x, d.linea)
@@ -184,7 +184,7 @@ def _cabe(x: dict, t: dict, kilos: Decimal, que: str) -> None:
 def tender(d: Tendido, corte_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Tendido de un componente: kilos, paños, largo y ancho del tendido y piezas por paño. No se tiende más tela de la atendida."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        _abrir(conn, d.fecha.isoformat(), submodulo='corte')
         x = _corte(conn, corte_id)
         _abierta(x, d.fecha)
         _cabe(x, _linea(x, d.linea), d.kilos, 'el tendido')
@@ -198,7 +198,7 @@ def mermar(d: Merma, corte_id: str = Path(pattern=UUID_RE), token: str = Depends
     a la 22 como desperdicio vendible a su valor por kilo; ambos rebajan la OP. Lo demás queda sin valor en el costo de la OP."""
     with transaccion(token) as conn:
         fecha = d.fecha.isoformat()
-        _abrir(conn, fecha)
+        _abrir(conn, fecha, submodulo='corte')
         x = _corte(conn, corte_id)
         _abierta(x, d.fecha)
         t = _linea(x, d.linea)
@@ -233,7 +233,7 @@ def mermar(d: Merma, corte_id: str = Path(pattern=UUID_RE), token: str = Depends
 def cerrar(d: Cierre, corte_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Se cierra la orden de corte cuando cada componente tiene tela atendida y tendida. Lo que queda sin explicar es la merma invisible."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        _abrir(conn, d.fecha.isoformat(), submodulo='corte')
         x = _corte(conn, corte_id)
         _abierta(x, d.fecha)
         if faltan := [t['componente'] for t in x['telas'] if t['tendido'] == 0]:

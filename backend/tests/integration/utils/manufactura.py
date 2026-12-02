@@ -2,9 +2,16 @@
 from tests.integration.utils.datos import cabecera, ejecutar
 
 
-def activar(url: str, e: dict) -> None:
-    ejecutar(url, """INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
-                     VALUES (%s, 'manufactura', 'manufactura', 'activo', '2026-01-01', daterange('2026-01-01', NULL)) RETURNING modulo""", (e['id'],))
+def activar(url: str, e: dict, submodulos: tuple = ('corte', 'acabado', 'calidad')) -> None:
+    """Manufactura activa con sus submódulos Corte, Acabado y Calidad (D-168), salvo los que se excluyan."""
+    for m in ('manufactura',) + tuple(submodulos):
+        ejecutar(url, """INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia)
+                         VALUES (%s, %s, 'manufactura', 'activo', '2026-01-01', daterange('2026-01-01', NULL)) RETURNING modulo""", (e['id'], m))
+
+
+def sin_submodulo(url: str, e: dict, modulo: str) -> None:
+    """Desmonta un submódulo de Manufactura de la empresa (D-168)."""
+    ejecutar(url, "DELETE FROM modulo_empresa WHERE empresa_id = %s AND modulo = %s RETURNING modulo", (e['id'], modulo))
 
 
 def preparar(url: str, e: dict) -> dict:

@@ -80,3 +80,17 @@ def test_otra_empresa_404_consulta_403_sin_token_401(cliente, url_admin_bd):
     assert _inspeccionar(cliente, token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta')), x, resultado='aprobado').status_code == 403
     assert cliente.post(f"/api/manufactura/ops/{x['id']}/inspecciones", json={'fecha': '2026-12-03', 'etapa': 'COSTURA', 'inspector': 'Q-01', 'revisadas': 1,
                         'resultado': 'aprobado'}).status_code == 401
+
+
+def test_sin_el_submodulo_calidad_403(cliente, url_admin_bd):
+    # D-168: Calidad se contrata y se desmonta por separado
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.op(cliente, t, m)
+    manufactura.sin_submodulo(url_admin_bd, e, 'calidad')
+    r = _inspeccionar(cliente, t, x, resultado='aprobado')
+    assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura · Calidad'})
+    for ruta in ('/api/manufactura/defectos', '/api/manufactura/calidad?desde=2026-12-01&hasta=2026-12-02'):
+        assert (cliente.get(ruta, headers=cabecera(t)).status_code, ruta) == (403, ruta)
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_inspeccion WHERE op_id = %s', (x['id'],)) == [(0,)]

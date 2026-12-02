@@ -170,3 +170,43 @@ export function PedidosPorProducir() {
     </>
   )
 }
+
+export function TableroManufactura() {
+  const hoy = hoyLocal()
+  const [rango, setRango] = useState({ desde: hoy.slice(0, 8) + '01', hasta: hoy })
+  const d = useDatos('/manufactura/tablero', rango, [rango.desde, rango.hasta])
+  const x = d.datos
+  const sol = (v) => Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+  return (
+    <>
+      <Encabezado titulo="Tablero de manufactura" descripcion="OP vigentes con su avance y atraso, prendas en proceso por etapa en planta y en talleres, y OP liquidadas del rango con su costo por prenda." />
+      <div className="fila">
+        <label>Liquidadas desde<input type="date" value={rango.desde} onChange={(e) => setRango({ ...rango, desde: e.target.value })} /></label>
+        <label>Hasta<input type="date" value={rango.hasta} onChange={(e) => setRango({ ...rango, hasta: e.target.value })} /></label>
+      </div>
+      <Error error={d.error} />
+      {x && <>
+        <div className="grilla">
+          <Indicador valor={x.resumen.vigentes} rotulo={`OP vigentes (${x.resumen.atrasadas} atrasadas)`} />
+          <Indicador valor={num(x.resumen.en_proceso)} rotulo="Prendas en proceso" />
+          <Indicador valor={x.resumen.liquidadas} rotulo={`Liquidadas: ${num(x.resumen.buenas)} buenas`} />
+          <Indicador valor={x.resumen.segundas_pct === null ? '—' : `${x.resumen.segundas_pct} %`} rotulo={`Segundas (merma ${x.resumen.merma_pct ?? '—'} %)`} />
+          <Indicador valor={x.resumen.costo_unitario === null ? '—' : `S/ ${sol(x.resumen.costo_unitario)}`} rotulo="Costo promedio por prenda buena" />
+        </div>
+        <h4>En proceso por etapa</h4>
+        <Tabla filas={x.por_etapa} columnas={[{ campo: 'nombre', titulo: 'Etapa' }, { campo: 'planta', titulo: 'En planta', num: true, ver: (r) => num(r.planta) },
+          { campo: 'talleres', titulo: 'En talleres', num: true, ver: (r) => num(r.talleres) }, { campo: 'ops', titulo: 'OP', num: true }]} />
+        <h4>OP vigentes</h4>
+        <Tabla filas={x.vigentes} columnas={[{ campo: 'registro', titulo: 'OP' }, { campo: 'producto', titulo: 'Producto' }, { campo: 'pedido', titulo: 'Pedido', ver: (r) => r.pedido || '' },
+          { campo: 'entrega', titulo: 'Entrega' }, { campo: 'a_producir', titulo: 'A producir', num: true, ver: (r) => num(r.a_producir) },
+          { campo: 'en_proceso', titulo: 'En proceso', num: true, ver: (r) => num(r.en_proceso) }, { campo: 'terminadas', titulo: 'Terminadas', num: true, ver: (r) => num(r.terminadas) },
+          { campo: 'dias_atraso', titulo: 'Atraso', num: true, ver: (r) => (r.dias_atraso ? <b className="alerta">{r.dias_atraso} días</b> : '') }]} />
+        <h4>Liquidadas en el rango</h4>
+        <Tabla filas={x.liquidadas} columnas={[{ campo: 'registro', titulo: 'Liquidación' }, { campo: 'op', titulo: 'OP' }, { campo: 'producto', titulo: 'Producto' },
+          { campo: 'fecha', titulo: 'Fecha' }, { campo: 'buenas', titulo: 'Buenas', num: true, ver: (r) => num(r.buenas) }, { campo: 'segundas', titulo: 'Segundas', num: true, ver: (r) => num(r.segundas) },
+          { campo: 'merma', titulo: 'Merma', num: true, ver: (r) => num(r.merma) }, { campo: 'costo', titulo: 'Costo S/', num: true, ver: (r) => sol(r.costo) },
+          { campo: 'costo_unitario', titulo: 'Por prenda S/', num: true, ver: (r) => sol(r.costo_unitario) }]} />
+      </>}
+    </>
+  )
+}

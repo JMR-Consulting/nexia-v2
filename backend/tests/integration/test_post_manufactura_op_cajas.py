@@ -69,3 +69,19 @@ def test_otra_empresa_404_consulta_403_sin_token_401(cliente, url_admin_bd):
         assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'OP inexistente'})
     assert _empacar(cliente, token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta')), x, [manufactura.caja(1, 1)]).status_code == 403
     assert cliente.post(f"/api/manufactura/ops/{x['id']}/cajas", json={'fecha': '2026-12-05', 'cajas': [manufactura.caja(1, 1)]}).status_code == 401
+
+
+def test_sin_el_submodulo_acabado_403_pero_la_distribucion_por_talla_sigue(cliente, url_admin_bd):
+    # D-168: Acabado se desmonta por separado; la distribución por talla es del núcleo de la OP
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.op(cliente, t, m)
+    manufactura.sin_submodulo(url_admin_bd, e, 'acabado')
+    manufactura.con_tallas(cliente, t, x)
+    manufactura.terminada(cliente, t, x)
+    r = _empacar(cliente, t, x, [manufactura.caja(1, 1)])
+    assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura · Acabado'})
+    r = cliente.post(f"/api/manufactura/ops/{x['id']}/saldos", json={'fecha': '2026-12-05', 'color': 'NAVY', 'talla': 'L', 'cantidad': 1}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura · Acabado'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_caja WHERE op_id = %s', (x['id'],)) == [(0,)]

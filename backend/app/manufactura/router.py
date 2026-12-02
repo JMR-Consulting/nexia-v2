@@ -109,9 +109,15 @@ class Anulacion(Estricto):
     motivo: str = Field(min_length=3, max_length=300)
 
 
-def _abrir(conn, fecha: str, permiso: bool = True) -> None:
+SUBMODULOS = {'corte': 'Corte', 'acabado': 'Acabado', 'calidad': 'Calidad'}
+
+
+def _abrir(conn, fecha: str, permiso: bool = True, submodulo: str | None = None) -> None:
+    """Manufactura contratada y, si se indica, su submódulo (D-168): Corte, Acabado y Calidad se contratan y se desmontan por separado."""
     if not eventos.habilitado(conn, 'manufactura', fecha):
         raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Manufactura')
+    if submodulo and not eventos.habilitado(conn, submodulo, fecha):
+        raise ErrorNegocio(403, 'MODULO', f'la empresa no tiene contratado el módulo Manufactura · {SUBMODULOS[submodulo]}')
     if permiso:
         repo.exigir_permiso(conn)
 

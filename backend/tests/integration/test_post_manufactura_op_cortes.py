@@ -75,3 +75,19 @@ def test_otra_empresa_404_consulta_403_sin_modulo_403_sin_token_401(cliente, url
     assert cliente.post(f"/api/manufactura/ops/{x['id']}/cortes", json=cuerpo).status_code == 401
     assert cliente.post('/api/manufactura/ops/no-es-uuid/cortes', json=cuerpo, headers=cabecera(t)).status_code == 422
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_corte WHERE op_id = %s', (x['id'],)) == [(0,)]
+
+
+def test_sin_el_submodulo_corte_403_y_la_op_sigue_operando(cliente, url_admin_bd):
+    # D-168: Corte se contrata y se desmonta por separado; sin él, Manufactura sigue con sus OP
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.op(cliente, t, m)
+    manufactura.sin_submodulo(url_admin_bd, e, 'corte')
+    r = cliente.post(f"/api/manufactura/ops/{x['id']}/cortes", json={'fecha': '2026-12-02', 'telas': [{'componente': 'CUERPO', 'item_id': m['tela'], 'programado': '10'}]},
+                     headers=cabecera(t))
+    assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura · Corte'})
+    assert cliente.get('/api/manufactura/cortes', headers=cabecera(t)).status_code == 403
+    manufactura.terminada(cliente, t, x)
+    assert cliente.post(f"/api/manufactura/ops/{x['id']}/liquidacion", json={'fecha': '2026-12-06'}, headers=cabecera(t)).status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_corte WHERE op_id = %s', (x['id'],)) == [(0,)]

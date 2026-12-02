@@ -131,7 +131,7 @@ def ver(op_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
 def empacar(d: Empaque, op_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Empaque por rangos de cajas iguales: numeración única dentro de la OP, sin cruzarse con cajas ya registradas."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        _abrir(conn, d.fecha.isoformat(), submodulo='acabado')
         x = _op(conn, op_id)
         _vigente(x)
         if d.fecha < date.fromisoformat(x['fecha']):
@@ -152,7 +152,7 @@ def empacar(d: Empaque, op_id: str = Path(pattern=UUID_RE), token: str = Depends
 def saldar(d: Saldo, op_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Saldo de primera: excedente de primera calidad que no se embarca (D-022)."""
     with transaccion(token) as conn:
-        _abrir(conn, d.fecha.isoformat())
+        _abrir(conn, d.fecha.isoformat(), submodulo='acabado')
         x = _op(conn, op_id)
         _vigente(x)
         if d.fecha < date.fromisoformat(x['fecha']):

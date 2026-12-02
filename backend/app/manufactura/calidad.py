@@ -76,7 +76,7 @@ class Inspeccion(Estricto):
 @router.get('/defectos')
 def ver_defectos(token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        _abrir(conn, date.today().isoformat(), permiso=False)
+        _abrir(conn, date.today().isoformat(), permiso=False, submodulo='calidad')
         return repo.defectos(conn)
 
 
@@ -84,7 +84,7 @@ def ver_defectos(token: str = Depends(token_actual)):
 def guardar_defectos(d: Defectos, token: str = Depends(token_actual)):
     """Alta o cambio de los defectos de la empresa; uno que ya no se usa se desactiva, no se borra."""
     with transaccion(token) as conn:
-        _abrir(conn, date.today().isoformat())
+        _abrir(conn, date.today().isoformat(), submodulo='calidad')
         repo.guardar_defectos(conn, [x.model_dump() for x in d.defectos])
         return repo.defectos(conn)
 
@@ -94,7 +94,7 @@ def inspeccionar(d: Inspeccion, op_id: str = Path(pattern=UUID_RE), token: str =
     """Inspección de calidad en una etapa de la OP. Las segundas y las mermas salen del proceso de esa etapa; el reproceso sigue en ella."""
     with transaccion(token) as conn:
         fecha = d.fecha.isoformat()
-        _abrir(conn, fecha)
+        _abrir(conn, fecha, submodulo='calidad')
         x = _op(conn, op_id)
         if x['estado'] not in ('abierta', 'en_proceso'):
             raise ErrorNegocio(409, 'ESTADO', f"la OP {x['registro']} está {x['estado'].replace('_', ' ')}")
@@ -124,5 +124,5 @@ def ver_calidad(desde: date = Query(), hasta: date = Query(), etapa: str | None 
     if hasta < desde or (hasta - desde).days > 366:
         raise ErrorNegocio(422, 'DATOS', 'el rango va de «desde» a «hasta» y no pasa de un año')
     with transaccion(token) as conn:
-        _abrir(conn, date.today().isoformat(), permiso=False)
+        _abrir(conn, date.today().isoformat(), permiso=False, submodulo='calidad')
         return repo.calidad(conn, desde.isoformat(), hasta.isoformat(), etapa.upper() if etapa else None, op_id)
