@@ -46,6 +46,7 @@ from app.manufactura.acabado import router as manufactura_acabado
 from app.manufactura.calidad import router as manufactura_calidad
 from app.manufactura.pedidos import router as manufactura_pedidos
 from app.manufactura.tablero import router as manufactura_tablero
+from app.manufactura.proceso import router as manufactura_proceso
 from app.contabilidad.expedientes import router as expedientes
 from app.seguridad.router import router as seguridad
 from app.tesoreria.router import router as tesoreria
@@ -74,7 +75,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, textil, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, textil, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

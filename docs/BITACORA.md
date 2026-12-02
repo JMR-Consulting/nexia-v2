@@ -842,3 +842,10 @@
 - Hallazgo (P-91, para Pablo): el costo de las OP abiertas está en el libro de costos pero no en la 23; la conciliación lo marca como diferencia del objeto.
 - Observación: el evento del inventario inicial queda pendiente para Contabilidad porque no tiene plantilla; la apertura se registra en Contabilidad.
 
+## 2026-12-02 · P-91 respondido: productos en proceso en la 23 (D-171)
+
+- Pablo: las OP abiertas están en proceso y quedan en la 23 porque ya usaron material; lo mismo cuando se exporta una parte.
+- Hecho: cierre del mes que ajusta la 23 de cada OP (231201 en corte, 231202 después) al costo acumulado contra la 713101. La liquidación saca la OP de la 23. El motor de asientos toma de cada línea del evento su objeto y su cuenta. Migración 0060 (DDL v0.68). Pantalla: Productos en proceso.
+- P-79: Pablo indica buscar PLAME y T-Registro al conectarse a conta10 (el entorno no llega a SUNAT).
+- Backend 1342 de 1342.
+

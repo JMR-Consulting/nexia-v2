@@ -16,6 +16,8 @@ from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
 from app.manufactura import repositorio as repo_op
+from app.manufactura import proceso as productos_en_proceso
+from app.manufactura import repositorio_proceso as repo_proceso
 from app.manufactura import repositorio_produccion as repo
 from app.manufactura.router import ETAPA, UUID_RE, Estricto, _abrir, _op
 from app.plataforma import eventos
@@ -141,6 +143,9 @@ def liquidar(d: Liquidacion, op_id: str = Path(pattern=UUID_RE), token: str = De
                 'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': x['item_id'], 'almacen': almacen, 'cantidad': str(buenas), 'objeto_id': objeto, 'lote': x['registro'],
                             'costo': str(sum(componentes.values(), Decimal('0.00')))}],
                 'glosa': f"Producto terminado {x['producto']} de la OP {x['registro']}"[:200]}, fecha, solo=('almacenes', 'contabilidad'))
+        if en_23 := repo_proceso.en_23(conn, op_id):                      # D-171: lo que la OP tenía en la 23 sale contra la 713101
+            productos_en_proceso.publicar(conn, doc, fecha, [{'op_id': op_id, 'objeto': objeto, 'cuenta': z['cuenta'], 'importe': -z['importe']} for z in en_23],
+                             f"Sale de productos en proceso la OP {x['registro']}")
         repo.liquidar(conn, {'op_id': op_id, 'documento_id': doc, 'fecha': fecha, 'buenas': buenas, 'segundas': sum((s['segunda'] for s in x['ruta']), Decimal('0')),
                              'merma': sum((s['merma'] for s in x['ruta']), Decimal('0')), 'minutos': repo.minutos_op(conn, op_id), 'almacen': almacen, **componentes,
                              'observacion': d.observacion})

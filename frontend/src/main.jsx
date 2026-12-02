@@ -17,7 +17,7 @@ import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
 import { OrdenesCorte } from './corte.jsx'
-import { ControlProduccion, MinutosColaborador, PedidosPorProducir, TableroManufactura } from './produccion.jsx'
+import { ControlProduccion, MinutosColaborador, PedidosPorProducir, ProductosEnProceso, TableroManufactura } from './produccion.jsx'
 import { CalidadProduccion } from './calidad_produccion.jsx'
 import { DefectosTextil, IngresoHilo, Partidas, TableroTextil, ToleranciasMerma } from './textil.jsx'
 import './estilos.css'
@@ -27,7 +27,7 @@ import './estilos.css'
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
-  { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['etapas-produccion', 'Etapas de producción']] },
+  { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['productos-proceso', 'Productos en proceso'], ['etapas-produccion', 'Etapas de producción']] },
   { grupo: 'Manufactura · Corte', icono: 'taller', modulo: 'corte', items: [['ordenes-corte', 'Órdenes de corte']] },
   { grupo: 'Manufactura · Calidad', icono: 'taller', modulo: 'calidad', items: [['calidad-produccion', 'Inspecciones y defectos']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
@@ -155,6 +155,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'calidad-produccion': return <CalidadProduccion />
     case 'pedidos-producir': return <PedidosPorProducir />
     case 'tablero-manufactura': return <TableroManufactura />
+    case 'productos-proceso': return <ProductosEnProceso />
     case 'expedientes': return <Expedientes />
     case 'perfil-laboral': return <PerfilLaboral />
     case 'parametros-planilla': return <ParametrosPlanilla />

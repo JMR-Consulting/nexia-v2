@@ -210,3 +210,39 @@ export function TableroManufactura() {
     </>
   )
 }
+
+export function ProductosEnProceso() {
+  const d = useDatos('/manufactura/proceso', null, [])
+  const [fecha, setFecha] = useState(hoyLocal())
+  const [err, setErr] = useState(null)
+  const sol = (v) => Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const cerrar = async () => {
+    setErr(null)
+    try { await api('/manufactura/proceso', { metodo: 'POST', cuerpo: { fecha } }); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  const x = d.datos
+  return (
+    <>
+      <Encabezado titulo="Productos en proceso" descripcion="Al cierre del mes, el costo acumulado de cada OP en proceso queda en la 23 con la OP como anexo, contra la 713101: 231201 mientras está en corte y 231202 cuando ya pasó a las etapas siguientes. Al liquidar la OP, sale de la 23." />
+      <Error error={err || d.error} />
+      <div className="fila">
+        <label>Fecha de cierre<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+        <button disabled={!x || !x.pendiente.length} onClick={cerrar}>Llevar a la 23</button>
+      </div>
+      {x && <>
+        <div className="grilla">
+          <Indicador valor={`S/ ${sol(x.en_23.reduce((s, r) => s + Number(r.importe), 0))}`} rotulo="Hoy en la 23" />
+          <Indicador valor={`S/ ${sol(x.pendiente.reduce((s, r) => s + Number(r.importe), 0))}`} rotulo="Por ajustar al costo de hoy" />
+        </div>
+        <h4>Por ajustar</h4>
+        <Tabla filas={x.pendiente} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'antes', titulo: 'En la 23', num: true, ver: (r) => sol(r.antes) },
+          { campo: 'ahora', titulo: 'Costo acumulado', num: true, ver: (r) => sol(r.ahora) }, { campo: 'importe', titulo: 'Ajuste', num: true, ver: (r) => sol(r.importe) }]} />
+        <h4>En la 23</h4>
+        <Tabla filas={x.en_23} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'importe', titulo: 'S/', num: true, ver: (r) => sol(r.importe) }]} />
+        <h4>Cierres</h4>
+        <Tabla filas={x.cierres} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'lineas', titulo: 'Líneas', num: true },
+          { campo: 'ajuste', titulo: 'Ajuste neto S/', num: true, ver: (r) => sol(r.ajuste) }]} />
+      </>}
+    </>
+  )
+}
