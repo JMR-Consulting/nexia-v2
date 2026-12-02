@@ -17,7 +17,8 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
     movimientos = []
     for k in e['kardex'] or []:
         if k['tipo'].startswith('devolucion_'):
-            movimientos.append(_devolucion(conn, e, evento_id, k))
+            d = _devolucion(conn, e, evento_id, k)
+            movimientos += d if isinstance(d, list) else [d]
             continue
         item = repo.items(conn, [k['item_id']])[k['item_id']]
         if 'almacen' in k:                                            # D-154: otro módulo nombra el almacén por su código; aquí se resuelve
@@ -65,6 +66,25 @@ def _por_lotes(conn: Connection, e: dict, evento_id: str, k: dict, item: dict) -
     return movs
 
 
+def _devolucion_por_lotes(conn: Connection, e: dict, evento_id: str, k: dict, item: dict, partes: list[dict], cantidad: Decimal) -> list[dict]:
+    """Lo devuelto vuelve a los lotes de donde salió, empezando por el último descargado, al costo unitario con que salió de cada uno y con la
+    OP del lote como objeto; así el extorno del costo de ventas lleva la misma OP como anexo."""
+    vendido = sum(p['cantidad_base'] for p in partes)
+    if sum(p['devuelto'] for p in partes) + cantidad > vendido:
+        raise ErrorNegocio(422, 'DATOS', f"se devolvería más {item['codigo']} del que salió con el comprobante ({vendido})")
+    falta, movs = cantidad, []
+    for n, p in enumerate(partes, 1):
+        libre = p['cantidad_base'] - p['devuelto']
+        if falta <= 0 or libre <= 0:
+            continue
+        q = min(falta, libre)
+        costo = p['costo_total'] if q == p['cantidad_base'] else (p['costo_total'] * q / p['cantidad_base']).quantize(Decimal('0.01'))
+        movs.append(repo.registrar(conn, f"kardex:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, 'ingreso', p['lote'], None, p['ubicacion'],
+                                   p['objeto'], q, item['unidad_base'], costo, e['fecha']))
+        falta -= q
+    return movs
+
+
 def _devolucion(conn: Connection, e: dict, evento_id: str, k: dict) -> dict:
     """D-111: devolución al mismo costo. Compra: se compensa el ingreso original a su costo histórico (172). Venta: el bien
     reingresa al almacén de donde salió, al costo unitario con que salió."""
@@ -77,6 +97,9 @@ def _devolucion(conn: Connection, e: dict, evento_id: str, k: dict) -> dict:
     if compra:
         n = repo.contar_devoluciones(conn, k['referencia_id']) + 1          # clave propia de cada devolución del mismo comprobante
         return repo.compensar(conn, f'devolucion:{n}', o['id'], cantidad)
+    partes = repo.salidas_por_lote(conn, k['referencia_id'], k['item_id'], k['referencia_id'])
+    if item['metodo_valuacion'] == 'identificacion_especifica' and partes:  # D-167: vuelve a los lotes de donde salió, con su OP
+        return _devolucion_por_lotes(conn, e, evento_id, k, item, partes, cantidad)
     if repo.devuelto(conn, k['referencia_id'], k['item_id']) + cantidad > o['cantidad_base']:
         raise ErrorNegocio(422, 'DATOS', f"se devolvería más {item['codigo']} del que salió con el comprobante ({o['cantidad_base']})")
     costo = o['costo_total'] if cantidad == o['cantidad_base'] else (o['costo_total'] * cantidad / o['cantidad_base']).quantize(Decimal('0.01'))

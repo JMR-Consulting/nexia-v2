@@ -231,7 +231,8 @@ def producir(d: Produccion, pedido_id: str = Path(pattern=UUID_RE), token: str =
                 'pedido_id': pedido_id, 'pedido': p['registro'], 'po': p['po_numero'], 'cliente_id': cliente['id'], 'estilo': a.estilo,
                 'descripcion': lineas[0]['descripcion'], 'destino': a.destino, 'tercero_id': tercero, 'servicio': a.servicio,
                 'precio_servicio': str(a.precio) if a.precio else None, 'entrega': a.entrega.isoformat(),
-                'lineas': [{'color': x['color'], 'talla': x['talla'], 'cantidad': x['cantidad']} for x in lineas]}}, d.fecha.isoformat(), solo=('confeccion',))
+                'lineas': [{'color': x['color'], 'talla': x['talla'], 'cantidad': x['cantidad']} for x in lineas]}}, d.fecha.isoformat(),
+                solo=('confeccion', 'manufactura'))                        # D-167: Costura o Manufactura lo reciben como requerimiento
         repo.en_produccion(conn, pedido_id)
         return repo.pedido(conn, pedido_id)
 

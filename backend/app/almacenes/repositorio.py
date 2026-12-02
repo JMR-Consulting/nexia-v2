@@ -142,6 +142,16 @@ def movimiento_original(conn: Connection, documento_id: str, item_id: str, tipo:
                 d=documento_id, i=item_id, t=tipo)
 
 
+def salidas_por_lote(conn: Connection, documento_id: str, item_id: str, referencia: str) -> list[dict]:
+    """D-167 (ajuste de D-163): partes de una venta que salió de varios lotes, cada una con lo que ya volvió a su lote por notas de crédito."""
+    return filas(conn, """SELECT m.lote_id::text AS lote, m.objeto_costo_id::text AS objeto, m.cantidad_base, m.costo_total, m.ubicacion_origen_id::text AS ubicacion,
+                                 (SELECT coalesce(sum(x.cantidad_base), 0) FROM movimiento_inventario x JOIN evento ev ON ev.empresa_id = x.empresa_id AND ev.id = x.evento_id
+                                  WHERE x.tipo = 'ingreso' AND x.lote_id = m.lote_id AND ev.datos -> 'kardex' @> CAST(:r AS jsonb)) AS devuelto
+                          FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          WHERE m.documento_id = CAST(:d AS uuid) AND l.item_id = CAST(:i AS uuid) AND m.tipo = 'venta' ORDER BY m.registrado_en DESC""",
+                 d=documento_id, i=item_id, r='[{"tipo": "devolucion_venta", "referencia_id": "%s"}]' % referencia)
+
+
 def devuelto(conn: Connection, referencia: str, item_id: str):
     """Cantidad del ítem ya reingresada por notas de crédito que modifican la misma venta (lo dice el evento de cada nota)."""
     return valor(conn, """SELECT coalesce(sum(m.cantidad_base), 0) FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id

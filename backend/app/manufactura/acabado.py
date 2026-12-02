@@ -14,6 +14,7 @@ from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
 from app.manufactura import repositorio_acabado as repo
+from app.manufactura.pedidos import avisar
 from app.manufactura.router import UUID_RE, Estricto, _abrir, _op
 
 router = APIRouter(prefix='/api/manufactura', tags=['manufactura'])
@@ -143,6 +144,7 @@ def empacar(d: Empaque, op_id: str = Path(pattern=UUID_RE), token: str = Depends
             nuevo[(c.color, c.talla)] = nuevo.get((c.color, c.talla), 0) + (c.hasta - c.desde + 1) * c.prendas_caja
         _cabe(conn, x, nuevo)
         repo.empacar(conn, op_id, d.fecha.isoformat(), [c.model_dump() for c in d.cajas])
+        avisar(conn, op_id, d.fecha.isoformat())                         # D-167: Comercial sigue lo empacado de su pedido
         return repo.acabado(conn, op_id)
 
 

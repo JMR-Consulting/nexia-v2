@@ -146,33 +146,37 @@ def cambiar_etapas(d: Etapas, token: str = Depends(token_actual)):
 def crear_op(d: NuevaOP, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         _abrir(conn, d.fecha.isoformat())
-        ids = [d.item_id] + [m.item_id for m in d.materiales]
-        it = repo.items(conn, ids)
-        if faltan := [i for i in ids if i not in it]:
-            raise ErrorNegocio(404, 'NO_EXISTE', f"ítem inexistente: {', '.join(faltan)}")
-        producto = it[d.item_id]
-        if producto['tipo'] == 'servicio':
-            raise ErrorNegocio(422, 'DATOS', f"el ítem {producto['codigo']} es un servicio: una OP fabrica un producto")
-        if d.item_id in [m.item_id for m in d.materiales]:
-            raise ErrorNegocio(422, 'DATOS', f"el producto {producto['codigo']} no puede ser material de su propia OP")
-        catalogo = {e['codigo']: e for e in repo.etapas(conn)}
-        pasos = d.ruta or [PasoRuta(etapa=c) for c in catalogo]
-        if not pasos:
-            raise ErrorNegocio(422, 'DATOS', 'la empresa no tiene etapas de producción: regístrelas o envíe la ruta de la OP')
-        if faltan := [p.etapa for p in pasos if p.etapa not in catalogo]:
-            raise ErrorNegocio(422, 'DATOS', f"etapa inexistente: {', '.join(faltan)}")
-        ruta = []
-        for p in pasos:
-            t = None
-            if p.ruc_taller:
-                t = repo.tercero(conn, p.ruc_taller)
-                if t is None:
-                    raise ErrorNegocio(422, 'DATOS', f'el taller con RUC {p.ruc_taller} no está registrado en Terceros')
-            ruta.append({'etapa': p.etapa, 'destino': p.destino, 'tercero_id': t['id'] if t else None})
-        doc = repo.crear_op(conn, {'fecha': d.fecha.isoformat(), 'entrega': d.entrega.isoformat(), 'item_id': d.item_id, 'cantidad': d.cantidad,
-                                   'pedido': d.pedido, 'producto': f"{producto['codigo']} {producto['descripcion']}"}, ruta,
-                            [m.model_dump() for m in d.materiales])
-        return repo.op(conn, doc)
+        return repo.op(conn, crear(conn, d))
+
+
+def crear(conn, d: NuevaOP) -> str:
+    """Crea la OP con su ruta y su receta; la usan la OP directa y la OP desde el pedido de Comercial (D-167)."""
+    ids = [d.item_id] + [m.item_id for m in d.materiales]
+    it = repo.items(conn, ids)
+    if faltan := [i for i in ids if i not in it]:
+        raise ErrorNegocio(404, 'NO_EXISTE', f"ítem inexistente: {', '.join(faltan)}")
+    producto = it[d.item_id]
+    if producto['tipo'] == 'servicio':
+        raise ErrorNegocio(422, 'DATOS', f"el ítem {producto['codigo']} es un servicio: una OP fabrica un producto")
+    if d.item_id in [m.item_id for m in d.materiales]:
+        raise ErrorNegocio(422, 'DATOS', f"el producto {producto['codigo']} no puede ser material de su propia OP")
+    catalogo = {e['codigo']: e for e in repo.etapas(conn)}
+    pasos = d.ruta or [PasoRuta(etapa=c) for c in catalogo]
+    if not pasos:
+        raise ErrorNegocio(422, 'DATOS', 'la empresa no tiene etapas de producción: regístrelas o envíe la ruta de la OP')
+    if faltan := [p.etapa for p in pasos if p.etapa not in catalogo]:
+        raise ErrorNegocio(422, 'DATOS', f"etapa inexistente: {', '.join(faltan)}")
+    ruta = []
+    for p in pasos:
+        t = None
+        if p.ruc_taller:
+            t = repo.tercero(conn, p.ruc_taller)
+            if t is None:
+                raise ErrorNegocio(422, 'DATOS', f'el taller con RUC {p.ruc_taller} no está registrado en Terceros')
+        ruta.append({'etapa': p.etapa, 'destino': p.destino, 'tercero_id': t['id'] if t else None})
+    return repo.crear_op(conn, {'fecha': d.fecha.isoformat(), 'entrega': d.entrega.isoformat(), 'item_id': d.item_id, 'cantidad': d.cantidad,
+                                'pedido': d.pedido, 'producto': f"{producto['codigo']} {producto['descripcion']}"}, ruta,
+                         [m.model_dump() for m in d.materiales])
 
 
 @router.get('/ops')

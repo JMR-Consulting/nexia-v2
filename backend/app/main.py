@@ -23,6 +23,7 @@ import app.planillas.consumidor  # noqa: F401,E402  (Planillas recibe el destajo
 import app.confeccion.consumidor  # noqa: F401,E402  (Confección descuenta lo que la planilla mensual no retuvo)
 import app.comercial.consumidor  # noqa: F401,E402  (Comercial sigue la producción de sus pedidos, D-147)
 import app.textil.consumidor  # noqa: F401,E402  (Textil controla la factura del taller contra los kilos, D-154)
+import app.manufactura.consumidor  # noqa: F401,E402  (Manufactura recibe lo que Comercial pide producir, D-167)
 from app.almacenes.router import router as almacenes
 from app.costos.router import router as costos
 from app.confeccion.router import router as confeccion
@@ -42,6 +43,8 @@ from app.manufactura.router import router as manufactura
 from app.manufactura.corte import router as manufactura_corte
 from app.manufactura.produccion import router as manufactura_produccion
 from app.manufactura.acabado import router as manufactura_acabado
+from app.manufactura.calidad import router as manufactura_calidad
+from app.manufactura.pedidos import router as manufactura_pedidos
 from app.contabilidad.expedientes import router as expedientes
 from app.seguridad.router import router as seguridad
 from app.tesoreria.router import router as tesoreria
@@ -70,7 +73,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, textil, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, planillas, comercial, embarques, textil, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

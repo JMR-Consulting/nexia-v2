@@ -131,3 +131,14 @@ def con_defectos(cliente_http, t: str) -> None:
     """Tabla de defectos de la empresa: MAN Mancha, COS Costura abierta, MED Fuera de medida."""
     r = cliente_http.put('/api/manufactura/defectos', json={'defectos': DEFECTOS}, headers=cabecera(t))
     assert r.status_code == 200, r.text
+
+
+def requerimientos(cliente_http, url: str, e: dict, t: str) -> dict:
+    """Manufactura preparada (ver preparar) y Comercial con el pedido PED-1 aceptado y mandado a producir sin Confección: POLO-B01 a planta (NEGRO S 300,
+    NEGRO M 500, BLANCO L 200; entrega 2026-12-20) y CAM-22 al taller (AZUL M 400; entrega 2026-12-28). Devuelve los ítems de preparar y el pedido."""
+    from tests.integration.utils import comercial
+    m = preparar(url, e)
+    p = comercial.aceptado(cliente_http, url, e, t, confeccion_activa=False)
+    r = cliente_http.post(f"/api/comercial/pedidos/{p['id']}/produccion", json=comercial.PLANTA_Y_TERCERO, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+    return {**m, 'pedido': p}

@@ -133,3 +133,40 @@ export function LiquidacionOP({ op, alCambiar }) {
     </>
   )
 }
+
+export function PedidosPorProducir() {
+  const [pendientes, setPendientes] = useState(true)
+  const d = useDatos('/manufactura/requerimientos', pendientes ? { pendientes: true } : null, [pendientes])
+  const items = useDatos('/maestros/items', null, [])
+  const [sel, setSel] = useState(null)
+  const [f, setF] = useState({ fecha: hoyLocal(), item_id: '' })
+  const [err, setErr] = useState(null)
+  const productos = (items.datos || []).filter((i) => !['servicio', 'tela', 'hilo', 'avio'].includes(i.tipo))
+  const abrir = async () => {
+    setErr(null)
+    try { await api(`/manufactura/requerimientos/${sel.id}/op`, { metodo: 'POST', cuerpo: f }); setSel(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Pedidos por producir" descripcion="Lo que Comercial mandó a producir, por estilo del pedido. Al abrir la OP, su cantidad, entrega y distribución por color y talla salen del pedido; Comercial ve la OP y las prendas empacadas listas para el embarque." />
+      <div className="fila"><label className="casilla"><input type="checkbox" checked={pendientes} onChange={(e) => setPendientes(e.target.checked)} /> Solo sin OP</label></div>
+      <Error error={d.error} />
+      <Tabla filas={d.datos} alClic={(x) => !x.op && setSel(x)} columnas={[{ campo: 'pedido', titulo: 'Pedido' }, { campo: 'po', titulo: 'PO', ver: (x) => x.po || '' },
+        { campo: 'cliente', titulo: 'Cliente' }, { campo: 'estilo', titulo: 'Estilo' }, { campo: 'descripcion', titulo: 'Descripción' },
+        { campo: 'destino', titulo: 'Destino', ver: (x) => (x.destino === 'planta' ? 'Planta' : 'Taller') }, { campo: 'entrega', titulo: 'Entrega' },
+        { campo: 'prendas', titulo: 'Prendas', num: true, ver: (x) => num(x.prendas) }, { campo: 'op', titulo: 'OP', ver: (x) => x.op || 'Abrir OP…' }]} />
+      {sel && <div className="tarjeta">
+        <h3>OP para {sel.estilo} del pedido {sel.pedido}</h3>
+        <p>{num(sel.prendas)} prendas con entrega el {sel.entrega}: {sel.lineas.map((l) => `${l.color} ${l.talla} ${num(l.cantidad)}`).join(', ')}. Sin ruta, va por las etapas de la empresa en planta.</p>
+        <Error error={err} />
+        <div className="fila">
+          <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <label style={{ flex: 2 }}>Producto<select value={f.item_id} onChange={(e) => setF({ ...f, item_id: e.target.value })}><option value="">Elija…</option>
+            {productos.map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.descripcion}</option>)}</select></label>
+          <button disabled={!f.item_id} onClick={abrir}>Abrir OP</button>
+          <button className="secundario" onClick={() => setSel(null)}>Cancelar</button>
+        </div>
+      </div>}
+    </>
+  )
+}

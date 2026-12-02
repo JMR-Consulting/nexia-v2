@@ -821,3 +821,11 @@
 - Sigue: M.6 Calidad, la OP desde el pedido y el paso de las cajas al packing list.
 - Backend 1298 de 1298.
 
+## 2026-12-01 · Manufactura M.6 Calidad, OP desde el pedido y devolución por lotes (D-166, D-167)
+
+- Hecho M.6: tabla de defectos de la empresa e inspección por etapa con reproceso, segunda o merma. Las segundas y la merma salen del proceso con un parte de avance ligado a la inspección. Migración 0056.
+- Hecho D-167: Comercial manda la producción también a Manufactura como requerimiento. Desde ahí se abre la OP con la cantidad, la entrega y las tallas del pedido, y Comercial recibe la OP y lo empacado. Migración 0057 (DDL v0.65).
+- Ajuste técnico: la nota de crédito de una venta que salió de varios lotes de OP devuelve a cada lote, con su costo y su OP, empezando por el último.
+- Con esto, Manufactura tiene completos M.1 a M.6. Queda abierto: P-90, P-86 (consumo por talla) y P-53 (criterio de Pablo).
+- Backend completo en verde.
+

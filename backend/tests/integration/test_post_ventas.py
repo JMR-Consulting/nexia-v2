@@ -278,6 +278,7 @@ def test_producto_terminado_por_identificacion_especifica_sale_de_los_lotes_de_c
     r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': cli, 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-12-07',
                      'lineas': [{'item_id': polo, 'cantidad': '1000', 'base': '12500.00', 'almacen': 'PRINCIPAL'}]})
     assert r.status_code == 201, r.text
+    f = r.json()
     # 960 de OPR-1 a S/ 3,780.00 y 40 de OPR-2 a 40/960 de S/ 1,620.00 = S/ 67.50
     assert ejecutar(url_admin_bd, """SELECT l.codigo, k.cantidad_base::text, k.costo_total::text, o.codigo FROM movimiento_inventario k JOIN lote l ON l.id = k.lote_id
                                      JOIN objeto_costo o ON o.id = k.objeto_costo_id WHERE k.tipo = 'venta' AND k.empresa_id = %s ORDER BY l.codigo""", (e['id'],)) == [
@@ -289,3 +290,18 @@ def test_producto_terminado_por_identificacion_especifica_sale_de_los_lotes_de_c
     r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': cli, 'serie': 'F001', 'numero': '2', 'fecha_emision': '2026-12-07',
                      'lineas': [{'item_id': polo, 'cantidad': '921', 'base': '100.00', 'almacen': 'PRINCIPAL'}]})
     assert (r.status_code, r.json()) == (409, {'codigo': 'NX082', 'mensaje': 'existencia insuficiente de POLO-ALM: hay 920, se pide 921'})
+    # D-167: la devolución vuelve a los lotes de donde salió, empezando por el último: 40 a OPR-2 (S/ 67.50) y 60 a OPR-1 (60/960 de S/ 3,780.00)
+    nc = lambda numero, cantidad: cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '07', 'cliente_id': cli, 'serie': 'FC01', 'numero': numero,
+                                               'fecha_emision': '2026-12-08', 'referencia_id': f['id'], 'motivo': '07',
+                                               'lineas': [{'item_id': polo, 'cantidad': cantidad, 'base': '1250.00'}]})
+    r = nc('1', '100')
+    assert r.status_code == 201, r.text
+    assert ejecutar(url_admin_bd, """SELECT l.codigo, k.tipo, k.cantidad_base::text, k.costo_total::text, o.codigo FROM movimiento_inventario k JOIN lote l ON l.id = k.lote_id
+                                     JOIN objeto_costo o ON o.id = k.objeto_costo_id WHERE k.documento_id = %s ORDER BY l.codigo""", (r.json()['id'],)) == [
+        ('OPR-1', 'ingreso', '60.000000', '236.25', 'OPR-1'), ('OPR-2', 'ingreso', '40.000000', '67.50', 'OPR-2')]
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, o.codigo FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                                     JOIN cuenta c ON c.id = l.cuenta_id JOIN objeto_costo o ON o.id = l.anexo_id WHERE a.documento_id = %s AND c.codigo IN ('692111', '211101')
+                                     ORDER BY c.codigo, o.codigo""", (r.json()['id'],)) == [
+        ('211101', '236.25', '0.00', 'OPR-1'), ('211101', '67.50', '0.00', 'OPR-2'), ('692111', '0.00', '236.25', 'OPR-1'), ('692111', '0.00', '67.50', 'OPR-2')]
+    r = nc('2', '901')
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'se devolvería más POLO-ALM del que salió con el comprobante (1000.000000)'})
