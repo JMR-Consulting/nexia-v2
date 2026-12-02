@@ -836,3 +836,9 @@
 - En curso: las cajas que Acabado empaca pasan a Comercial para armar el packing list (D-170).
 - Hecho D-170: Comercial recibe las cajas que Acabado empaca y las propone para el packing list, descontando lo ya embarcado (botón «Traer cajas empacadas en Manufactura»). Migración 0059 (DDL v0.67). Backend 1324 de 1324.
 
+## 2026-12-01 · Pruebas de las consultas de la plataforma
+
+- Hecho: pruebas de integración de documentos, trazabilidad, kárdex, balance de costos, conciliación, auditoría y tablero de inicio (14 pruebas, una por consulta).
+- Hallazgo (P-91, para Pablo): el costo de las OP abiertas está en el libro de costos pero no en la 23; la conciliación lo marca como diferencia del objeto.
+- Observación: el evento del inventario inicial queda pendiente para Contabilidad porque no tiene plantilla; la apertura se registra en Contabilidad.
+
