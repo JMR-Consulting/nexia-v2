@@ -5,8 +5,8 @@ propia de un lote de campo en un fundo propio o alquilado, con su campaña. El t
 es el código de trazabilidad. La calidad de recepción reparte los kilos netos por calibre y categoría, que es la base para pagar al
 productor (A.3: por kilo neto recibido, por calibre y categoría)."""
 from datetime import date
-from decimal import Decimal
-from typing import Literal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -194,6 +194,46 @@ class Calidad(Estricto):
         return self
 
 
+class Precio(Estricto):
+    calibre: str = Field(pattern=r'^[A-Za-z0-9+-]{1,10}$')
+    categoria: str = Field(pattern=r'^[A-Za-z0-9+-]{1,10}$')
+    precio: Decimal = Field(gt=0, max_digits=12, decimal_places=4)
+
+
+class ListaPrecios(Estricto):
+    desde: date
+    precios: list[Precio] = Field(min_length=1, max_length=300)
+
+    @model_validator(mode='after')
+    def sin_repetir(self):
+        for x in self.precios:
+            x.calibre, x.categoria = x.calibre.upper(), x.categoria.upper()
+        if len({(x.calibre, x.categoria) for x in self.precios}) < len(self.precios):
+            raise ValueError('cada calibre con su categoría va una sola vez')
+        return self
+
+
+class Liquidacion(Estricto):
+    fecha: date
+    productor_documento: str = Field(pattern=DOCUMENTO)
+    comprobante: Literal['01', '04']                                         # factura del acopiador o productor; liquidación de compra
+    serie: str = Field(pattern=r'^[A-Za-z0-9]{4}$')
+    numero: str = Field(pattern=r'^[0-9]{1,8}$')
+    afectacion: Literal['gravado', 'exonerado']
+    detraccion_codigo: str | None = Field(default=None, pattern=r'^[0-9]{3}$')
+    almacen: str | None = Field(default=None, min_length=1, max_length=20)
+    recepciones: list[Annotated[str, Field(pattern=UUID_RE)]] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        self.serie, self.numero = self.serie.upper(), self.numero.lstrip('0') or '0'
+        if len({x.lower() for x in self.recepciones}) < len(self.recepciones):
+            raise ValueError('cada recepción va una sola vez')
+        if self.comprobante == '01' and len(self.productor_documento) != 11:
+            raise ValueError('la factura la emite un acopiador o productor con RUC')
+        return self
+
+
 def _abrir(conn, fecha: str, permiso: str | None) -> None:
     if not eventos.habilitado(conn, 'agro', fecha):
         raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Agroexportación')
@@ -371,12 +411,14 @@ def ver_recepcion(recepcion_id: str = Path(pattern=UUID_RE), token: str = Depend
 @router.put('/recepciones/{recepcion_id}/calidad')
 def registrar_calidad(d: Calidad, recepcion_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Muestra, parámetros del producto (con su rango), defectos en % y reparto de los kilos netos por calibre y categoría; dictamen aceptado,
-    aceptado con descuento o rechazado. Se puede corregir mientras el lote no se liquide al productor (A.3)."""
+    aceptado con descuento o rechazado. Se puede corregir mientras el lote no se liquide al productor."""
     with transaccion(token) as conn:
         _abrir(conn, d.fecha.isoformat(), 'agro.calidad.registrar')
         r = _existe(repo.recepcion(conn, recepcion_id), 'recepción')
         if r['estado'] == 'anulada':
             raise ErrorNegocio(409, 'ESTADO', f"la recepción {r['registro']} está anulada")
+        if r['liquidacion']:
+            raise ErrorNegocio(409, 'ESTADO', f"la recepción {r['registro']} ya se liquidó al productor en {r['liquidacion']}")
         if d.fecha < date.fromisoformat(r['fecha']):
             raise ErrorNegocio(422, 'DATOS', f"la calidad no puede ser anterior a la recepción {r['registro']} ({r['fecha']})")
         if d.muestra > r['neto']:
@@ -393,3 +435,153 @@ def registrar_calidad(d: Calidad, recepcion_id: str = Path(pattern=UUID_RE), tok
         repo.guardar_calidad(conn, recepcion_id, {**d.model_dump(include={'muestra', 'dictamen', 'descuento', 'observacion'}), 'fecha': d.fecha.isoformat()},
                              [x.model_dump() for x in d.parametros], [x.model_dump() for x in d.defectos], [x.model_dump() for x in d.clases])
         return {**repo.recepcion(conn, recepcion_id), 'calidad': repo.calidad(conn, recepcion_id)}
+
+
+# ---- A.3: precios y liquidación al productor ----
+C2, C4 = Decimal('0.01'), Decimal('0.0001')
+
+
+def _r(x: Decimal, q: Decimal = C2) -> Decimal:
+    return x.quantize(q, rounding=ROUND_HALF_UP)
+
+
+@router.get('/productos/{item_id}/precios')
+def ver_precios(item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Listas de precios del producto por kilo neto, por calibre y categoría, de la más reciente a la más antigua."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), None)
+        _producto(conn, item_id)
+        return repo.precios(conn, item_id)
+
+
+@router.put('/productos/{item_id}/precios')
+def guardar_precios(d: ListaPrecios, item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Precio por kilo neto recibido (sin IGV), por calibre y categoría, vigente desde una fecha. Reemplaza la lista de esa misma fecha."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.desde.isoformat(), 'agro.liquidacion.registrar')
+        p = _producto(conn, item_id)
+        f = repo.ficha(conn, item_id)
+        cal, cat = {x['codigo'] for x in f['calibres']}, {x['codigo'] for x in f['categorias']}
+        faltan = sorted({f'calibre {x.calibre}' for x in d.precios if x.calibre not in cal} | {f'categoría {x.categoria}' for x in d.precios if x.categoria not in cat})
+        if faltan:
+            raise ErrorNegocio(422, 'DATOS', f"no están en la ficha de {p['codigo']}: {', '.join(faltan)}")
+        repo.guardar_precios(conn, item_id, d.desde.isoformat(), [x.model_dump() for x in d.precios])
+        return repo.precios(conn, item_id)
+
+
+def _valorizar(conn, d: Liquidacion, tercero: dict) -> tuple[list[dict], list[dict]]:
+    """Cada calibre y categoría de cada recepción: kilos de la calidad, precio de la lista a la fecha de la recepción, rebajado por el
+    descuento de la calidad. Devuelve las líneas y las recepciones."""
+    lineas, recepciones, sin_precio = [], [], []
+    for i in d.recepciones:
+        r = _existe(repo.recepcion(conn, i), 'recepción')
+        if r['origen'] != 'acopio' or r['productor_documento'] != d.productor_documento:
+            raise ErrorNegocio(422, 'DATOS', f"la recepción {r['registro']} no es del productor {tercero['nombre']}")
+        if r['estado'] == 'anulada':
+            raise ErrorNegocio(409, 'ESTADO', f"la recepción {r['registro']} está anulada")
+        if r['liquidacion']:
+            raise ErrorNegocio(409, 'ESTADO', f"la recepción {r['registro']} ya se liquidó en {r['liquidacion']}")
+        if r['estado'] in ('por_evaluar', 'rechazado'):
+            raise ErrorNegocio(409, 'ESTADO', f"la recepción {r['registro']} está {'por evaluar' if r['estado'] == 'por_evaluar' else 'rechazada'}: se liquida lo aceptado")
+        if date.fromisoformat(r['fecha']) > d.fecha:
+            raise ErrorNegocio(422, 'DATOS', f"la liquidación no puede ser anterior a la recepción {r['registro']} ({r['fecha']})")
+        q = repo.calidad(conn, i)
+        for k in q['clases']:
+            precio = repo.precio_vigente(conn, r['item_id'], k['calibre'], k['categoria'], r['fecha'])
+            if precio is None:
+                sin_precio.append(f"{r['producto']} {k['calibre']}/{k['categoria']}")
+                continue
+            neto = _r(precio * (1 - (q['descuento'] or Decimal('0')) / 100), C4)
+            lineas.append({'recepcion_id': i, 'recepcion': r['registro'], 'item_id': r['item_id'], 'producto': r['producto'], 'calibre': k['calibre'],
+                           'categoria': k['categoria'], 'kilos': k['kilos'], 'precio': precio, 'descuento': q['descuento'], 'importe': _r(k['kilos'] * neto)})
+        recepciones.append(r)
+    if sin_precio:
+        raise ErrorNegocio(422, 'DATOS', f"falta el precio a la fecha de la recepción de: {', '.join(sorted(set(sin_precio)))}")
+    return lineas, recepciones
+
+
+@router.post('/liquidaciones/vista-previa')
+def previsualizar(d: Liquidacion, token: str = Depends(token_actual)):
+    """Calcula la liquidación sin registrarla."""
+    return _liquidar(d, token, registrar=False)
+
+
+@router.post('/liquidaciones', status_code=201)
+def liquidar(d: Liquidacion, token: str = Depends(token_actual)):
+    """Liquidación al productor de una o más recepciones aceptadas: kilos netos por calibre y categoría al precio de la lista, rebajado por el
+    descuento de calidad. Con factura (del acopiador o productor con RUC) o con liquidación de compra, en la que la empresa retiene el IGV y
+    lo paga a SUNAT. La detracción, si corresponde, se calcula sobre el total. Pasa a la cartera por pagar, al kárdex y al asiento."""
+    return _liquidar(d, token, registrar=True)
+
+
+def _liquidar(d: Liquidacion, token: str, registrar: bool) -> dict:
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat(), 'agro.liquidacion.registrar')
+        t = _tercero(conn, d.productor_documento, 'productor')
+        if registrar and repo.comprobante_repetido(conn, t['id'], d.comprobante, d.serie, d.numero):
+            raise ErrorNegocio(409, 'DUPLICADO', f"el comprobante {d.serie}-{d.numero} del productor ya se liquidó")
+        lineas, _ = _valorizar(conn, d, t)
+        base = sum((x['importe'] for x in lineas), Decimal('0.00'))
+        tasa_igv = repo.tasa(conn, 'igv', 'general', d.fecha.isoformat())['tasa']
+        igv = _r(base * tasa_igv) if d.afectacion == 'gravado' else Decimal('0.00')
+        total = base + igv
+        retenido = igv if d.comprobante == '04' else Decimal('0.00')
+        detraccion = None
+        if d.detraccion_codigo:
+            tasa = repo.tasa(conn, 'detraccion', d.detraccion_codigo, d.fecha.isoformat())
+            if tasa is None:
+                raise ErrorNegocio(422, 'DATOS', f'el código de detracción {d.detraccion_codigo} no existe o no está vigente')
+            if tasa['monto_minimo'] is not None and total <= tasa['monto_minimo']:
+                raise ErrorNegocio(422, 'DATOS', f"la operación no supera S/ {tasa['monto_minimo']}: no corresponde detracción")
+            detraccion = _r(total * tasa['tasa'])
+        rubros = {i: repo.rubro(conn, i) for i in sorted({x['item_id'] for x in lineas})}
+        con_almacen = eventos.habilitado(conn, 'almacenes', d.fecha.isoformat())
+        al_kardex = con_almacen and any(r['afecta_almacen'] for r in rubros.values())
+        if d.almacen and not al_kardex:
+            raise ErrorNegocio(422, 'DATOS', 'la liquidación no lleva almacén: el producto no ingresa al kárdex o el módulo Almacenes no está activo')
+        if al_kardex and not d.almacen:
+            raise ErrorNegocio(422, 'DATOS', 'indique el almacén: el producto ingresa al kárdex')
+        resumen = {'productor_documento': d.productor_documento, 'productor': t['nombre'], 'comprobante': d.comprobante, 'numero': f'{d.serie}-{d.numero}',
+                   'afectacion': d.afectacion, 'base': base, 'igv': igv, 'total': total, 'igv_retenido': retenido, 'a_pagar': total - retenido,
+                   'detraccion_codigo': d.detraccion_codigo, 'detraccion': detraccion, 'almacen': d.almacen,
+                   'lineas': [{k: x[k] for k in ('recepcion', 'producto', 'calibre', 'categoria', 'kilos', 'precio', 'descuento', 'importe')} for x in lineas]}
+        if not registrar:
+            return resumen
+        doc = repo.crear_liquidacion(conn, {'fecha': d.fecha.isoformat(), 'tercero_id': t['id'], 'comprobante': d.comprobante, 'serie': d.serie, 'numero': d.numero,
+                                            'afectacion': d.afectacion, 'base': base, 'igv': igv, 'total': total, 'igv_retenido': retenido,
+                                            'detraccion_codigo': d.detraccion_codigo, 'detraccion': detraccion, 'almacen': d.almacen if al_kardex else None}, lineas)
+        s = lambda v: format(v, 'f')
+        por_item = {}
+        for x in lineas:
+            a = por_item.setdefault(x['item_id'], {'kilos': Decimal('0'), 'base': Decimal('0.00')})
+            a['kilos'] += x['kilos']
+            a['base'] += x['importe']
+        datos = {'lineas': [{'rubro_id': rubros[i]['rubro_id'], 'base': s(a['base']), **({'base_bien': s(a['base'])} if rubros[i]['afecta_almacen'] and al_kardex else {})}
+                            for i, a in por_item.items()],
+                 'igv': s(igv), 'total': s(total), 'igv_retenido': s(retenido), 'neto': s(total - retenido),
+                 'glosa': f"{'Factura' if d.comprobante == '01' else 'Liquidación de compra'} {d.serie}-{d.numero} · {t['nombre']}"[:200],
+                 'cartera': {'lado': 'pagar', 'tercero_id': t['id'], 'comprobante': f'{d.serie}-{d.numero}', 'fecha': d.fecha.isoformat(), 'vencimiento': None,
+                             'moneda': 'PEN', 'total': s(total - retenido), 'signo': 1, 'detraccion': s(detraccion) if detraccion else None}}
+        if al_kardex:
+            datos['kardex'] = [{'linea': n, 'tipo': 'ingreso', 'item_id': i, 'almacen': d.almacen, 'cantidad': s(a['kilos']), 'costo': s(a['base'])}
+                               for n, (i, a) in enumerate(por_item.items(), 1) if rubros[i]['afecta_almacen']]
+        _, r = eventos.publicar(conn, 'agro.liquidacion' if d.comprobante == '01' else 'agro.liquidacion_compra', doc, datos, d.fecha.isoformat())
+        if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
+            raise ErrorNegocio(409, 'SIN_ASIENTO', 'la liquidación no genera asiento con la plantilla vigente')
+        return {**repo.liquidacion(conn, doc), 'asiento_id': r.get('contabilidad', {}).get('asiento_id')}
+
+
+@router.get('/liquidaciones')
+def listar_liquidaciones(desde: date, hasta: date, token: str = Depends(token_actual)):
+    if hasta < desde or (hasta - desde).days > 366:
+        raise ErrorNegocio(422, 'DATOS', 'el periodo va de una fecha a otra igual o posterior, de hasta un año')
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), None)
+        return repo.liquidaciones(conn, desde.isoformat(), hasta.isoformat())
+
+
+@router.get('/liquidaciones/{liquidacion_id}')
+def ver_liquidacion(liquidacion_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), None)
+        return _existe(repo.liquidacion(conn, liquidacion_id), 'liquidación')

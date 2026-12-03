@@ -66,3 +66,35 @@ def recepcion(cliente_http, t: str, m: dict, **cambios) -> dict:
     r = cliente_http.post('/api/agro/recepciones', json={**ACOPIO, 'item_id': m['paprika'], **cambios}, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def cuentas_rubro(url: str, e: dict, afecta_almacen: bool = False) -> None:
+    """Cuentas de referencia del rubro AGRO: compra 602101, existencia 241101 y variación 612101 (D-180)."""
+    ejecutar(url, "UPDATE rubro SET afecta_almacen = %s WHERE empresa_id = %s AND codigo = 'AGRO' RETURNING 1", (afecta_almacen, e['id']))
+    ejecutar(url, """INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion)
+                     SELECT empresa_id, id, '602101', '241101', '612101' FROM rubro WHERE empresa_id = %s AND codigo = 'AGRO' RETURNING 1""", (e['id'],))
+
+
+PRECIOS = {'desde': '2026-11-01', 'precios': [{'calibre': 'G', 'categoria': 'EXTRA', 'precio': '12.5000'}, {'calibre': 'M', 'categoria': 'PRIMERA', 'precio': '10.0000'},
+                                              {'calibre': 'C', 'categoria': 'SEGUNDA', 'precio': '6.0000'}]}
+CALIDAD = {'fecha': '2026-12-02', 'muestra': '5', 'dictamen': 'aceptado',
+           'clases': [{'calibre': 'G', 'categoria': 'EXTRA', 'porcentaje': '60'}, {'calibre': 'M', 'categoria': 'PRIMERA', 'porcentaje': '30'},
+                      {'calibre': 'C', 'categoria': 'SEGUNDA', 'porcentaje': '10'}]}
+
+
+def aceptada(cliente_http, t: str, m: dict, calidad: dict | None = None, **cambios) -> dict:
+    """Recepción de 2,000 kg netos de páprika con su calidad aceptada: 1,200 kg G/EXTRA, 600 kg M/PRIMERA y 200 kg C/SEGUNDA."""
+    rec = recepcion(cliente_http, t, m, **cambios)
+    r = cliente_http.put(f"/api/agro/recepciones/{rec['id']}/calidad", json=calidad or CALIDAD, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def preparar_liquidacion(url: str, cliente_http, e: dict, t: str) -> dict:
+    """preparar + ficha, defectos, precios desde 2026-11-01 y cuentas del rubro; el productor 41234567 y el acopiador con RUC 20512345671."""
+    m = preparar(url, e)
+    ficha(cliente_http, t, m)
+    r = cliente_http.put(f"/api/agro/productos/{m['paprika']}/precios", json=PRECIOS, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+    cuentas_rubro(url, e)
+    return m

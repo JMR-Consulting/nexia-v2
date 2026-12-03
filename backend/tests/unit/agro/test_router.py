@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.agro.router import Calidad, Ficha, Fundo, Recepcion
+from app.agro.router import Calidad, Ficha, Fundo, Liquidacion, ListaPrecios, Recepcion
 
 ITEM = '5f1c9b2e-6a77-4f0e-9d2b-1f8f3d6c2a10'
 ACOPIO = {'fecha': '2026-12-02', 'origen': 'acopio', 'productor_documento': '41234567', 'guia': 'eg01-1', 'item_id': ITEM, 'envase': 'Sacos', 'envases': 1,
@@ -50,3 +50,19 @@ def test_calidad_reparto_al_100_y_dictamen_coherente():
     for cambio, mensaje in casos:
         with pytest.raises(ValidationError, match=mensaje):
             Calidad(**{**base, **cambio})
+
+
+def test_liquidacion_normaliza_serie_y_numero_y_exige_ruc_en_la_factura():
+    base = {'fecha': '2026-12-03', 'productor_documento': '41234567', 'comprobante': '04', 'serie': 'e001', 'numero': '00031', 'afectacion': 'gravado', 'recepciones': [ITEM]}
+    x = Liquidacion(**base)
+    assert (x.serie, x.numero) == ('E001', '31')
+    with pytest.raises(ValidationError, match='la factura la emite un acopiador o productor con RUC'):
+        Liquidacion(**{**base, 'comprobante': '01'})
+    with pytest.raises(ValidationError, match='cada recepción va una sola vez'):
+        Liquidacion(**{**base, 'recepciones': [ITEM, ITEM.upper()]})
+
+
+def test_lista_de_precios_sin_repetir_calibre_y_categoria():
+    assert ListaPrecios(desde='2026-11-01', precios=[{'calibre': 'g', 'categoria': 'e', 'precio': '1'}]).precios[0].calibre == 'G'
+    with pytest.raises(ValidationError, match='cada calibre con su categoría va una sola vez'):
+        ListaPrecios(desde='2026-11-01', precios=[{'calibre': 'g', 'categoria': 'e', 'precio': '1'}, {'calibre': 'G', 'categoria': 'E', 'precio': '2'}])

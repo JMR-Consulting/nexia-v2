@@ -64,6 +64,18 @@ def test_codigos_fuera_de_la_ficha_muestra_mayor_y_fecha_anterior_422(cliente, u
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM agr_calidad WHERE recepcion_id = %s', (rec['id'],)) == [(0,)]
 
 
+def test_recepcion_ya_liquidada_no_cambia_su_calidad_409(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    m = agro.preparar_liquidacion(url_admin_bd, cliente, e, t)
+    rec = agro.aceptada(cliente, t, m)
+    cliente.post('/api/agro/liquidaciones', json={'fecha': '2026-12-03', 'productor_documento': '41234567', 'comprobante': '04', 'serie': 'E001', 'numero': '7',
+                 'afectacion': 'exonerado', 'recepciones': [rec['id']]}, headers=cabecera(t))
+    r = cliente.put(f"/api/agro/recepciones/{rec['id']}/calidad", json=CALIDAD, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la recepción TBR-1 ya se liquidó al productor en LQA-1'})
+    assert ejecutar(url_admin_bd, 'SELECT dictamen FROM agr_calidad WHERE recepcion_id = %s', (rec['id'],)) == [('aceptado',)]
+
+
 def test_recepcion_anulada_409_inexistente_404(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = agro.preparar(url_admin_bd, e)

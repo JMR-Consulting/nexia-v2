@@ -20,7 +20,7 @@ import { OrdenesCorte } from './corte.jsx'
 import { ControlProduccion, CostoMinuto, MinutosColaborador, PedidosPorProducir, ProductosEnProceso, TableroManufactura } from './produccion.jsx'
 import { CalidadProduccion } from './calidad_produccion.jsx'
 import { DefectosTextil, IngresoHilo, Partidas, TableroTextil, ToleranciasMerma } from './textil.jsx'
-import { FichaProducto, Fundos, RecepcionBalanza } from './agro.jsx'
+import { FichaProducto, Fundos, LiquidacionesProductor, RecepcionBalanza } from './agro.jsx'
 import { Licencias } from './licencias.jsx'
 import './estilos.css'
 
@@ -33,7 +33,7 @@ const MENU = [
   { grupo: 'Manufactura · Corte', icono: 'taller', modulo: 'corte', items: [['ordenes-corte', 'Órdenes de corte']] },
   { grupo: 'Manufactura · Calidad', icono: 'taller', modulo: 'calidad', items: [['calidad-produccion', 'Inspecciones y defectos']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
-  { grupo: 'Agroexportación', icono: 'agro', modulo: 'agro', items: [['recepcion-balanza', 'Recepción en balanza'], ['fundos', 'Fundos, lotes y campañas'], ['ficha-producto', 'Ficha del producto y defectos']] },
+  { grupo: 'Agroexportación', icono: 'agro', modulo: 'agro', items: [['recepcion-balanza', 'Recepción en balanza'], ['liquidacion-productor', 'Liquidación al productor'], ['fundos', 'Fundos, lotes y campañas'], ['ficha-producto', 'Ficha, precios y defectos']] },
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
@@ -154,6 +154,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'tablero-textil': return <TableroTextil />
     case 'licencias': return <Licencias />
     case 'recepcion-balanza': return <RecepcionBalanza />
+    case 'liquidacion-productor': return <LiquidacionesProductor />
     case 'fundos': return <Fundos />
     case 'ficha-producto': return <FichaProducto />
     case 'ordenes-produccion': return <OrdenesProduccion />

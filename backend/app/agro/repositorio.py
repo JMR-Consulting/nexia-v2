@@ -154,7 +154,9 @@ RECEPCION = """SELECT r.documento_id::text AS id, d.serie || '-' || d.numero AS 
                       t.numero_documento AS productor_documento, t.nombre AS productor, f.codigo AS fundo, f.tenencia,
                       l.codigo AS lote_campo, c.codigo AS campana, i.id::text AS item_id, i.codigo AS producto, i.descripcion, r.variedad, r.guia, r.placa,
                       r.envase, r.envases, r.peso_bruto, r.tara, r.peso_bruto - r.tara AS neto,
-                      CASE WHEN d.estado = 'anulado' THEN 'anulada' WHEN q.recepcion_id IS NULL THEN 'por_evaluar' ELSE q.dictamen END AS estado
+                      CASE WHEN d.estado = 'anulado' THEN 'anulada' WHEN q.recepcion_id IS NULL THEN 'por_evaluar' ELSE q.dictamen END AS estado,
+                      (SELECT ld.serie || '-' || ld.numero FROM agr_liquidacion_linea ll JOIN documento ld ON ld.empresa_id = ll.empresa_id AND ld.id = ll.liquidacion_id
+                        WHERE ll.empresa_id = r.empresa_id AND ll.recepcion_id = r.documento_id LIMIT 1) AS liquidacion
                FROM agr_recepcion r JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.documento_id
                JOIN item i ON i.empresa_id = r.empresa_id AND i.id = r.item_id
                LEFT JOIN tercero t ON t.empresa_id = r.empresa_id AND t.id = r.tercero_id
@@ -210,3 +212,76 @@ def guardar_calidad(conn: Connection, recepcion_id: str, d: dict, parametros: li
     for x in clases:
         valor(conn, """INSERT INTO agr_calidad_clase (empresa_id, recepcion_id, calibre, categoria, porcentaje)
                        VALUES (app_empresa_id(), CAST(:r AS uuid), :calibre, :categoria, :porcentaje) RETURNING 1""", r=recepcion_id, **x)
+
+
+# ---- A.3: precios y liquidación al productor ----
+def precios(conn: Connection, item_id: str) -> list[dict]:
+    return filas(conn, """SELECT desde::text AS desde, calibre, categoria, precio FROM agr_precio WHERE item_id = CAST(:i AS uuid)
+                          ORDER BY desde DESC, calibre, categoria""", i=item_id)
+
+
+def guardar_precios(conn: Connection, item_id: str, desde: str, lista: list[dict]) -> None:
+    valor(conn, 'DELETE FROM agr_precio WHERE item_id = CAST(:i AS uuid) AND desde = CAST(:d AS date) RETURNING 1', i=item_id, d=desde)
+    for x in lista:
+        valor(conn, """INSERT INTO agr_precio (empresa_id, item_id, calibre, categoria, desde, precio)
+                       VALUES (app_empresa_id(), CAST(:i AS uuid), :calibre, :categoria, CAST(:d AS date), :precio) RETURNING 1""", i=item_id, d=desde, **x)
+
+
+def precio_vigente(conn: Connection, item_id: str, calibre: str, categoria: str, fecha: str):
+    return valor(conn, """SELECT precio FROM agr_precio WHERE item_id = CAST(:i AS uuid) AND calibre = :c AND categoria = :k AND desde <= CAST(:f AS date)
+                          ORDER BY desde DESC LIMIT 1""", i=item_id, c=calibre, k=categoria, f=fecha)
+
+
+def rubro(conn: Connection, item_id: str) -> dict:
+    return fila(conn, """SELECT r.id::text AS rubro_id, r.afecta_almacen FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                         WHERE i.id = CAST(:i AS uuid)""", i=item_id)
+
+
+def comprobante_repetido(conn: Connection, tercero_id: str, comprobante: str, serie: str, numero: str) -> bool:
+    return valor(conn, """SELECT 1 FROM agr_liquidacion WHERE tercero_id = CAST(:t AS uuid) AND comprobante = :c AND serie = :s AND numero = :n""",
+                 t=tercero_id, c=comprobante, s=serie, n=numero) is not None
+
+
+def tasa(conn: Connection, concepto: str, codigo: str, fecha: str) -> dict | None:
+    return fila(conn, 'SELECT tasa, monto_minimo FROM tasa_tributaria WHERE concepto = :c AND codigo = :k AND vigencia @> CAST(:f AS date)', c=concepto, k=codigo, f=fecha)
+
+
+def crear_liquidacion(conn: Connection, d: dict, lineas: list[dict]) -> str:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tercero_id)
+                         SELECT app_empresa_id(), t.id, CAST(:f AS date), e.moneda_funcional, CAST(:t AS uuid)
+                         FROM tipo_documento t JOIN empresa e ON e.id = t.empresa_id WHERE t.codigo = 'LQA' RETURNING id::text""", f=d['fecha'], t=d['tercero_id'])
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'LQA')", d=doc)
+    valor(conn, """INSERT INTO agr_liquidacion (empresa_id, documento_id, fecha, tercero_id, comprobante, serie, numero, afectacion, base, igv, total, igv_retenido,
+                                                detraccion_codigo, detraccion, almacen)
+                   VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:fecha AS date), CAST(:tercero_id AS uuid), :comprobante, :serie, :numero, :afectacion, :base,
+                           :igv, :total, :igv_retenido, :detraccion_codigo, :detraccion, :almacen) RETURNING 1""", doc=doc, **d)
+    for x in lineas:
+        valor(conn, """INSERT INTO agr_liquidacion_linea (empresa_id, recepcion_id, calibre, categoria, liquidacion_id, kilos, precio, descuento, importe)
+                       VALUES (app_empresa_id(), CAST(:recepcion_id AS uuid), :calibre, :categoria, CAST(:doc AS uuid), :kilos, :precio, :descuento, :importe)
+                       RETURNING 1""", doc=doc, **{k: x[k] for k in ('recepcion_id', 'calibre', 'categoria', 'kilos', 'precio', 'descuento', 'importe')})
+    return doc
+
+
+LIQUIDACION = """SELECT l.documento_id::text AS id, d.serie || '-' || d.numero AS registro, l.fecha::text AS fecha, t.numero_documento AS productor_documento,
+                        t.nombre AS productor, l.comprobante, l.serie || '-' || l.numero AS numero, l.afectacion, l.base, l.igv, l.total, l.igv_retenido,
+                        l.total - l.igv_retenido AS a_pagar, l.detraccion_codigo, l.detraccion, l.almacen,
+                        CASE WHEN d.estado = 'anulado' THEN 'anulada' ELSE 'registrada' END AS estado
+                 FROM agr_liquidacion l JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.documento_id
+                 JOIN tercero t ON t.empresa_id = l.empresa_id AND t.id = l.tercero_id"""
+
+
+def liquidacion(conn: Connection, i: str) -> dict | None:
+    x = fila(conn, LIQUIDACION + ' WHERE l.documento_id = CAST(:i AS uuid)', i=i)
+    if x:
+        x['lineas'] = filas(conn, """SELECT d.serie || '-' || d.numero AS recepcion, i.codigo AS producto, ll.calibre, ll.categoria, ll.kilos, ll.precio, ll.descuento,
+                                            ll.importe
+                                     FROM agr_liquidacion_linea ll JOIN agr_recepcion r ON r.empresa_id = ll.empresa_id AND r.documento_id = ll.recepcion_id
+                                     JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.documento_id JOIN item i ON i.empresa_id = r.empresa_id AND i.id = r.item_id
+                                     LEFT JOIN agr_clasificacion a ON a.empresa_id = r.empresa_id AND a.item_id = r.item_id AND a.tipo = 'calibre' AND a.codigo = ll.calibre
+                                     LEFT JOIN agr_clasificacion b ON b.empresa_id = r.empresa_id AND b.item_id = r.item_id AND b.tipo = 'categoria' AND b.codigo = ll.categoria
+                                     WHERE ll.liquidacion_id = CAST(:i AS uuid) ORDER BY d.numero, a.orden, b.orden""", i=i)
+    return x
+
+
+def liquidaciones(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    return filas(conn, LIQUIDACION + ' WHERE l.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) ORDER BY l.fecha, d.numero', d=desde, h=hasta)

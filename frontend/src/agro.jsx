@@ -1,7 +1,7 @@
 // NEXIA Agroexportación A.1 y A.2 (D-178): fundos, lotes de campo y campañas; ficha del producto (calibres, categorías y parámetros) y defectos;
 // ticket de recepción en balanza y calidad de recepción con el reparto de los kilos netos por calibre y categoría.
 import { useState } from 'react'
-import { api, hoyLocal } from './api.js'
+import { api, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const kg = (v) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`)
@@ -126,6 +126,98 @@ export function FichaProducto() {
       </div>}
       <h3>Defectos</h3>
       <Tabla filas={defectos.datos} columnas={[{ campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Defecto' }]} />
+      {item && <Precios item={item} />}
+    </>
+  )
+}
+
+function Precios({ item }) {
+  const lista = useDatos(`/agro/productos/${item}/precios`, null, [item])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const guardar = async () => {
+    setErr(null)
+    const precios = f.texto.split('\n').map((l) => l.split(';').map((c) => c.trim())).filter((x) => x[0]).map(([calibre, categoria, precio]) => ({ calibre, categoria, precio }))
+    try { await api(`/agro/productos/${item}/precios`, { metodo: 'PUT', cuerpo: { desde: f.desde, precios } }); setF(null); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <h3>Precios al productor (por kilo neto, sin IGV)</h3>
+      <Error error={err || lista.error} />
+      {!f && <button onClick={() => setF({ desde: hoyLocal(), texto: '' })}>Nueva lista de precios</button>}
+      {f && <div className="tarjeta">
+        <p>Una línea por calibre y categoría: calibre;categoría;precio. El descuento por calidad rebaja este precio al liquidar.</p>
+        <div className="fila"><label>Vigente desde<input type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} /></label>
+          <label style={{ flex: 3 }}>Precios<textarea rows={6} value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} /></label></div>
+        <button onClick={guardar}>Guardar lista</button><button className="secundario" onClick={() => setF(null)}>Cancelar</button>
+      </div>}
+      <Tabla filas={lista.datos} columnas={[{ campo: 'desde', titulo: 'Desde' }, { campo: 'calibre', titulo: 'Calibre' }, { campo: 'categoria', titulo: 'Categoría' },
+        { campo: 'precio', titulo: 'S/ por kg', num: true }]} />
+    </>
+  )
+}
+
+const COMPROBANTE = { '01': 'Factura', '04': 'Liquidación de compra' }
+
+export function LiquidacionesProductor() {
+  const [periodo, setPeriodo] = useState({ desde: `${hoyLocal().slice(0, 7)}-01`, hasta: hoyLocal() })
+  const lista = useDatos('/agro/liquidaciones', periodo, [periodo.desde, periodo.hasta])
+  const vacio = { fecha: hoyLocal(), productor_documento: '', comprobante: '01', serie: '', numero: '', afectacion: 'gravado', detraccion_codigo: '', almacen: '' }
+  const [f, setF] = useState(vacio)
+  const [desde, setDesde] = useState(`${hoyLocal().slice(0, 4)}-01-01`)
+  const recepciones = useDatos(f.productor_documento.length >= 8 ? '/agro/recepciones' : null, { desde, hasta: hoyLocal() }, [f.productor_documento, desde])
+  const [marcadas, setMarcadas] = useState({})
+  const [previa, setPrevia] = useState(null)
+  const [err, setErr] = useState(null)
+  const campo = (k) => ({ value: f[k], onChange: (e) => { setF({ ...f, [k]: e.target.value }); setPrevia(null) } })
+  const pendientes = (recepciones.datos || []).filter((x) => x.productor_documento === f.productor_documento && !x.liquidacion && ['aceptado', 'aceptado_descuento'].includes(x.estado))
+  const cuerpo = () => ({ ...f, detraccion_codigo: nulo(f.detraccion_codigo), almacen: nulo(f.almacen), recepciones: Object.keys(marcadas).filter((k) => marcadas[k]) })
+  const calcular = async () => { setErr(null); try { setPrevia(await api('/agro/liquidaciones/vista-previa', { metodo: 'POST', cuerpo: cuerpo() })) } catch (ex) { setErr(ex) } }
+  const registrar = async () => {
+    setErr(null)
+    try { await api('/agro/liquidaciones', { metodo: 'POST', cuerpo: cuerpo() }); setPrevia(null); setMarcadas({}); setF({ ...vacio, fecha: f.fecha }); lista.cargar(); recepciones.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Liquidación al productor" descripcion="Se paga por kilo neto recibido, por calibre y categoría, al precio de la lista vigente a la fecha de la recepción, rebajado por el descuento de calidad. Con factura del acopiador o con liquidación de compra (la empresa retiene el IGV y lo paga a SUNAT). La detracción se calcula sobre el total. Pasa a Por pagar y al asiento." />
+      <Error error={err || lista.error} />
+      <div className="tarjeta">
+        <h3>Nueva liquidación</h3>
+        <div className="fila">
+          <label>Fecha<input type="date" {...campo('fecha')} /></label>
+          <label>DNI o RUC del productor<input maxLength="11" {...campo('productor_documento')} /></label>
+          <label>Comprobante<select {...campo('comprobante')}>{Object.entries(COMPROBANTE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label style={{ maxWidth: 100 }}>Serie<input maxLength="4" {...campo('serie')} /></label>
+          <label style={{ maxWidth: 130 }}>Número<input maxLength="8" {...campo('numero')} /></label>
+          <label>IGV<select {...campo('afectacion')}><option value="gravado">Gravado</option><option value="exonerado">Exonerado</option></select></label>
+          <label style={{ maxWidth: 140 }}>Detracción<input maxLength="3" placeholder="032" {...campo('detraccion_codigo')} /></label>
+          <label style={{ maxWidth: 160 }}>Almacén<input maxLength="20" {...campo('almacen')} /></label>
+        </div>
+        <div className="fila"><label>Recepciones desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label></div>
+        <Tabla filas={pendientes} columnas={[{ campo: 'sel', titulo: '', ver: (x) => <input type="checkbox" checked={!!marcadas[x.id]} onChange={(e) => { setMarcadas({ ...marcadas, [x.id]: e.target.checked }); setPrevia(null) }} /> },
+          { campo: 'registro', titulo: 'Ticket' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'producto', titulo: 'Producto' }, { campo: 'guia', titulo: 'Guía' },
+          { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => kg(x.neto) }, { campo: 'estado', titulo: 'Calidad', ver: (x) => ESTADO[x.estado] }]} />
+        <button disabled={!Object.values(marcadas).some(Boolean) || !f.serie || !f.numero} onClick={calcular}>Calcular</button>
+        {previa && <>
+          <Tabla filas={previa.lineas.map((x, i) => ({ ...x, id: i }))} columnas={[{ campo: 'recepcion', titulo: 'Ticket' }, { campo: 'calibre', titulo: 'Calibre' }, { campo: 'categoria', titulo: 'Categoría' },
+            { campo: 'kilos', titulo: 'Kilos', num: true, ver: (x) => kg(x.kilos) }, { campo: 'precio', titulo: 'Precio', num: true }, { campo: 'descuento', titulo: 'Desc. %', num: true },
+            { campo: 'importe', titulo: 'Importe', num: true, ver: (x) => soles(x.importe) }]} />
+          <div className="grilla">
+            <Indicador valor={`S/ ${soles(previa.base)}`} rotulo="Valor" /><Indicador valor={`S/ ${soles(previa.igv)}`} rotulo={previa.comprobante === '04' ? 'IGV retenido (401113)' : 'IGV'} />
+            <Indicador valor={`S/ ${soles(previa.total)}`} rotulo="Total" /><Indicador valor={`S/ ${soles(previa.a_pagar)}`} rotulo="A pagar al productor" />
+            {previa.detraccion && <Indicador valor={`S/ ${soles(previa.detraccion)}`} rotulo={`Detracción ${previa.detraccion_codigo}`} />}
+          </div>
+          <button onClick={registrar}>Registrar liquidación</button>
+        </>}
+      </div>
+      <div className="fila">
+        <label>Desde<input type="date" value={periodo.desde} onChange={(e) => setPeriodo({ ...periodo, desde: e.target.value })} /></label>
+        <label>Hasta<input type="date" value={periodo.hasta} onChange={(e) => setPeriodo({ ...periodo, hasta: e.target.value })} /></label>
+      </div>
+      <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Liquidación', ver: (x) => <b>{x.registro}</b> }, { campo: 'fecha', titulo: 'Fecha' },
+        { campo: 'productor', titulo: 'Productor' }, { campo: 'numero', titulo: 'Comprobante', ver: (x) => `${COMPROBANTE[x.comprobante]} ${x.numero}` },
+        { campo: 'total', titulo: 'Total', num: true, ver: (x) => soles(x.total) }, { campo: 'a_pagar', titulo: 'A pagar', num: true, ver: (x) => soles(x.a_pagar) },
+        { campo: 'detraccion', titulo: 'Detracción', num: true, ver: (x) => (x.detraccion ? soles(x.detraccion) : '') }]} />
     </>
   )
 }

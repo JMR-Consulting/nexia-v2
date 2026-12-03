@@ -15,7 +15,8 @@ def test_ticket_de_acopio_del_productor_con_su_guia(cliente, url_admin_bd):
     assert (r.status_code, x) == (201, {'id': x['id'], 'registro': 'TBR-1', 'fecha': '2026-12-02', 'origen': 'acopio', 'productor_documento': '41234567',
                                         'productor': 'Productor Uno', 'fundo': None, 'tenencia': None, 'lote_campo': None, 'campana': None, 'item_id': m['paprika'],
                                         'producto': 'PAP-SEC', 'descripcion': 'Páprika seca entera', 'variedad': 'Papri King', 'guia': 'EG01-125', 'placa': 'ABC123',
-                                        'envase': 'Sacos', 'envases': 40, 'peso_bruto': '2050.000', 'tara': '50.000', 'neto': '2000.000', 'estado': 'por_evaluar'})
+                                        'envase': 'Sacos', 'envases': 40, 'peso_bruto': '2050.000', 'tara': '50.000', 'neto': '2000.000', 'estado': 'por_evaluar',
+                                        'liquidacion': None})
     assert ejecutar(url_admin_bd, """SELECT d.estado, d.tercero_id::text FROM agr_recepcion r JOIN documento d ON d.id = r.documento_id
                                      WHERE r.documento_id = %s""", (x['id'],)) == [('confirmado', m['productor'])]
 

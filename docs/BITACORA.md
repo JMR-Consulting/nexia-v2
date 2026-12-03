@@ -911,3 +911,9 @@
 - Sigue: A.3 liquidación al productor (factura o liquidación de compra con detracción, pago en cuenta o efectivo, ingreso al kárdex).
 - Módulos contratados (D-179): el supervisor activa o suspende módulos desde Configuración; así se habilita Agroexportación en la empresa de prueba de la PC.
 - Pablo para A.3: el descuento por calidad va al precio; detracción según los Apéndices del SPOT de SUNAT (032 páprika 10 %, 035 exonerados 1.5 %, 011 renuncia 10 %); cuentas de referencia. Consultados: monto mínimo de S/ 700 en bienes, tratamiento del IGV y de la renta en la liquidación de compra y base de la detracción.
+
+## 2026-12-03 · Agroexportación A.3: liquidación al productor (D-180)
+
+- Pablo: IGV de la liquidación de compra a la 401113 (la empresa se autodetrae); sin retención de renta; detracción sobre el total.
+- Hecho: migración 0066 (DDL v0.74), detracción de bienes 011, 032 y 035, lista de precios, liquidación con vista previa, cartera, kárdex y asiento; pantalla Liquidación al productor.
+- Sigue: A.4 proceso (packing) con costo por proceso.
