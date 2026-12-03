@@ -130,7 +130,7 @@ const mods = M.filter((m) => m.piso === 'modulo');
 const n = (e) => M.filter((m) => m.e === e).length;
 document.getElementById('cifras').innerHTML = [
   [`${n('op')} de ${M.length}`, 'componentes operativos'], [String(M.reduce((a, m) => a + m.ep, 0)), 'endpoints'],
-  ['1364', 'pruebas del backend en verde'], ['62', 'migraciones de base de datos']
+  ['1372', 'pruebas del backend en verde'], ['62', 'migraciones de base de datos']
 ].map(([v, r]) => `<div class="cifra"><b>${v}</b><span>${r}</span></div>`).join('');
 const bloque = (m) => `<button class="b ${m.e}" data-id="${m.id}" aria-label="${esc(m.n)}: ${EST[m.e]}"><strong>${esc(m.n)}</strong><em>${EST[m.e]}${m.ep ? ` · ${m.ep} endpoints` : ''}</em></button>`;
 document.getElementById('edificio').innerHTML =

@@ -239,6 +239,8 @@ export function PlanillaMes() {
     <>
       <Encabezado titulo="Planilla del mes" descripcion="Registre las novedades del mes (faltas, tardanzas, horas extra, otros ingresos y adelantos), revise el cálculo y ciérrela: queda el asiento de remuneraciones, aportes, retenciones y provisiones, y las boletas de pago.">
         {cerrada && <button className="secundario" onClick={() => descargar(`/planillas/planillas/${cerrada.id}/boletas`)}>Boletas en PDF</button>}
+        {cerrada && ['rem', 'jor', 'snl'].map((a) => <button key={a} className="secundario" title="Archivo de importación del PDT PLAME (0601)"
+          onClick={() => descargar(`/planillas/plame/${cerrada.periodo}/${a}`)}>PLAME .{a}</button>)}
         {!cerrada && d && !edit && <button className="secundario" onClick={abrir}>Novedades del mes</button>}
         {!cerrada && d && !edit && <button onClick={cerrar}>Cerrar la planilla</button>}
       </Encabezado>

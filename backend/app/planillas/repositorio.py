@@ -460,3 +460,12 @@ def quinta_construccion(conn: Connection, trabajador_id: str, hasta: str) -> dic
     mensual = acumulado_anual(conn, anio, mes).get(trabajador_id, {'afecta': 0, 'renta5': 0})
     return {'mes': int(hasta[5:7]), 'anterior': cc['anterior'] + mensual['afecta'], 'retenido': cc['retenido'] + mensual['renta5'],
             'en_el_mes': cc['en_el_mes'], 'retenido_mes': cc['retenido_mes']}
+
+
+# ---- D-174: PLAME ----
+def beneficio_lineas(conn: Connection, tipo: str, periodo: str) -> list[dict]:
+    """Gratificación o CTS pagadas en el mes, por trabajador."""
+    return filas(conn, """SELECT t.tipo_documento, t.numero_documento, t.nombre, l.importe, l.bonificacion
+                          FROM pla_beneficio b JOIN pla_beneficio_linea l ON l.empresa_id = b.empresa_id AND l.documento_id = b.documento_id
+                          JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
+                          WHERE b.tipo = :t AND b.periodo = :p ORDER BY t.numero_documento""", t=tipo, p=periodo)

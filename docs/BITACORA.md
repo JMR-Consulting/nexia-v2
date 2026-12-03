@@ -878,3 +878,10 @@
 - Recibidos de Pablo: Anexo 3 (29 estructuras), ejemplos, Anexo 1 y Tabla 22 de conceptos; guardados en docs/fase-5/referencias_sunat_plame.
 - Para la planilla mensual: .rem (E18: tipo y número de documento, código de concepto de la Tabla 22, devengado y pagado), .jor (E14: horas y minutos ordinarios y en sobretiempo) y .snl (E15: tipo de suspensión de la Tabla 21 y días). Para el T-Registro: .ide (E4), .tra (E5) y .per (E11). Nombre: 0601AAAAMMRUC.ext y RP_RUC.ext; campos separados por «|».
 - Hoy NEX.IA no genera ninguno de estos archivos. Falta el Anexo 2 (tablas paramétricas) para los códigos de tipo de trabajador, régimen pensionario, suspensión y contrato.
+
+## 2026-12-03 · PLAME: archivos .rem, .jor y .snl (D-174)
+
+- Pablo entregó el Anexo 2 (Tablas Paramétricas al 30/11/2026); con él quedan completas las referencias de SUNAT.
+- Hecho: los tres archivos de la PLAME desde la planilla mensual cerrada, más la gratificación, su bonificación y la CTS del mes. Comprobado con dos trabajadores (falta, tardanza, vacaciones, horas extra al 25 % y 35 %, AFP y adelanto) y con la gratificación de diciembre.
+- Backend 1372 de 1372.
+- Sigue: T-Registro (falta guardar nacimiento, sexo, dirección, celular y correo del trabajador), construcción civil y subsidios.
