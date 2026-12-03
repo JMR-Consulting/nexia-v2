@@ -901,3 +901,5 @@
 - Hecho: migración 0064 (DDL v0.72), control del saldo en el pago, sobregiro en la cuenta, aviso antes de pagar y alerta después. Backend 1394 de 1394.
 - Sigue: control de la cartera de Tesorería contra las cuentas 42 y 12 (hallazgo 3 de la Prueba 2).
 - Pablo pidió incluir a los agroexportadores, no solo el régimen agrario de Planillas. Se anota como P-91 con lo que falta para diseñar el módulo; no se programa hasta tener la empresa de referencia.
+- Agroexportación: Pablo definió fruta fresca, pago al productor en cuenta o efectivo y costeo por lote de campo y por proceso. Contrato de alcance v0.1 propuesto (docs/fase-6/CONTRATO_AGROEXPORTACION_v0.1.md); se programa al aprobarlo.
+- Gestión perdió la conexión con su servidor a las 15:49 (sesión abierta desde las 11:01); la revisión de los formatos a talleres queda para cuando Pablo vuelva a entrar. En la carpeta LIVES solo hay antecedentes de 2007 a 2025: contratos marco por servicio (confección, bordado, lavado, zurcido), requisitos de la factura del taller (OC y guías), estampado por estilo, stock de hilo teñido por tintorería y el bono a talleres por tipo de cambio.
