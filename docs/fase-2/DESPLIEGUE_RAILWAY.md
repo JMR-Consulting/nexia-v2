@@ -91,11 +91,11 @@ Variables: `NEXIA_MIGRACION_URL` (usuario dueño de las tablas). Agrega, en cada
 
 ## 9. Correo de avisos de contratos (D-132)
 
-Cuenta central de correo de NEX.IA (la crea y entrega Pablo; sus datos van solo en las variables del servicio, nunca en el repositorio):
-`NEXIA_SMTP_HOST`, `NEXIA_SMTP_PUERTO` (587 con STARTTLS o 465 con SSL), `NEXIA_SMTP_USUARIO`, `NEXIA_SMTP_CLAVE`, `NEXIA_SMTP_REMITENTE`.
+Cuenta de alertas de JMR (D-173, Pablo 03/12): una cuenta nueva del dominio jmrconsulting.org que se llame «alerta» (no «administración»), por ejemplo `alerta@jmrconsulting.org` con el nombre «Alerta JMR». La crea y entrega Pablo; sus datos van solo en las variables del servicio, nunca en el repositorio:
+`NEXIA_SMTP_HOST`, `NEXIA_SMTP_PUERTO` (587 con STARTTLS o 465 con SSL), `NEXIA_SMTP_USUARIO`, `NEXIA_SMTP_CLAVE`, `NEXIA_SMTP_REMITENTE` (`Alerta JMR <alerta@jmrconsulting.org>`).
 
 Tarea programada diaria (por ejemplo, a las 07:00) con la misma imagen del backend:
 
     python scripts/enviar_avisos_contratos.py
 
-Variables: `NEXIA_MIGRACION_URL` y las del correo. Envía a los correos del perfil laboral de cada empresa con Planillas los avisos nuevos (por vencer, vencidos, sin presentar a la AAT, fin del periodo de prueba, tope de cinco años); cada aviso sale una sola vez. Si el envío falla, la tarea termina con error y esa empresa queda para la corrida siguiente.
+Variables: `NEXIA_MIGRACION_URL` y las del correo. Envía a los correos del perfil laboral de cada empresa con Planillas los avisos nuevos (por vencer, vencidos, sin presentar a la AAT, fin del periodo de prueba, tope de cinco años); cada aviso sale una sola vez. El vencimiento del contrato se avisa dos veces: faltando 3 días y, si no se atendió (sin prórroga ni cese), el mismo día con el asunto «ALERTA» (D-173). Si el envío falla, la tarea termina con error y esa empresa queda para la corrida siguiente.

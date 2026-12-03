@@ -858,3 +858,10 @@
 - Regla nueva: la OP se liquida con la mano de obra de sus meses valorizada, y un mes valorizado no admite más minutos.
 - Sigue: comparar el costo minuto con un mes real de Gestión.
 - Backend 1358 de 1358.
+
+## 2026-12-03 · Usuario en varias empresas y doble aviso de vencimiento (D-173)
+
+- Pablo (por voz): un mismo usuario puede estar en varias empresas y el administrador lo asigna directo por su correo (P-53); el vencimiento se avisa faltando 3 días y, si no se atendió, el mismo día; los avisos salen de una cuenta nueva «alerta» de jmrconsulting.org; drawback provisionado con cargo a la 16 y abono a la 75; no hay trabajo a domicilio (P-72 postergado).
+- Hecho: «Sumar un usuario que ya está en NEX.IA» en Usuarios (función usuario_sumar) y aviso «vence_hoy» con asunto ALERTA. Migración 0062 (DDL v0.70).
+- PLAME: ubicados en orientacion.sunat.gob.pe (09. Anexos - Tablas Paramétricas) el Anexo 3 de estructuras (jul. 2023), sus ejemplos, el Anexo 2 de tablas paramétricas al 30/11/2026 y el Anexo 1. El navegador de la PC no guardó la descarga; se pide a Pablo bajarlos a Descargas.
+- Backend 1364 de 1364.

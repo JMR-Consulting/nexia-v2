@@ -115,3 +115,24 @@ def crear_usuario(datos: UsuarioNuevo, token: str = Depends(token_actual)):
             raise ErrorNegocio(404, 'NX013', 'rol inexistente')
         nuevo = repo.crear_usuario(conn, datos.correo, datos.nombre, datos.clave, datos.rol_id, datos.aprobacion_id)
         return repo.usuario(conn, nuevo)
+
+
+class UsuarioExistente(Estricto):
+    correo: str = Field(pattern=r'^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$', max_length=254)
+    rol_id: str = Field(pattern=UUID_RE)
+    aprobacion_id: str | None = Field(default=None, pattern=UUID_RE)
+
+    @field_validator('correo')
+    @classmethod
+    def minusculas(cls, v: str) -> str:
+        return v.lower()
+
+
+@router.post('/usuarios/asignacion', status_code=201)
+def sumar_usuario(datos: UsuarioExistente, token: str = Depends(token_actual)):
+    """D-173 (P-53, Pablo 03/12): un usuario que ya está en NEX.IA (p. ej. el contador externo) se suma a la empresa de la sesión con un rol,
+    por su correo y sin invitación; entra con su misma clave y elige la empresa al ingresar."""
+    with transaccion(token) as conn:
+        if repo.rol(conn, datos.rol_id) is None:
+            raise ErrorNegocio(404, 'NX013', 'rol inexistente')
+        return repo.usuario(conn, repo.sumar_usuario(conn, datos.correo, datos.rol_id, datos.aprobacion_id))

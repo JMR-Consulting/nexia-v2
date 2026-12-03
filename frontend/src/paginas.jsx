@@ -472,6 +472,7 @@ export function Usuarios() {
   const [asignar, setAsignar] = useState({ usuario: '', rol_id: '', aprobacion_id: '' })
   const vacio = { correo: '', nombre: '', clave: '', rol_id: '' }
   const [alta, setAlta] = useState(vacio)
+  const [existente, setExistente] = useState({ correo: '', rol_id: '', aprobacion_id: '' })
   const [err, setErr] = useState(null)
   const idRol = (codigo) => roles.find((r) => r.codigo === codigo)?.id
   const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
@@ -487,6 +488,16 @@ export function Usuarios() {
         <label>Rol<select value={alta.rol_id} onChange={(e) => setAlta({ ...alta, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
         <button disabled={!alta.correo || !alta.nombre || alta.clave.length < 10 || !alta.rol_id}
           onClick={() => accion(async () => { await api('/seguridad/usuarios', { metodo: 'POST', cuerpo: alta }); setAlta(vacio) })}>Crear usuario</button>
+      </div>
+      <h3>Sumar un usuario que ya está en NEX.IA</h3>
+      <p className="nota">Para quien ya trabaja en otra empresa (p. ej. el contador externo): se le asigna un rol por su correo y entra con su misma clave, eligiendo la empresa.</p>
+      <div className="fila">
+        <label>Correo<input type="email" value={existente.correo} onChange={(e) => setExistente({ ...existente, correo: e.target.value })} /></label>
+        <label>Rol<select value={existente.rol_id} onChange={(e) => setExistente({ ...existente, rol_id: e.target.value })}><option value="">—</option>{roles.map((r) => <option key={r.id} value={r.id}>{r.codigo}</option>)}</select></label>
+        <label>Aprobación<input value={existente.aprobacion_id} placeholder="solo roles sensibles" onChange={(e) => setExistente({ ...existente, aprobacion_id: e.target.value })} /></label>
+        <button disabled={!existente.correo || !existente.rol_id}
+          onClick={() => accion(async () => { await api('/seguridad/usuarios/asignacion', { metodo: 'POST', cuerpo: { correo: existente.correo, rol_id: existente.rol_id,
+            ...(existente.aprobacion_id ? { aprobacion_id: existente.aprobacion_id } : {}) } }); setExistente({ correo: '', rol_id: '', aprobacion_id: '' }) })}>Sumar a la empresa</button>
       </div>
       <h3>Asignar rol</h3>
       <div className="fila">

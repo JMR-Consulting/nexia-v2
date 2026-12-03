@@ -41,6 +41,9 @@ def alertas(hoy: date, dias: int, k: dict, prorrogas: list[dict], meses_tope: in
     vence = max([p['hasta'] for p in prorrogas] + ([k['fin']] if k['fin'] else []), default=None)
     if vence and vence < hoy:
         salida.append(('vencido', vence, 'venció sin cese ni prórroga: si sigue trabajando, el contrato se considera de duración indeterminada (art. 77)'))
+    elif vence and vence == hoy:                                       # D-173: segundo aviso, el mismo día, si no se atendió
+        salida.append(('vence_hoy', vence, 'VENCE HOY sin prórroga ni cese: prorróguelo o comunique su término hoy mismo; si sigue trabajando, '
+                                           'el contrato se considera de duración indeterminada (art. 77)'))
     elif vence and (vence - hoy).days <= dias:
         salida.append(('por_vencer', vence, f'vence en {(vence - hoy).days} días: prorróguelo o comunique su término'))
     if k['modalidad'] != 'indeterminado':

@@ -12,7 +12,7 @@ const MODALIDAD = { indeterminado: 'Plazo indeterminado', necesidad_mercado: 'Ne
   intermitente: 'Intermitente', temporada: 'Temporada', exportacion: 'Exportación no tradicional (D. L. 22342)' }
 const SECTORES = { comercio: 'Comercio', servicios: 'Servicios', industria: 'Industria', textil: 'Textil y confección', agrario: 'Agrario y agroindustrial',
   construccion: 'Construcción', pesca: 'Pesca', mineria: 'Minería', transporte: 'Transporte', otros: 'Otros' }
-const ALERTA = { vencido: 'Vencido', por_vencer: 'Por vencer', sin_registro: 'Sin presentar a la AAT', fin_prueba: 'Fin del periodo de prueba', tope_cinco_anios: 'Tope de 5 años' }
+const ALERTA = { vencido: 'Vencido', por_vencer: 'Por vencer', vence_hoy: 'Vence hoy', sin_registro: 'Sin presentar a la AAT', fin_prueba: 'Fin del periodo de prueba', tope_cinco_anios: 'Tope de 5 años' }
 const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
 
 export function Trabajadores() {

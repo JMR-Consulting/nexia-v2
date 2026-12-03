@@ -64,3 +64,7 @@ def quitar_rol(conn: Connection, usuario_id: str, rol_id: str) -> None:
 def crear_usuario(conn: Connection, correo: str, nombre: str, clave: str, rol_id: str, aprobacion: str | None) -> str:
     return str(valor(conn, 'SELECT usuario_crear(:c, :n, :k, CAST(:r AS uuid), CAST(:a AS uuid))',
                      c=correo, n=nombre, k=clave, r=rol_id, a=aprobacion))
+
+
+def sumar_usuario(conn: Connection, correo: str, rol_id: str, aprobacion: str | None) -> str:
+    return str(valor(conn, 'SELECT usuario_sumar(:c, CAST(:r AS uuid), CAST(:a AS uuid))', c=correo, r=rol_id, a=aprobacion))
