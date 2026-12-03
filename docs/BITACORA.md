@@ -900,3 +900,4 @@
 - Pablo: bancos con sobregiro por ahora; la caja chica no se bloquea, se alerta que cierra en negativo.
 - Hecho: migración 0064 (DDL v0.72), control del saldo en el pago, sobregiro en la cuenta, aviso antes de pagar y alerta después. Backend 1394 de 1394.
 - Sigue: control de la cartera de Tesorería contra las cuentas 42 y 12 (hallazgo 3 de la Prueba 2).
+- Pablo pidió incluir a los agroexportadores, no solo el régimen agrario de Planillas. Se anota como P-91 con lo que falta para diseñar el módulo; no se programa hasta tener la empresa de referencia.
