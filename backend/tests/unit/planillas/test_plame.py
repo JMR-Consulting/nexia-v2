@@ -40,3 +40,14 @@ def test_jornada_y_suspensiones():
 
 def test_texto_con_campos_separados_por_barra():
     assert plame.texto([['01', '41234567', '0121', '1.00', '1.00']]) == '01|41234567|0121|1.00|1.00|\r\n'
+
+
+def test_semana_de_construccion_con_afp_separada_y_suma_por_codigo():
+    l = {'basico': D('535.80'), 'dominical': D('89.30'), 'feriados': D('0'), 'buc': D('171.46'), 'horas_extra': D('0'), 'horas_1': D('0'), 'horas_2': D('0'),
+         'altura': D('0'), 'bae': D('0'), 'movilidad': D('51.60'), 'asfalto': D('0'), 'conafovicer': D('12.50'), 'renta5': D('0'), 'pension': 'AFP',
+         'afecta': D('796.56'), 'afp': D('103.39')}
+    c = plame.conceptos_cc(l, {'extra_1': D('0.60'), 'extra_2': D('1.00')}, {'afp_aporte': D('0.10')},
+                           {'tope_prima': D('12672.65'), 'prima': D('0.0137')})
+    # aporte 10 % = 79.66; prima 1.37 % = 10.91; comisión = 103.39 − 79.66 − 10.91 = 12.82
+    assert [(k, v) for k, v, _ in c][-3:] == [('0608', D('79.66')), ('0606', D('10.91')), ('0601', D('12.82'))]
+    assert plame.sumar([('0121', D('1'), D('1')), ('0115', D('2'), D('2')), ('0121', D('3'), D('3'))]) == [('0121', D('4'), D('4')), ('0115', D('2'), D('2'))]

@@ -89,8 +89,8 @@ def crear_contrato(conn: Connection, d: dict) -> str:
                                   :horas_semana, :prueba_meses, :domicilio, :categoria, CAST(:obra_id AS uuid), :area, :prorratea, :cts_entidad, :cts_cuenta, :especialidad) RETURNING id::text""", **d)
 
 
-def cesar(conn: Connection, i: str, fecha: str) -> None:
-    valor(conn, 'UPDATE pla_contrato SET cese = CAST(:f AS date) WHERE id = CAST(:i AS uuid) RETURNING id', i=i, f=fecha)
+def cesar(conn: Connection, i: str, fecha: str, motivo: str | None = None) -> None:
+    valor(conn, 'UPDATE pla_contrato SET cese = CAST(:f AS date), motivo_cese = :m WHERE id = CAST(:i AS uuid) RETURNING id', i=i, f=fecha, m=motivo)
 
 
 def novedades(conn: Connection, periodo: str) -> dict[str, dict]:
@@ -469,3 +469,44 @@ def beneficio_lineas(conn: Connection, tipo: str, periodo: str) -> list[dict]:
                           FROM pla_beneficio b JOIN pla_beneficio_linea l ON l.empresa_id = b.empresa_id AND l.documento_id = b.documento_id
                           JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                           WHERE b.tipo = :t AND b.periodo = :p ORDER BY t.numero_documento""", t=tipo, p=periodo)
+
+
+# ---- D-175: T-Registro ----
+FICHA = ('apellido_paterno', 'apellido_materno', 'nombres', 'nacimiento', 'sexo', 'nacionalidad', 'pais_emisor', 'celular', 'correo', 'via_tipo', 'via_nombre',
+         'via_numero', 'departamento', 'interior', 'manzana', 'lote', 'kilometro', 'block', 'etapa', 'zona_tipo', 'zona_nombre', 'referencia', 'ubigeo',
+         'situacion_educativa', 'ocupacion', 'discapacidad', 'sindicalizado', 'jornada_atipica', 'jornada_maxima', 'nocturno', 'categoria_ocupacional',
+         'situacion_especial', 'tipo_pago', 'sctr_salud', 'sctr_pension', 'eps')
+
+
+def trabajador_de_planilla(conn: Connection, i: str) -> dict | None:
+    return fila(conn, """SELECT id::text AS id, tipo_documento, numero_documento, nombre FROM tercero WHERE id = CAST(:i AS uuid) AND es_trabajador""", i=i)
+
+
+def ficha(conn: Connection, i: str) -> dict | None:
+    return fila(conn, f"SELECT {', '.join(FICHA)} FROM pla_ficha WHERE trabajador_id = CAST(:i AS uuid)", i=i)
+
+
+def guardar_ficha(conn: Connection, i: str, d: dict) -> None:
+    valor(conn, f"""INSERT INTO pla_ficha (empresa_id, trabajador_id, {', '.join(FICHA)})
+                    VALUES (app_empresa_id(), CAST(:i AS uuid), {', '.join(':' + c for c in FICHA)})
+                    ON CONFLICT (empresa_id, trabajador_id) DO UPDATE SET {', '.join(f'{c} = EXCLUDED.{c}' for c in FICHA)}, registrado = clock_timestamp()
+                    RETURNING trabajador_id""", i=i, **{c: d[c] for c in FICHA})
+
+
+def contratos_tregistro(conn: Connection, desde: str | None) -> list[dict]:
+    """Contratos con alta o baja desde la fecha (todos sin fecha), con la ficha de su trabajador."""
+    return filas(conn, CONTRATO.replace('SELECT ', "SELECT k.motivo_cese, k.horas_semana < 24 AS parcial, ", 1)
+                 + """ WHERE CAST(:d AS date) IS NULL OR k.ingreso >= CAST(:d AS date) OR k.cese >= CAST(:d AS date) ORDER BY t.numero_documento, k.ingreso""", d=desde)
+
+
+def lineas_cc_mes(conn: Connection, periodo: str) -> list[dict]:
+    """D-174: líneas de las planillas semanales de construcción civil pagadas en el mes, con su tareo."""
+    return filas(conn, f"""SELECT l.contrato_id::text AS contrato_id, t.tipo_documento, t.numero_documento, t.nombre, k.pension, k.afp AS afp_nombre, k.comision,
+                                  s.semana, d.fecha_operativa AS pagada, coalesce(r.horas_1, 0) AS horas_1, coalesce(r.horas_2, 0) AS horas_2,
+                                  {', '.join('l.' + c for c in CAMPOS_CC)}
+                           FROM pla_cc_semana s JOIN documento d ON d.empresa_id = s.empresa_id AND d.id = s.documento_id
+                           JOIN pla_cc_linea l ON l.empresa_id = s.empresa_id AND l.semana_id = s.documento_id
+                           JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
+                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
+                           LEFT JOIN pla_cc_tareo r ON r.empresa_id = s.empresa_id AND r.obra_id = s.obra_id AND r.semana = s.semana AND r.contrato_id = l.contrato_id
+                           WHERE to_char(d.fecha_operativa, 'YYYY-MM') = :p ORDER BY t.numero_documento, s.semana""", p=periodo)

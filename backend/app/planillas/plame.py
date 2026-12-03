@@ -6,6 +6,7 @@ Se generan de la planilla mensual cerrada y, en julio, diciembre, mayo y noviemb
   conceptos que el PDT calcula (ONP 0607 y EsSalud 0804, entre otros).
 - .jor (estructura 14): horas y minutos ordinarios y en sobretiempo.
 - .snl (estructura 15): días no laborados por tipo de suspensión (Tabla 21: 07 falta no justificada, 23 descanso vacacional).
+Los obreros de construcción civil entran con la suma de sus planillas semanales pagadas en el mes (D-176).
 Nombre: 0601AAAAMMRUC.ext; campos separados por «|», una línea por registro. Funciones puras salvo el endpoint."""
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -21,7 +22,7 @@ from app.planillas.router import _limites, _modulo
 
 router = APIRouter(prefix='/api/planillas/plame', tags=['planillas'])
 C = Decimal('0.01')
-TIPO_DOCUMENTO = {'1': '01', '4': '04', '7': '07'}           # catálogo 06 de SUNAT → Tabla 3 de la Planilla Electrónica
+TIPO_DOCUMENTO = {'1': '01', '4': '04', '7': '07', 'A': '22'}         # catálogo 06 de SUNAT → Tabla 3 de la Planilla Electrónica
 FALTA, VACACIONES = '07', '23'                                # Tabla 21
 
 
@@ -95,6 +96,44 @@ def suspensiones(nov: dict) -> list[tuple[str, int]]:
     return [(t, min(d, 31)) for t, d in v if d > 0]
 
 
+def conceptos_cc(l: dict, x: dict, p: dict, afp: dict | None) -> list[tuple[str, Decimal, Decimal]]:
+    """Conceptos de la Tabla 22 de una semana de construcción civil. x: tasas del régimen; p: parámetros de Planillas; afp: tasas de su AFP.
+    Horas extra: las dos primeras horas del día (0105) y las demás (0106), en proporción a sus horas con recargo."""
+    salida = []
+    ing = lambda c, v: salida.append((c, v, v)) if v > 0 else None
+    ing('0121', l['basico'])
+    ing('0115', l['dominical'] + l['feriados'])
+    ing('0311', l['buc'])
+    if l['horas_extra'] > 0:
+        e1, e2 = l['horas_1'] * (1 + x['extra_1']), l['horas_2'] * (1 + x['extra_2'])
+        p1 = (l['horas_extra'] * e1 / (e1 + e2)).quantize(C, ROUND_HALF_UP) if e1 + e2 else l['horas_extra']
+        ing('0105', p1)
+        ing('0106', l['horas_extra'] - p1)
+    ing('0303', l['altura'])
+    ing('0306', l['bae'])
+    ing('0909', l['movilidad'])
+    ing('0917', l['asfalto'])
+    ing('0602', l['conafovicer'])
+    ing('0605', l['renta5'])
+    if l['pension'] == 'AFP' and l['afp'] > 0:                       # la semana guarda el total de la AFP: se separa como se calculó
+        aporte = (l['afecta'] * p['afp_aporte']).quantize(C, ROUND_HALF_UP)
+        prima = (min(l['afecta'], afp['tope_prima']) * afp['prima']).quantize(C, ROUND_HALF_UP)
+        ing('0608', aporte)
+        ing('0606', prima)
+        ing('0601', l['afp'] - aporte - prima)
+    return salida
+
+
+def sumar(conceptos_: list[tuple[str, Decimal, Decimal]]) -> list[tuple[str, Decimal, Decimal]]:
+    """Suma por código, en el orden en que aparecen."""
+    t: dict[str, list[Decimal]] = {}
+    for c, d, p in conceptos_:
+        t.setdefault(c, [Decimal('0'), Decimal('0')])
+        t[c][0] += d
+        t[c][1] += p
+    return [(c, d, p) for c, (d, p) in t.items()]
+
+
 def texto(filas: list[list[str]]) -> str:
     return ''.join('|'.join(f) + '|\r\n' for f in filas)
 
@@ -110,14 +149,14 @@ def archivo_plame(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), ar
     with transaccion(token) as conn:
         _modulo(conn)
         planilla = repo.planilla_del_periodo(conn, periodo)
-        if planilla is None:
+        if planilla is None and not repo.lineas_cc_mes(conn, periodo):
             raise ErrorNegocio(409, 'PENDIENTE', f'la planilla de {periodo} no está cerrada: la PLAME se arma de la planilla cerrada')
         _, hasta = _limites(periodo)
-        rmv = repo.parametro_vigente(conn, hasta)['rmv']
+        rmv = (repo.parametro_vigente(conn, hasta) or {'rmv': Decimal('0')})['rmv']
         nov = repo.novedades(conn, periodo)
         filas = []
         try:
-            for x in repo.lineas(conn, planilla):
+            for x in (repo.lineas(conn, planilla) if planilla else []):
                 k = repo.contrato(conn, x['contrato_id'])
                 td, numero = documento(k)
                 n = nov.get(x['contrato_id'], CERO)
@@ -127,6 +166,22 @@ def archivo_plame(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), ar
                     filas.append([td, numero, *[str(v) for v in jornada(x, k, n)]])
                 else:
                     filas += [[td, numero, t, str(d)] for t, d in suspensiones(n)]
+            obreros: dict[tuple[str, str], list[dict]] = {}
+            for l in repo.lineas_cc_mes(conn, periodo):
+                obreros.setdefault(documento(l), []).append(l)
+            for (td, numero), semanas in obreros.items():
+                if archivo == 'rem':
+                    c = []
+                    for l in semanas:
+                        _, x = repo.tabla_vigente(conn, l['semana'].isoformat())
+                        p = repo.parametro_vigente(conn, l['pagada'].isoformat())
+                        afp = repo.afp_vigente(conn, l['afp_nombre'], l['pagada'].isoformat()[:7]) if l['pension'] == 'AFP' else None
+                        c += conceptos_cc(l, x, p, afp)
+                    filas += [[td, numero, k, _m(d), _m(v)] for k, d, v in sumar(c)]
+                elif archivo == 'jor':
+                    ordinarios = int(sum((l['dias'] for l in semanas), Decimal('0')) * 8 * 60)
+                    extra = int((sum((l['horas_1'] + l['horas_2'] for l in semanas), Decimal('0')) * 60).quantize(Decimal('1'), ROUND_HALF_UP))
+                    filas.append([td, numero, str(min(ordinarios, 21600) // 60), str(min(ordinarios, 21600) % 60), str(min(extra, 21600) // 60), str(min(extra, 21600) % 60)])
             if archivo == 'rem':
                 for tipo in ('gratificacion', 'cts'):
                     for b in repo.beneficio_lineas(conn, tipo, periodo):

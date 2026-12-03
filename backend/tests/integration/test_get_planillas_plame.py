@@ -48,6 +48,29 @@ def test_en_diciembre_el_rem_lleva_la_gratificacion_y_su_bonificacion_extraordin
     assert (r.status_code, r.text) == (200, '01|41234567|0121|3000.00|3000.00|\r\n')
 
 
+def test_construccion_civil_entra_con_sus_semanas_pagadas_en_el_mes(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    for semana, tareo in (('2026-11-16', {'dias': '6', 'horas_1': '2', 'horas_2': '1'}), ('2026-11-23', {'dias': '5'})):
+        cliente.put(f'/api/planillas/construccion/tareo/{obra}/{semana}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, **tareo}]})
+        assert cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': semana}).status_code == 201
+    # semana 1: básico 535.80, dominical 89.30, BUC 171.46, horas extra 58.05 (2 h al 60 % y 1 h al 100 %: 35.72 y 22.33), movilidad 51.60, Conafovicer 12.50
+    # semana 2 (5 días): básico 446.50, dominical 74.42, BUC 142.88, movilidad 43.00, Conafovicer 10.42
+    r = _archivo(cliente, t, '2026-11', 'rem')
+    assert (r.status_code, r.text) == (200, '01|45678901|0121|982.30|982.30|\r\n01|45678901|0115|163.72|163.72|\r\n01|45678901|0311|314.34|314.34|\r\n'
+                                             '01|45678901|0105|35.72|35.72|\r\n01|45678901|0106|22.33|22.33|\r\n01|45678901|0909|94.60|94.60|\r\n'
+                                             '01|45678901|0602|22.92|22.92|\r\n')
+    r = _archivo(cliente, t, '2026-11', 'jor')
+    assert (r.status_code, r.text) == (200, '01|45678901|88|0|3|0|\r\n')
+    r = _archivo(cliente, t, '2026-11', 'snl')
+    assert (r.status_code, r.text) == (200, '')
+    r = _archivo(cliente, t, '2026-10', 'rem')
+    assert (r.status_code, r.json()['codigo']) == (409, 'PENDIENTE')
+
+
 def test_planilla_abierta_409_archivo_o_periodo_invalido_422_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     planillas.activar(url_admin_bd, e)

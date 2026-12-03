@@ -885,3 +885,12 @@
 - Hecho: los tres archivos de la PLAME desde la planilla mensual cerrada, más la gratificación, su bonificación y la CTS del mes. Comprobado con dos trabajadores (falta, tardanza, vacaciones, horas extra al 25 % y 35 %, AFP y adelanto) y con la gratificación de diciembre.
 - Backend 1372 de 1372.
 - Sigue: T-Registro (falta guardar nacimiento, sexo, dirección, celular y correo del trabajador), construcción civil y subsidios.
+
+## 2026-12-03 · T-Registro y construcción civil en la PLAME (D-175, D-176)
+
+- Pablo: agregar los datos del T-Registro y la planilla semanal de construcción civil.
+- Hecho: ficha del trabajador y archivos RP_RUC.ide, .tra y .per; motivo del cese (tabla 17). Migración 0063 (DDL v0.71). Pantalla Planillas › T-Registro.
+- Hecho: el .rem y el .jor del mes suman las semanas de construcción civil pagadas en el mes, con la AFP separada en sus tres conceptos. Comprobado con dos semanas de un operario (982.30 de básico, 163.72 de dominical, 314.34 de BUC, horas extra 35.72 y 22.33).
+- Backend 1387 de 1387.
+- Recibida la Prueba 2 de Melanie sobre la v31 publicada (Golden Spices). Para v2 quedan abiertos el bloqueo de caja en negativo (consultado a Pablo) y el control de la cartera contra las cuentas 42 y 12.
+- Sigue: subsidios de EsSalud y validar la importación en el PDT.

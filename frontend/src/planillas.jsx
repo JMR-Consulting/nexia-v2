@@ -13,6 +13,13 @@ const MODALIDAD = { indeterminado: 'Plazo indeterminado', necesidad_mercado: 'Ne
 const SECTORES = { comercio: 'Comercio', servicios: 'Servicios', industria: 'Industria', textil: 'Textil y confección', agrario: 'Agrario y agroindustrial',
   construccion: 'Construcción', pesca: 'Pesca', mineria: 'Minería', transporte: 'Transporte', otros: 'Otros' }
 const ALERTA = { vencido: 'Vencido', por_vencer: 'Por vencer', vence_hoy: 'Vence hoy', sin_registro: 'Sin presentar a la AAT', fin_prueba: 'Fin del periodo de prueba', tope_cinco_anios: 'Tope de 5 años' }
+// D-175: tabla 17 del T-Registro (motivos más usados en el sector privado)
+const MOTIVO_CESE = { '01': 'Renuncia', '02': 'Renuncia con incentivos', '03': 'Despido', '04': 'Cese colectivo', '05': 'Jubilación', '06': 'Invalidez absoluta permanente',
+  '07': 'Término de obra o servicio, vencimiento del plazo', '08': 'Mutuo disenso', '09': 'Fallecimiento', '17': 'No se inició la relación laboral' }
+const FICHA_VACIA = { apellido_paterno: '', apellido_materno: '', nombres: '', nacimiento: '', sexo: '1', nacionalidad: '', pais_emisor: '', celular: '', correo: '',
+  via_tipo: '1', via_nombre: '', via_numero: '', departamento: '', interior: '', manzana: '', lote: '', kilometro: '', block: '', etapa: '', zona_tipo: '', zona_nombre: '',
+  referencia: '', ubigeo: '', situacion_educativa: '07', ocupacion: '', discapacidad: false, sindicalizado: false, jornada_atipica: false, jornada_maxima: true,
+  nocturno: false, categoria_ocupacional: '02', situacion_especial: '0', tipo_pago: '2', sctr_salud: '', sctr_pension: '0', eps: '' }
 const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
 
 export function Trabajadores() {
@@ -41,7 +48,7 @@ export function Trabajadores() {
   }
   const cesar = async (e) => {
     e.preventDefault(); setErr(null)
-    try { await api(`/planillas/contratos/${cese.id}/cese`, { metodo: 'PUT', cuerpo: { fecha: cese.fecha } }); setCese(null); cargar() } catch (ex) { setErr(ex) }
+    try { await api(`/planillas/contratos/${cese.id}/cese`, { metodo: 'PUT', cuerpo: { fecha: cese.fecha, motivo: cese.motivo || null } }); setCese(null); cargar() } catch (ex) { setErr(ex) }
   }
   const vigentes = (datos || []).filter((k) => !k.cese)
   return (
@@ -100,6 +107,8 @@ export function Trabajadores() {
       {cese && <form className="tarjeta fila" onSubmit={cesar}>
         <b style={{ alignSelf: 'center' }}>Cese de {cese.nombre}</b>
         <label style={{ maxWidth: 200 }}>Fecha de cese<input type="date" value={cese.fecha} onChange={(e) => setCese({ ...cese, fecha: e.target.value })} /></label>
+        <label style={{ maxWidth: 280 }}>Motivo (T-Registro)<select value={cese.motivo || ''} onChange={(e) => setCese({ ...cese, motivo: e.target.value })}>
+          <option value="">—</option>{Object.entries(MOTIVO_CESE).map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}</select></label>
         <button className="peligro">Registrar cese</button><button type="button" className="secundario" onClick={() => setCese(null)}>Cancelar</button></form>}
       {perfil && !perfil.perfil && <div className="error">Registre el perfil laboral de la empresa (Planillas › Perfil laboral): sin él solo se ofrece el régimen general y no se arman los contratos.</div>}
       <div className="grilla"><Indicador valor={vigentes.length} rotulo="Contratos vigentes" />
@@ -239,8 +248,8 @@ export function PlanillaMes() {
     <>
       <Encabezado titulo="Planilla del mes" descripcion="Registre las novedades del mes (faltas, tardanzas, horas extra, otros ingresos y adelantos), revise el cálculo y ciérrela: queda el asiento de remuneraciones, aportes, retenciones y provisiones, y las boletas de pago.">
         {cerrada && <button className="secundario" onClick={() => descargar(`/planillas/planillas/${cerrada.id}/boletas`)}>Boletas en PDF</button>}
-        {cerrada && ['rem', 'jor', 'snl'].map((a) => <button key={a} className="secundario" title="Archivo de importación del PDT PLAME (0601)"
-          onClick={() => descargar(`/planillas/plame/${cerrada.periodo}/${a}`)}>PLAME .{a}</button>)}
+        {['rem', 'jor', 'snl'].map((a) => <button key={a} className="secundario" title="Archivo de importación del PDT PLAME (0601): planilla del mes cerrada y semanas de construcción civil pagadas en el mes"
+          onClick={() => descargar(`/planillas/plame/${periodo}/${a}`).catch(setErr)}>PLAME .{a}</button>)}
         {!cerrada && d && !edit && <button className="secundario" onClick={abrir}>Novedades del mes</button>}
         {!cerrada && d && !edit && <button onClick={cerrar}>Cerrar la planilla</button>}
       </Encabezado>
@@ -490,6 +499,60 @@ export function Liquidaciones() {
         { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratificación', num: true, ver: (x) => soles(x.gratificacion) },
         { campo: 'vacaciones', titulo: 'Vacaciones', num: true, ver: (x) => soles(x.vacaciones) }, { campo: 'indemnizaciones', titulo: 'Indemnizaciones', num: true, ver: (x) => soles(x.indemnizaciones) },
         { campo: 'retenciones', titulo: 'Retenciones', num: true, ver: (x) => soles(x.retenciones) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => soles(x.neto) }]} />
+    </>
+  )
+}
+
+export function TRegistro() {
+  const { datos } = useDatos('/planillas/contratos', null, [])
+  const [sel, setSel] = useState(null)
+  const [f, setF] = useState(FICHA_VACIA)
+  const [desde, setDesde] = useState('')
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState('')
+  const trabajadores = Object.values(Object.fromEntries((datos || []).map((k) => [k.trabajador_id, k])))
+  const abrir = async (k) => {
+    setErr(null); setOk(''); setSel(k)
+    try { const x = await api(`/planillas/trabajadores/${k.trabajador_id}/ficha`); setF(Object.fromEntries(Object.entries({ ...FICHA_VACIA, ...x }).map(([c, v]) => [c, v ?? '']))) }
+    catch { setF(FICHA_VACIA) }
+  }
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const cuerpo = Object.fromEntries(Object.entries(f).map(([c, v]) => [c, v === '' ? null : v]))
+    try { await api(`/planillas/trabajadores/${sel.trabajador_id}/ficha`, { metodo: 'PUT', cuerpo }); setOk(`Ficha de ${sel.nombre} guardada`); setSel(null) } catch (ex) { setErr(ex) }
+  }
+  const campo = (c, t, props = {}) => <label key={c}>{t}<input value={f[c]} onChange={(e) => setF({ ...f, [c]: e.target.value })} {...props} /></label>
+  const marca = (c, t) => <label key={c} className="check"><input type="checkbox" checked={!!f[c]} onChange={(e) => setF({ ...f, [c]: e.target.checked })} />{t}</label>
+  return (
+    <>
+      <Encabezado titulo="T-Registro" descripcion="Ficha de cada trabajador con los datos que pide el T-Registro (Anexo 3, estructuras 4, 5 y 11) y los archivos de importación RP_RUC.ide, .tra y .per para SUNAT. Sin fecha salen todos los contratos; con fecha, solo las altas y bajas desde ese día." />
+      <Error error={err} />{ok && <p className="nota">{ok}</p>}
+      <div className="fila">
+        <label style={{ maxWidth: 200 }}>Altas y bajas desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+        {['ide', 'tra', 'per'].map((a) => <button key={a} className="secundario" onClick={() => descargar(`/planillas/t-registro/${a}`, { desde }).catch(setErr)}>T-Registro .{a}</button>)}
+      </div>
+      {sel && <form className="tarjeta" onSubmit={guardar}>
+        <h3>Ficha de {sel.nombre} ({sel.numero_documento})</h3>
+        <div className="fila">{campo('apellido_paterno', 'Apellido paterno', { maxLength: 40 })}{campo('apellido_materno', 'Apellido materno', { maxLength: 40 })}{campo('nombres', 'Nombres', { maxLength: 40 })}
+          {campo('nacimiento', 'Nacimiento', { type: 'date' })}
+          <label>Sexo<select value={f.sexo} onChange={(e) => setF({ ...f, sexo: e.target.value })}><option value="1">Masculino</option><option value="2">Femenino</option></select></label></div>
+        <div className="fila">{campo('celular', 'Celular', { maxLength: 9 })}{campo('correo', 'Correo', { maxLength: 50 })}{campo('nacionalidad', 'Nacionalidad (T4, extranjeros)', { maxLength: 4 })}{campo('pais_emisor', 'País emisor (T26, pasaporte)', { maxLength: 3 })}</div>
+        <div className="fila">{campo('via_tipo', 'Tipo de vía (T5)', { maxLength: 2 })}{campo('via_nombre', 'Nombre de vía', { maxLength: 20 })}{['via_numero', 'departamento', 'interior', 'manzana', 'lote', 'kilometro', 'block', 'etapa'].map((c) => campo(c, { via_numero: 'Número', departamento: 'Dpto.', interior: 'Interior', manzana: 'Mz.', lote: 'Lote', kilometro: 'Km', block: 'Block', etapa: 'Etapa' }[c], { maxLength: 4, style: { width: 60 } }))}</div>
+        <div className="fila">{campo('zona_tipo', 'Tipo de zona (T6)', { maxLength: 2 })}{campo('zona_nombre', 'Nombre de zona', { maxLength: 20 })}{campo('referencia', 'Referencia', { maxLength: 40 })}{campo('ubigeo', 'UBIGEO (T28)', { maxLength: 6 })}</div>
+        <div className="fila">{campo('situacion_educativa', 'Situación educativa (T9)', { maxLength: 2 })}{campo('ocupacion', 'Ocupación (T30)', { maxLength: 6 })}
+          <label>Categoría<select value={f.categoria_ocupacional} onChange={(e) => setF({ ...f, categoria_ocupacional: e.target.value })}><option value="01">Ejecutivo</option><option value="02">Obrero</option><option value="03">Empleado</option></select></label>
+          <label>Tipo de pago<select value={f.tipo_pago} onChange={(e) => setF({ ...f, tipo_pago: e.target.value })}><option value="1">Efectivo</option><option value="2">Depósito en cuenta</option><option value="3">Otros</option></select></label>
+          {campo('situacion_especial', 'Situación especial (T35)', { maxLength: 1 })}</div>
+        <div className="fila">
+          <label>SCTR salud<select value={f.sctr_salud} onChange={(e) => setF({ ...f, sctr_salud: e.target.value })}><option value="">Sin SCTR</option><option value="1">EsSalud</option><option value="2">EPS</option></select></label>
+          <label>SCTR pensión<select value={f.sctr_pension} onChange={(e) => setF({ ...f, sctr_pension: e.target.value })}><option value="0">Ninguno</option><option value="1">ONP</option><option value="2">Compañía privada</option></select></label>
+          {campo('eps', 'EPS (T14, si su salud es EPS)', { maxLength: 1 })}
+          {marca('discapacidad', 'Discapacidad')}{marca('sindicalizado', 'Sindicalizado')}{marca('jornada_atipica', 'Jornada atípica')}{marca('jornada_maxima', 'Jornada máxima')}{marca('nocturno', 'Horario nocturno')}</div>
+        <div className="fila"><button>Guardar ficha</button><button type="button" className="secundario" onClick={() => setSel(null)}>Cancelar</button></div>
+      </form>}
+      <Tabla filas={trabajadores} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
+        { campo: 'regimen', titulo: 'Régimen', ver: (k) => REGIMEN[k.regimen] }, { campo: 'cese', titulo: 'Cese', ver: (k) => k.cese || '—' },
+        { campo: 'trabajador_id', titulo: '', ver: (k) => <button className="secundario" onClick={() => abrir(k)}>Ficha</button> }]} />
     </>
   )
 }

@@ -52,3 +52,12 @@ def obrero(url: str, e: dict, obra: str, dni: str, nombre: str, categoria: str =
                             SELECT %s, %s, 'construccion', initcap(%s), id, 'jornal', 0, %s, '2026-11-01', 'especifico', '2027-06-30',
                                    'Ejecución de la obra Edificio Los Álamos hasta su culminación.', %s, %s FROM centro_costo
                             WHERE empresa_id = %s AND codigo = 'ADM' RETURNING id::text""", (e['id'], t, categoria, pension, categoria, obra, e['id']))[0][0]
+
+
+FICHA = {'apellido_paterno': 'Torres', 'apellido_materno': 'Vega', 'nombres': 'Ana María', 'nacimiento': '1990-05-14', 'sexo': '2', 'celular': '987654321',
+         'correo': 'ana.torres@correo.pe', 'via_tipo': '2', 'via_nombre': 'Los Pinos', 'via_numero': '123', 'zona_tipo': '1', 'zona_nombre': 'Santa Rosa',
+         'ubigeo': '140108', 'situacion_educativa': '07', 'ocupacion': '771003', 'categoria_ocupacional': '02', 'tipo_pago': '2'}
+
+
+def trabajador_id(url: str, e: dict, dni: str) -> str:
+    return ejecutar(url, 'SELECT id::text FROM tercero WHERE empresa_id = %s AND numero_documento = %s', (e['id'], dni))[0][0]

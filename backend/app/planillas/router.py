@@ -168,6 +168,7 @@ class Registro(Estricto):
 
 class Cese(Estricto):
     fecha: date
+    motivo: str | None = Field(default=None, pattern=r'^(0[1-9]|1[0-9]|20|99)$')   # D-175: motivo de fin del vínculo, tabla 17 del T-Registro
 
 
 class Novedad(Estricto):
@@ -408,7 +409,7 @@ def cesar_contrato(d: Cese, contrato_id: str = Path(pattern=UUID_RE), token: str
         ultima = repo.ultima_cerrada(conn)
         if ultima and d.fecha.isoformat()[:7] <= ultima:
             raise ErrorNegocio(409, 'CERRADA', f'la planilla de {ultima} ya está cerrada: el cese va en un mes posterior')
-        repo.cesar(conn, contrato_id, d.fecha.isoformat())
+        repo.cesar(conn, contrato_id, d.fecha.isoformat(), d.motivo)
         return repo.contrato(conn, contrato_id)
 
 

@@ -17,6 +17,19 @@ def test_cesa_el_contrato_y_la_planilla_cuenta_los_dias_hasta_el_cese(cliente, u
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el contrato ya cesó el 2026-11-10'})
 
 
+def test_el_cese_guarda_su_motivo_de_la_tabla_17(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '3000.00')
+    for motivo in ('00', '21', '1', 'RE'):
+        r = cliente.put(f'/api/planillas/contratos/{k}/cese', headers=cabecera(t), json={'fecha': '2026-11-10', 'motivo': motivo})
+        assert (r.status_code, motivo) == (422, motivo)
+    r = cliente.put(f'/api/planillas/contratos/{k}/cese', headers=cabecera(t), json={'fecha': '2026-11-10', 'motivo': '01'})
+    assert (r.status_code, r.json()['cese']) == (200, '2026-11-10')
+    assert ejecutar(url_admin_bd, 'SELECT cese::text, motivo_cese FROM pla_contrato WHERE id = %s', (k,)) == [('2026-11-10', '01')]
+
+
 def test_no_cesa_en_un_mes_con_planilla_cerrada_ni_antes_del_ingreso(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     planillas.activar(url_admin_bd, e)
