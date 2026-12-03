@@ -8,7 +8,7 @@ def exigir_permiso(conn: Connection, permiso: str) -> None:
     valor(conn, 'SELECT _exigir_permiso(:p)', p=permiso)
 
 
-CUENTA = """SELECT c.id::text AS id, c.codigo, c.nombre, c.tipo, c.moneda, c.cuenta_contable, c.numero, c.saldo_inicial, c.fecha_inicial::text AS fecha_inicial, c.activa,
+CUENTA = """SELECT c.id::text AS id, c.codigo, c.nombre, c.tipo, c.moneda, c.cuenta_contable, c.numero, c.saldo_inicial, c.fecha_inicial::text AS fecha_inicial, c.activa, c.sobregiro,
                    (c.saldo_inicial + coalesce((SELECT sum(CASE m.tipo WHEN 'cobro' THEN m.importe ELSE -m.importe END) FROM tes_movimiento m
                                                 WHERE m.empresa_id = c.empresa_id AND m.cuenta_id = c.id), 0)
                     + CASE WHEN c.tipo = 'detracciones' THEN coalesce((SELECT sum(m.detraccion) FROM tes_movimiento m WHERE m.empresa_id = c.empresa_id
@@ -29,8 +29,8 @@ def cuenta_detracciones(conn: Connection) -> str | None:
 
 
 def crear_cuenta(conn: Connection, d: dict) -> str:
-    return valor(conn, """INSERT INTO tes_cuenta (empresa_id, codigo, nombre, tipo, moneda, cuenta_contable, numero, saldo_inicial, fecha_inicial)
-                          VALUES (app_empresa_id(), :codigo, :nombre, :tipo, :moneda, :cuenta_contable, :numero, :saldo_inicial, CAST(:fecha_inicial AS date))
+    return valor(conn, """INSERT INTO tes_cuenta (empresa_id, codigo, nombre, tipo, moneda, cuenta_contable, numero, saldo_inicial, fecha_inicial, sobregiro)
+                          VALUES (app_empresa_id(), :codigo, :nombre, :tipo, :moneda, :cuenta_contable, :numero, :saldo_inicial, CAST(:fecha_inicial AS date), :sobregiro)
                           RETURNING id::text""", **d)
 
 
@@ -55,6 +55,10 @@ def cartera(conn: Connection, lado: str, pendientes: bool) -> list[dict]:
 
 def documento(conn: Connection, i: str) -> dict | None:
     return fila(conn, CARTERA + ' WHERE d.id = CAST(:i AS uuid)', i=i)
+
+
+def bloquear_cuenta(conn: Connection, i: str) -> None:
+    valor(conn, 'SELECT 1 FROM tes_cuenta WHERE id = CAST(:i AS uuid) FOR UPDATE', i=i)   # dos pagos a la vez no pasan los dos el control del saldo
 
 
 def bloquear(conn: Connection, i: str) -> None:

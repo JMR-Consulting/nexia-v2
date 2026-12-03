@@ -31,11 +31,16 @@ class CuentaNueva(Estricto):
     numero: str | None = Field(default=None, min_length=1, max_length=40)
     saldo_inicial: Decimal = Field(default=Decimal('0.00'), **IMPORTE)
     fecha_inicial: date
+    sobregiro: bool | None = None                           # D-177: por ahora todo banco tiene sobregiro; la caja y la de detracciones no
 
     @model_validator(mode='after')
     def detracciones_en_soles(self):
         if self.tipo == 'detracciones' and self.moneda != 'PEN':
             raise ValueError('la cuenta de detracciones del Banco de la Nación es en soles')
+        if self.sobregiro and self.tipo != 'banco':
+            raise ValueError('solo una cuenta de banco tiene sobregiro')
+        if self.sobregiro is None:
+            self.sobregiro = self.tipo == 'banco'
         return self
 
 
@@ -98,6 +103,7 @@ def listar_movimientos(desde: date, hasta: date, cuenta_id: str | None = Query(d
 def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: Decimal | None, concepto: str) -> dict:
     repo.exigir_permiso(conn, 'tesoreria.movimiento.registrar')
     repo.bloquear(conn, d.documento_id)
+    repo.bloquear_cuenta(conn, d.cuenta_id)
     doc = repo.documento(conn, d.documento_id)
     lado = 'cobrar' if tipo == 'cobro' else 'pagar'
     if doc is None or doc['lado'] != lado or doc['signo'] != 1:
@@ -126,6 +132,12 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
     tope = max(pendiente, entero)
     if detraccion_ahora and en_soles(detraccion_ahora) > tope:
         raise ErrorNegocio(422, 'DATOS', f"la detracción pendiente de {doc['comprobante']} es S/ {doc['detraccion_pendiente'] or Decimal('0.00')} (depósito redondeado: S/ {entero})")
+    queda = c['saldo'] - d.importe if tipo == 'pago' else c['saldo'] + d.importe
+    alerta = None
+    if queda < 0 and c['tipo'] == 'banco' and not c['sobregiro']:
+        raise ErrorNegocio(409, 'SALDO', f"la cuenta {c['codigo']} tiene {c['moneda']} {c['saldo']} y no tiene sobregiro: el pago la dejaría en {c['moneda']} {queda}")
+    if queda < 0 and c['tipo'] == 'caja':
+        alerta = f"la caja {c['codigo']} cierra en negativo: {c['moneda']} {queda}"   # D-177: la caja no se bloquea, se alerta
     contable = eventos.habilitado(conn, 'contabilidad', d.fecha.isoformat())
     if contable and not c['cuenta_contable']:
         raise ErrorNegocio(422, 'DATOS', f"la cuenta {c['codigo']} no tiene su cuenta contable: asígnela para que el {tipo} tenga asiento")
@@ -146,7 +158,7 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
     _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())
     if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
         raise ErrorNegocio(409, 'SIN_ASIENTO', f'el {tipo} no genera asiento con la plantilla vigente')
-    return {**repo.movimiento(conn, i), 'asiento_id': r.get('contabilidad', {}).get('asiento_id'), 'documento': repo.documento(conn, d.documento_id)}
+    return {**repo.movimiento(conn, i), 'asiento_id': r.get('contabilidad', {}).get('asiento_id'), 'documento': repo.documento(conn, d.documento_id), 'alerta': alerta}
 
 
 @router.post('/cobros', status_code=201)

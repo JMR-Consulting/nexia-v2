@@ -144,3 +144,43 @@ def test_el_pago_al_personal_no_lleva_retencion_ni_detraccion(cliente, url_admin
     r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-22', 'importe': '10.00', 'retencion': '4.70'})
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el pago al personal no lleva detracción ni retención: las retenciones ya están en la planilla o en el recibo'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_movimiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_el_banco_sin_sobregiro_no_queda_en_negativo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bbva = tesoreria.cuenta(url_admin_bd, e, 'BBVA', sobregiro=False, saldo_inicial='500.00')
+    f = _factura(cliente, t, m)
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bbva, 'documento_id': f['id'], 'fecha': '2026-11-12', 'importe': '500.01'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SALDO', 'mensaje': 'la cuenta BBVA tiene PEN 500.00 y no tiene sobregiro: el pago la dejaría en PEN -0.01'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_movimiento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bbva, 'documento_id': f['id'], 'fecha': '2026-11-12', 'importe': '500.00'})
+    assert (r.status_code, r.json()['alerta'], r.json()['documento']['saldo']) == (201, None, '680.00')
+    assert [(x['codigo'], x['saldo']) for x in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json()] == [('BBVA', '0.00')]
+
+
+def test_el_banco_con_sobregiro_paga_aunque_quede_en_negativo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e, saldo_inicial='100.00')
+    f = _factura(cliente, t, m)
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': f['id'], 'fecha': '2026-11-12', 'importe': '1180.00'})
+    assert (r.status_code, r.json()['alerta'], r.json()['documento']['saldo']) == (201, None, '0.00')
+    assert [(x['codigo'], x['saldo']) for x in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json()] == [('BCP', '-1080.00')]
+
+
+def test_la_caja_chica_paga_y_alerta_que_cierra_en_negativo(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    caja = tesoreria.cuenta(url_admin_bd, e, 'CAJA', 'caja', contable='101101', saldo_inicial='300.00')
+    f = _factura(cliente, t, m)
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': caja, 'documento_id': f['id'], 'fecha': '2026-11-12', 'importe': '200.00'})
+    assert (r.status_code, r.json()['alerta']) == (201, None)
+    r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': caja, 'documento_id': f['id'], 'fecha': '2026-11-13', 'importe': '600.00'})
+    p = r.json()
+    assert (r.status_code, p['registro'], p['alerta'], p['documento']['saldo']) == (201, 'PAG-2', 'la caja CAJA cierra en negativo: PEN -500.00', '380.00')
+    assert lineas_asiento(url_admin_bd, p['asiento_id']) == [('421201', '600.00', '0.00', None), ('101101', '0.00', '600.00', None)]
+    assert [(x['codigo'], x['saldo']) for x in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json()] == [('CAJA', '-500.00')]

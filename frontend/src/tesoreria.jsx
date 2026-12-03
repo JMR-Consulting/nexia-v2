@@ -18,14 +18,14 @@ export function CajaBancos() {
     e.preventDefault(); setErr(null)
     try {
       await api('/tesoreria/cuentas', { metodo: 'POST', cuerpo: { codigo: nueva.codigo, nombre: nueva.nombre, tipo: nueva.tipo, moneda: nueva.moneda, saldo_inicial: nueva.saldo_inicial || '0.00',
-        fecha_inicial: nueva.fecha_inicial, ...(nueva.cuenta_contable ? { cuenta_contable: nueva.cuenta_contable } : {}), ...(nueva.numero ? { numero: nueva.numero } : {}) } })
+        fecha_inicial: nueva.fecha_inicial, sobregiro: nueva.tipo === 'banco' && nueva.sobregiro, ...(nueva.cuenta_contable ? { cuenta_contable: nueva.cuenta_contable } : {}), ...(nueva.numero ? { numero: nueva.numero } : {}) } })
       setNueva(null); cargar()
     } catch (ex) { setErr(ex) }
   }
   return (
     <>
       <Encabezado titulo="Caja y bancos" descripcion="Cuentas de caja, bancos y la cuenta de detracciones del Banco de la Nación, con su saldo según los cobros y pagos registrados. La cuenta contable es la que usa el asiento (104101, 101101, 107101…).">
-        {!nueva && <button onClick={() => setNueva({ codigo: '', nombre: '', tipo: 'banco', moneda: 'PEN', cuenta_contable: '', numero: '', saldo_inicial: '', fecha_inicial: hoyLocal() })}>+ Nueva cuenta</button>}
+        {!nueva && <button onClick={() => setNueva({ codigo: '', nombre: '', tipo: 'banco', moneda: 'PEN', cuenta_contable: '', numero: '', saldo_inicial: '', fecha_inicial: hoyLocal(), sobregiro: true })}>+ Nueva cuenta</button>}
       </Encabezado>
       <Error error={err || error} />
       {nueva && <form className="tarjeta" onSubmit={crear}>
@@ -41,12 +41,15 @@ export function CajaBancos() {
           <label style={{ maxWidth: 160 }}>Cuenta contable<input value={nueva.cuenta_contable} placeholder="104101" onChange={(e) => setNueva({ ...nueva, cuenta_contable: e.target.value })} /></label>
           <label style={{ maxWidth: 160 }}>Saldo inicial<input value={nueva.saldo_inicial} placeholder="0.00" onChange={(e) => setNueva({ ...nueva, saldo_inicial: e.target.value })} /></label>
           <label style={{ maxWidth: 190 }}>Al<input type="date" value={nueva.fecha_inicial} onChange={(e) => setNueva({ ...nueva, fecha_inicial: e.target.value })} /></label>
+          {nueva.tipo === 'banco' && <label style={{ maxWidth: 170 }}>Sobregiro<select value={nueva.sobregiro ? 'si' : 'no'} onChange={(e) => setNueva({ ...nueva, sobregiro: e.target.value === 'si' })}>
+            <option value="si">Con sobregiro</option><option value="no">Sin sobregiro</option></select></label>}
           <button>Guardar</button><button type="button" className="secundario" onClick={() => setNueva(null)}>Cancelar</button></div>
       </form>}
       {datos && <div className="grilla">{datos.map((c) => <Indicador key={c.id} valor={mon(c.moneda, c.saldo)} rotulo={`${c.codigo} · ${TIPO[c.tipo]}`} />)}</div>}
       <Tabla filas={datos} columnas={[{ campo: 'codigo', titulo: 'Código' }, { campo: 'nombre', titulo: 'Nombre' }, { campo: 'tipo', titulo: 'Tipo', ver: (c) => TIPO[c.tipo] },
         { campo: 'numero', titulo: 'N.° de cuenta' }, { campo: 'cuenta_contable', titulo: 'Cuenta contable' },
-        { campo: 'saldo_inicial', titulo: 'Saldo inicial', num: true, ver: (c) => mon(c.moneda, c.saldo_inicial) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (c) => <b>{mon(c.moneda, c.saldo)}</b> }]} />
+        { campo: 'sobregiro', titulo: 'Sobregiro', ver: (c) => (c.tipo === 'banco' ? (c.sobregiro ? 'Sí' : 'No') : '') },
+        { campo: 'saldo_inicial', titulo: 'Saldo inicial', num: true, ver: (c) => mon(c.moneda, c.saldo_inicial) }, { campo: 'saldo', titulo: 'Saldo', num: true, ver: (c) => <b className={Number(c.saldo) < 0 ? 'texto-alerta' : ''}>{mon(c.moneda, c.saldo)}</b> }]} />
       <h3>Movimientos</h3>
       <div className="tarjeta"><div className="fila">
         <label style={{ maxWidth: 200 }}>Mes<input type="month" value={mes} onChange={(e) => setMes(e.target.value)} /></label>
@@ -74,6 +77,7 @@ export function Cartera({ lado }) {
   const [f, setF] = useState(null)
   const [err, setErr] = useState(null)
   const [aviso, setAviso] = useState(null)
+  const [alerta, setAlerta] = useState(null)
   const elegir = (d) => {
     setErr(null); setAviso(null); setSel(d)
     const det = cobrar && d.detraccion_pendiente ? d.detraccion_pendiente : ''
@@ -85,12 +89,14 @@ export function Cartera({ lado }) {
       const r = await api(cobrar ? '/tesoreria/cobros' : '/tesoreria/pagos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, documento_id: sel.id, fecha: f.fecha, importe: f.importe,
         ...(cobrar && f.detraccion ? { detraccion: f.detraccion } : {}), ...(!cobrar ? { concepto: f.concepto } : {}), ...(f.retencion ? { retencion: f.retencion } : {}),
         ...(sel.moneda !== 'PEN' ? { tipo_cambio: f.tipo_cambio } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
-      setAviso(`${r.registro} registrado: saldo de ${sel.comprobante} ${mon(sel.moneda, r.documento.saldo)}`); setSel(null); setF(null); cargar()
+      setAviso(`${r.registro} registrado: saldo de ${sel.comprobante} ${mon(sel.moneda, r.documento.saldo)}`); setAlerta(r.alerta); setSel(null); setF(null); cargar()
     } catch (ex) { setErr(ex) }
   }
   const total = (datos || []).reduce((s, d) => s + (d.moneda === 'PEN' ? Number(d.saldo) : 0), 0)
   const vencido = (datos || []).filter((d) => d.vencimiento && d.vencimiento < hoyLocal()).reduce((s, d) => s + (d.moneda === 'PEN' ? Number(d.saldo) : 0), 0)
   const deCuenta = cuentas.filter((c) => c.activa && c.tipo !== 'detracciones' && (!sel || c.moneda === sel.moneda))
+  const origen = !cobrar && f && cuentas.find((c) => c.id === f.cuenta_id)
+  const queda = origen ? Number(origen.saldo) - Number(f.importe || 0) : 0   // D-177: la caja paga y alerta; el banco sin sobregiro no queda en negativo
   return (
     <>
       <Encabezado titulo={cobrar ? 'Por cobrar' : 'Por pagar'} descripcion={cobrar
@@ -98,6 +104,7 @@ export function Cartera({ lado }) {
         : 'Comprobantes de compra con saldo (del recibo por honorarios, el neto de la retención) y lo que se debe al personal: el neto de la planilla, el destajo y los adelantos del taller. La detracción se paga aparte, depositándola en la cuenta del proveedor en el Banco de la Nación, en soles enteros.'} />
       <Error error={error} />
       {aviso && <div className="ok">{aviso}</div>}
+      {alerta && <div className="error">ALERTA · {alerta}</div>}
       <div className="grilla"><Indicador valor={(datos || []).length} rotulo="Comprobantes con saldo" /><Indicador valor={`S/ ${soles(total)}`} rotulo={cobrar ? 'Por cobrar en soles' : 'Por pagar en soles'} />
         <Indicador valor={`S/ ${soles(vencido)}`} rotulo="Vencido" tono={vencido > 0 ? 'alerta' : undefined} /></div>
       <Tabla filas={datos} alClic={elegir} columnas={[{ campo: 'comprobante', titulo: 'Comprobante', ver: (d) => <b>{d.comprobante}</b> }, ...(cobrar ? [] : [{ campo: 'clase', titulo: 'Tipo', ver: (d) => CLASES[d.clase] }]),
@@ -125,6 +132,9 @@ export function Cartera({ lado }) {
           {sel.moneda !== 'PEN' && <label style={{ maxWidth: 160 }}>Tipo de cambio<input required value={f.tipo_cambio} onChange={(e) => setF({ ...f, tipo_cambio: e.target.value })} /></label>}
           <label style={{ maxWidth: 220 }}>N.° de operación o constancia<input value={f.operacion} onChange={(e) => setF({ ...f, operacion: e.target.value })} /></label>
           <button>Registrar</button><button type="button" className="secundario" onClick={() => { setSel(null); setF(null) }}>Cancelar</button></div>
+        {origen && queda < 0 && <p className="texto-alerta">{origen.tipo === 'caja' ? `La caja ${origen.codigo} cierra en negativo: ${mon(origen.moneda, queda.toFixed(2))}.`
+          : origen.sobregiro ? `El banco ${origen.codigo} queda en sobregiro: ${mon(origen.moneda, queda.toFixed(2))}.`
+          : `El banco ${origen.codigo} no tiene sobregiro y quedaría en ${mon(origen.moneda, queda.toFixed(2))}: no se registrará.`}</p>}
       </form>}
     </>
   )

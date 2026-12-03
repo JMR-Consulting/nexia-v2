@@ -894,3 +894,9 @@
 - Backend 1387 de 1387.
 - Recibida la Prueba 2 de Melanie sobre la v31 publicada (Golden Spices). Para v2 quedan abiertos el bloqueo de caja en negativo (consultado a Pablo) y el control de la cartera contra las cuentas 42 y 12.
 - Sigue: subsidios de EsSalud y validar la importación en el PDT.
+
+## 2026-12-03 · Tesorería: sobregiro del banco y caja en negativo (D-177)
+
+- Pablo: bancos con sobregiro por ahora; la caja chica no se bloquea, se alerta que cierra en negativo.
+- Hecho: migración 0064 (DDL v0.72), control del saldo en el pago, sobregiro en la cuenta, aviso antes de pagar y alerta después. Backend 1394 de 1394.
+- Sigue: control de la cartera de Tesorería contra las cuentas 42 y 12 (hallazgo 3 de la Prueba 2).
