@@ -903,3 +903,9 @@
 - Pablo pidió incluir a los agroexportadores, no solo el régimen agrario de Planillas. Se anota como P-91 con lo que falta para diseñar el módulo; no se programa hasta tener la empresa de referencia.
 - Agroexportación: Pablo definió fruta fresca, pago al productor en cuenta o efectivo y costeo por lote de campo y por proceso. Contrato de alcance v0.1 propuesto (docs/fase-6/CONTRATO_AGROEXPORTACION_v0.1.md); se programa al aprobarlo.
 - Gestión perdió la conexión con su servidor a las 15:49 (sesión abierta desde las 11:01); la revisión de los formatos a talleres queda para cuando Pablo vuelva a entrar. En la carpeta LIVES solo hay antecedentes de 2007 a 2025: contratos marco por servicio (confección, bordado, lavado, zurcido), requisitos de la factura del taller (OC y guías), estampado por estilo, stock de hilo teñido por tintorería y el bono a talleres por tipo de cambio.
+
+## 2026-12-03 · Agroexportación A.1 y A.2 (D-178)
+
+- Pablo aprobó empezar: páprika, ajo, pasas y fruta; acopio y terrenos alquilados; NIC 41; factura y liquidación de compra con detracción; precio por kilo neto, por calibre y categoría.
+- Hecho: migración 0065 (DDL v0.73), módulo agro en el catálogo, fundos, lotes de campo, campañas, ficha del producto, defectos, ticket de recepción en balanza y calidad de recepción; tres pantallas. Backend 1444 de 1444.
+- Sigue: A.3 liquidación al productor (factura o liquidación de compra con detracción, pago en cuenta o efectivo, ingreso al kárdex).

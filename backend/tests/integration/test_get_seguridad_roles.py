@@ -8,11 +8,11 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
     assert r.status_code == 200
     assert r.json() == [
         {'id': ids['administrador'], 'codigo': 'administrador', 'usuarios': 1,
-         'permisos': ['comercial.pedido.registrar', 'confeccion.maestro.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
+         'permisos': ['agro.calidad.registrar', 'agro.maestro.administrar', 'agro.recepcion.registrar', 'comercial.pedido.registrar', 'confeccion.maestro.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                       'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'manufactura.op.registrar', 'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'seguridad.rol.administrar', 'textil.partida.registrar', 'textil.rollo.auditar']},
         {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
-         'permisos': ['almacenes.movimiento.registrar', 'comercial.pedido.registrar', 'compras.comprobante.registrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'contabilidad.expediente.registrar',
+         'permisos': ['agro.calidad.registrar', 'agro.recepcion.registrar', 'almacenes.movimiento.registrar', 'comercial.pedido.registrar', 'compras.comprobante.registrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar', 'configuracion.periodo.administrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'contabilidad.expediente.registrar',
                       'contabilidad.periodo.cerrar', 'costos.objeto.administrar', 'costos.periodo.cerrar', 'documentos.documento.confirmar', 'manufactura.op.registrar',
                       'planillas.planilla.cerrar', 'planillas.trabajador.administrar', 'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'ventas.comprobante.registrar']},
         {'id': ids['digitador'], 'codigo': 'digitador', 'usuarios': 0, 'permisos': ['confeccion.produccion.registrar']},

@@ -69,7 +69,7 @@ def test_tipo_invalido_y_rubro_mal_formado_responden_422(cliente, url_admin_bd):
                      json={'codigo': 'X', 'descripcion': 'X', 'tipo': 'activo', 'unidad_base': 'ZZ', 'rubro_id': "1' OR '1'='1"})
     assert r.status_code == 422
     assert r.json() == {'codigo': 'DATOS', 'mensaje': 'datos inválidos', 'detalle': [
-        {'campo': 'tipo', 'error': "Input should be 'hilo', 'tela', 'avio', 'prenda', 'servicio', 'suministro' or 'otro'"},
+        {'campo': 'tipo', 'error': "Input should be 'hilo', 'tela', 'avio', 'prenda', 'servicio', 'suministro', 'agricola' or 'otro'"},
         {'campo': 'rubro_id', 'error': "String should match pattern '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"}]}
 
 

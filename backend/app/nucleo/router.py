@@ -141,7 +141,7 @@ class ItemCambio(Estricto):
 
 class ItemNuevo(ItemCambio):
     codigo: str = Field(pattern=r'^[A-Za-z0-9._-]{1,40}$')
-    tipo: Literal['hilo', 'tela', 'avio', 'prenda', 'servicio', 'suministro', 'otro']
+    tipo: Literal['hilo', 'tela', 'avio', 'prenda', 'servicio', 'suministro', 'agricola', 'otro']
     unidad_base: str = Field(pattern=r'^[A-Z0-9]{2,3}$')
     rubro_id: str = Field(pattern=UUID_RE)
 

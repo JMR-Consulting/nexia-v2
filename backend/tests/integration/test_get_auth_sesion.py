@@ -1,7 +1,7 @@
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
 MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
-           ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
+           ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('agro', 'Agroexportación', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
            ('calidad', 'Manufactura · Calidad', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('corte', 'Manufactura · Corte', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
@@ -13,7 +13,8 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'nucleo.sire.administrar', 'almacenes.movimiento.registrar', 'costos.objeto.administrar',
                          'confeccion.maestro.administrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar',
                          'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'planillas.planilla.cerrar',
-                         'planillas.trabajador.administrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar'})
+                         'planillas.trabajador.administrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
+                         'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar'})
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):

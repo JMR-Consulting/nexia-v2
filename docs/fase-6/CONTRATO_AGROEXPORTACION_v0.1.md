@@ -25,6 +25,10 @@ Pablo, 03/12/2026 (P-91): «no solo para agrícolas sino para agroexportadores»
 | A.6 Pallets y despacho | Armado de pallets (cajas, calibre, lote, código), cámara de frío; contenedor con su packing list por pallet, termógrafo, certificado fitosanitario de SENASA, certificado de origen; pasa a Comercial y exportación para la factura de exportación, la DAM y el drawback. |
 | A.7 Tablero | Kilos recibidos, rendimiento y descarte por productor, lote y variedad; costo de campo y de proceso por kilo y por caja; margen por embarque. |
 
+## Respuestas de Pablo (03/12)
+
+Aprueba empezar por A.1 y A.2. Productos: páprika, ajo, pasas y fruta (el contrato vale para todos los productos agrícolas, no solo la fruta fresca). El sector acopia y también alquila terrenos para sembrar y cosechar. Muestras: llegado el momento. Cuentas: siempre de 6 dígitos. Cosecha propia: NIC 41. Compra al productor: con factura y también con liquidación de compra con detracción. Precio al productor: por kilo neto recibido, por calibre y categoría.
+
 ## Lo que necesita la dirección (se anota en PENDIENTES.md)
 
 | N.° | Punto |

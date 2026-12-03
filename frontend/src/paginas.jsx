@@ -523,7 +523,7 @@ export function Items() {
     columnas={[c('codigo', 'Código'), c('descripcion', 'Descripción'), c('tipo', 'Tipo'), c('unidad_base', 'Unidad'), c('rubro', 'Rubro')]}
     campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, ejemplo: 'SRV-AUD' }, { campo: 'descripcion', titulo: 'Descripción', requerido: true, ancho: true },
       { campo: 'tipo', titulo: 'Tipo', tipo: 'opciones', alta: true, requerido: true,
-        opciones: [['servicio', 'Servicio'], ['suministro', 'Suministro'], ['hilo', 'Hilo'], ['tela', 'Tela'], ['avio', 'Avío'], ['prenda', 'Prenda'], ['otro', 'Otro']] },
+        opciones: [['servicio', 'Servicio'], ['suministro', 'Suministro'], ['hilo', 'Hilo'], ['tela', 'Tela'], ['avio', 'Avío'], ['prenda', 'Prenda'], ['agricola', 'Producto agrícola'], ['otro', 'Otro']] },
       { campo: 'unidad_base', titulo: 'Unidad', tipo: 'opciones', alta: true, requerido: true, opciones: unidades.map((u) => [u.codigo, `${u.codigo} · ${u.nombre}`]) },
       { campo: 'rubro_id', titulo: 'Rubro', tipo: 'opciones', alta: true, requerido: true, opciones: rubros.map((r) => [r.id, `${r.codigo} · ${r.nombre}`]) }]} />
 }
