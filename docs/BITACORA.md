@@ -865,3 +865,10 @@
 - Hecho: «Sumar un usuario que ya está en NEX.IA» en Usuarios (función usuario_sumar) y aviso «vence_hoy» con asunto ALERTA. Migración 0062 (DDL v0.70).
 - PLAME: ubicados en orientacion.sunat.gob.pe (09. Anexos - Tablas Paramétricas) el Anexo 3 de estructuras (jul. 2023), sus ejemplos, el Anexo 2 de tablas paramétricas al 30/11/2026 y el Anexo 1. El navegador de la PC no guardó la descarga; se pide a Pablo bajarlos a Descargas.
 - Backend 1364 de 1364.
+
+## 2026-12-03 · Consulta en Gestión: costo minuto
+
+- Control Gestión › Evolución Costo Minuto Confecciones: por año y semana, remuneración bruta + aportes + gastos de personal = total final (sem. 44 a 47 de 2026: 49,166.98; 51,082.09; 47,465.09; 50,172.90) y su reparto por grupo.
+- NEX.IA valoriza por mes (decisión de Pablo); Gestión lo hace por semana. El monto del mes en NEX.IA es la suma de esas semanas del mes.
+- Diferencia abierta (P-03): EFI-140 suma 1,581.27 en ese reporte y 1,094.15 de mano de obra en Costos x Grupo.
+- Solo consulta; no se usó ningún botón de proceso ni «Generar» (la pantalla Costos › Cierres › Cierre Costos Confecciones Mensuales se cerró sin ejecutar).
