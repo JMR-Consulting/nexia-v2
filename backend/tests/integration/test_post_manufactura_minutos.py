@@ -65,3 +65,16 @@ def test_otra_empresa_404_consulta_403_sin_modulo_403_sin_token_401(cliente, url
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura'})
     assert cliente.post('/api/manufactura/minutos', json={'fecha': '2026-12-05', 'etapa': 'ACABADO', 'lineas': [{'trabajador': 'A-1', 'minutos': '10'}]}).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_minutos WHERE empresa_id IN (%s, %s)', (e['id'], otra['id'])) == [(0,)]
+
+
+def test_no_admite_minutos_en_un_mes_con_la_mano_de_obra_valorizada(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.op(cliente, t, m)
+    assert _parte(cliente, t, lineas=[{'trabajador': 'A-101', 'op_id': x['id'], 'minutos': '480'}]).status_code == 201
+    assert cliente.post('/api/manufactura/mano-obra', json={'periodo': '2026-12', 'importe': '960.00'}, headers=cabecera(t)).status_code == 201
+    r = _parte(cliente, t, fecha='2026-12-20', lineas=[{'trabajador': 'A-102', 'op_id': x['id'], 'minutos': '60'}])
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la mano de obra de 2026-12 ya se valorizó: no admite más minutos'})
+    assert _parte(cliente, t, fecha='2026-11-30', lineas=[{'trabajador': 'A-102', 'minutos': '60'}]).status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM mfg_minutos WHERE empresa_id = %s', (e['id'],)) == [(2,)]

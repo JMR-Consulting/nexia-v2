@@ -91,14 +91,25 @@ export function ControlProduccion() {
 }
 
 export function LiquidacionOP({ op, alCambiar }) {
-  const [f, setF] = useState({ fecha: hoyLocal(), almacen: 'PRINCIPAL', observacion: '' })
+  const [f, setF] = useState({ fecha: hoyLocal(), almacen: 'PRINCIPAL', observacion: '', segunda: '', almacen_segundas: 'PRINCIPAL' })
+  const [p, setP] = useState({ fecha: hoyLocal(), almacen: 'PRINCIPAL', cantidad: '' })
+  const [parcial, setParcial] = useState(null)
   const [err, setErr] = useState(null)
+  const items = useDatos(op.estado === 'en_proceso' ? '/maestros/items' : null, null, [op.estado])
   const d = useDatos(op.estado === 'liquidada' ? `/manufactura/ops/${op.id}/liquidacion` : null, null, [op.id, op.estado])
   const liquidar = async () => {
     setErr(null)
     try {
-      await api(`/manufactura/ops/${op.id}/liquidacion`, { metodo: 'POST', cuerpo: { fecha: f.fecha, almacen: f.almacen || null, observacion: f.observacion || null } })
+      await api(`/manufactura/ops/${op.id}/liquidacion`, { metodo: 'POST', cuerpo: { fecha: f.fecha, almacen: f.almacen || null, observacion: f.observacion || null,
+        segundas: f.segunda ? { item_id: f.segunda, almacen: f.almacen_segundas } : null } })
       alCambiar()
+    } catch (ex) { setErr(ex) }
+  }
+  const ingresar = async () => {
+    setErr(null)
+    try {
+      setParcial(await api(`/manufactura/ops/${op.id}/ingresos`, { metodo: 'POST', cuerpo: { fecha: p.fecha, almacen: p.almacen, cantidad: p.cantidad } }))
+      setP({ ...p, cantidad: '' })
     } catch (ex) { setErr(ex) }
   }
   if (op.estado === 'liquidada') {
@@ -115,18 +126,37 @@ export function LiquidacionOP({ op, alCambiar }) {
         </div>
         <Tabla filas={Object.entries(x.costo).map(([k, v]) => ({ k, v }))} columnas={[{ campo: 'k', titulo: 'Componente', ver: (r) => ({ material: 'Material', mano_obra: 'Mano de obra',
           servicio: 'Servicios', cif_variable: 'CIF variable', cif_fijo: 'CIF fijo', total: 'Total' }[r.k]) }, { campo: 'v', titulo: 'S/', num: true, ver: (r) => sol(r.v) }]} />
+        <Tabla filas={[{ k: 'Entró por partes antes de liquidar', c: x.por_partes.cantidad, v: x.por_partes.costo },
+          ...(x.ingreso ? [{ k: `Entró al liquidar (${x.ingreso.almacen}), con la diferencia de costo`, c: x.ingreso.cantidad, v: x.ingreso.costo }] : []),
+          ...(x.ingreso_segundas ? [{ k: `Segundas ${x.ingreso_segundas.producto} (${x.ingreso_segundas.almacen}), a costo cero`, c: x.ingreso_segundas.cantidad, v: '0' }] : [])]}
+          columnas={[{ campo: 'k', titulo: 'Ingreso a la 21' }, { campo: 'c', titulo: 'Cantidad', num: true, ver: (r) => num(r.c) }, { campo: 'v', titulo: 'S/', num: true, ver: (r) => sol(r.v) }]} />
       </>
     )
   }
   if (op.estado !== 'en_proceso') return null
+  const segundas = (items.datos || []).filter((i) => i.tipo === 'prenda' || i.tipo === 'otro')
   return (
     <>
+      <h4>Ingresar una parte a la 21</h4>
+      <p>Para exportar una parte antes de terminar la OP. Entra al costo acumulado de la OP en proporción a las prendas programadas; lo último entra al liquidar con la diferencia de costo.</p>
+      <div className="fila">
+        <label>Fecha<input type="date" value={p.fecha} onChange={(e) => setP({ ...p, fecha: e.target.value })} /></label>
+        <label>Almacén<input maxLength="20" style={{ width: 120 }} value={p.almacen} onChange={(e) => setP({ ...p, almacen: e.target.value.toUpperCase() })} /></label>
+        <label>Cantidad<input inputMode="decimal" style={{ width: 110 }} value={p.cantidad} onChange={(e) => setP({ ...p, cantidad: e.target.value })} /></label>
+        <button className="secundario" onClick={ingresar} disabled={!p.cantidad}>Ingresar parte</button>
+      </div>
+      {parcial && <p>{parcial.registro}: {num(parcial.cantidad)} a S/ {sol(parcial.costo)} (S/ {parcial.costo_unitario} c/u). Ingresado por partes: {num(parcial.ingresado.cantidad)} por S/ {sol(parcial.ingresado.costo)}.</p>}
       <h4>Liquidar la OP</h4>
-      <p>Se liquida sin nada en proceso ni órdenes de corte abiertas. Costos cierra la OP con su costo real y la prenda buena entra al almacén de producto terminado (21).</p>
+      <p>Se liquida sin nada en proceso, sin órdenes de corte abiertas y con la mano de obra de sus meses valorizada al costo minuto. Costos cierra la OP con su costo real y la prenda buena que falta entra al almacén de producto terminado (21). Las segundas entran a su producto a costo cero.</p>
       <Error error={err} />
       <div className="fila">
         <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
         <label>Almacén<input maxLength="20" style={{ width: 120 }} value={f.almacen} onChange={(e) => setF({ ...f, almacen: e.target.value.toUpperCase() })} /></label>
+        <label>Segundas como<select value={f.segunda} onChange={(e) => setF({ ...f, segunda: e.target.value })}>
+          <option value="">No ingresan</option>
+          {segundas.map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.descripcion}</option>)}
+        </select></label>
+        {f.segunda && <label>Almacén de segundas<input maxLength="20" style={{ width: 120 }} value={f.almacen_segundas} onChange={(e) => setF({ ...f, almacen_segundas: e.target.value.toUpperCase() })} /></label>}
         <label style={{ flex: 2 }}>Observación<input maxLength="300" value={f.observacion} onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label>
         <button onClick={liquidar}>Liquidar OP</button>
       </div>
@@ -243,6 +273,48 @@ export function ProductosEnProceso() {
         <Tabla filas={x.cierres} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'lineas', titulo: 'Líneas', num: true },
           { campo: 'ajuste', titulo: 'Ajuste neto S/', num: true, ver: (r) => sol(r.ajuste) }]} />
       </>}
+    </>
+  )
+}
+
+export function CostoMinuto() {
+  const mes = hoyLocal().slice(0, 7)
+  const [f, setF] = useState({ periodo: mes, importe: '', observacion: '' })
+  const [ver, setVer] = useState(mes)
+  const [n, setN] = useState(0)
+  const [err, setErr] = useState(null)
+  const d = useDatos(`/manufactura/mano-obra?periodo=${ver}`, null, [ver, n])
+  const valorizar = async () => {
+    setErr(null)
+    try {
+      await api('/manufactura/mano-obra', { metodo: 'POST', cuerpo: { periodo: f.periodo, importe: f.importe, observacion: f.observacion || null } })
+      setVer(f.periodo); setN(n + 1)
+    } catch (ex) { setErr(ex) }
+  }
+  const x = d.datos
+  return (
+    <>
+      <Encabezado titulo="Costo minuto del mes" texto="La mano de obra directa del mes (remuneración básica más beneficios sociales) entre los minutos producidos. Cada OP carga sus minutos a ese costo; la mano de obra indirecta va al CIF, que Costos reparte por minutos. Después de valorizar, el mes no admite más minutos." />
+      <Error error={err} />
+      <div className="fila">
+        <label>Mes<input type="month" value={f.periodo} onChange={(e) => setF({ ...f, periodo: e.target.value })} /></label>
+        <label>Mano de obra directa S/<input inputMode="decimal" style={{ width: 140 }} value={f.importe} onChange={(e) => setF({ ...f, importe: e.target.value })} /></label>
+        <label style={{ flex: 2 }}>Observación<input maxLength="300" value={f.observacion} onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label>
+        <button onClick={valorizar} disabled={!f.importe}>Valorizar minutos</button>
+      </div>
+      <div className="fila"><label>Ver el mes<input type="month" value={ver} onChange={(e) => setVer(e.target.value)} /></label></div>
+      {!x ? <p>{d.error ? d.error.mensaje : 'Cargando…'}</p> : (
+        <>
+          <div className="grilla">
+            <Indicador valor={`S/ ${sol(x.importe)}`} rotulo={`Mano de obra directa ${x.periodo} (${x.registro})`} />
+            <Indicador valor={num(x.minutos)} rotulo="Minutos producidos" />
+            <Indicador valor={`S/ ${Number(x.costo_minuto).toLocaleString('es-PE', { minimumFractionDigits: 6 })}`} rotulo="Costo minuto" />
+            <Indicador valor={`S/ ${sol(x.sin_op.importe)}`} rotulo={`Sin OP (${num(x.sin_op.minutos)} minutos)`} />
+          </div>
+          <Tabla filas={x.ops} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'minutos', titulo: 'Minutos', num: true, ver: (r) => num(r.minutos) },
+            { campo: 'importe', titulo: 'Mano de obra S/', num: true, ver: (r) => sol(r.importe) }]} />
+        </>
+      )}
     </>
   )
 }

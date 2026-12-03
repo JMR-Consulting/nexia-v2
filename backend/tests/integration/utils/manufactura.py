@@ -85,6 +85,16 @@ def producto_almacen(url: str, e: dict) -> str:
                             RETURNING id::text""", (e['id'], rubro))[0][0]
 
 
+def segundas_almacen(url: str, e: dict) -> str:
+    """Rubro PSEG almacenable a promedio (existencia 211103, productos terminados de segunda) con la prenda POLO-SEG (D-172)."""
+    rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'PSEG','Productos de segunda',true,'promedio')
+                                       RETURNING id)
+                             INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
+                             SELECT %s, id, '601111', '211103', '711101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+    return ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'POLO-SEG','Polo pima navy de segunda','prenda','NIU',%s)
+                            RETURNING id::text""", (e['id'], rubro))[0][0]
+
+
 def terminada(cliente_http, t: str, op_: dict) -> None:
     """Avance completo de la OP de 1,000: Corte 1,000 → 990 (merma 10); Costura 990 → 970 (segunda 15, merma 5); Acabado 970 → 960 (segunda 10)."""
     for etapa, entra, sale, merma, segunda in (('CORTE', '1000', '990', '10', '0'), ('COSTURA', '990', '970', '5', '15'), ('ACABADO', '970', '960', '0', '10')):

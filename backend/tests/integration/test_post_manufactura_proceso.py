@@ -47,6 +47,19 @@ def test_lleva_a_la_23_el_costo_de_las_op_en_proceso_y_lo_saca_al_liquidar(clien
     assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM mfg_proceso WHERE op_id = %s', (x['id'],)) == [('0.00',)]
 
 
+def test_lo_que_entro_a_la_21_por_partes_no_queda_en_la_23(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.con_tela_cortada(cliente, url_admin_bd, e, t, m)
+    manufactura.terminada(cliente, t, x)
+    # 400 de 1,000 entraron a la 21 por 1,512.00: en la 23 quedan 3,780.00 − 1,512.00 = 2,268.00 (D-172)
+    assert cliente.post(f"/api/manufactura/ops/{x['id']}/ingresos", json={'fecha': '2026-12-05', 'almacen': 'PRINCIPAL', 'cantidad': '400'}, headers=cabecera(t)).status_code == 201
+    r = _cerrar(cliente, t, '2026-12-31')
+    assert (r.status_code, r.json()['ajustes']) == (201, [{'op': 'OPR-1', 'cuenta': '231202', 'antes': '0.00', 'ahora': '2268.00', 'importe': '2268.00'}])
+    assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM mfg_proceso WHERE op_id = %s', (x['id'],)) == [('2268.00',)]
+
+
 def test_sin_contabilidad_409_datos_invalidos_422_consulta_403_sin_token_401(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     manufactura.activar(url_admin_bd, e)

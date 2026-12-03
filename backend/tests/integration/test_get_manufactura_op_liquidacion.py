@@ -18,7 +18,8 @@ def test_devuelve_la_liquidacion_y_404_si_la_op_no_esta_liquidada(cliente, url_a
     assert (r.status_code, r.json()) == (200, {'registro': 'LOP-1', 'fecha': '2026-12-06', 'op': 'OPR-1', 'producto': 'POLO-PIMA', 'unidad': 'NIU', 'buenas': '960.000',
                                                'segundas': '25.000', 'merma': '15.000', 'minutos': '0.0',
                                                'costo': {'material': '0.00', 'mano_obra': '0.00', 'servicio': '0.00', 'cif_variable': '0.00', 'cif_fijo': '0.00',
-                                                         'total': '0.00'}, 'costo_unitario': '0.0000', 'ingreso': None, 'observacion': None})
+                                                         'total': '0.00'}, 'costo_unitario': '0.0000', 'por_partes': {'cantidad': '0.000', 'costo': '0.00'},
+                                               'ingreso': None, 'ingreso_segundas': None, 'observacion': None})
 
 
 def test_otra_empresa_404_uuid_invalido_422_sin_token_401(cliente, url_admin_bd):

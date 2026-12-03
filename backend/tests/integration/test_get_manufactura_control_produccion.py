@@ -38,3 +38,14 @@ def test_otra_empresa_no_ve_filtro_invalido_422_sin_modulo_403_sin_token_401(cli
     r = cliente.get('/api/manufactura/control-produccion', headers=cabecera(token(cliente, sin['admin'])))
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Manufactura'})
     assert cliente.get('/api/manufactura/control-produccion').status_code == 401
+
+
+def test_lo_ingresado_por_partes_cuenta_como_ingresado(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = manufactura.con_tela_cortada(cliente, url_admin_bd, e, t, m)
+    manufactura.terminada(cliente, t, x)
+    cliente.post(f"/api/manufactura/ops/{x['id']}/ingresos", json={'fecha': '2026-12-05', 'almacen': 'PRINCIPAL', 'cantidad': '400'}, headers=cabecera(t))
+    r = cliente.get('/api/manufactura/control-produccion', headers=cabecera(t))
+    assert (r.status_code, [(y['registro'], y['terminadas'], y['ingresadas'], y['por_ingresar']) for y in r.json()]) == (200, [('OPR-1', '960.000', '400.000', '560.000')])

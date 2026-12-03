@@ -849,3 +849,12 @@
 - P-79: Pablo indica buscar PLAME y T-Registro al conectarse a conta10 (el entorno no llega a SUNAT).
 - Backend 1342 de 1342.
 
+
+## 2026-12-03 · P-90 respondido: costo minuto, segundas a costo cero e ingreso por partes (D-172)
+
+- Copia a conta10: los 50 archivos de ejecución cambiados desde la copia de la 0051 (migraciones 0052 a 0060, Manufactura, Almacenes, Comercial, configuración y pantallas). Los 22 que ya existían en la PC se verificaron iguales a la versión del repositorio del 01/12 antes de reemplazarlos.
+- Pablo (por voz): las segundas entran a costo cero; el costo minuto es la mano de obra directa del mes (básica más beneficios sociales) entre los minutos producidos; la parte exportada sale al costo proporcional y al terminar se toma el total con la diferencia.
+- Hecho: valorización del mes (MOM) que imputa a cada OP sus minutos al costo minuto; ingreso por partes a la 21 al costo acumulado en proporción a lo programado; liquidación que descuenta lo ya ingresado y lleva las segundas a costo cero; el cierre de la 23 descuenta lo ingresado por partes. Migración 0061 (DDL v0.69). Pantallas: Costo minuto del mes y, en la OP, ingreso por partes y segundas.
+- Regla nueva: la OP se liquida con la mano de obra de sus meses valorizada, y un mes valorizado no admite más minutos.
+- Sigue: comparar el costo minuto con un mes real de Gestión.
+- Backend 1358 de 1358.
