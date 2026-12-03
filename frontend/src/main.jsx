@@ -21,6 +21,7 @@ import { ControlProduccion, CostoMinuto, MinutosColaborador, PedidosPorProducir,
 import { CalidadProduccion } from './calidad_produccion.jsx'
 import { DefectosTextil, IngresoHilo, Partidas, TableroTextil, ToleranciasMerma } from './textil.jsx'
 import { FichaProducto, Fundos, RecepcionBalanza } from './agro.jsx'
+import { Licencias } from './licencias.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -44,7 +45,7 @@ const MENU = [
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
   { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
-  { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['sire-credenciales', 'Credenciales SIRE']] },
+  { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['licencias', 'Módulos contratados'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
 // Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
 const PADRE = { planilla: 'planilla-destajo', 'orden-servicio': 'ordenes-servicio', 'recepcion-orden': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
@@ -151,6 +152,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'tolerancias-merma': return <ToleranciasMerma />
     case 'defectos-textil': return <DefectosTextil />
     case 'tablero-textil': return <TableroTextil />
+    case 'licencias': return <Licencias />
     case 'recepcion-balanza': return <RecepcionBalanza />
     case 'fundos': return <Fundos />
     case 'ficha-producto': return <FichaProducto />

@@ -909,3 +909,5 @@
 - Pablo aprobó empezar: páprika, ajo, pasas y fruta; acopio y terrenos alquilados; NIC 41; factura y liquidación de compra con detracción; precio por kilo neto, por calibre y categoría.
 - Hecho: migración 0065 (DDL v0.73), módulo agro en el catálogo, fundos, lotes de campo, campañas, ficha del producto, defectos, ticket de recepción en balanza y calidad de recepción; tres pantallas. Backend 1444 de 1444.
 - Sigue: A.3 liquidación al productor (factura o liquidación de compra con detracción, pago en cuenta o efectivo, ingreso al kárdex).
+- Módulos contratados (D-179): el supervisor activa o suspende módulos desde Configuración; así se habilita Agroexportación en la empresa de prueba de la PC.
+- Pablo para A.3: el descuento por calidad va al precio; detracción según los Apéndices del SPOT de SUNAT (032 páprika 10 %, 035 exonerados 1.5 %, 011 renuncia 10 %); cuentas de referencia. Consultados: monto mínimo de S/ 700 en bienes, tratamiento del IGV y de la renta en la liquidación de compra y base de la detracción.
