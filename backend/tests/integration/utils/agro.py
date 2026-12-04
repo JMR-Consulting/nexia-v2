@@ -98,3 +98,94 @@ def preparar_liquidacion(url: str, cliente_http, e: dict, t: str) -> dict:
     assert r.status_code == 200, r.text
     cuentas_rubro(url, e)
     return m
+
+
+# ---- D-184: orden de proceso ----
+def _rubro_item(url: str, e: dict, rubro: str, existencia: str, variacion: str, codigo: str, descripcion: str, unidad: str) -> str:
+    r = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,%s,%s,true,'promedio') RETURNING id)
+                         INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
+                         SELECT %s, id, '601111', %s, %s, '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], rubro, rubro, e['id'], existencia, variacion))[0][0]
+    return ejecutar(url, "INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,%s,%s,'agricola',%s,%s) RETURNING id::text",
+                    (e['id'], codigo, descripcion, unidad, r))[0][0]
+
+
+PRESENTACIONES = lambda m: {'presentaciones': [{'codigo': 'CJ-25', 'nombre': 'Caja de 25 kg', 'item_id': m['caja25'], 'kilos_caja': '25'},
+                                                {'codigo': 'CJ-10', 'nombre': 'Caja de 10 kg', 'item_id': m['caja10'], 'kilos_caja': '10'}]}
+
+
+def en_planta(url: str, cliente_http, e: dict, t: str) -> dict:
+    """preparar_liquidacion con Almacenes (almacén PRINCIPAL) y el rubro AGRO almacenable (consumo 612101) y el centro PRO con destino 921101: los 2,000 kg de páprika del acopiador (TBR-1) aceptados
+    y liquidados con factura entran al kárdex a S/ 22,200.00 (S/ 11.10 el kilo). Cajas PAP-CJ25 y PAP-CJ10 (rubro PTER, 211101) en las
+    presentaciones CJ-25 y CJ-10, y el descarte PAP-DES (rubro DESC, 222101). Devuelve los ids y la recepción."""
+    from tests.integration.utils import almacenes
+    m = preparar_liquidacion(url, cliente_http, e, t)
+    ejecutar(url, "UPDATE rubro SET afecta_almacen = true WHERE empresa_id = %s AND codigo = 'AGRO' RETURNING 1", (e['id'],))
+    ejecutar(url, """UPDATE rubro_cuenta c SET cuenta_consumo = '612101' FROM rubro r WHERE r.id = c.rubro_id AND r.empresa_id = %s AND r.codigo = 'AGRO'
+                     RETURNING 1""", (e['id'],))
+    ejecutar(url, "UPDATE centro_costo SET cuenta_destino = '921101' WHERE empresa_id = %s AND codigo = 'PRO' RETURNING id", (e['id'],))
+    almacenes.activar(url, e)
+    almacenes.almacen(url, e)
+    rec = aceptada(cliente_http, t, m, productor_documento='20512345671')
+    r = cliente_http.post('/api/agro/liquidaciones', json={'fecha': '2026-12-03', 'productor_documento': '20512345671', 'comprobante': '01', 'serie': 'E001',
+                                                           'numero': '125', 'afectacion': 'gravado', 'detraccion_codigo': '032', 'almacen': 'PRINCIPAL',
+                                                           'recepciones': [rec['id']]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    m['caja25'] = _rubro_item(url, e, 'PTER', '211101', '711101', 'PAP-CJ25', 'Páprika entera caja 25 kg', 'NIU')
+    m['caja10'] = ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id)
+                                   SELECT %s, 'PAP-CJ10', 'Páprika entera caja 10 kg', 'agricola', 'NIU', id FROM rubro WHERE empresa_id = %s AND codigo = 'PTER'
+                                   RETURNING id::text""", (e['id'], e['id']))[0][0]
+    m['descarte'] = _rubro_item(url, e, 'DESC', '222101', '712101', 'PAP-DES', 'Páprika de descarte', 'KGM')
+    r = cliente_http.put('/api/agro/presentaciones', json=PRESENTACIONES(m), headers=cabecera(t))
+    assert r.status_code == 200, r.text
+    m['recepcion'] = rec
+    return m
+
+
+def proceso(cliente_http, t: str, m: dict, kilos: str = '1000') -> dict:
+    """Orden de proceso OPA-1 de páprika con `kilos` de TBR-1 desde el almacén PRINCIPAL (vale VFA-1 a S/ 11.10 el kilo)."""
+    r = cliente_http.post('/api/agro/procesos', json={'fecha': '2026-12-04', 'item_id': m['paprika']}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    p = r.json()
+    r = cliente_http.post(f"/api/agro/procesos/{p['id']}/lotes", json={'fecha': '2026-12-04', 'recepcion_id': m['recepcion']['id'], 'kilos': kilos, 'almacen': 'PRINCIPAL'},
+                          headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def producido(cliente_http, t: str, p: dict) -> dict:
+    """Parte de OPA-1: 30 cajas CJ-25 G/EXTRA (750 kg), 15 cajas CJ-10 M/PRIMERA (150 kg), 60 kg de descarte nacional y 20 de desecho (merma 20 de 1,000)."""
+    r = cliente_http.post(f"/api/agro/procesos/{p['id']}/produccion", json={'fecha': '2026-12-05', 'cajas': [
+        {'presentacion': 'CJ-25', 'calibre': 'G', 'categoria': 'EXTRA', 'cajas': 30}, {'presentacion': 'CJ-10', 'calibre': 'M', 'categoria': 'PRIMERA', 'cajas': 15}],
+        'descarte': [{'destino': 'nacional', 'kilos': '60'}, {'destino': 'desecho', 'kilos': '20'}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def proceso_esperado(p: dict, m: dict, **cambios) -> dict:
+    """Cuerpo de OPA-1 con el vale VFA-1 de 1,000 kg de TBR-1 a S/ 11,100.00, sin producción ni cierre."""
+    return {'id': p['id'], 'registro': 'OPA-1', 'fecha': '2026-12-04', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'descripcion': 'Páprika seca entera',
+            'objeto_id': p['objeto_id'], 'observacion': None, 'estado': 'abierta', 'kilos_entrada': '1000.000', 'kilos_cajas': '0.000', 'kilos_descarte': '0.000',
+            'lotes': [{'recepcion_id': m['recepcion']['id'], 'recepcion': 'TBR-1', 'vale': 'VFA-1', 'fecha': '2026-12-04', 'almacen': 'PRINCIPAL', 'kilos': '1000.000',
+                       'costo': '11100.00'}], 'cajas': [], 'descarte': [], 'cierre': None, **cambios}
+
+
+def cerrado(cliente_http, url: str, e: dict, t: str) -> tuple[dict, dict]:
+    """en_planta + OPA-1 producida (30 cajas CJ-25 G/EXTRA y 15 CJ-10 M/PRIMERA) y cerrada el 2026-12-06 al costo real. Devuelve (m, proceso)."""
+    m = en_planta(url, cliente_http, e, t)
+    p = producido(cliente_http, t, proceso(cliente_http, t, m))
+    r = cliente_http.post(f"/api/agro/procesos/{p['id']}/cierre", json={'fecha': '2026-12-06', 'almacen': 'PRINCIPAL', 'descarte_item_id': m['descarte'],
+                                                                        'valor_kilo_nacional': '4.5'}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return m, r.json()
+
+
+def pallet(cliente_http, t: str, p: dict, codigo: str = 'PL-001', cajas: int = 20) -> dict:
+    """Pallet con `cajas` cajas CJ-25 G/EXTRA de la orden, armado el 2026-12-07 en la cámara C1."""
+    r = cliente_http.post('/api/agro/pallets', json={'codigo': codigo, 'fecha': '2026-12-07', 'camara': 'C1', 'cajas': [
+        {'proceso_id': p['id'], 'presentacion': 'CJ-25', 'calibre': 'G', 'categoria': 'EXTRA', 'cajas': cajas}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+DESPACHO = {'fecha': '2026-12-08', 'contenedor': 'msku1234567', 'precinto': 'pe-778899', 'termografo': 'tg-55', 'certificado_fitosanitario': 'SENASA-2026-1188',
+            'certificado_origen': 'CO-2026-0451', 'cliente_documento': '20512345671', 'puerto_destino': 'Valencia, España'}
