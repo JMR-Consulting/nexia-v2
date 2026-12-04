@@ -1,7 +1,7 @@
 // NEXIA Agroexportación A.1 y A.2 (D-178): fundos, lotes de campo y campañas; ficha del producto (calibres, categorías y parámetros) y defectos;
 // ticket de recepción en balanza y calidad de recepción con el reparto de los kilos netos por calibre y categoría.
 import { useState } from 'react'
-import { api, hoyLocal, soles } from './api.js'
+import { api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const kg = (v) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('es-PE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`)
@@ -339,6 +339,270 @@ export function RecepcionBalanza() {
         { campo: 'origen', titulo: 'Origen', ver: (x) => (x.origen === 'acopio' ? x.productor : `${x.fundo} · ${x.lote_campo} · ${x.campana}`) },
         { campo: 'producto', titulo: 'Producto' }, { campo: 'guia', titulo: 'Guía' }, { campo: 'envases', titulo: 'Envases', num: true, ver: (x) => `${x.envases} ${x.envase}` },
         { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => kg(x.neto) }, { campo: 'estado', titulo: 'Calidad', ver: (x) => ESTADO[x.estado] }]} />
+    </>
+  )
+}
+
+// ---- A.4: orden de proceso (packing) y su costo (D-184) ----
+function DetalleProceso({ id, alCambiar }) {
+  const d = useDatos(`/agro/procesos/${id}`, null, [id])
+  const pres = useDatos('/agro/presentaciones', null, [])
+  const recs = useDatos('/agro/recepciones', { desde: '2026-01-01', hasta: hoyLocal() }, [id])
+  const items = useDatos('/maestros/items', null, [])
+  const [vale, setVale] = useState({ fecha: hoyLocal(), recepcion_id: '', kilos: '', almacen: 'PRINCIPAL' })
+  const [parte, setParte] = useState({ fecha: hoyLocal(), presentacion: '', calibre: '', categoria: '', cajas: '', nacional: '', desecho: '' })
+  const [cierre, setCierre] = useState({ fecha: hoyLocal(), almacen: 'PRINCIPAL', descarte_item_id: '', valor_kilo_nacional: '' })
+  const [err, setErr] = useState(null)
+  const p = d.datos
+  if (!p) return <Error error={d.error} />
+  const hacer = async (ruta, cuerpo) => {
+    setErr(null)
+    try { await api(`/agro/procesos/${id}/${ruta}`, { metodo: 'POST', cuerpo }); d.cargar(); alCambiar() } catch (ex) { setErr(ex) }
+  }
+  const aceptadas = (recs.datos || []).filter((r) => r.item_id === p.item_id && ['aceptado', 'aceptado_descuento'].includes(r.estado))
+  const abierta = p.estado === 'abierta'
+  const c = p.cierre
+  const kg = (v) => `${Number(v).toLocaleString('es-PE', { maximumFractionDigits: 3 })} kg`
+  return (
+    <div className="tarjeta">
+      <h3>Orden de proceso {p.registro} · {p.producto} · {p.estado}</h3>
+      <Error error={err} />
+      <div className="grilla">
+        <Indicador rotulo="Entró" valor={kg(p.kilos_entrada)} /><Indicador rotulo="En cajas" valor={kg(p.kilos_cajas)} />
+        <Indicador rotulo="Descarte" valor={kg(p.kilos_descarte)} />
+        <Indicador rotulo="Rendimiento" valor={Number(p.kilos_entrada) ? `${(100 * p.kilos_cajas / p.kilos_entrada).toFixed(1)} %` : '—'} />
+      </div>
+      <h4>Lotes de recepción</h4>
+      <Tabla filas={p.lotes} columnas={[{ campo: 'recepcion', titulo: 'Recepción' }, { campo: 'vale', titulo: 'Vale' }, { campo: 'fecha', titulo: 'Fecha' },
+        { campo: 'kilos', titulo: 'Kilos', num: true }, { campo: 'costo', titulo: 'Costo S/', num: true, ver: (x) => soles(x.costo) }]} />
+      {abierta && (
+        <div className="fila">
+          <label style={{ flex: 2 }}>Recepción aceptada<select value={vale.recepcion_id} onChange={(e) => setVale({ ...vale, recepcion_id: e.target.value })}><option value="">Elija…</option>
+            {aceptadas.map((r) => <option key={r.id} value={r.id}>{r.registro} · {r.productor || r.fundo} · {r.neto} kg</option>)}</select></label>
+          <label>Kilos<input type="number" step="0.001" value={vale.kilos} onChange={(e) => setVale({ ...vale, kilos: e.target.value })} /></label>
+          <label>Almacén<input value={vale.almacen} onChange={(e) => setVale({ ...vale, almacen: e.target.value })} /></label>
+          <label>Fecha<input type="date" value={vale.fecha} onChange={(e) => setVale({ ...vale, fecha: e.target.value })} /></label>
+          <button disabled={!vale.recepcion_id || !vale.kilos} onClick={() => hacer('lotes', { ...vale, kilos: String(vale.kilos) })}>Vale al proceso</button>
+        </div>)}
+      <h4>Producción</h4>
+      <Tabla filas={p.cajas} columnas={[{ campo: 'presentacion', titulo: 'Presentación' }, { campo: 'calibre', titulo: 'Calibre' }, { campo: 'categoria', titulo: 'Categoría' },
+        { campo: 'cajas', titulo: 'Cajas', num: true }, { campo: 'kilos', titulo: 'Kilos', num: true }]} />
+      <Tabla filas={p.descarte} columnas={[{ campo: 'destino', titulo: 'Descarte', ver: (x) => (x.destino === 'nacional' ? 'Mercado nacional' : 'Desecho') }, { campo: 'kilos', titulo: 'Kilos', num: true }]} />
+      {abierta && (
+        <div className="fila">
+          <label>Presentación<select value={parte.presentacion} onChange={(e) => setParte({ ...parte, presentacion: e.target.value })}><option value="">—</option>
+            {(pres.datos || []).map((x) => <option key={x.codigo} value={x.codigo}>{x.nombre}</option>)}</select></label>
+          <label>Calibre<input maxLength="10" value={parte.calibre} onChange={(e) => setParte({ ...parte, calibre: e.target.value })} /></label>
+          <label>Categoría<input maxLength="10" value={parte.categoria} onChange={(e) => setParte({ ...parte, categoria: e.target.value })} /></label>
+          <label>Cajas<input type="number" min="1" value={parte.cajas} onChange={(e) => setParte({ ...parte, cajas: e.target.value })} /></label>
+          <label>Descarte nacional kg<input type="number" step="0.001" value={parte.nacional} onChange={(e) => setParte({ ...parte, nacional: e.target.value })} /></label>
+          <label>Desecho kg<input type="number" step="0.001" value={parte.desecho} onChange={(e) => setParte({ ...parte, desecho: e.target.value })} /></label>
+          <button onClick={() => hacer('produccion', { fecha: parte.fecha,
+            cajas: parte.presentacion && Number(parte.cajas) > 0 ? [{ presentacion: parte.presentacion, calibre: parte.calibre || null, categoria: parte.categoria || null, cajas: Number(parte.cajas) }] : [],
+            descarte: [['nacional', parte.nacional], ['desecho', parte.desecho]].filter(([, k]) => Number(k) > 0).map(([destino, k]) => ({ destino, kilos: String(k) })) })}>
+            Registrar parte</button>
+        </div>)}
+      {abierta && (
+        <div className="fila">
+          <label>Fecha de cierre<input type="date" value={cierre.fecha} onChange={(e) => setCierre({ ...cierre, fecha: e.target.value })} /></label>
+          <label>Almacén de cajas<input value={cierre.almacen} onChange={(e) => setCierre({ ...cierre, almacen: e.target.value })} /></label>
+          <label>Ítem del descarte vendible<select value={cierre.descarte_item_id} onChange={(e) => setCierre({ ...cierre, descarte_item_id: e.target.value })}><option value="">—</option>
+            {(items.datos || []).map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
+          <label>Valor neto de realización S/ por kg<input type="number" step="0.0001" value={cierre.valor_kilo_nacional} onChange={(e) => setCierre({ ...cierre, valor_kilo_nacional: e.target.value })} /></label>
+          <button onClick={() => hacer('cierre', { fecha: cierre.fecha, almacen: cierre.almacen, descarte_item_id: cierre.descarte_item_id || null,
+            valor_kilo_nacional: cierre.valor_kilo_nacional ? String(cierre.valor_kilo_nacional) : null })}>Cerrar al costo real</button>
+        </div>)}
+      {c && (
+        <>
+          <h4>Cierre {c.registro} del {c.fecha}</h4>
+          <Tabla filas={[c]} columnas={[{ campo: 'material', titulo: 'Producto y materiales', num: true, ver: (x) => soles(x.material) }, { campo: 'mano_obra', titulo: 'Mano de obra', num: true, ver: (x) => soles(x.mano_obra) },
+            { campo: 'servicio', titulo: 'Servicios', num: true, ver: (x) => soles(x.servicio) }, { campo: 'cif', titulo: 'CIF', num: true, ver: (x) => soles(Number(x.cif_variable) + Number(x.cif_fijo)) },
+            { campo: 'costo_descarte', titulo: 'Descarte (VNR)', num: true, ver: (x) => soles(x.costo_descarte) }, { campo: 'costo_cajas', titulo: 'Costo de las cajas', num: true, ver: (x) => soles(x.costo_cajas) },
+            { campo: 'merma', titulo: 'Merma', num: true, ver: (x) => kg(x.merma) }, { campo: 'costo_kilo', titulo: 'S/ por kilo exportable', num: true }]} />
+        </>)}
+    </div>
+  )
+}
+
+export function ProcesoPacking() {
+  const items = useDatos('/maestros/items', null, [])
+  const lista = useDatos('/agro/procesos', null, [])
+  const [nuevo, setNuevo] = useState({ fecha: hoyLocal(), item_id: '' })
+  const [sel, setSel] = useState(null)
+  const [err, setErr] = useState(null)
+  const crear = async () => {
+    setErr(null)
+    try { const x = await api('/agro/procesos', { metodo: 'POST', cuerpo: nuevo }); lista.cargar(); setSel(x.id) } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Proceso y empaque" descripcion="La orden de proceso toma producto de los lotes de recepción aceptados (vale desde el kárdex), produce cajas por presentación, calibre y categoría y deja descarte y merma. La mano de obra, el empaque, los servicios y los CIF se cargan a su objeto de costo; al cerrarla el descarte vendible entra a su valor neto de realización y el resto del costo va a las cajas." />
+      <Error error={err || lista.error} />
+      <div className="fila">
+        <label style={{ flex: 2 }}>Producto agrícola<select value={nuevo.item_id} onChange={(e) => setNuevo({ ...nuevo, item_id: e.target.value })}><option value="">Elija…</option>
+          {(items.datos || []).filter((x) => x.tipo === 'agricola').map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
+        <label>Fecha<input type="date" value={nuevo.fecha} onChange={(e) => setNuevo({ ...nuevo, fecha: e.target.value })} /></label>
+        <button disabled={!nuevo.item_id} onClick={crear}>Abrir orden de proceso</button>
+      </div>
+      <Tabla alClic={(x) => setSel(x.id)} filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Orden' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'producto', titulo: 'Producto' },
+        { campo: 'kilos_entrada', titulo: 'Entró kg', num: true }, { campo: 'kilos_cajas', titulo: 'En cajas kg', num: true }, { campo: 'estado', titulo: 'Estado' }]} />
+      {sel && <DetalleProceso id={sel} alCambiar={() => lista.cargar()} />}
+    </>
+  )
+}
+
+export function Presentaciones() {
+  const d = useDatos('/agro/presentaciones', null, [])
+  const items = useDatos('/maestros/items', null, [])
+  const [filas, setFilas] = useState(null)
+  const [err, setErr] = useState(null)
+  const lista = filas || d.datos || []
+  const cambiar = (i, k, v) => setFilas(lista.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const guardar = async () => {
+    setErr(null)
+    try {
+      await api('/agro/presentaciones', { metodo: 'PUT', cuerpo: { presentaciones: lista.map((x) => ({ codigo: x.codigo, nombre: x.nombre, item_id: x.item_id, kilos_caja: String(x.kilos_caja) })) } })
+      setFilas(null); d.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Presentaciones de caja" descripcion="Caja o envase de venta: el producto terminado con el que entra al kárdex y sus kilos por caja. Una presentación ya producida no se quita." />
+      <Error error={err || d.error} />
+      <div className="tabla"><table>
+        <thead><tr><th>Código</th><th>Nombre</th><th>Producto terminado</th><th className="n">Kilos por caja</th><th /></tr></thead>
+        <tbody>{lista.map((x, i) => (
+          <tr key={i}>
+            <td><input style={{ width: 100 }} maxLength="12" value={x.codigo} onChange={(e) => cambiar(i, 'codigo', e.target.value.toUpperCase())} /></td>
+            <td><input maxLength="80" value={x.nombre} onChange={(e) => cambiar(i, 'nombre', e.target.value)} /></td>
+            <td><select value={x.item_id} onChange={(e) => cambiar(i, 'item_id', e.target.value)}><option value="">Elija…</option>
+              {(items.datos || []).filter((y) => y.tipo !== 'servicio').map((y) => <option key={y.id} value={y.id}>{y.codigo} · {y.descripcion}</option>)}</select></td>
+            <td className="n"><input type="number" step="0.001" style={{ width: 90 }} value={x.kilos_caja} onChange={(e) => cambiar(i, 'kilos_caja', e.target.value)} /></td>
+            <td><button className="secundario" onClick={() => setFilas(lista.filter((_, j) => j !== i))}>Quitar</button></td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="fila">
+        <button className="secundario" onClick={() => setFilas([...lista, { codigo: '', nombre: '', item_id: '', kilos_caja: '' }])}>Agregar</button>
+        <button disabled={!filas} onClick={guardar}>Guardar presentaciones</button>
+      </div>
+    </>
+  )
+}
+
+// ---- A.6: pallets y despacho (D-185) ----
+export function PalletsDespacho() {
+  const pallets = useDatos('/agro/pallets', null, [])
+  const procesos = useDatos('/agro/procesos', { estado: 'cerrada' }, [])
+  const hoy = hoyLocal()
+  const despachos = useDatos('/agro/despachos', { desde: `${hoy.slice(0, 4)}-01-01`, hasta: hoy }, [])
+  const [pal, setPal] = useState({ codigo: '', fecha: hoy, camara: '', proceso_id: '', presentacion: '', calibre: '', categoria: '', cajas: '' })
+  const [des, setDes] = useState({ fecha: hoy, contenedor: '', precinto: '', termografo: '', certificado_fitosanitario: '', certificado_origen: '', cliente_documento: '', puerto_destino: '' })
+  const [sel, setSel] = useState([])
+  const [ver, setVer] = useState(null)
+  const [err, setErr] = useState(null)
+  const det = useDatos(ver ? `/agro/pallets/${ver}` : null, null, [ver])
+  const proc = useDatos(pal.proceso_id ? `/agro/procesos/${pal.proceso_id}` : null, null, [pal.proceso_id])
+  const nulo = (v) => v || null
+  const armar = async () => {
+    setErr(null)
+    try {
+      await api('/agro/pallets', { metodo: 'POST', cuerpo: { codigo: pal.codigo, fecha: pal.fecha, camara: nulo(pal.camara), cajas: [{ proceso_id: pal.proceso_id, presentacion: pal.presentacion,
+        calibre: nulo(pal.calibre), categoria: nulo(pal.categoria), cajas: Number(pal.cajas) }] } })
+      setPal({ ...pal, codigo: '', cajas: '' }); pallets.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const despachar = async () => {
+    setErr(null)
+    try {
+      await api('/agro/despachos', { metodo: 'POST', cuerpo: { ...Object.fromEntries(Object.entries(des).map(([k, v]) => [k, nulo(v)])), pallets: sel } })
+      setSel([]); pallets.cargar(); despachos.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const libres = (pallets.datos || []).filter((p) => !p.despacho)
+  const clase = (x) => `${x.presentacion}|${x.calibre || ''}|${x.categoria || ''}`
+  return (
+    <>
+      <Encabezado titulo="Pallets y despacho" descripcion="Pallets con cajas de órdenes de proceso cerradas y despacho en contenedor con precinto, termógrafo y certificados. Desde el pallet se llega a la orden de proceso, al lote de recepción y al productor o lote de campo." />
+      <Error error={err || pallets.error} />
+      <div className="tarjeta">
+        <h3>Armar pallet</h3>
+        <div className="fila">
+          <label>Código<input maxLength="20" value={pal.codigo} onChange={(e) => setPal({ ...pal, codigo: e.target.value })} /></label>
+          <label>Fecha<input type="date" value={pal.fecha} onChange={(e) => setPal({ ...pal, fecha: e.target.value })} /></label>
+          <label>Cámara<input maxLength="30" value={pal.camara} onChange={(e) => setPal({ ...pal, camara: e.target.value })} /></label>
+          <label>Orden cerrada<select value={pal.proceso_id} onChange={(e) => setPal({ ...pal, proceso_id: e.target.value })}><option value="">Elija…</option>
+            {(procesos.datos || []).map((p) => <option key={p.id} value={p.id}>{p.registro} · {p.producto}</option>)}</select></label>
+          <label>Cajas de<select value={clase(pal)} onChange={(e) => { const [presentacion, calibre, categoria] = e.target.value.split('|'); setPal({ ...pal, presentacion, calibre, categoria }) }}>
+            <option value="||">Elija…</option>{(proc.datos?.cajas || []).map((x) => <option key={clase(x)} value={clase(x)}>{[x.presentacion, x.calibre, x.categoria].filter(Boolean).join(' ')} · {x.cajas}</option>)}</select></label>
+          <label>Cajas<input type="number" min="1" value={pal.cajas} onChange={(e) => setPal({ ...pal, cajas: e.target.value })} /></label>
+          <button disabled={!pal.codigo || !pal.presentacion || !pal.cajas} onClick={armar}>Armar pallet</button>
+        </div>
+      </div>
+      <Tabla alClic={(x) => setVer(x.id)} filas={pallets.datos} columnas={[{ campo: 'sel', titulo: '', ver: (p) => (p.despacho ? '' : <input type="checkbox" checked={sel.includes(p.id)}
+        onClick={(e) => e.stopPropagation()} onChange={(e) => setSel(e.target.checked ? [...sel, p.id] : sel.filter((i) => i !== p.id))} />) },
+        { campo: 'codigo', titulo: 'Pallet' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'camara', titulo: 'Cámara' }, { campo: 'cajas', titulo: 'Cajas', num: true },
+        { campo: 'kilos', titulo: 'Kilos', num: true }, { campo: 'despacho', titulo: 'Despacho' }]} />
+      {det.datos && <div className="tarjeta"><h3>Trazabilidad del pallet {det.datos.codigo}</h3>
+        <Tabla filas={det.datos.origen} columnas={[{ campo: 'proceso', titulo: 'Orden' }, { campo: 'recepcion', titulo: 'Recepción' }, { campo: 'fecha', titulo: 'Fecha' },
+          { campo: 'origen', titulo: 'Origen' }, { campo: 'productor', titulo: 'Productor' }, { campo: 'fundo', titulo: 'Fundo' }, { campo: 'lote_campo', titulo: 'Lote de campo' }]} /></div>}
+      {libres.length > 0 && (
+        <div className="tarjeta">
+          <h3>Despachar {sel.length} pallets</h3>
+          <div className="fila">
+            <label>Fecha<input type="date" value={des.fecha} onChange={(e) => setDes({ ...des, fecha: e.target.value })} /></label>
+            {[['contenedor', 'Contenedor', 11], ['precinto', 'Precinto', 20], ['termografo', 'Termógrafo', 30], ['certificado_fitosanitario', 'Cert. fitosanitario', 30],
+              ['certificado_origen', 'Cert. de origen', 30], ['cliente_documento', 'RUC del cliente', 11], ['puerto_destino', 'Puerto de destino', 60]].map(([k, n, l]) => (
+              <label key={k}>{n}<input maxLength={l} value={des[k]} onChange={(e) => setDes({ ...des, [k]: e.target.value })} /></label>))}
+            <button disabled={!sel.length || !des.contenedor || !des.precinto || !des.puerto_destino} onClick={despachar}>Despachar</button>
+          </div>
+        </div>)}
+      <Tabla filas={despachos.datos} columnas={[{ campo: 'registro', titulo: 'Despacho' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'contenedor', titulo: 'Contenedor' },
+        { campo: 'puerto_destino', titulo: 'Destino' }, { campo: 'pallets', titulo: 'Pallets', num: true },
+        { campo: 'pl', titulo: '', ver: (x) => <button className="secundario" onClick={() => descargar(`/agro/despachos/${x.id}/packing-list`).catch(setErr)}>Packing list</button> }]} />
+    </>
+  )
+}
+
+// ---- A.7: tablero (D-186) ----
+export function TableroAgro() {
+  const hoy = hoyLocal()
+  const [p, setP] = useState({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy })
+  const d = useDatos('/agro/tablero', p, [p.desde, p.hasta])
+  const x = d.datos
+  const kgs = (v) => Number(v).toLocaleString('es-PE', { maximumFractionDigits: 3 })
+  const suma = (l, k) => (l || []).reduce((s, y) => s + Number(y[k] || 0), 0)
+  return (
+    <>
+      <Encabezado titulo="Tablero de agroexportación" descripcion="Kilos recibidos por producto y origen, rendimiento y costo por kilo exportable de las órdenes de proceso cerradas, costo por caja y contenedores despachados." />
+      <div className="fila">
+        <label>Desde<input type="date" value={p.desde} onChange={(e) => setP({ ...p, desde: e.target.value })} /></label>
+        <label>Hasta<input type="date" value={p.hasta} onChange={(e) => setP({ ...p, hasta: e.target.value })} /></label>
+      </div>
+      <Error error={d.error} />
+      {x && (
+        <>
+          <div className="grilla">
+            <Indicador rotulo="Kilos recibidos" valor={kgs(suma(x.recepcion, 'neto'))} />
+            <Indicador rotulo="Kilos en cajas" valor={kgs(suma(x.procesos, 'kilos_cajas'))} />
+            <Indicador rotulo="Rendimiento" valor={suma(x.procesos, 'kilos_entrada') ? `${(100 * suma(x.procesos, 'kilos_cajas') / suma(x.procesos, 'kilos_entrada')).toFixed(1)} %` : '—'} />
+            <Indicador rotulo="Contenedores" valor={x.despachos.length} />
+          </div>
+          <h3>Recepción</h3>
+          <Tabla filas={x.recepcion} columnas={[{ campo: 'producto', titulo: 'Producto' }, { campo: 'origen', titulo: 'Origen' }, { campo: 'de', titulo: 'Productor o fundo' },
+            { campo: 'recepciones', titulo: 'Tickets', num: true }, { campo: 'neto', titulo: 'Neto kg', num: true }, { campo: 'aceptado', titulo: 'Aceptado', num: true },
+            { campo: 'rechazado', titulo: 'Rechazado', num: true }, { campo: 'por_evaluar', titulo: 'Por evaluar', num: true }]} />
+          <h3>Órdenes de proceso cerradas</h3>
+          <Tabla filas={x.procesos} columnas={[{ campo: 'proceso', titulo: 'Orden' }, { campo: 'cierre', titulo: 'Cierre' }, { campo: 'producto', titulo: 'Producto' },
+            { campo: 'kilos_entrada', titulo: 'Entró kg', num: true }, { campo: 'kilos_cajas', titulo: 'En cajas', num: true }, { campo: 'rendimiento', titulo: 'Rend. %', num: true },
+            { campo: 'descarte', titulo: 'Descarte', num: true }, { campo: 'merma', titulo: 'Merma', num: true }, { campo: 'costo', titulo: 'Costo S/', num: true, ver: (y) => soles(y.costo) },
+            { campo: 'costo_kilo', titulo: 'S/ por kg exportable', num: true }]} />
+          <h3>Cajas por presentación</h3>
+          <Tabla filas={x.cajas} columnas={[{ campo: 'nombre', titulo: 'Presentación' }, { campo: 'cajas', titulo: 'Cajas', num: true }, { campo: 'kilos', titulo: 'Kilos', num: true },
+            { campo: 'costo_caja', titulo: 'S/ por caja', num: true }]} />
+          <h3>Despachos</h3>
+          <Tabla filas={x.despachos} columnas={[{ campo: 'despacho', titulo: 'Despacho' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'contenedor', titulo: 'Contenedor' },
+            { campo: 'puerto_destino', titulo: 'Destino' }, { campo: 'pallets', titulo: 'Pallets', num: true }, { campo: 'cajas', titulo: 'Cajas', num: true }, { campo: 'kilos', titulo: 'Kilos', num: true }]} />
+        </>)}
     </>
   )
 }

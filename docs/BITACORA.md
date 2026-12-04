@@ -935,3 +935,14 @@
 - Pablo: el descuento se aplica rebajando la factura del taller; la tabla de la OC es la genérica y hay otra con más tipos.
 - Hecho: migración 0067 (DDL v0.75); orden de servicio por etapa con taller (moneda, precio, FOB, tolerancia, condiciones) e impresa en PDF con tallas, cláusulas y descuentos; tabla de descuentos genérica por prenda o al FOB, con o sin tolerancia; liquidación neta; la factura del taller llega de Compras por evento y se controla contra lo liquidado. Pantallas: Órdenes de servicio a talleres y Descuentos y cláusulas para talleres. Backend 1506 de 1506.
 - Sigue (P-92): la otra tabla de descuentos de Pablo; envío al taller por paquete y talla; teñido de primera y segunda y visto bueno de calidad en Textil.
+
+## 2026-12-04 · Paquetes al taller, calidad textil y proceso agro (D-182, D-183, D-184)
+
+- Pablo: «empieza y no te detengas».
+- D-182 (migración 0068): la OP se habilita en paquetes por color y talla con numeración corrida y partida; los paquetes van al taller de la orden de servicio con su guía y vuelven completos; el envío y la vuelta generan el parte de avance de la etapa; vale de envío impreso. El avance se refactorizó en una función que usan el parte directo y los paquetes.
+- D-183 (migración 0069): la recepción del teñido trae sus kilos de segunda; el auditor da el visto bueno de calidad por partida, etapa y taller; la empresa decide si lo exige para recibir. P-93: cómo se valoriza la segunda.
+- D-184 (migración 0070): Agroexportación A.4, orden de proceso con vale desde el kárdex, partes de cajas y descarte, cierre al costo real con el descarte a valor neto de realización y el resto a las cajas; pantallas Proceso y empaque y Presentaciones de caja.
+- D-185 (migración 0071): Agroexportación A.6, pallets con trazabilidad hasta el productor o el lote de campo, despacho en contenedor con certificados y packing list; pantalla Pallets y despacho.
+- D-186: Agroexportación A.7, tablero por periodo (recepción, rendimiento, costo por kilo y por caja, despachos); pantalla Tablero de agroexportación.
+- Aprendido: los generadores del DDL y del diccionario recrean roles en PostgreSQL; correrlos mientras corre la suite la rompe. Se corren antes o después, nunca a la vez.
+- Sigue: A.5 campo (costo por lote y campaña, NIC 41) espera a Pablo (P-94).
