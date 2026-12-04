@@ -918,3 +918,14 @@
 - Hecho: migración 0066 (DDL v0.74), detracción de bienes 011, 032 y 035, lista de precios, liquidación con vista previa, cartera, kárdex y asiento; pantalla Liquidación al productor.
 - Sigue: A.4 proceso (packing) con costo por proceso.
 - Pablo confirmó el mínimo de S/ 700 de la detracción para los bienes 011, 032 y 035. Los talleres trabajan con cuadernos: los formatos que se les envían salen de Gestión.
+
+## 2026-12-03 · Levantamiento en Gestión: formatos que se envían a los talleres
+
+- Revisado solo en consulta (sin Generar, Anular ni Autorizar), con el grupo de referencia EFI-140 y la O/P 25405.
+- Orden de compra de servicio (formato LG-002-03, sale a Excel o Crystal): proveedor con RUC, clase "Servicios Manufactura" o "Compra Avíos/Tela", centro de costo (Corte, Costura, Producción Textil), proceso textil, condición de pago, lugar de entrega, grupo, ítem de servicio (p. ej. servicio de confección) con estilo del cliente, PO y cantidad, precio unitario en dólares (1.34 por prenda), descuento, valor venta, IGV y total; hojas anexas de ítem requerido por combinación, color y talla, tallas y procesos.
+- Cláusulas impresas de la OC: guía y factura con el número de OC; adjuntar el reporte de calidad al despachar; confirmar fecha de despacho; tejido y teñido no despachan sin el visto bueno del inspector de calidad; pago a la razón social de la factura y de la OC; prendas faltantes se descuentan al precio FOB; manchas leves US$ 0.05 y de aceite o grasa US$ 0.08 por prenda; tolerancia de prendas falladas 1 %, el exceso se cobra según tabla de descuentos.
+- Orden de confección: la O/P se divide en paquetes por talla (numeración inicial y final de prendas, fecha de habilitado) y cada paquete lleva la OC del taller y la partida de tela. Resumen por talla (XS 88, S 176, M 176, L 176, XL 88, 1X 88 = 792).
+- Partida de tintorería: color, partida propia y partida del proveedor, O/P, kilos y unidades programados, kilos crudos enviados, kilos teñidos de primera y segunda, kilos devueltos, proveedor, OC y grupo.
+- Brechas frente a NEX.IA: (1) el subcontrato de Confección no tiene la OC de servicio como documento con condiciones y cláusulas imprimibles; (2) no hay tabla de descuentos al taller (faltantes a FOB, manchas, exceso sobre la tolerancia de fallas); (3) el envío al taller no va por paquete ni por talla; (4) la partida textil no distingue teñido de primera y de segunda ni el visto bueno de calidad antes del despacho; (5) el precio del servicio está en soles y la OC de referencia lo pacta en dólares.
+- No se pudo abrir "Posición Tejeduría - Órdenes de Servicio" (error 429 de ActiveX en Gestión). Los movimientos de almacén por guía no devolvieron datos con los filtros probados.
+- Sigue: Pablo decide si se programan las brechas en Confección y Textil.
