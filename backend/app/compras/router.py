@@ -89,7 +89,8 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
                    for x in lineas if x['afecta_almacen']]
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
                'cantidad': str(x['cantidad']),                                    # D-135: Confección controla las prendas facturadas por el taller
-               'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc))}
+               'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc)),
+               'original': str(calculo.redondear(x['base'] + (x['igv'] if tipo == '03' else 0)))}   # D-181: Manufactura controla la factura del taller en su moneda
               for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]
     datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200],
              # D-127: lo que Tesorería necesita para la cartera por pagar; del recibo por honorarios se paga el neto de la retención

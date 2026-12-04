@@ -16,6 +16,7 @@ import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, Perfi
 import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
+import { DescuentosTaller, OrdenesServicioTaller } from './talleres.jsx'
 import { OrdenesCorte } from './corte.jsx'
 import { ControlProduccion, CostoMinuto, MinutosColaborador, PedidosPorProducir, ProductosEnProceso, TableroManufactura } from './produccion.jsx'
 import { CalidadProduccion } from './calidad_produccion.jsx'
@@ -29,7 +30,7 @@ import './estilos.css'
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
-  { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['costo-minuto', 'Costo minuto del mes'], ['productos-proceso', 'Productos en proceso'], ['etapas-produccion', 'Etapas de producción']] },
+  { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['ordenes-servicio-taller', 'Órdenes de servicio a talleres'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['costo-minuto', 'Costo minuto del mes'], ['productos-proceso', 'Productos en proceso'], ['etapas-produccion', 'Etapas de producción'], ['descuentos-taller', 'Descuentos y cláusulas para talleres']] },
   { grupo: 'Manufactura · Corte', icono: 'taller', modulo: 'corte', items: [['ordenes-corte', 'Órdenes de corte']] },
   { grupo: 'Manufactura · Calidad', icono: 'taller', modulo: 'calidad', items: [['calidad-produccion', 'Inspecciones y defectos']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
@@ -159,6 +160,8 @@ function Pagina({ ruta, ir, sesion }) {
     case 'ficha-producto': return <FichaProducto />
     case 'ordenes-produccion': return <OrdenesProduccion />
     case 'etapas-produccion': return <EtapasProduccion />
+    case 'ordenes-servicio-taller': return <OrdenesServicioTaller />
+    case 'descuentos-taller': return <DescuentosTaller />
     case 'ordenes-corte': return <OrdenesCorte />
     case 'control-produccion': return <ControlProduccion />
     case 'minutos-colaborador': return <MinutosColaborador />

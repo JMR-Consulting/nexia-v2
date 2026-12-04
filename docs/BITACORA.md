@@ -929,3 +929,9 @@
 - Brechas frente a NEX.IA: (1) el subcontrato de Confección no tiene la OC de servicio como documento con condiciones y cláusulas imprimibles; (2) no hay tabla de descuentos al taller (faltantes a FOB, manchas, exceso sobre la tolerancia de fallas); (3) el envío al taller no va por paquete ni por talla; (4) la partida textil no distingue teñido de primera y de segunda ni el visto bueno de calidad antes del despacho; (5) el precio del servicio está en soles y la OC de referencia lo pacta en dólares.
 - No se pudo abrir "Posición Tejeduría - Órdenes de Servicio" (error 429 de ActiveX en Gestión). Los movimientos de almacén por guía no devolvieron datos con los filtros probados.
 - Sigue: Pablo decide si se programan las brechas en Confección y Textil.
+
+## 2026-12-03 · Manufactura: orden de servicio al taller y tabla de descuentos (D-181)
+
+- Pablo: el descuento se aplica rebajando la factura del taller; la tabla de la OC es la genérica y hay otra con más tipos.
+- Hecho: migración 0067 (DDL v0.75); orden de servicio por etapa con taller (moneda, precio, FOB, tolerancia, condiciones) e impresa en PDF con tallas, cláusulas y descuentos; tabla de descuentos genérica por prenda o al FOB, con o sin tolerancia; liquidación neta; la factura del taller llega de Compras por evento y se controla contra lo liquidado. Pantallas: Órdenes de servicio a talleres y Descuentos y cláusulas para talleres. Backend 1506 de 1506.
+- Sigue (P-92): la otra tabla de descuentos de Pablo; envío al taller por paquete y talla; teñido de primera y segunda y visto bueno de calidad en Textil.

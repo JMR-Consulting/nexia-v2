@@ -159,3 +159,47 @@ def requerimientos(cliente_http, url: str, e: dict, t: str) -> dict:
     r = cliente_http.post(f"/api/comercial/pedidos/{p['id']}/produccion", json=comercial.PLANTA_Y_TERCERO, headers=cabecera(t))
     assert r.status_code == 200, r.text
     return {**m, 'pedido': p}
+
+
+# ---- D-181: orden de servicio al taller ----
+DESCUENTOS_TALLER = [{'codigo': 'FALTANTE', 'nombre': 'Prendas faltantes', 'base': 'fob'},
+                     {'codigo': 'FALLADA', 'nombre': 'Prendas falladas', 'base': 'fob', 'con_tolerancia': True},
+                     {'codigo': 'MANCHA_LEVE', 'nombre': 'Manchas leves', 'base': 'prenda', 'valor': '0.05', 'moneda': 'USD'},
+                     {'codigo': 'MANCHA_ACEITE', 'nombre': 'Manchas de aceite o grasa', 'base': 'prenda', 'valor': '0.08', 'moneda': 'USD'}]
+ORDEN_SERVICIO = {'etapa': 'COSTURA', 'fecha': '2026-12-02', 'servicio': 'Servicio de confección', 'moneda': 'USD', 'precio': '1.34', 'precio_fob': '8.50',
+                  'condicion_pago': 'Factura a 7 días', 'lugar_entrega': 'Av. Industrial 336, Barranco', 'entrega_desde': '2026-12-05', 'entrega_hasta': '2026-12-12'}
+
+
+def con_descuentos_taller(cliente_http, t: str) -> None:
+    """Tabla de descuentos al taller: faltantes y falladas al precio FOB (falladas con tolerancia), manchas leves US$ 0.05 y de aceite US$ 0.08."""
+    r = cliente_http.put('/api/manufactura/descuentos-taller', json={'descuentos': DESCUENTOS_TALLER}, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+
+
+def orden_servicio(cliente_http, t: str, op_: dict, **cambios) -> dict:
+    """Orden de servicio de Costura al taller de la OP: confección a US$ 1.34 por prenda, FOB US$ 8.50, tolerancia 1 %."""
+    r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/ordenes-servicio", json={**ORDEN_SERVICIO, **cambios}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def al_taller(cliente_http, t: str, op_: dict, enviadas: str = '1000', buenas: str = '0', segunda: str = '0', merma: str = '0') -> None:
+    """Corte saca la OP completa; al taller entran las enviadas y vuelven las buenas, las de segunda y la merma (partes de avance)."""
+    for cuerpo in ({'fecha': '2026-12-03', 'etapa': 'CORTE', 'entra': '1000', 'sale': '1000'}, {'fecha': '2026-12-04', 'etapa': 'COSTURA', 'entra': enviadas, 'guia': 'T001-15'},
+                   {'fecha': '2026-12-08', 'etapa': 'COSTURA', 'sale': buenas, 'segunda': segunda, 'merma': merma, 'guia': 'EG01-88'}):
+        if cuerpo['etapa'] == 'COSTURA' and 'sale' in cuerpo and buenas == segunda == merma == '0':
+            continue
+        r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/avances", json=cuerpo, headers=cabecera(t))
+        assert r.status_code == 201, r.text
+
+
+def orden_esperada(id_: str, op_: dict, **cambios) -> dict:
+    """Cuerpo de la orden de servicio OST-1 recién emitida para la OP OPR-1 de 1,000 POLO-PIMA, sin tallas ni movimiento."""
+    cero = '0.000'
+    return {'id': id_, 'registro': 'OST-1', 'fecha': '2026-12-02', 'op_id': op_['id'], 'op': op_['registro'], 'pedido': 'PO-4501', 'producto': 'POLO-PIMA',
+            'descripcion': 'Polo pima manga corta', 'cantidad': '1000.000', 'etapa': 'COSTURA', 'etapa_nombre': 'Costura', 'ruc': '20512345671',
+            'taller': 'Confecciones Norte S.A.C.', 'servicio': 'Servicio de confección', 'moneda': 'USD', 'precio': '1.3400', 'precio_fob': '8.5000',
+            'tolerancia': '1.00', 'condicion_pago': 'Factura a 7 días', 'lugar_entrega': 'Av. Industrial 336, Barranco', 'entrega_desde': '2026-12-05',
+            'entrega_hasta': '2026-12-12', 'observacion': None, 'estado': 'emitida', 'motivo_anulacion': None, 'tallas': [],
+            'movimiento': {'enviadas': cero, 'buenas': cero, 'segunda': cero, 'merma': cero, 'en_taller': cero}, 'liquidacion': None, 'facturas': [],
+            'control': {'facturado': '0.00', 'por_facturar': None, 'alertas': []}, **cambios}
