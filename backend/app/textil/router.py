@@ -150,6 +150,7 @@ class Recepcion(Estricto):
     cierra: bool = False
     rollos: list[Rollo] = Field(default_factory=list, max_length=500)       # el crudo, rollo por rollo
     kilos: Decimal | None = Field(default=None, **KILOS)                     # la tela teñida o lavada, en total
+    segunda: Decimal | None = Field(default=None, **KILOS)                   # de esos kilos, los teñidos de segunda (D-183)
 
     @model_validator(mode='after')
     def coherente(self):
@@ -164,6 +165,8 @@ class Recepcion(Estricto):
             raise ValueError('la tela teñida o lavada se recibe con sus kilos totales, sin rollos')
         if len({r.numero for r in self.rollos}) < len(self.rollos):
             raise ValueError('cada número de rollo va una sola vez')
+        if self.segunda is not None and (self.etapa != 'tenido' or self.segunda > self.kilos):
+            raise ValueError('la segunda es parte de los kilos recibidos del teñido')
         return self
 
 
@@ -389,6 +392,10 @@ def recibir_crudo(d: Recepcion, partida_id: str = Path(pattern=UUID_RE), token: 
             raise ErrorNegocio(409, 'ESTADO', f"el {ETAPA[d.etapa]} de la partida {p['registro']} en {quien} ya está cerrado")
         if repo.guia_usada(conn, partida_id, 'recepcion', d.guia):
             raise ErrorNegocio(409, 'DUPLICADO', f'la guía {d.guia} ya está registrada en la partida')
+        if (d.etapa in ('tejido', 'tenido') and taller and repo.configuracion(conn)['visto_bueno_despacho']
+                and not repo.tiene_visto_bueno(conn, partida_id, d.etapa, taller)):
+            raise ErrorNegocio(409, 'VISTO_BUENO', f"el {ETAPA[d.etapa]} de la partida {p['registro']} en el taller {d.ruc_taller} no tiene el visto bueno de calidad: "
+                                                   'el taller no despacha sin él')
         repetidos = repo.rollos_repetidos(conn, partida_id, [r.numero for r in d.rollos])
         if repetidos:
             raise ErrorNegocio(409, 'DUPLICADO', f"los rollos {', '.join(repetidos)} ya están registrados en la partida")
@@ -397,7 +404,7 @@ def recibir_crudo(d: Recepcion, partida_id: str = Path(pattern=UUID_RE), token: 
             raise ErrorNegocio(422, 'DATOS', f"se enviaron {t['enviado']} kg de {QUE_SALE[d.etapa]} {a_quien} y con esta guía se recibirían "
                                              f"{t['recibido'] + kilos} kg de {QUE_VUELVE[d.etapa]}")
         repo.recibir(conn, partida_id, {'etapa': d.etapa, 'fecha': d.fecha.isoformat(), 'guia': d.guia, 'destino': d.destino, 'tercero_id': taller, 'kilos': kilos,
-                                        'cierra': d.cierra}, [r.model_dump() for r in d.rollos])
+                                        'cierra': d.cierra}, [r.model_dump() for r in d.rollos], d.segunda)
         return repo.partida(conn, partida_id)
 
 
@@ -628,3 +635,59 @@ def tablero(desde: date = Query(), hasta: date = Query(), token: str = Depends(t
                             'merma_invisible': sum((x['merma_invisible'] for x in liquidadas), Decimal('0.000')),
                             'costo_kilo': (costo / acabado).quantize(Decimal('0.0001')) if acabado else None},
                 'en_proceso': en_proceso, 'liquidadas': liquidadas, 'talleres': repo.tablero_talleres(conn, desde.isoformat(), hasta.isoformat())}
+
+
+# ---- D-183: visto bueno de calidad antes del despacho y configuración ----
+class Configuracion(Estricto):
+    visto_bueno_despacho: bool
+
+
+class VistoBueno(Estricto):
+    fecha: date
+    etapa: Literal['tejido', 'tenido']
+    destino: Literal['planta', 'tercero']
+    ruc_taller: str | None = Field(default=None, pattern=RUC)
+    observacion: str | None = Field(default=None, min_length=2, max_length=200)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if (self.destino == 'tercero') != (self.ruc_taller is not None):
+            raise ValueError('en tercero va con el RUC del taller; en planta, sin él')
+        return self
+
+
+@router.get('/configuracion')
+def ver_configuracion(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        return repo.configuracion(conn)
+
+
+@router.put('/configuracion')
+def cambiar_configuracion(d: Configuracion, token: str = Depends(token_actual)):
+    """Si la empresa exige el visto bueno de calidad para recibir el tejido y el teñido de un taller tercero."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat())
+        repo.cambiar_configuracion(conn, d.visto_bueno_despacho)
+        return repo.configuracion(conn)
+
+
+@router.post('/partidas/{partida_id}/vistos-buenos', status_code=201)
+def dar_visto_bueno(d: VistoBueno, partida_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """El auditor de calidad da el visto bueno al tejido o teñido de la partida en el taller para que despache; vale para lo enviado hasta ese momento."""
+    with transaccion(token) as conn:
+        _abrir(conn, d.fecha.isoformat(), permiso=False)
+        repo.exigir_auditor(conn)
+        p = _existe(repo.partida(conn, partida_id), 'partida')
+        if p['estado'] not in ('abierta', 'en_proceso'):
+            raise ErrorNegocio(409, 'ESTADO', f"la partida {p['registro']} está {p['estado']}")
+        if d.fecha < date.fromisoformat(p['fecha']):
+            raise ErrorNegocio(422, 'DATOS', 'el visto bueno no puede ser anterior a la partida')
+        taller = _tercero(conn, d.ruc_taller, 'taller')['id'] if d.ruc_taller else None
+        a_quien = f'al taller {d.ruc_taller}' if taller else 'a la planta'
+        if taller not in repo.talleres_enviados(conn, partida_id, d.etapa):
+            raise ErrorNegocio(422, 'DATOS', f"la partida {p['registro']} no se envió a {VERBO[d.etapa]} {a_quien}")
+        if repo.recepcion_etapa(conn, partida_id, d.etapa, taller)['cerrado']:
+            raise ErrorNegocio(409, 'ESTADO', f"el {ETAPA[d.etapa]} de la partida {p['registro']} {a_quien.replace('al ', 'en el ').replace('a la ', 'en la ')} ya está cerrado")
+        repo.dar_visto_bueno(conn, partida_id, {'etapa': d.etapa, 'destino': d.destino, 'tercero_id': taller, 'fecha': d.fecha.isoformat(), 'observacion': d.observacion})
+        return repo.partida(conn, partida_id)

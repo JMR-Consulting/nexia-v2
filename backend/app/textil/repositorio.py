@@ -105,6 +105,11 @@ def partida(conn: Connection, i: str) -> dict | None:
             p[etapa] = proceso(conn, i, etapa)
         p['rollos'] = rollos(conn, i)
         p['reclamos_merma'] = reclamos_merma(conn, i)
+        p['segunda'] = filas(conn, """SELECT m.guia, m.fecha::text AS fecha, t.numero_documento AS ruc_taller, m.kilos AS recibido, s.kilos AS segunda
+                                    FROM tex_recepcion_segunda s JOIN tex_movimiento m ON m.empresa_id = s.empresa_id AND m.id = s.movimiento_id
+                                    LEFT JOIN tercero t ON t.empresa_id = m.empresa_id AND t.id = m.tercero_id
+                                    WHERE m.partida_id = CAST(:i AS uuid) ORDER BY m.fecha, m.registrado""", i=i)
+        p['vistos_buenos'] = vistos_buenos(conn, i)
     return p
 
 
@@ -177,7 +182,7 @@ def rollos_repetidos(conn: Connection, partida_id: str, numeros: list[str]) -> l
                                                ORDER BY numero""", p=partida_id, n=numeros)]
 
 
-def recibir(conn: Connection, partida_id: str, d: dict, rollos: list[dict]) -> None:
+def recibir(conn: Connection, partida_id: str, d: dict, rollos: list[dict], segunda=None) -> None:
     mov = valor(conn, """INSERT INTO tex_movimiento (empresa_id, partida_id, etapa, tipo, fecha, guia, destino, tercero_id, kilos, cierra)
                          VALUES (app_empresa_id(), CAST(:p AS uuid), :etapa, 'recepcion', CAST(:fecha AS date), :guia, :destino, CAST(:tercero_id AS uuid), :kilos, :cierra)
                          RETURNING id::text""", p=partida_id, **d)
@@ -187,6 +192,8 @@ def recibir(conn: Connection, partida_id: str, d: dict, rollos: list[dict]) -> N
     for r in rollos:
         valor(conn, """INSERT INTO tex_rollo (empresa_id, partida_id, movimiento_id, numero, kilos) VALUES (app_empresa_id(), CAST(:p AS uuid), CAST(:m AS uuid), :numero, :kilos)
                        RETURNING id""", p=partida_id, m=mov, **r)
+    if segunda:
+        valor(conn, 'INSERT INTO tex_recepcion_segunda (empresa_id, movimiento_id, kilos) VALUES (app_empresa_id(), CAST(:m AS uuid), :k) RETURNING 1', m=mov, k=segunda)
 
 
 ROLLO = """SELECT r.id::text AS id, r.partida_id::text AS partida_id, r.numero, r.kilos, m.guia, m.fecha::text AS fecha, m.destino, t.numero_documento AS ruc_taller,
@@ -417,3 +424,32 @@ def tablero_talleres(conn: Connection, desde: str, hasta: str) -> list[dict]:
                  AS facturado
         FROM t JOIN tercero r ON r.empresa_id = app_empresa_id() AND r.id = t.tercero_id ORDER BY r.nombre, array_position(ARRAY['tejido','tenido','lavado'], t.etapa)""",
                  d=desde, h=hasta)
+
+
+# ---- D-183: segunda del teñido y visto bueno de calidad antes del despacho ----
+def configuracion(conn: Connection) -> dict:
+    return {'visto_bueno_despacho': bool(valor(conn, 'SELECT visto_bueno_despacho FROM tex_configuracion'))}
+
+
+def cambiar_configuracion(conn: Connection, visto_bueno: bool) -> None:
+    valor(conn, """INSERT INTO tex_configuracion (empresa_id, visto_bueno_despacho) VALUES (app_empresa_id(), :v)
+                   ON CONFLICT (empresa_id) DO UPDATE SET visto_bueno_despacho = EXCLUDED.visto_bueno_despacho RETURNING 1""", v=visto_bueno)
+
+
+def vistos_buenos(conn: Connection, partida_id: str) -> list[dict]:
+    return filas(conn, """SELECT v.etapa, v.destino, t.numero_documento AS ruc_taller, t.nombre AS taller, v.fecha::text AS fecha, u.nombre AS auditor, v.observacion
+                          FROM tex_visto_bueno v LEFT JOIN tercero t ON t.empresa_id = v.empresa_id AND t.id = v.tercero_id LEFT JOIN usuario u ON u.id = v.auditor_id
+                          WHERE v.partida_id = CAST(:p AS uuid) ORDER BY v.fecha, v.registrado""", p=partida_id)
+
+
+def tiene_visto_bueno(conn: Connection, partida_id: str, etapa: str, tercero_id: str | None) -> bool:
+    """Visto bueno vigente: dado después del último envío de la etapa a ese taller."""
+    return valor(conn, """SELECT 1 FROM tex_visto_bueno v WHERE v.partida_id = CAST(:p AS uuid) AND v.etapa = :e AND v.tercero_id IS NOT DISTINCT FROM CAST(:t AS uuid)
+                          AND v.registrado > (SELECT max(registrado) FROM tex_movimiento WHERE partida_id = CAST(:p AS uuid) AND etapa = :e AND tipo = 'envio'
+                                                AND tercero_id IS NOT DISTINCT FROM CAST(:t AS uuid)) LIMIT 1""", p=partida_id, e=etapa, t=tercero_id) is not None
+
+
+def dar_visto_bueno(conn: Connection, partida_id: str, d: dict) -> None:
+    valor(conn, """INSERT INTO tex_visto_bueno (empresa_id, partida_id, etapa, destino, tercero_id, fecha, auditor_id, observacion)
+                   VALUES (app_empresa_id(), CAST(:p AS uuid), :etapa, :destino, CAST(:tercero_id AS uuid), CAST(:fecha AS date), app_usuario_id(), :observacion)
+                   RETURNING 1""", p=partida_id, **d)

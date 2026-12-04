@@ -176,3 +176,16 @@ def test_tenido_en_kilos_sin_rollos_y_no_de_otro_taller_ni_mas_de_lo_enviado(cli
     r = cliente.post(url, json={**base, 'guia': 'R005-78', 'kilos': '1'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el teñido de la partida PTX-1 en el taller 20547896321 ya está cerrado'})
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM tex_movimiento WHERE partida_id = %s AND etapa = 'tenido' AND tipo = 'recepcion'", (p['id'],)) == [(1,)]
+
+
+def test_la_tela_tenida_trae_sus_kilos_de_segunda(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t = textil.en_tintoreria(cliente, url_admin_bd, e)
+    url = f"/api/textil/partidas/{p['id']}/recepciones"
+    base = {'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'R005-77', 'destino': 'tercero', 'ruc_taller': '20547896321', 'kilos': '350'}
+    for cambio in ({'segunda': '350.5'}, {'etapa': 'lavado', 'segunda': '10'}, {'segunda': '0'}):
+        assert (cliente.post(url, json={**base, **cambio}, headers=cabecera(t)).status_code, cambio) == (422, cambio)
+    r = cliente.post(url, json={**base, 'segunda': '17.25', 'cierra': True}, headers=cabecera(t))
+    assert (r.status_code, r.json()['segunda'], r.json()['tenido'][0]['recibido']) == (201, [{'guia': 'R005-77', 'fecha': '2026-11-18', 'ruc_taller': '20547896321',
+                                                                                             'recibido': '350.000', 'segunda': '17.250'}], '350.000')
+    assert ejecutar(url_admin_bd, 'SELECT kilos::text FROM tex_recepcion_segunda WHERE empresa_id = %s', (e['id'],)) == [('17.250',)]

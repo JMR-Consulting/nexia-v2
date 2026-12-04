@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from pydantic import ValidationError
 
@@ -92,3 +94,15 @@ def test_liquidacion_de_tela_propia_lleva_item_y_almacen_juntos():
     assert Liquidacion(fecha='2026-11-21').item_id is None
     with pytest.raises(ValidationError, match='ítem y su almacén'):
         Liquidacion(fecha='2026-11-21', almacen='PRINCIPAL')
+
+
+def test_d183_segunda_solo_en_tenido_y_dentro_de_lo_recibido_y_visto_bueno_coherente():
+    from app.textil.router import Recepcion, VistoBueno
+    base = {'fecha': '2026-11-18', 'etapa': 'tenido', 'guia': 'r005-77', 'destino': 'planta', 'kilos': '350'}
+    assert Recepcion(**base, segunda='17.25').segunda == Decimal('17.25')
+    for cambio in ({'segunda': '351'}, {'etapa': 'lavado', 'segunda': '1'}):
+        with pytest.raises(ValidationError, match='segunda'):
+            Recepcion(**{**base, **cambio})
+    assert VistoBueno(fecha='2026-11-17', etapa='tejido', destino='planta').ruc_taller is None
+    with pytest.raises(ValidationError, match='RUC del taller'):
+        VistoBueno(fecha='2026-11-17', etapa='tenido', destino='tercero')

@@ -126,3 +126,15 @@ def lista_para_liquidar(cliente_http, url: str, e: dict) -> tuple[dict, str, dic
                           'cantidad': '400'}]}, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return p, t, m
+
+
+def en_tintoreria(cliente_http, url: str, e: dict) -> tuple[dict, str]:
+    """La partida cruda (394.5 kg) enviada a teñir a Tintorería Lima (guía T001-120, clase oscuro, color Navy)."""
+    p, t = cruda(cliente_http, url, e)
+    return proceso(cliente_http, t, p, 'envios', {'fecha': '2026-11-15', 'etapa': 'tenido', 'guia': 'T001-120', 'destino': 'tercero', 'ruc_taller': '20547896321',
+                                                  'kilos': '394.5', 'clase': 'oscuro', 'color': 'Navy'}), t
+
+
+def exige_visto_bueno(cliente_http, t: str) -> None:
+    r = cliente_http.put('/api/textil/configuracion', json={'visto_bueno_despacho': True}, headers=cabecera(t))
+    assert r.status_code == 200, r.text

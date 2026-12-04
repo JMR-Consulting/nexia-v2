@@ -114,7 +114,7 @@ function NuevaPartida({ alGuardar, alCancelar }) {
 
 function RecepcionProceso({ partida, alGuardar }) {
   const etapas = Object.keys(ETAPA).filter((k) => partida[k].length > 0)
-  const [f, setF] = useState({ fecha: hoyLocal(), etapa: etapas[etapas.length - 1], guia: '', destino: 'tercero', ruc_taller: '', cierra: false, kilos: '' })
+  const [f, setF] = useState({ fecha: hoyLocal(), etapa: etapas[etapas.length - 1], guia: '', destino: 'tercero', ruc_taller: '', cierra: false, kilos: '', segunda: '' })
   const [texto, setTexto] = useState('')
   const [err, setErr] = useState(null)
   const rollos = texto.split('\n').map((l) => l.trim().split(/[\s;,]+/)).filter((x) => x.length === 2 && x[0] && Number(x[1]) > 0)
@@ -123,10 +123,11 @@ function RecepcionProceso({ partida, alGuardar }) {
   const total = crudo ? rollos.reduce((s, x) => s + Number(x.kilos), 0) : Number(f.kilos) || 0
   const guardar = async () => {
     setErr(null)
-    const cuerpo = { ...f, ruc_taller: f.destino === 'tercero' ? f.ruc_taller : null, rollos: crudo ? rollos : [], kilos: crudo ? null : String(f.kilos) }
+    const cuerpo = { ...f, ruc_taller: f.destino === 'tercero' ? f.ruc_taller : null, rollos: crudo ? rollos : [], kilos: crudo ? null : String(f.kilos),
+      segunda: f.etapa === 'tenido' && Number(f.segunda) > 0 ? String(f.segunda) : null }
     try {
       await api(`/textil/partidas/${partida.id}/recepciones`, { metodo: 'POST', cuerpo })
-      setTexto(''); setF({ ...f, guia: '', cierra: false, kilos: '' }); alGuardar()
+      setTexto(''); setF({ ...f, guia: '', cierra: false, kilos: '', segunda: '' }); alGuardar()
     } catch (ex) { setErr(ex) }
   }
   return (
@@ -141,11 +142,41 @@ function RecepcionProceso({ partida, alGuardar }) {
         {f.destino === 'tercero' && <label>RUC del taller<input maxLength="11" value={f.ruc_taller} onChange={(e) => setF({ ...f, ruc_taller: e.target.value })} /></label>}
         <label className="casilla"><input type="checkbox" checked={f.cierra} onChange={(e) => setF({ ...f, cierra: e.target.checked })} /> Última guía: cierra el {ETAPA[f.etapa].toLowerCase()}</label>
         {!crudo && <label>Kilos recibidos<input type="number" step="0.001" value={f.kilos} onChange={(e) => setF({ ...f, kilos: e.target.value })} /></label>}
+        {f.etapa === 'tenido' && <label>De ellos, de segunda<input type="number" step="0.001" value={f.segunda} onChange={(e) => setF({ ...f, segunda: e.target.value })} /></label>}
       </div>
       {crudo && <label>Rollos: un rollo por línea, número y kilos (por ejemplo «R-1 19.85»)
         <textarea rows="5" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>}
       <div className="fila"><span>{crudo ? `${rollos.length} rollos · ` : ''}<b>{kg(total)}</b></span>
         <button disabled={!f.guia || !total} onClick={guardar}>Registrar recepción</button></div>
+    </div>
+  )
+}
+
+function VistoBuenoCalidad({ partida, alGuardar }) {
+  const [f, setF] = useState({ fecha: hoyLocal(), etapa: partida.tenido.length ? 'tenido' : 'tejido', destino: 'tercero', ruc_taller: '', observacion: '' })
+  const [err, setErr] = useState(null)
+  const guardar = async () => {
+    setErr(null)
+    try {
+      await api(`/textil/partidas/${partida.id}/vistos-buenos`, { metodo: 'POST', cuerpo: { ...f, ruc_taller: f.destino === 'tercero' ? f.ruc_taller : null, observacion: f.observacion || null } })
+      setF({ ...f, observacion: '' }); alGuardar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <div className="tarjeta">
+      <h3>Visto bueno de calidad para despachar</h3>
+      <Error error={err} />
+      {partida.vistos_buenos.length > 0 && <Tabla filas={partida.vistos_buenos} columnas={[{ campo: 'etapa', titulo: 'Proceso', ver: (x) => ETAPA[x.etapa] },
+        { campo: 'taller', titulo: 'Taller', ver: (x) => x.taller || 'Planta propia' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'auditor', titulo: 'Auditor' },
+        { campo: 'observacion', titulo: 'Observación' }]} />}
+      <div className="fila">
+        <label>Proceso<select value={f.etapa} onChange={(e) => setF({ ...f, etapa: e.target.value })}><option value="tejido">Tejido</option><option value="tenido">Teñido</option></select></label>
+        <label>Fecha<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+        <label>Dónde<select value={f.destino} onChange={(e) => setF({ ...f, destino: e.target.value })}><option value="tercero">Taller tercero</option><option value="planta">Planta propia</option></select></label>
+        {f.destino === 'tercero' && <label>RUC del taller<input maxLength="11" value={f.ruc_taller} onChange={(e) => setF({ ...f, ruc_taller: e.target.value })} /></label>}
+        <label style={{ flex: 2 }}>Observación<input maxLength="200" value={f.observacion} onChange={(e) => setF({ ...f, observacion: e.target.value })} /></label>
+        <button onClick={guardar}>Dar visto bueno</button>
+      </div>
     </div>
   )
 }
@@ -352,6 +383,9 @@ function DetallePartida({ id, alCambiar }) {
           { campo: 'accion', titulo: 'Acción', ver: (x) => (x.accion === 'reclamo' ? (x.reclamo === 'atendido' ? `NC ${x.nota_credito} · S/ ${x.descuento}` : 'Reclamo pendiente') : x.accion === 'reposicion' ? 'Reponer en planta' : '') }]} /></>}
       {rollo && <AuditarRollo key={rollo.id} rollo={rollo} defectos={defectos.datos || []} alCancelar={() => setRollo(null)} alGuardar={() => { setRollo(null); recargar() }} />}
       {vigente && Number(p.enviado_tejer) > 0 && <RecepcionProceso key={p.tenido.length + p.lavado.length} partida={p} alGuardar={recargar} />}
+      {vigente && (p.tejido.length > 0 || p.tenido.length > 0) && <VistoBuenoCalidad partida={p} alGuardar={recargar} />}
+      {p.segunda.length > 0 && <Tabla filas={p.segunda} columnas={[{ campo: 'guia', titulo: 'Guía de teñido' }, { campo: 'fecha', titulo: 'Fecha' },
+        { campo: 'recibido', titulo: 'Recibido', num: true, ver: (x) => kg(x.recibido) }, { campo: 'segunda', titulo: 'De segunda', num: true, ver: (x) => kg(x.segunda) }]} />}
       {vigente && porReponer && <Reposicion partida={p} alGuardar={recargar} />}
       {p.movimientos.length > 0 && <Liquidacion partida={p} alGuardar={recargar} />}
       {vigente && <div className="fila">
@@ -418,6 +452,7 @@ export function ToleranciasMerma() {
         <button className="secundario" onClick={() => setReglas([...filas, { etapa: 'lavado', clase: 'general', minima: '0', maxima: '0' }])}>Agregar</button>
         <button disabled={!reglas} onClick={guardar}>Guardar tolerancias</button>
       </div>
+      <ConfiguracionTextil />
     </>
   )
 }
@@ -492,5 +527,20 @@ export function TableroTextil() {
           { campo: 'facturado', titulo: 'Kilos facturados', num: true, ver: (r) => kg(r.facturado) }]} />
       </>}
     </>
+  )
+}
+
+function ConfiguracionTextil() {
+  const d = useDatos('/textil/configuracion', null, [])
+  const [err, setErr] = useState(null)
+  const cambiar = async (v) => { setErr(null); try { await api('/textil/configuracion', { metodo: 'PUT', cuerpo: { visto_bueno_despacho: v } }); d.cargar() } catch (ex) { setErr(ex) } }
+  if (!d.datos) return <Error error={d.error} />
+  return (
+    <div className="tarjeta">
+      <h3>Despacho de los talleres</h3>
+      <Error error={err} />
+      <label className="casilla"><input type="checkbox" checked={d.datos.visto_bueno_despacho} onChange={(e) => cambiar(e.target.checked)} /> El tejido y el teñido de un taller tercero
+        no se reciben sin el visto bueno de calidad</label>
+    </div>
   )
 }
