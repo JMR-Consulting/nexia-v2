@@ -122,3 +122,56 @@ def empresa_actual(conn: Connection) -> dict:
 
 def tasa_igv(conn: Connection, fecha: str):
     return valor(conn, "SELECT tasa FROM tasa_tributaria WHERE concepto = 'igv' AND codigo = 'general' AND vigencia @> CAST(:f AS date)", f=fecha)
+
+
+# ---- D-182: paquetes por color y talla y su paso por el taller ----
+def paquetes_en_taller(conn: Connection, op_id: str) -> int:
+    return valor(conn, 'SELECT count(*) FROM mfg_paquete_taller WHERE op_id = CAST(:o AS uuid)', o=op_id)
+
+
+def habilitar(conn: Connection, op_id: str, fecha: str, partida: str | None, lista: list[dict]) -> None:
+    valor(conn, 'WITH x AS (DELETE FROM mfg_paquete WHERE op_id = CAST(:o AS uuid) RETURNING 1) SELECT count(*) FROM x', o=op_id)
+    for p in lista:
+        valor(conn, """INSERT INTO mfg_paquete (empresa_id, op_id, numero, color, talla, desde, hasta, cantidad, partida, fecha)
+                       VALUES (app_empresa_id(), CAST(:o AS uuid), :numero, :color, :talla, :desde, :hasta, :cantidad, :partida, CAST(:f AS date))
+                       RETURNING numero""", o=op_id, f=fecha, partida=partida, **p)
+
+
+TALLER = """SELECT t.numero, d.serie || '-' || d.numero AS orden, s.etapa, e.fecha::text AS enviado, e.guia AS guia_envio, v.fecha::text AS devuelto,
+                   v.guia AS guia_devolucion, t.buenas, t.segunda, t.merma, t.envio_id::text AS envio_id,
+                   CASE WHEN t.devolucion_id IS NULL THEN 'en_taller' ELSE 'devuelto' END AS estado
+            FROM mfg_paquete_taller t JOIN mfg_orden_servicio s ON s.empresa_id = t.empresa_id AND s.documento_id = t.orden_id
+            JOIN documento d ON d.empresa_id = t.empresa_id AND d.id = t.orden_id
+            JOIN mfg_avance e ON e.empresa_id = t.empresa_id AND e.id = t.envio_id
+            LEFT JOIN mfg_avance v ON v.empresa_id = t.empresa_id AND v.id = t.devolucion_id"""
+
+
+def paquetes(conn: Connection, op_id: str) -> list[dict]:
+    """Los paquetes de la OP con su recorrido por los talleres."""
+    base = filas(conn, """SELECT numero, color, talla, desde, hasta, cantidad, partida, fecha::text AS habilitado FROM mfg_paquete
+                          WHERE op_id = CAST(:o AS uuid) ORDER BY numero""", o=op_id)
+    recorrido = filas(conn, TALLER + ' WHERE t.op_id = CAST(:o AS uuid) ORDER BY e.fecha, t.numero', o=op_id)
+    for p in base:
+        p['talleres'] = [{k: v for k, v in r.items() if k != 'numero'} for r in recorrido if r['numero'] == p['numero']]
+    return base
+
+
+def paquetes_de_orden(conn: Connection, orden_id: str) -> list[dict]:
+    """Los paquetes que pasaron por el taller de la orden de servicio."""
+    return filas(conn, """SELECT p.numero, p.color, p.talla, p.desde, p.hasta, p.cantidad, p.partida, x.enviado, x.guia_envio, x.devuelto, x.guia_devolucion,
+                                 x.buenas, x.segunda, x.merma, x.envio_id, x.estado
+                          FROM (""" + TALLER + """ WHERE t.orden_id = CAST(:o AS uuid)) x
+                          JOIN mfg_paquete p ON p.op_id = (SELECT op_id FROM mfg_orden_servicio WHERE documento_id = CAST(:o AS uuid)) AND p.numero = x.numero
+                          ORDER BY p.numero""", o=orden_id)
+
+
+def enviar(conn: Connection, orden_id: str, op_id: str, numeros: list[int], envio_id: str) -> None:
+    for n in numeros:
+        valor(conn, """INSERT INTO mfg_paquete_taller (empresa_id, orden_id, op_id, numero, envio_id)
+                       VALUES (app_empresa_id(), CAST(:o AS uuid), CAST(:op AS uuid), :n, CAST(:e AS uuid)) RETURNING numero""", o=orden_id, op=op_id, n=n, e=envio_id)
+
+
+def devolver(conn: Connection, orden_id: str, lista: list[dict], devolucion_id: str) -> None:
+    for p in lista:
+        valor(conn, """UPDATE mfg_paquete_taller SET devolucion_id = CAST(:d AS uuid), buenas = :buenas, segunda = :segunda, merma = :merma
+                       WHERE orden_id = CAST(:o AS uuid) AND numero = :numero RETURNING numero""", o=orden_id, d=devolucion_id, **p)

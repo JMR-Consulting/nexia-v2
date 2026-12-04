@@ -1,7 +1,8 @@
-"""D-181: las tablas de la orden de servicio al taller son de Manufactura, con RLS forzada, el control de módulo activo y auditoría."""
+"""D-181 y D-182: las tablas de la orden de servicio al taller y de los paquetes son de Manufactura, con RLS forzada, el control de módulo activo y auditoría."""
 from tests.integration.utils.datos import ejecutar
 
-TABLAS = ('mfg_clausula_taller', 'mfg_descuento_taller', 'mfg_orden_servicio', 'mfg_orden_servicio_descuento', 'mfg_orden_servicio_factura', 'mfg_orden_servicio_liquidacion')
+TABLAS = ('mfg_clausula_taller', 'mfg_descuento_taller', 'mfg_orden_servicio', 'mfg_orden_servicio_descuento', 'mfg_orden_servicio_factura', 'mfg_orden_servicio_liquidacion',
+          'mfg_paquete', 'mfg_paquete_taller')
 
 
 def test_tablas_de_la_orden_de_servicio_con_su_contrato(url_admin_bd):

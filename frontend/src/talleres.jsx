@@ -59,6 +59,68 @@ function NuevaOrden({ alCrear }) {
   )
 }
 
+function PaquetesTaller({ o, alCambiar }) {
+  const lista = useDatos(`/manufactura/ops/${o.op_id}/paquetes`, null, [o.op_id, o.paquetes.length])
+  const [hab, setHab] = useState({ fecha: hoyLocal(), tamano: 30, partida: '' })
+  const [sel, setSel] = useState([])
+  const [envio, setEnvio] = useState({ fecha: hoyLocal(), guia: '' })
+  const [vuelta, setVuelta] = useState({ fecha: hoyLocal(), guia: '', paquetes: {} })
+  const [err, setErr] = useState(null)
+  const hacer = async (ruta, cuerpo) => {
+    setErr(null)
+    try { await api(ruta, { metodo: 'POST', cuerpo }); setSel([]); setVuelta({ ...vuelta, paquetes: {} }); lista.cargar(); alCambiar() } catch (ex) { setErr(ex) }
+  }
+  const todos = lista.datos || []
+  const porEnviar = todos.filter((p) => !p.talleres.some((t) => t.etapa === o.etapa))
+  const enTaller = o.paquetes.filter((p) => p.estado === 'en_taller')
+  const envios = [...new Map(o.paquetes.map((p) => [p.envio_id, p])).values()]
+  const dev = (n, k, v) => setVuelta({ ...vuelta, paquetes: { ...vuelta.paquetes, [n]: { ...(vuelta.paquetes[n] || {}), [k]: v } } })
+  return (
+    <>
+      <h4>Paquetes</h4>
+      <Error error={err} />
+      {o.estado === 'emitida' && !o.paquetes.length && (
+        <div className="fila">
+          <label>Habilitado<input type="date" value={hab.fecha} onChange={(e) => setHab({ ...hab, fecha: e.target.value })} /></label>
+          <label>Prendas por paquete<input type="number" min="1" max="500" value={hab.tamano} onChange={(e) => setHab({ ...hab, tamano: e.target.value })} /></label>
+          <label>Partida de tela<input maxLength="20" value={hab.partida} onChange={(e) => setHab({ ...hab, partida: e.target.value })} /></label>
+          <button className="secundario" onClick={() => hacer(`/manufactura/ops/${o.op_id}/paquetes`, { fecha: hab.fecha, tamano: Number(hab.tamano), partida: hab.partida || null })}>
+            {todos.length ? 'Volver a habilitar paquetes de la OP' : 'Habilitar paquetes de la OP'}</button>
+        </div>)}
+      {o.estado === 'emitida' && porEnviar.length > 0 && (
+        <>
+          <Tabla filas={porEnviar} columnas={[{ campo: 'sel', titulo: '', ver: (p) => <input type="checkbox" checked={sel.includes(p.numero)}
+            onChange={(e) => setSel(e.target.checked ? [...sel, p.numero] : sel.filter((n) => n !== p.numero))} /> },
+            { campo: 'numero', titulo: 'Paquete' }, { campo: 'color', titulo: 'Color' }, { campo: 'talla', titulo: 'Talla' },
+            { campo: 'desde', titulo: 'Prendas', ver: (p) => `${p.desde} al ${p.hasta}` }, { campo: 'cantidad', titulo: 'Cantidad', num: true }, { campo: 'partida', titulo: 'Partida' }]} />
+          <div className="fila">
+            <label>Fecha de envío<input type="date" value={envio.fecha} onChange={(e) => setEnvio({ ...envio, fecha: e.target.value })} /></label>
+            <label>Guía<input placeholder="T001-15" value={envio.guia} onChange={(e) => setEnvio({ ...envio, guia: e.target.value })} /></label>
+            <button disabled={!sel.length || !envio.guia} onClick={() => hacer(`/manufactura/ordenes-servicio/${o.id}/envios`, { ...envio, paquetes: sel })}>
+              Enviar {sel.length} paquetes al taller</button>
+          </div>
+        </>)}
+      {enTaller.length > 0 && o.estado === 'emitida' && (
+        <>
+          <Tabla filas={enTaller} columnas={[{ campo: 'numero', titulo: 'Paquete en el taller' }, { campo: 'talla', titulo: 'Talla' }, { campo: 'cantidad', titulo: 'Prendas', num: true },
+            ...['buenas', 'segunda', 'merma'].map((k) => ({ campo: k, titulo: k[0].toUpperCase() + k.slice(1), ver: (p) => (
+              <input type="number" min="0" style={{ width: 80 }} value={vuelta.paquetes[p.numero]?.[k] ?? ''} onChange={(e) => dev(p.numero, k, e.target.value)} />) }))]} />
+          <div className="fila">
+            <label>Fecha de vuelta<input type="date" value={vuelta.fecha} onChange={(e) => setVuelta({ ...vuelta, fecha: e.target.value })} /></label>
+            <label>Guía del taller<input value={vuelta.guia} onChange={(e) => setVuelta({ ...vuelta, guia: e.target.value })} /></label>
+            <button disabled={!Object.keys(vuelta.paquetes).length} onClick={() => hacer(`/manufactura/ordenes-servicio/${o.id}/devoluciones`, { fecha: vuelta.fecha, guia: vuelta.guia || null,
+              paquetes: Object.entries(vuelta.paquetes).map(([n, v]) => ({ numero: Number(n), buenas: Number(v.buenas || 0), segunda: Number(v.segunda || 0), merma: Number(v.merma || 0) })) })}>
+              Registrar vuelta del taller</button>
+          </div>
+        </>)}
+      {envios.length > 0 && (
+        <div className="acciones">{envios.map((p) => (
+          <button key={p.envio_id} type="button" className="secundario" onClick={() => descargar(`/manufactura/ordenes-servicio/${o.id}/envios/${p.envio_id}/pdf`).catch(setErr)}>
+            Vale de envío {p.guia_envio} ({p.enviado})</button>))}</div>)}
+    </>
+  )
+}
+
 function DetalleOrden({ id, alCambiar }) {
   const d = useDatos(`/manufactura/ordenes-servicio/${id}`, null, [id])
   const tabla = useDatos('/manufactura/descuentos-taller', null, [])
@@ -87,6 +149,7 @@ function DetalleOrden({ id, alCambiar }) {
       <Tabla columnas={[{ campo: 'enviadas', titulo: 'Enviadas', num: true, ver: (x) => num(x.enviadas) }, { campo: 'buenas', titulo: 'Buenas', num: true, ver: (x) => num(x.buenas) },
         { campo: 'segunda', titulo: 'Segunda', num: true, ver: (x) => num(x.segunda) }, { campo: 'merma', titulo: 'Merma', num: true, ver: (x) => num(x.merma) },
         { campo: 'en_taller', titulo: 'En el taller', num: true, ver: (x) => num(x.en_taller) }]} filas={[mov]} />
+      <PaquetesTaller o={o} alCambiar={() => { d.cargar(); alCambiar() }} />
       {o.estado === 'emitida' && (
         <>
           <h4>Liquidar</h4>

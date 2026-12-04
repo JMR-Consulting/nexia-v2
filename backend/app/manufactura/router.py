@@ -205,25 +205,30 @@ def avanzar(d: Avance, op_id: str = Path(pattern=UUID_RE), token: str = Depends(
     anterior. De una etapa no sale (bueno, merma o segunda) más de lo que entró."""
     with transaccion(token) as conn:
         _abrir(conn, d.fecha.isoformat())
-        x = _op(conn, op_id)
-        if x['estado'] not in ('abierta', 'en_proceso'):
-            raise ErrorNegocio(409, 'ESTADO', f"la OP {x['registro']} está {x['estado'].replace('_', ' ')}")
-        if d.fecha < date.fromisoformat(x['fecha']):
-            raise ErrorNegocio(422, 'DATOS', 'el avance no puede ser anterior a la OP')
-        pos = next((i for i, r in enumerate(x['ruta']) if r['etapa'] == d.etapa), None)
-        if pos is None:
-            raise ErrorNegocio(422, 'DATOS', f"la etapa {d.etapa} no está en la ruta de la OP {x['registro']}")
-        r = x['ruta'][pos]
-        tope = x['cantidad'] if pos == 0 else x['ruta'][pos - 1]['sale']
-        origen = 'la cantidad de la OP' if pos == 0 else f"lo que salió bueno de {x['ruta'][pos - 1]['nombre']}"
-        if r['entra'] + d.entra > tope:
-            raise ErrorNegocio(422, 'DATOS', f"a {r['nombre']} pueden entrar {tope - r['entra']} más ({origen}) y el parte trae {d.entra}")
-        salen = d.sale + d.merma + d.segunda
-        if r['sale'] + r['merma'] + r['segunda'] + salen > r['entra'] + d.entra:
-            raise ErrorNegocio(422, 'DATOS', f"en {r['nombre']} hay {r['en_proceso'] + d.entra} en proceso y el parte saca {salen}")
-        repo.avanzar(conn, op_id, {'fecha': d.fecha.isoformat(), 'etapa': d.etapa, 'entra': d.entra, 'sale': d.sale, 'merma': d.merma,
-                                   'segunda': d.segunda, 'guia': d.guia, 'observacion': d.observacion})
+        registrar_avance(conn, op_id, d)
         return repo.op(conn, op_id)
+
+
+def registrar_avance(conn, op_id: str, d: Avance) -> str:
+    """Valida y registra el parte de avance; lo usan el parte directo y el envío y la devolución de paquetes al taller (D-182)."""
+    x = _op(conn, op_id)
+    if x['estado'] not in ('abierta', 'en_proceso'):
+        raise ErrorNegocio(409, 'ESTADO', f"la OP {x['registro']} está {x['estado'].replace('_', ' ')}")
+    if d.fecha < date.fromisoformat(x['fecha']):
+        raise ErrorNegocio(422, 'DATOS', 'el avance no puede ser anterior a la OP')
+    pos = next((i for i, r in enumerate(x['ruta']) if r['etapa'] == d.etapa), None)
+    if pos is None:
+        raise ErrorNegocio(422, 'DATOS', f"la etapa {d.etapa} no está en la ruta de la OP {x['registro']}")
+    r = x['ruta'][pos]
+    tope = x['cantidad'] if pos == 0 else x['ruta'][pos - 1]['sale']
+    origen = 'la cantidad de la OP' if pos == 0 else f"lo que salió bueno de {x['ruta'][pos - 1]['nombre']}"
+    if r['entra'] + d.entra > tope:
+        raise ErrorNegocio(422, 'DATOS', f"a {r['nombre']} pueden entrar {tope - r['entra']} más ({origen}) y el parte trae {d.entra}")
+    salen = d.sale + d.merma + d.segunda
+    if r['sale'] + r['merma'] + r['segunda'] + salen > r['entra'] + d.entra:
+        raise ErrorNegocio(422, 'DATOS', f"en {r['nombre']} hay {r['en_proceso'] + d.entra} en proceso y el parte saca {salen}")
+    return repo.avanzar(conn, op_id, {'fecha': d.fecha.isoformat(), 'etapa': d.etapa, 'entra': d.entra, 'sale': d.sale, 'merma': d.merma,
+                                      'segunda': d.segunda, 'guia': d.guia, 'observacion': d.observacion})
 
 
 @router.post('/ops/{op_id}/anulacion')

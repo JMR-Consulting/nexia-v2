@@ -48,3 +48,17 @@ def test_motivo_invalido_422_otra_empresa_404_consulta_403_sin_token_401(cliente
     assert cliente.post(url, json={'motivo': 'Motivo válido'}, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta')))).status_code == 403
     assert cliente.post(url, json={'motivo': 'Motivo válido'}).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT estado FROM mfg_orden_servicio WHERE documento_id = %s', (s['id'],)) == [('emitida',)]
+
+
+def test_la_orden_con_paquetes_enviados_no_se_anula(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = manufactura.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = manufactura.op(cliente, t, m)
+    manufactura.con_paquetes(cliente, t, o)
+    manufactura.cortado(cliente, t, o)
+    s = manufactura.orden_servicio(cliente, t, o)
+    cliente.post(f"/api/manufactura/ordenes-servicio/{s['id']}/envios", json={'fecha': '2026-12-04', 'guia': 'T001-15', 'paquetes': [1]}, headers=cabecera(t))
+    r = cliente.post(f"/api/manufactura/ordenes-servicio/{s['id']}/anulacion", json={'motivo': 'Precio mal pactado'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la orden de servicio OST-1 ya tiene paquetes enviados al taller: no se anula'})
+    assert ejecutar(url_admin_bd, 'SELECT estado FROM mfg_orden_servicio WHERE documento_id = %s', (s['id'],)) == [('emitida',)]

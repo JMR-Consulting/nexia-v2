@@ -200,6 +200,20 @@ def orden_esperada(id_: str, op_: dict, **cambios) -> dict:
             'descripcion': 'Polo pima manga corta', 'cantidad': '1000.000', 'etapa': 'COSTURA', 'etapa_nombre': 'Costura', 'ruc': '20512345671',
             'taller': 'Confecciones Norte S.A.C.', 'servicio': 'Servicio de confección', 'moneda': 'USD', 'precio': '1.3400', 'precio_fob': '8.5000',
             'tolerancia': '1.00', 'condicion_pago': 'Factura a 7 días', 'lugar_entrega': 'Av. Industrial 336, Barranco', 'entrega_desde': '2026-12-05',
-            'entrega_hasta': '2026-12-12', 'observacion': None, 'estado': 'emitida', 'motivo_anulacion': None, 'tallas': [],
+            'entrega_hasta': '2026-12-12', 'observacion': None, 'estado': 'emitida', 'motivo_anulacion': None, 'tallas': [], 'paquetes': [],
             'movimiento': {'enviadas': cero, 'buenas': cero, 'segunda': cero, 'merma': cero, 'en_taller': cero}, 'liquidacion': None, 'facturas': [],
             'control': {'facturado': '0.00', 'por_facturar': None, 'alertas': []}, **cambios}
+
+
+def con_paquetes(cliente_http, t: str, op_: dict, tamano: int = 150) -> list[dict]:
+    """La OP con tallas NAVY S 300, M 400, L 300 habilitada en paquetes de 150: siete paquetes, prendas 1 a 1,000, partida 94981."""
+    con_tallas(cliente_http, t, op_)
+    r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/paquetes", json={'fecha': '2026-12-02', 'tamano': tamano, 'partida': '94981'}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def cortado(cliente_http, t: str, op_: dict) -> None:
+    """Corte saca la OP completa: las 1,000 prendas quedan listas para el taller."""
+    r = cliente_http.post(f"/api/manufactura/ops/{op_['id']}/avances", json={'fecha': '2026-12-03', 'etapa': 'CORTE', 'entra': '1000', 'sale': '1000'}, headers=cabecera(t))
+    assert r.status_code == 201, r.text

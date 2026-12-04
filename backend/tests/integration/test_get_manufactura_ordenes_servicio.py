@@ -11,7 +11,7 @@ def test_lista_las_ordenes_de_la_empresa_por_estado(cliente, url_admin_bd):
     otra = empresa(url_admin_bd)
     manufactura.activar(url_admin_bd, otra)
     c = token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))
-    fila = {k: v for k, v in manufactura.orden_esperada(s['id'], o).items() if k not in ('tallas', 'movimiento', 'liquidacion', 'facturas', 'control')}
+    fila = {k: v for k, v in manufactura.orden_esperada(s['id'], o).items() if k not in ('tallas', 'paquetes', 'movimiento', 'liquidacion', 'facturas', 'control')}
     r = cliente.get('/api/manufactura/ordenes-servicio', headers=cabecera(c))
     assert (r.status_code, r.json()) == (200, [fila])
     r = cliente.get('/api/manufactura/ordenes-servicio?estado=emitida', headers=cabecera(c))

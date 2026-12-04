@@ -86,11 +86,12 @@ def op(conn: Connection, i: str) -> dict | None:
     return x
 
 
-def avanzar(conn: Connection, op_id: str, d: dict) -> None:
-    valor(conn, """INSERT INTO mfg_avance (empresa_id, op_id, etapa, fecha, entra, sale, merma, segunda, guia, observacion)
-                   VALUES (app_empresa_id(), CAST(:op AS uuid), :etapa, CAST(:fecha AS date), :entra, :sale, :merma, :segunda, :guia, :observacion) RETURNING id""",
-          op=op_id, **d)
+def avanzar(conn: Connection, op_id: str, d: dict) -> str:
+    i = valor(conn, """INSERT INTO mfg_avance (empresa_id, op_id, etapa, fecha, entra, sale, merma, segunda, guia, observacion)
+                   VALUES (app_empresa_id(), CAST(:op AS uuid), :etapa, CAST(:fecha AS date), :entra, :sale, :merma, :segunda, :guia, :observacion) RETURNING id::text""",
+              op=op_id, **d)
     valor(conn, "UPDATE mfg_op SET estado = 'en_proceso' WHERE documento_id = CAST(:op AS uuid) AND estado = 'abierta' RETURNING estado", op=op_id)
+    return i
 
 
 def anular(conn: Connection, op_id: str, motivo: str) -> None:

@@ -163,7 +163,7 @@ def _detalle(conn, orden_id: str) -> dict:
     if mov['en_taller']:
         alertas.append(f"el taller tiene {mov['en_taller']:f} prendas de la OP en su poder")
     por_facturar = max(liq['neto'] - facturado, Decimal('0.00')) if liq else None
-    return {**o, 'tallas': repo.tallas(conn, o['op_id']), 'movimiento': mov, 'liquidacion': liq, 'facturas': facturas,
+    return {**o, 'tallas': repo.tallas(conn, o['op_id']), 'paquetes': repo.paquetes_de_orden(conn, orden_id), 'movimiento': mov, 'liquidacion': liq, 'facturas': facturas,
             'control': {'facturado': facturado, 'por_facturar': por_facturar, 'alertas': alertas}}
 
 
@@ -252,7 +252,7 @@ def liquidar(d: Liquidacion, orden_id: str = Path(pattern=UUID_RE), token: str =
 
 @router.post('/ordenes-servicio/{orden_id}/anulacion')
 def anular(d: Anulacion, orden_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
-    """Se anula la orden de servicio emitida que aún no tiene factura del taller."""
+    """Se anula la orden de servicio emitida que aún no tiene factura del taller ni paquetes enviados (D-182)."""
     with transaccion(token) as conn:
         _abrir(conn, date.today().isoformat())
         o = _detalle(conn, orden_id)
@@ -260,6 +260,8 @@ def anular(d: Anulacion, orden_id: str = Path(pattern=UUID_RE), token: str = Dep
             raise ErrorNegocio(409, 'ESTADO', f"la orden de servicio {o['registro']} está {o['estado']}")
         if o['facturas']:
             raise ErrorNegocio(409, 'ESTADO', f"la orden de servicio {o['registro']} ya tiene factura del taller: no se anula")
+        if o['paquetes']:
+            raise ErrorNegocio(409, 'ESTADO', f"la orden de servicio {o['registro']} ya tiene paquetes enviados al taller: no se anula")
         repo.anular(conn, orden_id, d.motivo)
         return _detalle(conn, orden_id)
 
