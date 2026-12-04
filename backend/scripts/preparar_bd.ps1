@@ -22,6 +22,9 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Alembic falló" }
   python -c "import os, psycopg2; from psycopg2 import sql; c = psycopg2.connect(os.environ['NEXIA_MIGRACION_URL']); c.autocommit = True; c.cursor().execute(sql.SQL('ALTER ROLE nexia_app LOGIN PASSWORD {}').format(sql.Literal(os.environ['NEXIA_APP_CLAVE']))); print('nexia_app habilitado')"
   if ($LASTEXITCODE -ne 0) { throw "No se pudo habilitar nexia_app" }
+  # Como en el arranque en la nube: cada empresa recibe lo que trae la versión (tipos de documento, permisos de los roles, cuentas y plantillas)
+  python -c "import os, sys, psycopg2; sys.path.insert(0, 'scripts'); from configurar_empresa import completar; c = psycopg2.connect(os.environ['NEXIA_MIGRACION_URL']); k = c.cursor(); k.execute('SELECT id FROM empresa'); [completar(c, e) for (e,) in k.fetchall()]; c.commit(); print('empresas al día')"
+  if ($LASTEXITCODE -ne 0) { throw "No se pudo completar la configuración de las empresas" }
 } finally {
   Remove-Item Env:NEXIA_MIGRACION_URL -ErrorAction SilentlyContinue
   Remove-Item Env:NEXIA_APP_CLAVE -ErrorAction SilentlyContinue
