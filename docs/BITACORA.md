@@ -917,3 +917,4 @@
 - Pablo: IGV de la liquidación de compra a la 401113 (la empresa se autodetrae); sin retención de renta; detracción sobre el total.
 - Hecho: migración 0066 (DDL v0.74), detracción de bienes 011, 032 y 035, lista de precios, liquidación con vista previa, cartera, kárdex y asiento; pantalla Liquidación al productor.
 - Sigue: A.4 proceso (packing) con costo por proceso.
+- Pablo confirmó el mínimo de S/ 700 de la detracción para los bienes 011, 032 y 035. Los talleres trabajan con cuadernos: los formatos que se les envían salen de Gestión.
