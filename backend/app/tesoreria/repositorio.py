@@ -95,3 +95,14 @@ def crear_movimiento(conn: Connection, codigo: str, doc: dict, d: dict) -> str:
 
 def movimiento(conn: Connection, i: str) -> dict | None:
     return fila(conn, MOVIMIENTO + ' WHERE m.documento_id = CAST(:i AS uuid)', i=i)
+
+
+def saldos_cartera(conn: Connection, fecha: str) -> list[dict]:
+    """Saldo de la cartera de comprobantes (no remuneraciones ni destajo) a la fecha de corte por tercero, lado y moneda, en la moneda
+    de los comprobantes (D-187)."""
+    return filas(conn, """
+        WITH m AS (SELECT cancelado_id, sum(importe + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado FROM tes_movimiento
+                   WHERE fecha <= CAST(:f AS date) GROUP BY cancelado_id)
+        SELECT d.tercero_id::text AS tercero_id, d.lado, d.moneda, CAST(sum(d.signo * d.total - coalesce(m.cancelado, 0)) AS numeric(14,2)) AS saldo
+        FROM tes_documento d LEFT JOIN m ON m.cancelado_id = d.id
+        WHERE d.fecha <= CAST(:f AS date) AND d.clase = 'comprobante' GROUP BY d.tercero_id, d.lado, d.moneda""", f=fecha)

@@ -237,3 +237,18 @@ def crear_documento_cif(conn: Connection, fecha: str) -> tuple[str, str]:
 
 def exigir_permiso_asiento(conn: Connection) -> None:
     valor(conn, "SELECT _exigir_permiso('contabilidad.asiento.registrar')")
+
+
+def saldos_por_tercero(conn: Connection, fecha: str) -> list[dict]:
+    """Saldo a la fecha de corte de las cuentas por cobrar comerciales (12) y por pagar comerciales (42) por tercero y moneda (D-187):
+    en soles el cargo menos el abono; en otra moneda su importe en esa moneda. Las 12 en positivo y las 42 como saldo acreedor."""
+    return filas(conn, """
+        SELECT l.anexo_id::text AS tercero_id, CASE WHEN c.codigo LIKE '12%' THEN 'cobrar' ELSE 'pagar' END AS lado, l.moneda,
+               CAST(sum((CASE WHEN c.codigo LIKE '12%' THEN 1 ELSE -1 END)
+                        * CASE WHEN l.moneda = e.moneda_funcional THEN l.cargo - l.abono
+                               ELSE CASE WHEN l.cargo > 0 THEN l.importe_me ELSE -l.importe_me END END) AS numeric(14,2)) AS saldo
+        FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+        JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id JOIN empresa e ON e.id = l.empresa_id
+        WHERE a.estado IN ('contabilizado','extornado') AND a.fecha <= CAST(:f AS date) AND l.anexo_tipo = 'tercero'
+          AND (c.codigo LIKE '12%' OR c.codigo LIKE '42%') AND (l.moneda = e.moneda_funcional OR l.importe_me IS NOT NULL)
+        GROUP BY 1, 2, 3""", f=fecha)

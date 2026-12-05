@@ -139,3 +139,29 @@ export function Cartera({ lado }) {
     </>
   )
 }
+
+// D-187: la cartera contra las cuentas 12 y 42 a una fecha de corte
+export function ControlCartera() {
+  const [f, setF] = useState({ fecha: hoyLocal(), solo_diferencias: true })
+  const d = useDatos('/controles/cartera', f, [f.fecha, f.solo_diferencias])
+  const x = d.datos
+  const num = (v) => Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return (
+    <>
+      <Encabezado titulo="Cartera contra contabilidad" descripcion="A la fecha de corte, el saldo de la cartera por tercero y moneda debe ser el saldo de la 12 (por cobrar) y de la 42 (por pagar) con su anexo. Una diferencia es un asiento manual sin cartera, un comprobante que no llegó a Tesorería o un cobro o pago registrado solo en uno de los dos." />
+      <div className="fila">
+        <label>Fecha de corte<input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+        <label className="casilla"><input type="checkbox" checked={f.solo_diferencias} onChange={(e) => setF({ ...f, solo_diferencias: e.target.checked })} /> Solo diferencias</label>
+      </div>
+      <Error error={d.error} />
+      {x && (
+        <>
+          <div className="grilla"><Indicador rotulo="Terceros con diferencia" valor={x.diferencias} /></div>
+          <Tabla filas={x.lineas} columnas={[{ campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'tercero_documento', titulo: 'RUC/DNI' }, { campo: 'tercero', titulo: 'Tercero' },
+            { campo: 'moneda', titulo: 'Moneda' }, { campo: 'cartera', titulo: 'Cartera', num: true, ver: (y) => num(y.cartera) },
+            { campo: 'contabilidad', titulo: 'Contabilidad', num: true, ver: (y) => num(y.contabilidad) },
+            { campo: 'diferencia', titulo: 'Diferencia', num: true, ver: (y) => (Number(y.diferencia) ? <b className="alerta">{num(y.diferencia)}</b> : num(y.diferencia)) }]} />
+        </>)}
+    </>
+  )
+}

@@ -946,3 +946,9 @@
 - D-186: Agroexportación A.7, tablero por periodo (recepción, rendimiento, costo por kilo y por caja, despachos); pantalla Tablero de agroexportación.
 - Aprendido: los generadores del DDL y del diccionario recrean roles en PostgreSQL; correrlos mientras corre la suite la rompe. Se corren antes o después, nunca a la vez.
 - Sigue: A.5 campo (costo por lote y campaña, NIC 41) espera a Pablo (P-94).
+
+## 2026-12-05 · Cartera contra las cuentas 12 y 42 (D-187)
+
+- Pablo: «avanza lo pendiente y status».
+- Hecho: control de la cartera de Tesorería contra la 12 y la 42 por tercero, lado y moneda a una fecha de corte (hallazgo 3 de la Prueba 2); pantalla Tesorería › Cartera contra contabilidad. Sin migración. Backend 1582 de 1582.
+- Subsidios de EsSalud: no se programan sin aprobación; la propuesta de reglas y la cuenta por cobrar a EsSalud quedan en P-95.
