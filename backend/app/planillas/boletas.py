@@ -69,13 +69,13 @@ def _mensual(p: dict, x: dict) -> tuple:
     vac = Decimal(x.get('vacaciones_gozadas', 0))
     ingresos = [('Destajo del mes' if destajo else 'Remuneración básica', Decimal(x['basica']) - vac), ('Remuneración vacacional', vac), ('Asignación familiar', x['asignacion']), ('Horas extra', x['horas_extra']),
                 ('Otros ingresos', x['otros_ingresos']), ('Faltas y tardanzas', -x['faltas']), ('Gratificación (Ley 31110)', x['grati_pagada']),
-                ('CTS (Ley 31110)', x['cts_pagada']), ('BETA (no remunerativa)', x['beta'])]
+                ('CTS (Ley 31110)', x['cts_pagada']), ('BETA (no remunerativa)', x['beta']), ('Subsidio EsSalud (no remunerativo)', x.get('subsidio', 0))]
     descuentos = [('ONP', x['onp']), ('AFP aporte', x['afp_aporte']), ('AFP prima de seguro', x['afp_prima']), ('AFP comisión', x['afp_comision']),
                   ('Renta de 5.ª categoría', x['renta5']), ('Adelantos', x['adelantos']), ('Descuento por defectos', x['defectos']),
                   ('Pagado a cuenta (destajo)', x['a_cuenta'])]
     aportes = [('EsSalud', x['essalud']), ('SIS semicontributivo', x['sis'])]
     return (f"{MESES[m - 1].capitalize()} de {a} · {p['registro']}", datos, ingresos, descuentos, aportes,
-            Decimal(x['afecta']) + Decimal(x['cts_pagada']) + Decimal(x['beta']), x['neto'])
+            Decimal(x['afecta']) + Decimal(x['cts_pagada']) + Decimal(x['beta']) + Decimal(x.get('subsidio', 0)), x['neto'])
 
 
 def _semanal(s: dict, x: dict) -> tuple:

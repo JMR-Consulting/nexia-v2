@@ -274,6 +274,7 @@ export function PlanillaMes() {
         ...(hay('vacaciones_gozadas') ? [{ campo: 'vacaciones_gozadas', titulo: 'Vacaciones gozadas', num: true, ver: (x) => soles(x.vacaciones_gozadas) }] : []),
         ...(hay('grati_pagada', 'cts_pagada') ? [{ campo: 'grati_pagada', titulo: 'Grat. + CTS agrarias', num: true, ver: (x) => soles(Number(x.grati_pagada) + Number(x.cts_pagada)) }] : []),
         ...(hay('beta') ? [{ campo: 'beta', titulo: 'BETA', num: true, ver: (x) => soles(x.beta) }] : []),
+        ...(hay('subsidio') ? [{ campo: 'subsidio', titulo: 'Subsidio EsSalud', num: true, ver: (x) => `${soles(x.subsidio)} (${Number(x.dias_subsidio)} d)` }] : []),
         ...(hay('a_cuenta', 'defectos', 'por_retener') ? [{ campo: 'a_cuenta', titulo: 'Destajo pagado', num: true, ver: (x) => soles(x.a_cuenta) },
           { campo: 'defectos', titulo: 'Defectos', num: true, ver: (x) => soles(x.defectos) },
           { campo: 'por_retener', titulo: 'Retener en destajo', num: true, ver: (x) => soles(x.por_retener) }] : []),
@@ -553,6 +554,39 @@ export function TRegistro() {
       <Tabla filas={trabajadores} columnas={[{ campo: 'nombre', titulo: 'Trabajador', ver: (k) => <b>{k.nombre}</b> }, { campo: 'numero_documento', titulo: 'Documento' },
         { campo: 'regimen', titulo: 'Régimen', ver: (k) => REGIMEN[k.regimen] }, { campo: 'cese', titulo: 'Cese', ver: (k) => k.cese || '—' },
         { campo: 'trabajador_id', titulo: '', ver: (k) => <button className="secundario" onClick={() => abrir(k)}>Ficha</button> }]} />
+    </>
+  )
+}
+
+// D-188: descansos médicos con su CITT; los 20 primeros días de enfermedad del año los paga el empleador y desde el 21, y en maternidad, el subsidio
+export function DescansosMedicos() {
+  const [desde, setDesde] = useState(hoyLocal().slice(0, 8) + '01')
+  const { datos, error, cargar } = useDatos('/planillas/descansos', { desde }, [desde])
+  const contratos = useDatos('/planillas/contratos', null, [])
+  const vacio = { contrato_id: '', tipo: 'enfermedad', citt: '', desde: '', hasta: '' }
+  const [f, setF] = useState(vacio)
+  const [err, setErr] = useState(null)
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api('/planillas/descansos', { metodo: 'POST', cuerpo: { ...f, citt: f.citt.toUpperCase() } }); setF(vacio); cargar() } catch (ex) { setErr(ex) }
+  }
+  const anular = async (x) => { setErr(null); try { await api(`/planillas/descansos/${x.id}`, { metodo: 'DELETE' }); cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <Encabezado titulo="Descansos médicos" descripcion="Incapacidad temporal y maternidad con su CITT. De la incapacidad por enfermedad, los 20 primeros días del año los paga la empresa; desde el día 21, y en maternidad desde el primer día, corre el subsidio de EsSalud: la planilla lo paga y queda por cobrar a EsSalud. Reglas propuestas, por confirmar (P-95)." />
+      <Error error={err || error} />
+      <form className="tarjeta" onSubmit={registrar}><div className="fila">
+        <label>Trabajador<select required value={f.contrato_id} onChange={(e) => setF({ ...f, contrato_id: e.target.value })}><option value="">—</option>
+          {(contratos.datos || []).filter((k) => !k.cese).map((k) => <option key={k.id} value={k.id}>{k.nombre}</option>)}</select></label>
+        <label style={{ maxWidth: 160 }}>Tipo<select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}><option value="enfermedad">Enfermedad o accidente</option><option value="maternidad">Maternidad</option></select></label>
+        <label style={{ maxWidth: 160 }}>CITT<input required value={f.citt} onChange={(e) => setF({ ...f, citt: e.target.value })} /></label>
+        <label style={{ maxWidth: 170 }}>Desde<input type="date" required value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} /></label>
+        <label style={{ maxWidth: 170 }}>Hasta<input type="date" required value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} /></label>
+        <button>Registrar</button></div></form>
+      <div className="tarjeta"><div className="fila"><label style={{ maxWidth: 200 }}>Desde el<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label></div></div>
+      <Tabla filas={datos} columnas={[{ campo: 'nombre', titulo: 'Trabajador' }, { campo: 'tipo', titulo: 'Tipo', ver: (x) => x.tipo === 'maternidad' ? 'Maternidad' : 'Enfermedad' },
+        { campo: 'citt', titulo: 'CITT' }, { campo: 'desde', titulo: 'Desde' }, { campo: 'hasta', titulo: 'Hasta' }, { campo: 'dias', titulo: 'Días' },
+        { campo: 'id', titulo: '', ver: (x) => <button type="button" className="secundario" onClick={() => anular(x)}>Anular</button> }]} />
     </>
   )
 }

@@ -5,7 +5,8 @@ Se generan de la planilla mensual cerrada y, en julio, diciembre, mayo y noviemb
 - .rem (estructura 18): ingresos, descuentos y tributos del trabajador con su código de la Tabla 22, devengado y pagado. No van los
   conceptos que el PDT calcula (ONP 0607 y EsSalud 0804, entre otros).
 - .jor (estructura 14): horas y minutos ordinarios y en sobretiempo.
-- .snl (estructura 15): días no laborados por tipo de suspensión (Tabla 21: 07 falta no justificada, 23 descanso vacacional).
+- .snl (estructura 15): días no laborados por tipo de suspensión (Tabla 21: 07 falta no justificada, 23 descanso vacacional, 20 incapacidad
+  de los primeros 20 días, 21 incapacidad subsidiada y 22 maternidad; D-188).
 Los obreros de construcción civil entran con la suma de sus planillas semanales pagadas en el mes (D-176).
 Nombre: 0601AAAAMMRUC.ext; campos separados por «|», una línea por registro. Funciones puras salvo el endpoint."""
 from decimal import ROUND_HALF_UP, Decimal
@@ -18,12 +19,14 @@ from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
 from app.planillas import repositorio as repo
-from app.planillas.router import _limites, _modulo
+from app.planillas import subsidios
+from app.planillas.router import _limites, _modulo, descansos_del_mes
 
 router = APIRouter(prefix='/api/planillas/plame', tags=['planillas'])
 C = Decimal('0.01')
 TIPO_DOCUMENTO = {'1': '01', '4': '04', '7': '07', 'A': '22'}         # catálogo 06 de SUNAT → Tabla 3 de la Planilla Electrónica
 FALTA, VACACIONES = '07', '23'                                # Tabla 21
+INCAPACIDAD, SUBSIDIO_INCAPACIDAD, MATERNIDAD = '20', '21', '22'
 
 
 def _m(v) -> str:
@@ -57,6 +60,10 @@ def conceptos(x: dict, k: dict, nov: dict, rmv: Decimal) -> list[tuple[str, Deci
     ing('0401', x['grati_pagada'])                            # agrario prorrateado
     ing('0904', x['cts_pagada'])
     ing('0314', x['beta'])
+    if x.get('subsidio', 0) > 0:                              # D-188: subsidios de EsSalud, sin aportes ni retenciones
+        incapacidad, maternidad = subsidios.importes(x['subsidio'], nov.get('dias_enfermedad', 0), nov.get('dias_maternidad', 0))
+        ing('0916', incapacidad)
+        ing('0915', maternidad)
     if x['faltas'] > 0:                                       # tardanza (0704) e inasistencias (0705)
         tardanza = Decimal('0.00')
         if x['destajo'] == 0 and nov['tardanza']:
@@ -84,7 +91,8 @@ def beneficio(tipo: str, b: dict) -> list[tuple[str, Decimal, Decimal]]:
 
 def jornada(x: dict, k: dict, nov: dict) -> tuple[int, int, int, int]:
     """Horas y minutos ordinarios (días efectivos × horas de la semana ÷ 6, menos la tardanza) y en sobretiempo."""
-    efectivos = max(Decimal('0'), x['dias'] - nov['faltas'] - Decimal(nov['vacaciones']))
+    descanso = nov.get('dias_incapacidad', 0) + nov.get('dias_enfermedad', 0) + nov.get('dias_maternidad', 0)
+    efectivos = max(Decimal('0'), x['dias'] - nov['faltas'] - Decimal(nov['vacaciones']) - descanso)
     ordinarios = int((efectivos * Decimal(k['horas_semana']) / 6 * 60).quantize(Decimal('1'), ROUND_HALF_UP)) - int(nov['tardanza'])
     ordinarios = min(max(ordinarios, 0), 360 * 60)
     extra = min(int(((nov['horas_25'] + nov['horas_35']) * 60).quantize(Decimal('1'), ROUND_HALF_UP)), 360 * 60)
@@ -92,7 +100,8 @@ def jornada(x: dict, k: dict, nov: dict) -> tuple[int, int, int, int]:
 
 
 def suspensiones(nov: dict) -> list[tuple[str, int]]:
-    v = [(FALTA, int(Decimal(nov['faltas']).quantize(Decimal('1'), ROUND_HALF_UP))), (VACACIONES, int(nov['vacaciones']))]
+    v = [(FALTA, int(Decimal(nov['faltas']).quantize(Decimal('1'), ROUND_HALF_UP))), (VACACIONES, int(nov['vacaciones'])),
+         (INCAPACIDAD, nov.get('dias_incapacidad', 0)), (SUBSIDIO_INCAPACIDAD, nov.get('dias_enfermedad', 0)), (MATERNIDAD, nov.get('dias_maternidad', 0))]
     return [(t, min(d, 31)) for t, d in v if d > 0]
 
 
@@ -153,13 +162,13 @@ def archivo_plame(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), ar
             raise ErrorNegocio(409, 'PENDIENTE', f'la planilla de {periodo} no está cerrada: la PLAME se arma de la planilla cerrada')
         _, hasta = _limites(periodo)
         rmv = (repo.parametro_vigente(conn, hasta) or {'rmv': Decimal('0')})['rmv']
-        nov = repo.novedades(conn, periodo)
+        nov, descansos = repo.novedades(conn, periodo), descansos_del_mes(conn, periodo)
         filas = []
         try:
             for x in (repo.lineas(conn, planilla) if planilla else []):
                 k = repo.contrato(conn, x['contrato_id'])
                 td, numero = documento(k)
-                n = nov.get(x['contrato_id'], CERO)
+                n = {**nov.get(x['contrato_id'], CERO), **descansos.get(x['contrato_id'], {})}
                 if archivo == 'rem':
                     filas += [[td, numero, c, _m(d), _m(p)] for c, d, p in conceptos(x, k, n, rmv)]
                 elif archivo == 'jor':

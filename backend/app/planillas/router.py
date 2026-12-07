@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
-from app.planillas import avisos, boletas, calculo, contratos, modalidades
+from app.planillas import avisos, boletas, calculo, contratos, modalidades, subsidios
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
@@ -439,7 +439,33 @@ def guardar_novedades(d: Novedades, periodo: str = Path(pattern=PERIODO), token:
 CERO = {'faltas': Decimal('0'), 'tardanza': 0, 'horas_25': Decimal('0'), 'horas_35': Decimal('0'), 'otros_ingresos': Decimal('0'), 'adelantos': Decimal('0'),
         'vacaciones': 0}
 TOTALES = ('afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5', 'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada',
-           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones', 'vacaciones_gozadas', 'credito_eps')
+           'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones', 'vacaciones_gozadas', 'credito_eps',
+           'subsidio')
+
+
+def descansos_del_mes(conn, periodo: str) -> dict[str, dict]:
+    """D-188: por contrato, días del mes pagados por el empleador y subsidiados (enfermedad, maternidad), y el inicio del primer descanso."""
+    desde, hasta = _limites(periodo)
+    por: dict[str, list[dict]] = {}
+    for d in repo.descansos(conn, f'{periodo[:4]}-01-01', hasta):
+        por.setdefault(d['contrato_id'], []).append(d)
+    ini, fin = date.fromisoformat(desde), date.fromisoformat(hasta)
+    salida = {}
+    for k, v in por.items():
+        x = subsidios.dias_mes(v, ini, fin)
+        if any(x.values()):
+            salida[k] = {**x, 'inicio': min(d['desde'] for d in v if d['hasta'] >= ini)}
+    return salida
+
+
+def _subsidio(conn, periodo: str, k: dict, x: dict | None, rmv: Decimal) -> dict:
+    if not x:
+        return {}
+    v = {c: x[c] for c in ('dias_incapacidad', 'dias_enfermedad', 'dias_maternidad')}
+    if x['dias_enfermedad'] + x['dias_maternidad']:
+        mensual = k['remuneracion'] + (rmv * Decimal('0.10') if k['asignacion_familiar'] else Decimal('0'))
+        v['subsidio_diario'] = subsidios.diario(repo.remuneraciones_previas(conn, k['id'], x['inicio'].isoformat()[:7]), mensual)
+    return v
 
 
 def _calcular(conn, periodo: str) -> list[dict]:
@@ -449,6 +475,7 @@ def _calcular(conn, periodo: str) -> list[dict]:
     if p is None:
         raise ErrorNegocio(409, 'SIN_PARAMETROS', f'no hay parámetros de planilla vigentes en {periodo} (UIT, RMV y tasas)')
     nov, anual = repo.novedades(conn, periodo), repo.acumulado_anual(conn, periodo[:4], periodo)
+    descansos = descansos_del_mes(conn, periodo)
     destajo = repo.destajo_del_mes(conn, periodo)
     perfil = repo.perfil(conn)
     lineas = []
@@ -464,7 +491,8 @@ def _calcular(conn, periodo: str) -> list[dict]:
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes en {periodo}")
         a = anual.get(k['trabajador_id'], {'afecta': Decimal('0'), 'renta5': Decimal('0')})
-        x = calculo.linea(periodo, k, nov.get(k['id'], CERO), p, afp, a)
+        n = {**nov.get(k['id'], CERO), **_subsidio(conn, periodo, k, descansos.get(k['id']), p['rmv'])}
+        x = calculo.linea(periodo, k, n, p, afp, a)
         lineas.append({'contrato_id': k['id'], 'numero_documento': k['numero_documento'], 'nombre': k['nombre'], 'cargo': k['cargo'], 'regimen': k['regimen'],
                        'centro_costo': k['centro_costo'], 'pension': k['pension'], 'afp': k['afp'], **x})
     return lineas
@@ -513,7 +541,7 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada'] - x['vacaciones_gozadas']),
                                'vacaciones_gozadas': f(x['vacaciones_gozadas']),
                                'grati_pagada': f(x['grati_pagada']), 'cts_pagada': f(x['cts_pagada']), 'beta': f(x['beta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
-                               'credito_eps': f(x['credito_eps']),
+                               'credito_eps': f(x['credito_eps']), 'subsidio': f(x['subsidio']),
                                'onp': f(x['onp']), 'afp': f(x['afp_aporte'] + x['afp_prima'] + x['afp_comision']), 'quinta': f(x['renta5']),
                                'adelantos': f(x['adelantos'] + x['a_cuenta']), 'defectos': f(x['defectos']), 'por_retener': f(x['por_retener']),
                                'neto': f(x['neto']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']),

@@ -61,3 +61,9 @@ FICHA = {'apellido_paterno': 'Torres', 'apellido_materno': 'Vega', 'nombres': 'A
 
 def trabajador_id(url: str, e: dict, dni: str) -> str:
     return ejecutar(url, 'SELECT id::text FROM tercero WHERE empresa_id = %s AND numero_documento = %s', (e['id'], dni))[0][0]
+
+
+def descanso(url: str, e: dict, contrato_id: str, tipo: str, citt: str, desde: str, hasta: str) -> str:
+    """Descanso médico con su CITT (D-188)."""
+    return ejecutar(url, """INSERT INTO pla_descanso (empresa_id, contrato_id, tipo, citt, desde, hasta) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id::text""",
+                    (e['id'], contrato_id, tipo, citt, desde, hasta))[0][0]

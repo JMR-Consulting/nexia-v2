@@ -122,6 +122,47 @@ def ultima_cerrada(conn: Connection) -> str | None:
     return valor(conn, 'SELECT max(periodo) FROM pla_planilla')
 
 
+def descansos(conn: Connection, desde: str | None = None, hasta: str | None = None, contrato_id: str | None = None) -> list[dict]:
+    """Descansos médicos que tocan [desde, hasta], del contrato si se indica."""
+    return filas(conn, """SELECT d.id::text AS id, d.contrato_id::text AS contrato_id, t.nombre, d.tipo, d.citt, d.desde, d.hasta, (d.hasta - d.desde + 1) AS dias
+                          FROM pla_descanso d JOIN pla_contrato k ON k.empresa_id = d.empresa_id AND k.id = d.contrato_id
+                          JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
+                          WHERE (CAST(:h AS date) IS NULL OR d.desde <= CAST(:h AS date)) AND (CAST(:d AS date) IS NULL OR d.hasta >= CAST(:d AS date))
+                            AND (CAST(:k AS uuid) IS NULL OR d.contrato_id = CAST(:k AS uuid))
+                          ORDER BY d.desde, t.nombre""", d=desde, h=hasta, k=contrato_id)
+
+
+def descanso(conn: Connection, i: str) -> dict | None:
+    return fila(conn, """SELECT d.id::text AS id, d.contrato_id::text AS contrato_id, t.nombre, d.tipo, d.citt, d.desde, d.hasta, (d.hasta - d.desde + 1) AS dias
+                         FROM pla_descanso d JOIN pla_contrato k ON k.empresa_id = d.empresa_id AND k.id = d.contrato_id
+                         JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id WHERE d.id = CAST(:i AS uuid)""", i=i)
+
+
+def descanso_superpuesto(conn: Connection, contrato_id: str, desde: str, hasta: str) -> str | None:
+    return valor(conn, """SELECT citt FROM pla_descanso WHERE contrato_id = CAST(:k AS uuid) AND desde <= CAST(:h AS date) AND hasta >= CAST(:d AS date)
+                          LIMIT 1""", k=contrato_id, d=desde, h=hasta)
+
+
+def citt_registrado(conn: Connection, citt: str) -> bool:
+    return valor(conn, 'SELECT 1 FROM pla_descanso WHERE citt = :c', c=citt) is not None
+
+
+def registrar_descanso(conn: Connection, d: dict) -> str:
+    return valor(conn, """INSERT INTO pla_descanso (empresa_id, contrato_id, tipo, citt, desde, hasta)
+                          VALUES (app_empresa_id(), CAST(:contrato_id AS uuid), :tipo, :citt, CAST(:desde AS date), CAST(:hasta AS date)) RETURNING id::text""", **d)
+
+
+def anular_descanso(conn: Connection, i: str) -> None:
+    valor(conn, 'DELETE FROM pla_descanso WHERE id = CAST(:i AS uuid) RETURNING id', i=i)
+
+
+def remuneraciones_previas(conn: Connection, contrato_id: str, periodo: str) -> list:
+    """Remuneraciones afectas del contrato en las planillas cerradas anteriores al periodo, la más reciente primero (hasta 12)."""
+    return [r['afecta'] for r in filas(conn, """SELECT l.afecta FROM pla_planilla_linea l
+                                               JOIN pla_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id
+                                               WHERE l.contrato_id = CAST(:k AS uuid) AND p.periodo < :p ORDER BY p.periodo DESC LIMIT 12""", k=contrato_id, p=periodo)]
+
+
 def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
     doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
                          SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'PLA' RETURNING id::text""", f=fecha)
@@ -132,17 +173,17 @@ def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
 
 CAMPOS = ('dias', 'basica', 'asignacion', 'horas_extra', 'otros_ingresos', 'faltas', 'afecta', 'onp', 'afp_aporte', 'afp_prima', 'afp_comision', 'renta5',
           'adelantos', 'destajo', 'defectos', 'a_cuenta', 'por_retener', 'beta', 'grati_pagada', 'cts_pagada', 'neto', 'essalud', 'sis', 'gratificacion', 'bonificacion', 'cts', 'vacaciones',
-          'vacaciones_gozadas', 'credito_eps')
+          'vacaciones_gozadas', 'credito_eps', 'dias_subsidio', 'subsidio')
 
 
 def registrar_linea(conn: Connection, doc: str, contrato_id: str, x: dict) -> None:
     valor(conn, """INSERT INTO pla_planilla_linea (empresa_id, planilla_id, contrato_id, dias, basica, asignacion, horas_extra, otros_ingresos, faltas, afecta, onp,
                                                    afp_aporte, afp_prima, afp_comision, renta5, adelantos, destajo, defectos, a_cuenta, por_retener, beta, grati_pagada, cts_pagada,
                                                    neto, essalud, sis,
-                                                   gratificacion, bonificacion, cts, vacaciones, vacaciones_gozadas, credito_eps)
+                                                   gratificacion, bonificacion, cts, vacaciones, vacaciones_gozadas, credito_eps, dias_subsidio, subsidio)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:k AS uuid), :dias, :basica, :asignacion, :horas_extra, :otros_ingresos, :faltas, :afecta, :onp,
                            :afp_aporte, :afp_prima, :afp_comision, :renta5, :adelantos, :destajo, :defectos, :a_cuenta, :por_retener, :beta, :grati_pagada,
-                           :cts_pagada, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones, :vacaciones_gozadas, :credito_eps)
+                           :cts_pagada, :neto, :essalud, :sis, :gratificacion, :bonificacion, :cts, :vacaciones, :vacaciones_gozadas, :credito_eps, :dias_subsidio, :subsidio)
                    RETURNING contrato_id""", doc=doc, k=contrato_id, **{c: x[c] for c in CAMPOS})
 
 
@@ -163,7 +204,7 @@ def lineas(conn: Connection, i: str) -> list[dict]:
     return filas(conn, """SELECT l.contrato_id::text AS contrato_id, t.numero_documento, t.nombre, k.cargo, k.regimen, c.codigo AS centro_costo, k.pension,
                                  k.afp, l.dias, l.basica, l.asignacion, l.horas_extra, l.otros_ingresos, l.faltas, l.afecta, l.onp, l.afp_aporte, l.afp_prima,
                                  l.afp_comision, l.renta5, l.adelantos, l.destajo, l.defectos, l.a_cuenta, l.por_retener, l.beta, l.grati_pagada, l.cts_pagada, l.neto, l.essalud, l.sis, l.gratificacion, l.bonificacion, l.cts, l.vacaciones,
-                                 l.vacaciones_gozadas, l.credito_eps
+                                 l.vacaciones_gozadas, l.credito_eps, l.dias_subsidio, l.subsidio
                           FROM pla_planilla_linea l JOIN pla_contrato k ON k.empresa_id = l.empresa_id AND k.id = l.contrato_id
                           JOIN tercero t ON t.empresa_id = k.empresa_id AND t.id = k.trabajador_id
                           JOIN centro_costo c ON c.empresa_id = k.empresa_id AND c.id = k.centro_costo_id

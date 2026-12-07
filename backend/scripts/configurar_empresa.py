@@ -234,7 +234,9 @@ PLANTILLAS_PLANILLAS = {
                            # D-140: remuneración vacacional del mes contra la provisión
                            _B('cargo', '411501', 'vacaciones_gozadas'),
                            # D-142: crédito EPS, del aporte a EsSalud a la EPS
-                           _B('cargo', '403101', 'credito_eps'), _B('abono', '469904', 'credito_eps')],
+                           _B('cargo', '403101', 'credito_eps'), _B('abono', '469904', 'credito_eps'),
+                           # D-188: subsidio de EsSalud pagado en la planilla, por cobrar a EsSalud (cuenta de referencia, P-95)
+                           _B('cargo', '168901', 'subsidio')],
     # D-133: planilla semanal de construcción civil por obra (línea por obrero, con el centro de costo de la obra)
     'planillas.construccion': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627101', 'essalud'),
                                _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629101', 'cts'),

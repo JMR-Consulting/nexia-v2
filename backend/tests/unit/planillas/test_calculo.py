@@ -31,7 +31,7 @@ def test_trabajador_afp_en_flujo_con_horas_extra_faltas_y_quinta():
     assert x == {'dias': D('30'), 'basica': D('5000.00'), 'asignacion': D('123.00'), 'horas_extra': D('164.36'), 'otros_ingresos': D('0.00'), 'faltas': D('181.44'),
                  'afecta': D('5105.92'), 'onp': D('0.00'), 'afp_aporte': D('510.59'), 'afp_prima': D('69.95'), 'afp_comision': D('75.06'), 'renta5': D('238.90'),
                  'adelantos': D('500.00'), 'destajo': D('0.00'), 'defectos': D('0.00'), 'a_cuenta': D('0.00'), 'por_retener': D('0.00'), 'beta': D('0.00'), 'grati_pagada': D('0.00'), 'cts_pagada': D('0.00'), 'neto': D('3711.42'), 'essalud': D('459.53'), 'sis': D('0.00'), 'gratificacion': D('853.83'), 'bonificacion': D('76.84'), 'cts': D('498.07'),
-                 'vacaciones': D('426.92'), 'vacaciones_gozadas': D('0.00'), 'credito_eps': D('0.00')}
+                 'vacaciones': D('426.92'), 'vacaciones_gozadas': D('0.00'), 'credito_eps': D('0.00'), 'dias_subsidio': D('0.00'), 'subsidio': D('0.00')}
 
 
 def test_onp_sin_quinta_y_essalud_minimo_sobre_la_rmv():
@@ -69,7 +69,7 @@ def test_destajo_del_mes_es_la_remuneracion_y_lo_pagado_en_las_semanas_va_a_cuen
     assert x == {'dias': D('30'), 'basica': D('2000.00'), 'asignacion': D('0.00'), 'horas_extra': D('0.00'), 'otros_ingresos': D('0.00'), 'faltas': D('0.00'),
                  'afecta': D('2000.00'), 'onp': D('260.00'), 'afp_aporte': D('0.00'), 'afp_prima': D('0.00'), 'afp_comision': D('0.00'), 'renta5': D('0.00'),
                  'adelantos': D('0.00'), 'destajo': D('2000.00'), 'defectos': D('50.00'), 'a_cuenta': D('1950.00'), 'por_retener': D('260.00'), 'beta': D('0.00'), 'grati_pagada': D('0.00'), 'cts_pagada': D('0.00'), 'neto': D('0.00'),
-                 'essalud': D('180.00'), 'sis': D('0.00'), 'gratificacion': D('333.33'), 'bonificacion': D('30.00'), 'cts': D('194.44'), 'vacaciones': D('166.67'), 'vacaciones_gozadas': D('0.00'), 'credito_eps': D('0.00')}
+                 'essalud': D('180.00'), 'sis': D('0.00'), 'gratificacion': D('333.33'), 'bonificacion': D('30.00'), 'cts': D('194.44'), 'vacaciones': D('166.67'), 'vacaciones_gozadas': D('0.00'), 'credito_eps': D('0.00'), 'dias_subsidio': D('0.00'), 'subsidio': D('0.00')}
 
 
 def test_destajo_que_ingresa_a_mitad_de_mes_no_prorratea_lo_producido_y_su_asignacion_si():
@@ -108,3 +108,15 @@ def test_credito_eps_es_el_25_por_ciento_de_essalud_con_tope_de_10_por_ciento_de
     assert (x['essalud'], x['credito_eps'], x['bonificacion']) == (D('270.00'), D('67.50'), D('33.75'))
     x = calculo.linea('2026-11', _k(remuneracion=D('30000'), salud='eps'), CERO, P, None, SIN_ANIO)
     assert (x['essalud'], x['credito_eps']) == (D('2700.00'), D('550.00'))
+
+
+def test_dias_subsidiados_reducen_la_basica_y_el_subsidio_se_paga_sin_aportes():
+    x = calculo.linea('2026-11', _k(), {**CERO, 'dias_incapacidad': 20, 'dias_enfermedad': 10, 'subsidio_diario': D('100.0000')}, P, None, SIN_ANIO)
+    assert (x['basica'], x['afecta'], x['onp'], x['essalud'], x['dias_subsidio'], x['subsidio'], x['neto']) == (
+        D('2000.00'), D('2000.00'), D('260.00'), D('180.00'), D('10.00'), D('1000.00'), D('2740.00'))
+
+
+def test_mes_completo_de_maternidad_sin_remuneracion_ni_essalud():
+    x = calculo.linea('2026-11', _k(asignacion_familiar=True), {**CERO, 'dias_maternidad': 30, 'subsidio_diario': D('110.0000')}, P, None, SIN_ANIO)
+    assert (x['basica'], x['asignacion'], x['afecta'], x['essalud'], x['dias_subsidio'], x['subsidio'], x['neto']) == (
+        D('0.00'), D('0.00'), D('0.00'), D('0.00'), D('30.00'), D('3300.00'), D('3300.00'))

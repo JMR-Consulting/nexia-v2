@@ -12,7 +12,7 @@ import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera, ControlCartera } from './tesoreria.jsx'
-import { Beneficios, Liquidaciones, ConstruccionCivil, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
+import { Beneficios, Liquidaciones, ConstruccionCivil, DescansosMedicos, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
@@ -39,7 +39,7 @@ const MENU = [
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['control-cartera', 'Cartera contra contabilidad']] },
-  { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
+  { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
@@ -143,6 +143,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'trabajadores': return <Trabajadores />
     case 't-registro': return <TRegistro />
     case 'vencimientos': return <VencimientosContratos />
+    case 'descansos-medicos': return <DescansosMedicos />
     case 'construccion-civil': return <ConstruccionCivil />
     case 'beneficios': return <Beneficios />
     case 'liquidaciones': return <Liquidaciones />

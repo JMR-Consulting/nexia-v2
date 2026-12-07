@@ -88,3 +88,16 @@ def test_planilla_abierta_409_archivo_o_periodo_invalido_422_sin_modulo_403_sin_
     r = _archivo(cliente, token(cliente, otra['admin']), '2026-11', 'rem')
     assert (r.status_code, r.json()['codigo']) == (409, 'PENDIENTE')
     assert cliente.get('/api/planillas/plame/2026-11/rem').status_code == 401
+
+
+def test_descanso_medico_va_al_snl_con_los_codigos_20_y_21_y_el_subsidio_al_rem_con_el_0916(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '3000.00')
+    planillas.descanso(url_admin_bd, e, k, 'enfermedad', 'A-1001', '2026-11-01', '2026-11-30')
+    assert cliente.post('/api/planillas/planillas', headers=cabecera(t), json={'periodo': '2026-11'}).status_code == 201
+    # 20 días de incapacidad pagados por el empleador (2,000.00) y 10 subsidiados (1,000.00); ningún día laborado
+    assert _archivo(cliente, t, '2026-11', 'rem').text == '01|41234567|0121|2000.00|2000.00|\r\n01|41234567|0916|1000.00|1000.00|\r\n'
+    assert _archivo(cliente, t, '2026-11', 'snl').text == '01|41234567|20|20|\r\n01|41234567|21|10|\r\n'
+    assert _archivo(cliente, t, '2026-11', 'jor').text == '01|41234567|0|0|0|0|\r\n'

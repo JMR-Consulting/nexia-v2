@@ -148,16 +148,18 @@ CUENTAS_PLANILLA = [
     ('622901', 'Otras remuneraciones - indemnizaciones laborales', 'deudora', None, True),
     # D-142: crédito EPS por pagar a la entidad prestadora de salud
     ('469904', 'Otras cuentas por pagar diversas - entidades prestadoras de salud (EPS)', 'acreedora', None, False),
+    # D-188: subsidios de EsSalud pagados en la planilla, por cobrar (cuenta de referencia, por confirmar en P-95)
+    ('168901', 'Otras cuentas por cobrar diversas - subsidios de EsSalud', 'deudora', None, False),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {
     '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
-    '925': 'Costo de producción no absorbido', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '925': 'Costo de producción no absorbido', '16': 'Cuentas por cobrar diversas - terceros', '168': 'Otras cuentas por cobrar diversas', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
     '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
 }
 
 # Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
-MONETARIAS = ('469901', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
+MONETARIAS = ('168901', '469901', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
               '421201', '424101')

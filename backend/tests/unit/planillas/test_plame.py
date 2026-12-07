@@ -51,3 +51,12 @@ def test_semana_de_construccion_con_afp_separada_y_suma_por_codigo():
     # aporte 10 % = 79.66; prima 1.37 % = 10.91; comisión = 103.39 − 79.66 − 10.91 = 12.82
     assert [(k, v) for k, v, _ in c][-3:] == [('0608', D('79.66')), ('0606', D('10.91')), ('0601', D('12.82'))]
     assert plame.sumar([('0121', D('1'), D('1')), ('0115', D('2'), D('2')), ('0121', D('3'), D('3'))]) == [('0121', D('4'), D('4')), ('0115', D('2'), D('2'))]
+
+
+def test_descanso_medico_en_suspensiones_jornada_y_subsidios_0916_y_0915():
+    n = {**CERO, 'dias_incapacidad': 5, 'dias_enfermedad': 3, 'dias_maternidad': 0}
+    assert plame.suspensiones(n) == [('20', 5), ('21', 3)]
+    assert plame.jornada({**LINEA, 'dias': D('30')}, {'horas_semana': D('48')}, n) == (176, 0, 0, 0)
+    x = {**LINEA, 'basica': D('2200.00'), 'subsidio': D('400.00')}
+    assert plame.conceptos(x, {}, {**n, 'dias_maternidad': 1}, D('1130')) == [('0121', D('2200.00'), D('2200.00')), ('0916', D('300.00'), D('300.00')),
+                                                                            ('0915', D('100.00'), D('100.00'))]

@@ -53,7 +53,12 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     destajo = k.get('pago', 'mensual') != 'mensual'                       # D-130: la remuneración del mes es su destajo
     base = k['destajo'] if destajo else k['remuneracion']
     asig_mes = p['rmv'] * Decimal('0.10') if k['asignacion_familiar'] else Decimal('0')
-    basica, asignacion = (r2(base) if destajo else r2(base * d / 30)), r2(asig_mes * d / 30)
+    # D-188: los días subsidiados por EsSalud (incapacidad desde el día 21 del año y maternidad) no son remunerados: el empleador paga
+    # el subsidio y lo cobra a EsSalud
+    sub = Decimal(min(nov.get('dias_enfermedad', 0) + nov.get('dias_maternidad', 0), int(d))).quantize(C)
+    laborables = d - sub
+    subsidio = r2(nov.get('subsidio_diario', Decimal('0')) * sub)
+    basica, asignacion = (r2(base) if destajo else r2(base * laborables / 30)), r2(asig_mes * laborables / 30)
     hora = (base + asig_mes) / 240
     horas_extra = r2(nov['horas_25'] * hora * Decimal('1.25') + nov['horas_35'] * hora * Decimal('1.35'))
     # al destajo no se le descuentan faltas: se le paga lo producido
@@ -65,7 +70,7 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     prorratea = agrario and k.get('prorratea', True)
     grati_pagada = r2(basica * GRATI_AGRARIA) if prorratea else Decimal('0.00')
     cts_pagada = r2(basica * CTS_AGRARIA) if prorratea else Decimal('0.00')
-    beta = r2(p['rmv'] * BETA * d / 30) if agrario else Decimal('0.00')
+    beta = r2(p['rmv'] * BETA * laborables / 30) if agrario else Decimal('0.00')
     afecta += grati_pagada                                                # la gratificación prorrateada aporta a pensiones y 5.ª
     onp = r2(afecta * p['onp']) if k['pension'] == 'ONP' else Decimal('0.00')
     aporte = prima = comision = Decimal('0.00')
@@ -83,7 +88,7 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     mensual = computable * (1 + GRATI_AGRARIA) if prorratea else computable
     proyectada = anual['afecta'] + afecta + mensual * (12 - mes) + gratis_anio * (1 + p['essalud'])
     renta5 = retencion_5ta(mes, proyectada, p['uit'], anual['renta5'])
-    neto = afecta + cts_pagada + beta - onp - aporte - prima - comision - renta5 - nov['adelantos']
+    neto = afecta + subsidio + cts_pagada + beta - onp - aporte - prima - comision - renta5 - nov['adelantos']
     # destajo: lo pagado en las planillas de destajo es a cuenta (sus descuentos por defectos son recupero, 759901); lo que falte
     # retener pasa como descuento a la siguiente planilla de destajo (D-130)
     defectos = r2(k.get('defectos', 0)) if destajo else Decimal('0.00')
@@ -96,7 +101,7 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
     # EsSalud: agrario con su tasa (la general si la empresa es grande), sobre la RB sin la gratificación prorrateada
     tasa_salud = p['essalud_agrario'] if agrario and not k.get('agraria_grande') else p['essalud']
     base_salud = afecta - grati_pagada
-    essalud = r2(max(base_salud, p['rmv'] * d / 30) * tasa_salud) if d and not sis else Decimal('0.00')
+    essalud = r2(max(base_salud, p['rmv'] * laborables / 30) * tasa_salud) if laborables and not sis else Decimal('0.00')
     # D-142: con EPS, el 25 % del aporte a EsSalud es crédito que se paga a la EPS (Ley 26790, art. 15), con tope de 10 % de la UIT por afiliado
     credito_eps = min(r2(essalud * Decimal('0.25')), r2(p['uit'] * Decimal('0.10'))) if k.get('salud') == 'eps' else Decimal('0.00')
     return {'dias': d, 'basica': basica, 'asignacion': asignacion, 'horas_extra': horas_extra, 'otros_ingresos': r2(nov['otros_ingresos']), 'faltas': faltas,
@@ -114,4 +119,5 @@ def linea(periodo: str, k: dict, nov: dict, p: dict, afp: dict | None, anual: di
             'vacaciones': r2((computable / 12 if k['regimen'] in ('general', 'agrario') else computable / 24) * prorrata),
             # D-140: remuneración vacacional de los días de descanso del mes (la parte de la básica; la asignación familiar sigue en su
             # línea), que se carga a la provisión 411501
-            'vacaciones_gozadas': Decimal('0.00') if destajo else min(r2(base * Decimal(min(nov.get('vacaciones', 0), d)) / 30), basica)}
+            'vacaciones_gozadas': Decimal('0.00') if destajo else min(r2(base * Decimal(min(nov.get('vacaciones', 0), d)) / 30), basica),
+            'dias_subsidio': sub, 'subsidio': subsidio}
