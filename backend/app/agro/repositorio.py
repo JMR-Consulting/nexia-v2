@@ -72,9 +72,9 @@ def campana_existente(conn: Connection, lote_id: str, codigo: str) -> dict | Non
                          ORDER BY codigo = :c DESC LIMIT 1""", l=lote_id, c=codigo)
 
 
-def crear_campana(conn: Connection, lote_id: str, d: dict) -> None:
-    valor(conn, """INSERT INTO agr_campana (empresa_id, lote_id, codigo, siembra, cosecha_desde)
-                   VALUES (app_empresa_id(), CAST(:l AS uuid), :codigo, CAST(:siembra AS date), CAST(:cosecha_desde AS date)) RETURNING 1""", l=lote_id, **d)
+def crear_campana(conn: Connection, lote_id: str, d: dict) -> str:
+    return valor(conn, """INSERT INTO agr_campana (empresa_id, lote_id, codigo, siembra, cosecha_desde)
+                          VALUES (app_empresa_id(), CAST(:l AS uuid), :codigo, CAST(:siembra AS date), CAST(:cosecha_desde AS date)) RETURNING id::text""", l=lote_id, **d)
 
 
 def campana(conn: Connection, i: str) -> dict | None:

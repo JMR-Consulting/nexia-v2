@@ -606,3 +606,48 @@ export function TableroAgro() {
     </>
   )
 }
+
+// D-189: A.5 campo: costo de la campaña y cosecha propia a valor razonable (NIC 41); reglas propuestas por confirmar (P-94)
+export function CampoCosecha() {
+  const fundos = useDatos('/agro/fundos', null, [])
+  const campanas = (fundos.datos || []).flatMap((f) => f.lotes.flatMap((l) => (l.campanas || []).map((c) => ({ ...c, rotulo: `${f.codigo} · ${l.codigo} · campaña ${c.codigo}` }))))
+  const [id, setId] = useState('')
+  const c = useDatos(id ? `/agro/campanas/${id}/costo` : null, null, [id])
+  const recs = useDatos('/agro/recepciones', { desde: '2026-01-01', hasta: hoyLocal() }, [id, c.datos?.cosechas?.length])
+  const [f, setF] = useState({ fecha: hoyLocal(), recepcion_id: '', almacen: 'PRINCIPAL', valor_kilo: '' })
+  const [cierre, setCierre] = useState(hoyLocal())
+  const [err, setErr] = useState(null)
+  const x = c.datos
+  const valorizadas = new Set((x?.cosechas || []).map((k) => k.recepcion))
+  const pendientes = (recs.datos || []).filter((r) => r.origen === 'propio' && x && r.lote_campo === x.lote_campo && r.campana === x.codigo && !valorizadas.has(r.registro)
+    && ['aceptado', 'aceptado_descuento'].includes(r.estado))
+  const enviar = async (ruta, cuerpo) => { setErr(null); try { await api(ruta, { metodo: 'POST', cuerpo }); c.cargar() } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <Encabezado titulo="Campo y cosecha propia" descripcion="Cada campaña es un objeto de costo: los insumos (vale de salida del almacén), la mano de obra, los servicios y los CIF se le cargan desde sus módulos. La cosecha propia (ticket de balanza de origen propio, aceptado en calidad) entra al kárdex a su valor razonable menos costos de venta por kilo, contra la ganancia por medición (NIC 41), y pasa al proceso como la fruta del acopio. Al cerrar, Costos da el costo real y el resultado de la campaña. Reglas y cuentas propuestas, por confirmar (P-94)." />
+      <Error error={err || fundos.error || c.error} />
+      <div className="tarjeta"><div className="fila"><label>Campaña<select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>
+        {campanas.map((k) => <option key={k.id} value={k.id}>{k.rotulo}{k.estado === 'cerrada' ? ' (cerrada)' : ''}</option>)}</select></label>
+        {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto}</span>}</div></div>
+      {x && <>
+        <div className="grilla"><Indicador valor={kg(x.kilos)} rotulo="Cosechado" /><Indicador valor={soles(x.valor)} rotulo="Valor razonable" />
+          {x.cierre && <><Indicador valor={soles(x.cierre.costo)} rotulo="Costo de la campaña" /><Indicador valor={soles(x.cierre.resultado)} rotulo="Resultado" tono={Number(x.cierre.resultado) < 0 ? 'alerta' : ''} /></>}</div>
+        {x.estado === 'abierta' && <form className="tarjeta" onSubmit={(e) => { e.preventDefault(); enviar(`/agro/campanas/${id}/cosechas`, f).then(() => setF({ ...f, recepcion_id: '', valor_kilo: '' })) }}><div className="fila">
+          <label>Ticket de cosecha<select required value={f.recepcion_id} onChange={(e) => setF({ ...f, recepcion_id: e.target.value })}><option value="">—</option>
+            {pendientes.map((r) => <option key={r.id} value={r.id}>{r.registro} · {kg(r.neto)}</option>)}</select></label>
+          <label style={{ maxWidth: 170 }}>Fecha<input type="date" required value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <label style={{ maxWidth: 150 }}>Almacén<input required value={f.almacen} onChange={(e) => setF({ ...f, almacen: e.target.value })} /></label>
+          <label style={{ maxWidth: 200 }}>Valor razonable − costos de venta (S/ por kg)<input required value={f.valor_kilo} onChange={(e) => setF({ ...f, valor_kilo: e.target.value })} /></label>
+          <button>Valorizar cosecha</button></div></form>}
+        <Tabla filas={x.cosechas} columnas={[{ campo: 'registro', titulo: 'Cosecha' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'recepcion', titulo: 'Ticket' },
+          { campo: 'kilos', titulo: 'Kilos', num: true, ver: (k) => kg(k.kilos) }, { campo: 'valor_kilo', titulo: 'S/ por kg', num: true },
+          { campo: 'valor', titulo: 'Valor', num: true, ver: (k) => soles(k.valor) }]} />
+        {x.estado === 'abierta' ? <form className="tarjeta" onSubmit={(e) => { e.preventDefault(); enviar(`/agro/campanas/${id}/cierre`, { fecha: cierre }) }}><div className="fila">
+          <label style={{ maxWidth: 200 }}>Cerrar la campaña al<input type="date" required value={cierre} onChange={(e) => setCierre(e.target.value)} /></label>
+          <button>Cerrar campaña</button></div></form>
+          : x.cierre && <Tabla filas={[{ ...x.cierre, id: 1 }]} columnas={['material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo', 'costo', 'valor', 'resultado'].map((k) => (
+            { campo: k, titulo: { material: 'Material', mano_obra: 'Mano de obra', servicio: 'Servicios', cif_variable: 'CIF variable', cif_fijo: 'CIF fijo', costo: 'Costo', valor: 'Valor cosechado', resultado: 'Resultado' }[k], num: true, ver: (r) => soles(r[k]) }))} />}
+      </>}
+    </>
+  )
+}

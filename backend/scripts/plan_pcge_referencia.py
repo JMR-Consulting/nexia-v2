@@ -125,6 +125,8 @@ CUENTAS_FASE3 = [
 # D-124 (Pablo, 28/11, P-69): destino mensual del costo de las órdenes; completar las agrega a toda empresa que no las tenga.
 CUENTAS_COSTEO = [
     ('925101', 'Costo de producción no absorbido', 'deudora', None, False),
+    # D-189: cosecha propia a valor razonable menos costos de venta (NIC 41; cuenta de referencia, por confirmar en P-94)
+    ('762201', 'Ganancia por medición de activos biológicos - cosecha propia', 'acreedora', None, False),
 ]
 ANEXO_ORDEN = ('923101', '924101')
 
@@ -156,7 +158,7 @@ AGRUPADORES_FASE3 = {
     '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
-    '925': 'Costo de producción no absorbido', '16': 'Cuentas por cobrar diversas - terceros', '168': 'Otras cuentas por cobrar diversas', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '925': 'Costo de producción no absorbido', '76': 'Ganancia por medición de activos no financieros al valor razonable', '762': 'Activo inmovilizado', '16': 'Cuentas por cobrar diversas - terceros', '168': 'Otras cuentas por cobrar diversas', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
     '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
 }
 

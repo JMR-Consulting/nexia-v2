@@ -189,3 +189,13 @@ def pallet(cliente_http, t: str, p: dict, codigo: str = 'PL-001', cajas: int = 2
 
 DESPACHO = {'fecha': '2026-12-08', 'contenedor': 'msku1234567', 'precinto': 'pe-778899', 'termografo': 'tg-55', 'certificado_fitosanitario': 'SENASA-2026-1188',
             'certificado_origen': 'CO-2026-0451', 'cliente_documento': '20512345671', 'puerto_destino': 'Valencia, España'}
+
+
+# ---- D-189: campo y cosecha propia ----
+def campo(url: str, cliente_http, e: dict, t: str) -> dict:
+    """en_planta + la campaña 2026 del lote L-01 (fundo alquilado F-01) y su cosecha de 2,000 kg netos de páprika en el ticket TBR-2 (origen propio,
+    2026-12-02) con su calidad aceptada. Devuelve los ids con 'campana' y 'cosecha' (la recepción)."""
+    m = en_planta(url, cliente_http, e, t)
+    m.update(campana(cliente_http, t, m))
+    m['cosecha'] = aceptada(cliente_http, t, m, origen='propio', campana_id=m['campana'], productor_documento=None, guia=None)
+    return m

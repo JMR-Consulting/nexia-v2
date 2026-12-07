@@ -16,6 +16,7 @@ from app.comun.sesion import token_actual
 from app.db import transaccion
 from app.plataforma import eventos
 from app.agro import repositorio as repo
+from app.agro import repositorio_campo as repo_campo
 
 router = APIRouter(prefix='/api/agro', tags=['agro'])
 UUID_RE = r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
@@ -308,8 +309,9 @@ def crear_campana(d: Campana, lote_id: str = Path(pattern=UUID_RE), token: str =
         previa = repo.campana_existente(conn, lote_id, d.codigo)
         if previa:
             raise ErrorNegocio(409, 'DUPLICADO', f"el lote {lt['codigo']} ya tiene la campaña {previa['codigo']}" + (' abierta' if previa['codigo'] != d.codigo else ''))
-        repo.crear_campana(conn, lote_id, {**d.model_dump(), 'siembra': d.siembra.isoformat(),
-                                           'cosecha_desde': d.cosecha_desde.isoformat() if d.cosecha_desde else None})
+        c = repo.crear_campana(conn, lote_id, {**d.model_dump(), 'siembra': d.siembra.isoformat(),
+                                               'cosecha_desde': d.cosecha_desde.isoformat() if d.cosecha_desde else None})
+        repo_campo.crear_objeto(conn, c)                                     # D-189: la campaña es un objeto de costo
         return repo.fundo(conn, lt['fundo_id'])
 
 

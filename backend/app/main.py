@@ -46,6 +46,7 @@ from app.agro.router import router as agro
 from app.agro.proceso import router as agro_proceso
 from app.agro.despacho import router as agro_despacho
 from app.agro.tablero import router as agro_tablero
+from app.agro.campo import router as agro_campo
 from app.plataforma.controles import router as controles
 from app.plataforma.licencias import router as licencias
 from app.manufactura.router import router as manufactura
@@ -86,7 +87,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, tregistro, descansos_planilla, planillas, comercial, embarques, textil, agro, agro_proceso, agro_despacho, agro_tablero, controles, licencias, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, tregistro, descansos_planilla, planillas, comercial, embarques, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

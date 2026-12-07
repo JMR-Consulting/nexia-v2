@@ -952,3 +952,12 @@
 - Pablo: «avanza lo pendiente y status».
 - Hecho: control de la cartera de Tesorería contra la 12 y la 42 por tercero, lado y moneda a una fecha de corte (hallazgo 3 de la Prueba 2); pantalla Tesorería › Cartera contra contabilidad. Sin migración. Backend 1582 de 1582.
 - Subsidios de EsSalud: no se programan sin aprobación; la propuesta de reglas y la cuenta por cobrar a EsSalud quedan en P-95.
+
+## 2026-12-07 · Subsidios de EsSalud (D-188) y A.5 campo (D-189)
+
+- Pablo: «avanza con todo y mándame el status»: lo que esperaba su aprobación se programa con las reglas y cuentas propuestas, marcadas por confirmar en P-95 y P-94.
+- D-188 (migración 0072): descansos médicos con su CITT; 20 primeros días de enfermedad del año a cargo del empleador y desde el 21, y en maternidad, subsidio pagado en la planilla y por cobrar a EsSalud (168901); PLAME .snl 20/21/22 y .rem 0916/0915; boleta con el subsidio; pantalla Planillas › Descansos médicos. Suite 1612 de 1612.
+- D-189 (migración 0073): la campaña es un objeto de costo; la cosecha propia (ticket de origen propio aceptado) entra al kárdex a valor razonable menos costos de venta contra 762201 y pasa al proceso; cierre de campaña con costo real y resultado; pantalla Agroexportación › Campo y cosecha propia. Suite 1634 de 1634 (catálogo de Agro: 26 tablas).
+- Pablo pidió el status por módulo (no por bloque): desde ahora el status va con una tabla por módulo.
+- Falló: la campaña que pierde su objeto lo recreaba con el mismo código; ahora reutiliza el objeto de la campaña.
+- Sigue: confirmación de Pablo en P-95, P-94, P-93, P-92 y P-91; validación con clientes al final.
