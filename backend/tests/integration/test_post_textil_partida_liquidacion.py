@@ -18,7 +18,7 @@ def test_liquida_con_rendimiento_mermas_y_costo_por_kilo_y_la_tela_entra_a_la_24
         'merma': {'tejido': '5.500', 'tenido': '44.500', 'lavado': '9.000', 'invisible': '59.000', 'visible': '0.000', 'total': '59.000', 'total_pct': '14.75'},
         'rendimiento_pct': '85.25', 'metros': '1263.00', 'metros_kilo': '3.70', 'metros_kilo_teorico': '3.70',
         'costo': {'material': '6000.00', 'mano_obra': '0.00', 'servicio': '0.00', 'cif_variable': '0.00', 'cif_fijo': '0.00', 'total': '6000.00'},
-        'costo_kilo': '17.5953', 'tela': {'item': 'TEL-JER-NAV', 'almacen': 'PRINCIPAL', 'kilos': '341.000', 'costo': '6000.00'}})
+        'costo_kilo': '17.5953', 'tela': {'item': 'TEL-JER-NAV', 'almacen': 'PRINCIPAL', 'kilos': '341.000', 'costo': '6000.00'}, 'segunda': None})
     # Persistencia: partida liquidada, tela en el kárdex a su costo, asiento a la 24 contra la 71 y la liquidación guardada
     assert ejecutar(url_admin_bd, 'SELECT estado FROM tex_partida WHERE documento_id = %s', (p['id'],)) == [('liquidada',)]
     assert ejecutar(url_admin_bd, """SELECT k.tipo, k.cantidad_base::text, k.costo_total::text FROM movimiento_inventario k JOIN evento v ON v.id = k.evento_id
@@ -28,6 +28,27 @@ def test_liquida_con_rendimiento_mermas_y_costo_por_kilo_y_la_tela_entra_a_la_24
                                      ORDER BY l.orden""", (e['id'],)) == [
         ('241101', '6000.00', '0.00'), ('711101', '0.00', '6000.00')]
     assert cliente.get(URL.format(p['id']), headers=cabecera(t)).json() == r.json()
+
+
+def test_la_tela_de_segunda_entra_aparte_a_su_valor_de_realizacion(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    p, t, m = textil.lista_para_liquidar(cliente, url_admin_bd, e)
+    # 41 kg de los 350 recibidos del teñido salieron de segunda
+    ejecutar(url_admin_bd, """INSERT INTO tex_recepcion_segunda (empresa_id, movimiento_id, kilos) SELECT empresa_id, id, 41 FROM tex_movimiento
+                              WHERE partida_id = %s AND etapa = 'tenido' AND tipo = 'recepcion' RETURNING 1""", (p['id'],))
+    segunda = ejecutar(url_admin_bd, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) SELECT empresa_id, 'TEL-JER-NAV-2', 'Jersey navy de segunda',
+                                        'tela', unidad_base, rubro_id FROM item WHERE id = %s RETURNING id::text""", (m['tela'],))[0][0]
+    cuerpo = {'fecha': '2026-11-21', 'item_id': m['tela'], 'almacen': 'PRINCIPAL'}
+    r = cliente.post(URL.format(p['id']), json=cuerpo, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la partida tiene 41.000 kg de tela de segunda: indique su ítem y su valor de realización por kilo'})
+    r = cliente.post(URL.format(p['id']), json={**cuerpo, 'segunda_item_id': segunda, 'valor_kilo_segunda': '8'}, headers=cabecera(t))
+    # 41 kg × 8.00 = 328.00 a la segunda; 6,000.00 − 328.00 = 5,672.00 a los 300 kg de primera
+    assert (r.status_code, r.json()['tela'], r.json()['segunda']) == (201, {'item': 'TEL-JER-NAV', 'almacen': 'PRINCIPAL', 'kilos': '300.000', 'costo': '5672.00'},
+                                                                       {'item': 'TEL-JER-NAV-2', 'kilos': '41.000', 'valor_kilo': '8.0000', 'costo': '328.00'})
+    assert ejecutar(url_admin_bd, """SELECT i.codigo, k.cantidad_base::text, k.costo_total::text FROM movimiento_inventario k JOIN evento v ON v.id = k.evento_id
+                                     JOIN lote l ON l.id = k.lote_id JOIN item i ON i.id = l.item_id
+                                     WHERE v.tipo = 'textil.ingreso_tela' AND k.empresa_id = %s ORDER BY i.codigo""", (e['id'],)) == [
+        ('TEL-JER-NAV', '300.000000', '5672.00'), ('TEL-JER-NAV-2', '41.000000', '328.00')]
 
 
 def test_no_liquida_con_procesos_abiertos_rollos_sin_auditar_o_tela_sin_enviar(cliente, url_admin_bd):

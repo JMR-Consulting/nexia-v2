@@ -134,6 +134,13 @@ CUENTAS_COSTEO = [
     ('612102', 'Variación de materias primas - productos agropecuarios de terceros', 'acreedora', None, False),
     ('261101', 'Envases', 'deudora', None, False),
     ('262101', 'Embalajes', 'deudora', None, False),
+    # D-191 (Pablo, 07/12): maquila (P-43) y corrección de errores de ejercicios anteriores (P-46, NIC 8)
+    ('694101', 'Costo de ventas - servicios (maquila)', 'deudora', None, False),
+    ('235101', 'Existencias de servicios en proceso (maquila)', 'deudora', 'objeto_costo', False),
+    ('215101', 'Existencias de servicios terminados (maquila)', 'deudora', None, False),
+    ('591201', 'Utilidades no distribuidas - ingresos de años anteriores', 'acreedora', None, False),
+    ('592201', 'Pérdidas acumuladas - gastos de años anteriores', 'deudora', None, False),
+    ('759201', 'Otros ingresos de gestión - recupero de desvalorización de existencias', 'acreedora', None, False),
 ]
 ANEXO_ORDEN = ('923101', '924101')
 
@@ -165,7 +172,7 @@ AGRUPADORES_FASE3 = {
     '691': 'Mercaderías', '656': 'Suministros', '20': 'Mercaderías', '201': 'Mercaderías manufacturadas',
     '107': 'Fondos sujetos a restricción', '424': 'Honorarios por pagar', '601': 'Mercaderías', '609': 'Costos vinculados con las compras',
     '611': 'Mercaderías', '632': 'Asesoría y consultoría', '673': 'Intereses por préstamos y otras obligaciones', '701': 'Mercaderías',
-    '925': 'Costo de producción no absorbido', '76': 'Ganancia por medición de activos no financieros al valor razonable', '762': 'Activo inmovilizado', '26': 'Envases y embalajes', '261': 'Envases', '262': 'Embalajes', '35': 'Activos biológicos', '352': 'Activos biológicos en desarrollo', '16': 'Cuentas por cobrar diversas - terceros', '168': 'Otras cuentas por cobrar diversas', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
+    '925': 'Costo de producción no absorbido', '76': 'Ganancia por medición de activos no financieros al valor razonable', '762': 'Activo inmovilizado', '26': 'Envases y embalajes', '69': 'Costo de ventas', '694': 'Servicios', '23': 'Productos en proceso', '235': 'Existencias de servicios en proceso', '21': 'Productos terminados', '215': 'Existencias de servicios terminados', '592': 'Pérdidas acumuladas', '261': 'Envases', '262': 'Embalajes', '35': 'Activos biológicos', '352': 'Activos biológicos en desarrollo', '16': 'Cuentas por cobrar diversas - terceros', '168': 'Otras cuentas por cobrar diversas', '14': 'Cuentas por cobrar al personal, a los accionistas (socios), directores y gerentes', '141': 'Personal', '417': 'Administradoras de fondos de pensiones', '46': 'Cuentas por pagar diversas - terceros', '469': 'Otras cuentas por pagar diversas', '704': 'Prestación de servicios', '709': 'Devoluciones sobre ventas', '74': 'Descuentos, rebajas y bonificaciones concedidos',
     '741': 'Descuentos, rebajas y bonificaciones concedidos', '77': 'Ingresos financieros', '772': 'Rendimientos ganados',
 }
 

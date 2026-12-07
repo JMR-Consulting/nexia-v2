@@ -240,6 +240,28 @@ export function Asientos({ ir }) {
   )
 }
 
+// P-58: el anexo se elige por nombre o documento (terceros y trabajadores) o por código (órdenes y objetos de costo), no por su identificador
+function SelectorAnexo({ tipo, valor, objetos, alElegir }) {
+  const [texto, setTexto] = useState('')
+  const [uid] = useState(() => Math.random().toString(36).slice(2))
+  const persona = tipo === 'tercero' || tipo === 'trabajador'
+  const lista = useDatos(persona && texto.length >= 2 ? '/terceros' : null, { buscar: texto, limite: 20 }, [texto, persona]).datos || []
+  if (tipo === 'objeto_costo') {
+    return <select value={valor} onChange={(e) => alElegir(e.target.value)} style={{ width: 200 }}><option value="">—</option>
+      {objetos.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select>
+  }
+  if (!persona) return <input value={valor} onChange={(e) => alElegir(e.target.value)} placeholder="id del documento" style={{ width: 200 }} />
+  const elegido = lista.find((t) => t.id === valor)
+  return (
+    <>
+      <input list={`anexo-${uid}`} value={texto} placeholder={tipo === 'trabajador' ? 'Buscar trabajador' : 'Buscar por nombre o RUC/DNI'} style={{ width: 200 }}
+        onChange={(e) => { const v = e.target.value; setTexto(v); const t = lista.find((x) => `${x.numero_documento} · ${x.nombre}` === v); alElegir(t ? t.id : '') }} />
+      <datalist id={`anexo-${uid}`}>{lista.map((t) => <option key={t.id} value={`${t.numero_documento} · ${t.nombre}`} />)}</datalist>
+      {valor && !elegido && texto && <span className="nota">elija de la lista</span>}
+    </>
+  )
+}
+
 export function AsientoNuevo({ ir }) {
   const hoy = hoyLocal()
   const [cab, setCab] = useState({ fecha: hoy, glosa: '' })
@@ -248,6 +270,7 @@ export function AsientoNuevo({ ir }) {
   const [error, setError] = useState(null)
   const cuentas = useDatos('/contabilidad/cuentas', null, []).datos || []
   const imputables = cuentas.filter((c) => c.imputable && c.activa)
+  const objetos = useDatos('/costos/objetos', { estado: 'abierto' }, []).datos || []
   const tc = lineas.reduce((s, l) => s + Number(l.cargo || 0), 0), ta = lineas.reduce((s, l) => s + Number(l.abono || 0), 0)
   const cambiar = (i, campo, v) => setLineas(lineas.map((l, j) => (j === i ? { ...l, [campo]: v } : l)))
   const guardar = async () => {
@@ -277,7 +300,8 @@ export function AsientoNuevo({ ir }) {
                 <td className="n"><input type="number" step="0.01" min="0" value={l.cargo} onChange={(e) => cambiar(i, 'cargo', e.target.value)} style={{ width: 110 }} /></td>
                 <td className="n"><input type="number" step="0.01" min="0" value={l.abono} onChange={(e) => cambiar(i, 'abono', e.target.value)} style={{ width: 110 }} /></td>
                 <td>{c?.pide_centro_costo && <input value={l.centro_costo} onChange={(e) => cambiar(i, 'centro_costo', e.target.value)} style={{ width: 70 }} placeholder="PRO" />}</td>
-                <td>{c?.pide_anexo && <input value={l.anexo_id} onChange={(e) => { cambiar(i, 'anexo_id', e.target.value); setLineas((ls) => ls.map((x, j) => (j === i ? { ...x, anexo_id: e.target.value, anexo_tipo: c.pide_anexo } : x))) }} placeholder={`id de ${c.pide_anexo}`} style={{ width: 160 }} />}</td>
+                <td>{c?.pide_anexo && <SelectorAnexo tipo={c.pide_anexo} valor={l.anexo_id} objetos={objetos}
+                  alElegir={(id) => setLineas((ls) => ls.map((x, j) => (j === i ? { ...x, anexo_id: id, anexo_tipo: c.pide_anexo } : x)))} />}</td>
                 <td>{lineas.length > 2 && <button className="peligro" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>×</button>}</td>
               </tr>
             )

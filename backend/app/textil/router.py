@@ -470,11 +470,15 @@ class Liquidacion(Estricto):
     almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{2,20}$')
     metros: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     observacion: str | None = Field(default=None, min_length=2, max_length=300)
+    segunda_item_id: str | None = Field(default=None, pattern=UUID_RE)      # D-191 (P-93): la tela de segunda, a su valor de realización
+    valor_kilo_segunda: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=4)
 
     @model_validator(mode='after')
     def destino(self):
         if (self.item_id is None) != (self.almacen is None):
             raise ValueError('la tela propia entra con su ítem y su almacén')
+        if (self.segunda_item_id is None) != (self.valor_kilo_segunda is None):
+            raise ValueError('la tela de segunda entra con su ítem y su valor de realización por kilo')
         return self
 
 
@@ -493,7 +497,9 @@ def _resumen(x: dict) -> dict:
             'rendimiento_pct': (x['acabado'] * 100 / x['hilo']).quantize(Decimal('0.01')),
             'metros': x['metros'], 'metros_kilo': (x['metros'] / x['acabado']).quantize(Decimal('0.01')) if x['metros'] else None, 'metros_kilo_teorico': teorico,
             'costo': {**costo, 'total': total}, 'costo_kilo': (total / x['acabado']).quantize(Decimal('0.0001')),
-            'tela': {'item': x['tela'], 'almacen': x['almacen'], 'kilos': x['acabado'], 'costo': total} if x['tela'] else None}
+            'tela': {'item': x['tela'], 'almacen': x['almacen'], 'kilos': x['acabado'] - x['segunda'], 'costo': total - x['costo_segunda']} if x['tela'] else None,
+            # D-191 (P-93): la segunda del teñido entra aparte a su valor de realización; el resto del costo queda en la tela de primera
+            'segunda': {'item': x['tela_segunda'], 'kilos': x['segunda'], 'valor_kilo': x['valor_kilo_segunda'], 'costo': x['costo_segunda']} if x['tela_segunda'] else None}
 
 
 @router.get('/partidas/{partida_id}/liquidacion')
@@ -543,19 +549,33 @@ def liquidar(d: Liquidacion, partida_id: str = Path(pattern=UUID_RE), token: str
                 raise ErrorNegocio(422, 'DATOS', f"el ítem {tela['codigo']} no es una tela")
             if not eventos.habilitado(conn, 'almacenes', d.fecha.isoformat()):
                 raise ErrorNegocio(409, 'MODULO', 'la tela propia entra a la 24 por Almacenes: la empresa no tiene contratado el módulo Almacenes')
+        segunda = sum((Decimal(s['segunda']) for s in p['segunda']), Decimal('0.000')) if d.item_id else Decimal('0.000')
+        if segunda and d.segunda_item_id is None:
+            raise ErrorNegocio(422, 'DATOS', f"la partida tiene {segunda} kg de tela de segunda: indique su ítem y su valor de realización por kilo")
+        if d.segunda_item_id and not segunda:
+            raise ErrorNegocio(422, 'DATOS', 'la partida no tiene tela de segunda')
+        if d.segunda_item_id and _existe(repo.hilo(conn, d.segunda_item_id), 'ítem de segunda')['tipo'] != 'tela':
+            raise ErrorNegocio(422, 'DATOS', 'el ítem de segunda no es una tela')
         x = repo.partida_interna(conn, partida_id)
         doc = repo.documento_liquidacion(conn, d.fecha.isoformat(), x['cliente_id'])
         _, r = eventos.publicar(conn, 'textil.liquidacion', doc, {'cierre': {'objeto_id': x['objeto_costo_id']}, 'glosa': f"Liquidación de la partida {p['registro']}"},
                                 d.fecha.isoformat(), solo=('costos',))
         costo = {c: Decimal(str(v)) for c, v in r['costos']['costo'].items()}
         componentes = {c: costo.get(c, Decimal('0.00')) for c in ('material', 'mano_obra', 'servicio', 'cif_variable', 'cif_fijo')}
+        costo_segunda = (segunda * d.valor_kilo_segunda).quantize(Decimal('0.01')) if segunda else Decimal('0.00')
         if d.item_id:
             total = sum(componentes.values(), Decimal('0.00'))
-            eventos.publicar(conn, 'textil.ingreso_tela', doc, {'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': d.item_id, 'almacen': d.almacen,
-                             'cantidad': str(k['acabado']), 'costo': str(total)}], 'glosa': f"Tela acabada de la partida {p['registro']}"}, d.fecha.isoformat(),
+            if costo_segunda >= total:
+                raise ErrorNegocio(422, 'DATOS', f"la tela de segunda ({costo_segunda}) vale más que el costo de la partida ({total})")
+            kardex = [{'linea': 1, 'tipo': 'ingreso', 'item_id': d.item_id, 'almacen': d.almacen, 'cantidad': str(k['acabado'] - segunda), 'costo': str(total - costo_segunda)}]
+            if segunda:
+                kardex.append({'linea': 2, 'tipo': 'ingreso', 'item_id': d.segunda_item_id, 'almacen': d.almacen, 'cantidad': str(segunda), 'costo': str(costo_segunda)})
+            eventos.publicar(conn, 'textil.ingreso_tela', doc, {'kardex': kardex, 'glosa': f"Tela acabada de la partida {p['registro']}"}, d.fecha.isoformat(),
                              solo=('almacenes', 'contabilidad'))
         repo.registrar_liquidacion(conn, {'partida_id': partida_id, 'documento_id': doc, 'fecha': d.fecha.isoformat(), **k, 'metros': d.metros, 'item_id': d.item_id,
-                                          'almacen': d.almacen, **componentes, 'observacion': d.observacion})
+                                          'almacen': d.almacen, **componentes, 'observacion': d.observacion,
+                                          'segunda': segunda, 'segunda_item_id': d.segunda_item_id if segunda else None,
+                                          'valor_kilo_segunda': d.valor_kilo_segunda if segunda else None, 'costo_segunda': costo_segunda})
         return _resumen(repo.liquidacion(conn, partida_id))
 
 

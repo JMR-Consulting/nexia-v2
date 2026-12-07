@@ -303,20 +303,23 @@ def documento_liquidacion(conn: Connection, fecha: str, tercero_id: str | None) 
 
 def registrar_liquidacion(conn: Connection, d: dict) -> None:
     valor(conn, """INSERT INTO tex_liquidacion (empresa_id, partida_id, documento_id, fecha, hilo, crudo, rechazado, tenido_enviado, tenido, lavado_enviado, lavado,
-                                                acabado, metros, item_id, almacen, material, mano_obra, servicio, cif_variable, cif_fijo, observacion)
+                                                acabado, metros, item_id, almacen, material, mano_obra, servicio, cif_variable, cif_fijo, observacion,
+                                                segunda, segunda_item_id, valor_kilo_segunda, costo_segunda)
                    VALUES (app_empresa_id(), CAST(:partida_id AS uuid), CAST(:documento_id AS uuid), CAST(:fecha AS date), :hilo, :crudo, :rechazado, :tenido_enviado,
                            :tenido, :lavado_enviado, :lavado, :acabado, :metros, CAST(:item_id AS uuid), :almacen, :material, :mano_obra,
-                           :servicio, :cif_variable, :cif_fijo, :observacion) RETURNING partida_id""", **d)
+                           :servicio, :cif_variable, :cif_fijo, :observacion, :segunda, CAST(:segunda_item_id AS uuid),
+                           :valor_kilo_segunda, :costo_segunda) RETURNING partida_id""", **d)
     valor(conn, "UPDATE tex_partida SET estado = 'liquidada' WHERE documento_id = CAST(:p AS uuid) RETURNING estado", p=d['partida_id'])
 
 
 def liquidacion(conn: Connection, partida_id: str) -> dict | None:
     return fila(conn, """SELECT d.serie || '-' || d.numero AS registro, l.fecha::text AS fecha, l.observacion, l.hilo, l.crudo, l.rechazado, l.tenido_enviado, l.tenido,
                                 l.lavado_enviado, l.lavado, l.acabado, l.metros, l.material, l.mano_obra, l.servicio, l.cif_variable, l.cif_fijo, p.densidad, p.ancho,
-                                i.codigo AS tela, l.almacen
+                                i.codigo AS tela, l.almacen, l.segunda, s.codigo AS tela_segunda, l.valor_kilo_segunda, l.costo_segunda
                          FROM tex_liquidacion l JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.documento_id
                          JOIN tex_partida p ON p.empresa_id = l.empresa_id AND p.documento_id = l.partida_id
-                         LEFT JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id WHERE l.partida_id = CAST(:p AS uuid)""", p=partida_id)
+                         LEFT JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                         LEFT JOIN item s ON s.empresa_id = l.empresa_id AND s.id = l.segunda_item_id WHERE l.partida_id = CAST(:p AS uuid)""", p=partida_id)
 
 
 def factura_servicio(conn: Connection, d: dict) -> int:

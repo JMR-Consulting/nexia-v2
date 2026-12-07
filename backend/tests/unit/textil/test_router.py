@@ -106,3 +106,11 @@ def test_d183_segunda_solo_en_tenido_y_dentro_de_lo_recibido_y_visto_bueno_coher
     assert VistoBueno(fecha='2026-11-17', etapa='tejido', destino='planta').ruc_taller is None
     with pytest.raises(ValidationError, match='RUC del taller'):
         VistoBueno(fecha='2026-11-17', etapa='tenido', destino='tercero')
+
+
+def test_liquidacion_la_segunda_va_con_su_item_y_su_valor_de_realizacion():
+    from app.textil.router import Liquidacion
+    i = '0b8f5a52-4c1e-4d8b-9c55-0a6c2f1d9e11'
+    assert str(Liquidacion(fecha='2026-11-21', item_id=i, almacen='PRINCIPAL', segunda_item_id=i, valor_kilo_segunda='8').valor_kilo_segunda) == '8'
+    with pytest.raises(ValidationError, match='su ítem y su valor de realización'):
+        Liquidacion(fecha='2026-11-21', item_id=i, almacen='PRINCIPAL', segunda_item_id=i)
