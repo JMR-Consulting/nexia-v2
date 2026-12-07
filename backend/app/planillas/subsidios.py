@@ -49,3 +49,23 @@ def importes(subsidio: Decimal, enfermedad: int, maternidad: int) -> tuple[Decim
         return Decimal('0.00'), Decimal('0.00')
     m = (subsidio * maternidad / (enfermedad + maternidad)).quantize(Decimal('0.01'), ROUND_HALF_UP)
     return subsidio - m, m
+
+
+def mes_anterior(periodo: str, n: int) -> str:
+    a, m = int(periodo[:4]), int(periodo[5:]) - n
+    while m < 1:
+        a, m = a - 1, m + 12
+    return f'{a:04d}-{m:02d}'
+
+
+def con_derecho(inicio: str, aportados: set[str], primera: str | None, ingreso: date) -> bool:
+    """Requisito de aportes (Ley 26790, art. 35): 3 meses consecutivos o 4 no consecutivos dentro de los 6 meses calendario anteriores al
+    mes de inicio del descanso. Un mes cuenta si su planilla cerrada tuvo remuneración afecta; los meses anteriores a la primera planilla
+    cerrada en NEX.IA cuentan si el contrato ya había empezado (su planilla se llevó fuera del sistema)."""
+    meses = [mes_anterior(inicio, n) for n in range(6, 0, -1)]
+    ok = [m in aportados or ((primera is None or m < primera) and m >= ingreso.isoformat()[:7]) for m in meses]
+    racha = mayor = 0
+    for x in ok:
+        racha = racha + 1 if x else 0
+        mayor = max(mayor, racha)
+    return mayor >= 3 or sum(ok) >= 4

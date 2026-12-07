@@ -35,3 +35,20 @@ def test_diario_con_12_meses_con_menos_y_sin_meses_anteriores():
 def test_importes_reparte_el_subsidio_por_sus_dias():
     assert subsidios.importes(D('1000.00'), 7, 3) == (D('700.00'), D('300.00'))
     assert subsidios.importes(D('0.00'), 0, 0) == (D('0.00'), D('0.00'))
+
+
+def test_mes_anterior_cruza_el_anio():
+    assert [subsidios.mes_anterior('2026-03', 1), subsidios.mes_anterior('2026-03', 6)] == ['2026-02', '2025-09']
+
+
+def test_requisito_de_aportes_tres_consecutivos_o_cuatro_no_consecutivos_en_los_seis_meses_anteriores():
+    ingreso = date(2024, 1, 1)
+    assert subsidios.con_derecho('2026-11', {'2026-08', '2026-09', '2026-10'}, '2026-05', ingreso) is True
+    assert subsidios.con_derecho('2026-11', {'2026-05', '2026-07', '2026-08', '2026-10'}, '2026-05', ingreso) is True
+    assert subsidios.con_derecho('2026-11', {'2026-05', '2026-07', '2026-09'}, '2026-05', ingreso) is False
+
+
+def test_meses_antes_de_la_primera_planilla_del_sistema_cuentan_desde_el_ingreso():
+    assert subsidios.con_derecho('2026-11', set(), None, date(2025, 1, 1)) is True
+    assert subsidios.con_derecho('2026-11', set(), None, date(2026, 9, 1)) is False
+    assert subsidios.con_derecho('2026-11', {'2026-10'}, '2026-10', date(2026, 8, 15)) is True

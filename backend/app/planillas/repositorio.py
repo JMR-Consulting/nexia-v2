@@ -163,6 +163,16 @@ def remuneraciones_previas(conn: Connection, contrato_id: str, periodo: str) -> 
                                                WHERE l.contrato_id = CAST(:k AS uuid) AND p.periodo < :p ORDER BY p.periodo DESC LIMIT 12""", k=contrato_id, p=periodo)]
 
 
+def meses_aportados(conn: Connection, contrato_id: str, desde: str, hasta: str) -> set[str]:
+    """Periodos de planillas cerradas entre desde y hasta en que el contrato tuvo remuneración afecta."""
+    return {r['periodo'] for r in filas(conn, """SELECT p.periodo FROM pla_planilla_linea l JOIN pla_planilla p ON p.empresa_id = l.empresa_id AND p.documento_id = l.planilla_id
+                                                WHERE l.contrato_id = CAST(:k AS uuid) AND p.periodo BETWEEN :d AND :h AND l.afecta > 0""", k=contrato_id, d=desde, h=hasta)}
+
+
+def primera_cerrada(conn: Connection) -> str | None:
+    return valor(conn, 'SELECT min(periodo) FROM pla_planilla')
+
+
 def crear_planilla(conn: Connection, periodo: str, fecha: str) -> str:
     doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
                          SELECT app_empresa_id(), id, CAST(:f AS date), 'PEN' FROM tipo_documento WHERE codigo = 'PLA' RETURNING id::text""", f=fecha)

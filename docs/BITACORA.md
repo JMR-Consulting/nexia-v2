@@ -961,3 +961,4 @@
 - Pablo pidió el status por módulo (no por bloque): desde ahora el status va con una tabla por módulo.
 - Falló: la campaña que pierde su objeto lo recreaba con el mismo código; ahora reutiliza el objeto de la campaña.
 - Sigue: confirmación de Pablo en P-95, P-94, P-93, P-92 y P-91; validación con clientes al final.
+- 14:44 Pablo confirmó las reglas de subsidios y planillas (P-95 cerrado). Se programó el requisito de aportes de la Ley 26790 (3 consecutivos o 4 en los 6 meses anteriores); sin él, los días subsidiados no se pagan. La fila antigua duplicada de P-91 queda cerrada.

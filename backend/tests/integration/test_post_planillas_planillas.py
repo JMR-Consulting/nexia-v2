@@ -209,3 +209,15 @@ def test_maternidad_subsidiada_desde_el_primer_dia_con_el_promedio_de_los_meses_
     y = x['lineas'][0]
     assert (y['basica'], y['afecta'], y['onp'], y['essalud'], y['dias_subsidio'], y['subsidio'], y['neto']) == (
         '0.00', '0.00', '0.00', '0.00', '30.00', '3600.00', '3600.00')
+
+
+def test_sin_los_aportes_de_la_ley_26790_los_dias_subsidiados_no_tienen_subsidio(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    k = planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '3000.00', ingreso='2026-09-01')
+    planillas.descanso(url_admin_bd, e, k, 'enfermedad', 'A-1001', '2026-11-01', '2026-11-30')
+    x = cliente.post('/api/planillas/planillas', headers=cabecera(token(cliente, e['admin'])), json={'periodo': '2026-11'}).json()
+    # solo septiembre y octubre de aportes en los 6 meses anteriores: los 10 días desde el 21 no se pagan ni se cobran a EsSalud
+    y = x['lineas'][0]
+    assert (y['basica'], y['dias_subsidio'], y['subsidio'], y['neto']) == ('2000.00', '10.00', '0.00', '1740.00')
+    assert [z for z in lineas_asiento(url_admin_bd, x['asiento_id']) if z[0] == '168901'] == []

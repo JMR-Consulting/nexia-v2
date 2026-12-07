@@ -464,7 +464,11 @@ def _subsidio(conn, periodo: str, k: dict, x: dict | None, rmv: Decimal) -> dict
     v = {c: x[c] for c in ('dias_incapacidad', 'dias_enfermedad', 'dias_maternidad')}
     if x['dias_enfermedad'] + x['dias_maternidad']:
         mensual = k['remuneracion'] + (rmv * Decimal('0.10') if k['asignacion_familiar'] else Decimal('0'))
-        v['subsidio_diario'] = subsidios.diario(repo.remuneraciones_previas(conn, k['id'], x['inicio'].isoformat()[:7]), mensual)
+        inicio = x['inicio'].isoformat()[:7]
+        # D-188 (P-95, Pablo 07/12): sin los aportes que exige la Ley 26790 no hay subsidio; los días siguen sin remuneración
+        derecho = subsidios.con_derecho(inicio, repo.meses_aportados(conn, k['id'], subsidios.mes_anterior(inicio, 6), subsidios.mes_anterior(inicio, 1)),
+                                        repo.primera_cerrada(conn), k['ingreso'])
+        v['subsidio_diario'] = subsidios.diario(repo.remuneraciones_previas(conn, k['id'], inicio), mensual) if derecho else Decimal('0')
     return v
 
 
