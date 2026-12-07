@@ -1,0 +1,79 @@
+"""Libros electrónicos del PLE (P-54, D-192): 5.1 Libro Diario, 5.3 Detalle del Plan Contable y 6.1 Libro Mayor, según el Anexo 2 de la
+R.S. 286-2009/SUNAT (estructuras entregadas por Pablo el 07/12). Campos separados por «|», cada registro termina en «|».
+Nombre: LE + RUC + AAAA + MM + 00 + libro + 00 + O (1, empresa operativa) + I (1 con información, 0 sin ella) + M (1, soles) + 1 (PLE).
+Sin acceso a los comprobantes de Compras y Ventas (D-013), el documento asociado es el documento interno del asiento (tabla 10: 00, otros) y el
+dato estructurado del campo 20 va vacío. Funciones puras salvo el endpoint."""
+import re
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path
+from fastapi.responses import Response
+
+from app.comun.errores import ErrorNegocio
+from app.comun.sesion import token_actual
+from app.contabilidad import repositorio as repo
+from app.db import transaccion
+from app.plataforma import eventos
+
+router = APIRouter(prefix='/api/contabilidad/ple', tags=['contabilidad'])
+LIBROS = {'050100': 'Libro Diario', '050300': 'Libro Diario - Detalle del Plan Contable', '060100': 'Libro Mayor'}
+PREFIJO = {'saldo_inicial': 'A', 'cierre': 'C'}                  # campo 3: A apertura, M movimientos o ajustes, C cierre
+
+
+def texto(v, largo: int = 200) -> str:
+    """Texto libre del PLE: sin «|», «/» ni «\\», sin saltos de línea y hasta el largo del campo."""
+    return re.sub(r'\s+', ' ', re.sub(r'[|/\\]', ' ', str(v or ''))).strip()[:largo]
+
+
+def alfanumerico(v, largo: int = 20) -> str:
+    return re.sub(r'[^A-Za-z0-9(),.\- ]', '', str(v or '')).strip()[:largo]
+
+
+def importe(v) -> str:
+    return format(Decimal(v).quantize(Decimal('0.01')), 'f')
+
+
+def fecha(d) -> str:
+    return d.strftime('%d/%m/%Y')
+
+
+def registro(x: dict, periodo: str) -> list[str]:
+    """Una línea de asiento como registro de las estructuras 5.1 y 6.1 (campos 1 a 21)."""
+    persona = x['anexo_tipo'] in ('tercero', 'trabajador') and x['tipo_documento']
+    return [periodo.replace('-', '') + '00', x['asiento_id'], PREFIJO.get(x['origen'], 'M') + str(x['orden']), x['cuenta'], '', alfanumerico(x['centro_costo'], 24),
+            x['moneda'], x['tipo_documento'] if persona else '', alfanumerico(x['numero_documento'], 15) if persona else '', '00',
+            alfanumerico(x['serie']), alfanumerico(x['numero']) or x['asiento_id'][:20], fecha(x['fecha']), '', fecha(x['fecha']), texto(x['glosa']) or 'Asiento',
+            '', importe(x['cargo']), importe(x['abono']), '', '1']
+
+
+def plan(x: dict, periodo: str) -> list[str]:
+    """Una cuenta como registro de la estructura 5.3 (tabla 17: 01, Plan Contable General Empresarial)."""
+    return [periodo.replace('-', '') + '00', x['codigo'], texto(x['nombre'], 100), '01', '', '', '', '1']
+
+
+def contenido(filas: list[list[str]]) -> str:
+    return ''.join('|'.join(f) + '|\r\n' for f in filas)
+
+
+def nombre(ruc: str, periodo: str, libro: str, con_datos: bool) -> str:
+    return f"LE{ruc}{periodo[:4]}{periodo[5:]}00{libro}001{1 if con_datos else 0}11.TXT"
+
+
+@router.get('/{periodo}/{libro}')
+def libro_electronico(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100'] = Path(),
+                      token: str = Depends(token_actual)):
+    """Archivo de texto del libro electrónico del periodo para validarlo en el PLE de SUNAT."""
+    with transaccion(token) as conn:
+        if not eventos.habilitado(conn, 'contabilidad', f'{periodo}-01'):
+            raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
+        if libro == '050300':
+            filas = [plan(x, periodo) for x in repo.plan_ple(conn)]
+        else:
+            lineas = repo.lineas_ple(conn, periodo)
+            if libro == '060100':
+                lineas.sort(key=lambda x: (x['cuenta'], x['fecha'], x['asiento_id'], x['orden']))
+            filas = [registro(x, periodo) for x in lineas]
+        e = repo.empresa_actual(conn)
+    return Response(contenido(filas).encode('latin-1', errors='replace'), media_type='text/plain; charset=iso-8859-1',
+                    headers={'Content-Disposition': f'attachment; filename="{nombre(e["ruc"], periodo, libro, bool(filas))}"'})

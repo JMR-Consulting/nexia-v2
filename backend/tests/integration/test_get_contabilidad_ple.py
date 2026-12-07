@@ -1,0 +1,70 @@
+import uuid
+
+from tests.integration.utils.contable import asiento
+from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
+
+URL = '/api/contabilidad/ple/{}/{}'
+
+
+def test_libro_diario_5_1_con_el_formato_del_anexo_2(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    tercero = ejecutar(url_admin_bd, "INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s, '6', '20512345671', 'Cliente Uno S.A.C.', true) RETURNING id::text",
+                       (e['id'],))[0][0]
+    r = cliente.post('/api/contabilidad/asientos', headers=cabecera(t), json={'fecha': '2026-11-05', 'glosa': 'Venta | al crédito / noviembre', 'lineas': [
+        {'cuenta': '121201', 'cargo': '1180.00', 'anexo_tipo': 'tercero', 'anexo_id': tercero}, {'cuenta': '501101', 'abono': '1180.00'}]})
+    assert r.status_code == 201, r.text
+    a1 = r.json()
+    a2 = asiento(cliente, t, fecha='2026-11-20', cargo='633101', abono='104101', importe='300.00', glosa='Servicio de tejido', cc='PRO')
+    asiento(cliente, t, fecha='2026-10-15', importe='50.00', glosa='Otro periodo')
+    r = cliente.get(URL.format('2026-11', '050100'), headers=cabecera(t))
+    # la glosa pierde «|» y «/»; el cliente va en los campos 8 y 9; el documento interno en los campos 10 a 12; estado 1
+    assert (r.status_code, r.headers['content-type'], r.headers['content-disposition']) == (
+        200, 'text/plain; charset=iso-8859-1', f'attachment; filename="LE{e["ruc"]}20261100050100001111.TXT"')
+    assert r.text == (
+        f"20261100|{a1['id']}|M1|121201|||PEN|6|20512345671|00|{a1['serie']}|{a1['numero']}|05/11/2026||05/11/2026|Venta al crédito noviembre||1180.00|0.00||1|\r\n"
+        f"20261100|{a1['id']}|M2|501101|||PEN|||00|{a1['serie']}|{a1['numero']}|05/11/2026||05/11/2026|Venta al crédito noviembre||0.00|1180.00||1|\r\n"
+        f"20261100|{a2['id']}|M1|633101||PRO|PEN|||00|{a2['serie']}|{a2['numero']}|20/11/2026||20/11/2026|Servicio de tejido||300.00|0.00||1|\r\n"
+        f"20261100|{a2['id']}|M2|104101|||PEN|||00|{a2['serie']}|{a2['numero']}|20/11/2026||20/11/2026|Servicio de tejido||0.00|300.00||1|\r\n")
+
+
+def test_libro_mayor_6_1_ordenado_por_cuenta_y_plan_5_3(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    a = asiento(cliente, t, fecha='2026-11-03', importe='1000.00', glosa='Aporte de capital')
+    r = cliente.get(URL.format('2026-11', '060100'), headers=cabecera(t))
+    assert (r.status_code, r.headers['content-disposition'], [x.split('|')[3] for x in r.text.split('\r\n') if x]) == (
+        200, f'attachment; filename="LE{e["ruc"]}20261100060100001111.TXT"', ['104101', '501101'])
+    assert r.text.startswith(f"20261100|{a['id']}|M1|104101|")
+    r = cliente.get(URL.format('2026-11', '050300'), headers=cabecera(t))
+    lineas = [x for x in r.text.split('\r\n') if x]
+    assert (r.status_code, r.headers['content-disposition'], lineas[0]) == (200, f'attachment; filename="LE{e["ruc"]}20261100050300001111.TXT"',
+                                                                         '20261100|101|Caja|01||||1|')
+    assert len(lineas) == ejecutar(url_admin_bd, 'SELECT count(*) FROM cuenta WHERE empresa_id = %s AND length(codigo) >= 3', (e['id'],))[0][0]
+
+
+def test_periodo_sin_asientos_va_vacio_con_indicador_0(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    r = cliente.get(URL.format('2026-09', '050100'), headers=cabecera(token(cliente, e['admin'])))
+    assert (r.status_code, r.headers['content-disposition'], r.text) == (200, f'attachment; filename="LE{e["ruc"]}20260900050100001011.TXT"', '')
+
+
+def test_no_lleva_asientos_de_otra_empresa(cliente, url_admin_bd):
+    e, otra = empresa(url_admin_bd), empresa(url_admin_bd)
+    asiento(cliente, token(cliente, otra['admin']), fecha='2026-11-03')
+    r = cliente.get(URL.format('2026-11', '050100'), headers=cabecera(token(cliente, e['admin'])))
+    assert (r.status_code, r.text) == (200, '')
+
+
+def test_libro_o_periodo_invalido_responde_422(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    r = cliente.get(URL.format('2026-13', '050100'), headers=cabecera(t))
+    assert [x['campo'] for x in r.json()['detalle']] == ['periodo']
+    r = cliente.get(URL.format('2026-11', '140100'), headers=cabecera(t))
+    assert [x['campo'] for x in r.json()['detalle']] == ['libro']
+
+
+def test_sin_token_responde_401(cliente):
+    r = cliente.get(URL.format('2026-11', '050100'))
+    assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})

@@ -361,7 +361,10 @@ export function Diario() {
     <>
       <h2>Libro diario</h2>
       <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
-        <Exportar ruta="/contabilidad/diario" params={{ periodo }} /></div>
+        <Exportar ruta="/contabilidad/diario" params={{ periodo }} />
+        {/* D-192 (P-54): archivos de texto para el PLE de SUNAT */}
+        {[['050100', 'PLE 5.1 Diario'], ['050300', 'PLE 5.3 Plan'], ['060100', 'PLE 6.1 Mayor']].map(([l, t]) => (
+          <button key={l} className="secundario" onClick={() => descargar(`/contabilidad/ple/${periodo}/${l}`).catch(() => {})}>{t}</button>))}</div>
       <Error error={error} />
       <Tabla filas={datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' },
         { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
