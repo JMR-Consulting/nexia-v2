@@ -16,9 +16,9 @@ def test_la_cosecha_propia_entra_al_kardex_a_valor_razonable_contra_la_ganancia_
     x = r.json()
     # 2,000 kg × 9.50 = 19,000.00 a valor razonable menos costos de venta (NIC 41, párrafo 13)
     assert (r.status_code, x) == (201, {'id': m['campana'], 'codigo': '2026', 'estado': 'abierta', 'siembra': '2026-04-01', 'fundo': 'F-01', 'tenencia': 'alquilado',
-                                        'lote_campo': 'L-01', 'hectareas': '10.00', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': x['objeto_id'],
+                                        'lote_campo': 'L-01', 'hectareas': '10.00', 'cultivo': 'anual', 'cuenta': '231101', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': x['objeto_id'],
                                         'objeto': 'F-01-L-01-2026', 'cosechas': [{'id': x['cosechas'][0]['id'], 'registro': 'CSA-1', 'fecha': '2026-12-03', 'recepcion': 'TBR-2',
-                                        'almacen': 'PRINCIPAL', 'kilos': '2000.000', 'valor_kilo': '9.5000', 'valor': '19000.00'}], 'kilos': '2000.000', 'valor': '19000.00',
+                                        'almacen': 'PRINCIPAL', 'kilos': '2000.000', 'valor_kilo': '9.5000', 'valor': '19000.00', 'costo': '0.00', 'diferencia': '19000.00'}], 'kilos': '2000.000', 'valor': '19000.00',
                                         'cierre': None, 'asiento_id': x['asiento_id']})
     assert ejecutar(url_admin_bd, ASIENTO, (x['asiento_id'],)) == [('241101', '19000.00', '0.00'), ('762201', '0.00', '19000.00')]
     assert ejecutar(url_admin_bd, """SELECT l.codigo, k.cantidad_base::text, k.costo_total::text FROM movimiento_inventario k JOIN evento v ON v.id = k.evento_id
@@ -27,6 +27,23 @@ def test_la_cosecha_propia_entra_al_kardex_a_valor_razonable_contra_la_ganancia_
                                                                          'valor_kilo': '9'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'DUPLICADO', 'mensaje': 'la recepción TBR-2 ya se valorizó en la cosecha CSA-1'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM agr_cosecha WHERE empresa_id = %s', (e['id'],)) == [(1,)]
+
+
+def test_la_cosecha_lleva_el_costo_de_la_campana_desde_la_231101_y_la_diferencia_a_la_762201(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    m = agro.campo(url_admin_bd, cliente, e, t)
+    agro.vale_campana(cliente, t, m)
+    r = cliente.post(f"/api/agro/campanas/{m['campana']}/cosechas", json={'fecha': '2026-12-03', 'recepcion_id': m['cosecha']['id'], 'almacen': 'PRINCIPAL',
+                                                                         'valor_kilo': '9.5'}, headers=cabecera(t))
+    # costo de la campaña 1,110.00 (100 kg × 11.10) pasa a la 231101 contra la 713101 y sale con la cosecha; 19,000.00 − 1,110.00 a la 762201
+    assert (r.status_code, r.json()['cosechas'][0]['costo'], r.json()['cosechas'][0]['diferencia']) == (201, '1110.00', '17890.00')
+    assert ejecutar(url_admin_bd, """SELECT v.tipo, c.codigo, l.cargo::text, l.abono::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                                     JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
+                                     WHERE v.tipo IN ('agro.campana_proceso', 'agro.cosecha') AND a.empresa_id = %s ORDER BY v.tipo, l.orden""", (e['id'],)) == [
+        ('agro.campana_proceso', '231101', '1110.00', '0.00'), ('agro.campana_proceso', '713101', '0.00', '1110.00'),
+        ('agro.cosecha', '241101', '19000.00', '0.00'), ('agro.cosecha', '231101', '0.00', '1110.00'), ('agro.cosecha', '762201', '0.00', '17890.00')]
+    assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM agr_campana_proceso WHERE campana_id = %s', (m['campana'],)) == [('0.00',)]
 
 
 def test_la_fruta_cosechada_entra_al_proceso_como_la_del_acopio(cliente, url_admin_bd):
@@ -39,6 +56,11 @@ def test_la_fruta_cosechada_entra_al_proceso_como_la_del_acopio(cliente, url_adm
     r = cliente.post(f"/api/agro/procesos/{p['id']}/lotes", json={'fecha': '2026-12-04', 'recepcion_id': m['cosecha']['id'], 'kilos': '500', 'almacen': 'PRINCIPAL'},
                      headers=cabecera(t))
     assert (r.status_code, r.json()['lotes'][0]['recepcion'], r.json()['lotes'][0]['costo']) == (201, 'TBR-2', '5550.00')
+    # D-190: la fruta propia sale de la 241101
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.abono::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                                     JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
+                                     WHERE v.tipo = 'agro.consumo_propio' AND a.empresa_id = %s AND l.abono > 0 ORDER BY l.orden""", (e['id'],)) == [
+        ('241101', '5550.00'), ('791101', '5550.00')]
 
 
 def test_recepcion_de_acopio_o_de_otra_campana_no_es_cosecha_422(cliente, url_admin_bd):

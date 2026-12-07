@@ -183,7 +183,8 @@ def entrar_lote(d: Vale, proceso_id: str = Path(pattern=UUID_RE), token: str = D
         if not eventos.habilitado(conn, 'almacenes', fecha):
             raise ErrorNegocio(409, 'MODULO', 'el producto entra al proceso desde el kárdex: la empresa no tiene contratado el módulo Almacenes')
         doc = repo.documento(conn, 'VFA', fecha)
-        _, res = eventos.publicar(conn, 'agro.consumo_producto', doc, {
+        # D-190: la fruta de cosecha propia sale de la 241101; la comprada, de la cuenta de existencia de su rubro (241102)
+        _, res = eventos.publicar(conn, 'agro.consumo_propio' if r['origen'] == 'propio' else 'agro.consumo_producto', doc, {
             'kardex': [{'linea': 1, 'tipo': 'consumo', 'item_id': p['item_id'], 'almacen': d.almacen.upper(), 'cantidad': str(d.kilos), 'objeto_id': p['objeto_id']}],
             'glosa': f"Lote {r['registro']} a la orden de proceso {p['registro']}"[:200]}, fecha)
         costo = sum((m['costo_total'] for m in res['almacenes']['movimientos']), Decimal('0.00'))

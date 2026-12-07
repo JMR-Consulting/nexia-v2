@@ -1,11 +1,11 @@
-"""NEXIA Agroexportación A.5: campo, costo de la campaña y cosecha propia a valor razonable (D-189, NIC 41).
+"""NEXIA Agroexportación A.5: campo, costo de la campaña y cosecha propia a valor razonable (D-189 y D-190, NIC 41).
 
-Reglas propuestas, por confirmar (P-94): cada campaña es un objeto de costo (campana_agro) al que Almacén, Planillas, Compras y Costos cargan
-sus costos (insumos con el vale de salida, mano de obra, servicios y CIF), que quedan como gasto del periodo. La cosecha propia se reconoce
-al cosechar a su valor razonable menos los costos de venta por kilo, que se indica al valorizar (NIC 41, párrafos 13 y 28): el ticket de
-balanza de origen propio (lote de recepción) entra al kárdex a ese valor contra la ganancia por medición (cuenta de referencia 762201), y
-así la fruta propia entra al proceso (A.4) como la del acopio. Al cerrar la campaña, Costos devuelve su costo real y el resultado de la
-campaña es el valor de lo cosechado menos su costo."""
+Cada campaña es un objeto de costo (campana_agro) al que Almacén, Planillas, Compras y Costos cargan insumos, mano de obra, servicios y CIF.
+Cuentas de Pablo (D-190, 07/12): al cierre de cada mes el costo acumulado de la campaña pasa a la 231101 (cultivo anual o estacional) o a la
+352101 (plantación permanente en desarrollo) contra la 713101. Al cosechar, el ticket de balanza de origen propio entra a la 241101 a su
+valor razonable menos costos de venta (NIC 41, párrafos 13 y 28); sale de la 23 o la 35 el costo de la campaña aún no cosechado y la
+diferencia va a la 762201. Así la fruta propia entra al proceso (A.4) como la del acopio. Al cerrar la campaña, Costos devuelve su costo real;
+el costo posterior a la última cosecha sale de la 23 o la 35 contra la 762201 y el resultado es el valor de lo cosechado menos el costo."""
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -36,6 +36,18 @@ class Cosecha(Estricto):
 
 class CierreCampana(Estricto):
     fecha: date
+
+
+def _trasladar(conn, c: dict, doc: str, fecha: str, acumulado: Decimal) -> Decimal:
+    """Deja en la 23 o la 35 el costo acumulado de la campaña aún no cosechado (contra la 713101); devuelve lo que queda en ella."""
+    meta = acumulado - repo.transferido(conn, c['id'])
+    dif = meta - repo.en_proceso(conn, c['id'])
+    if dif:
+        eventos.publicar(conn, 'agro.campana_proceso', doc, {
+            'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'sube': format(dif, 'f') if dif > 0 else '0', 'baja': format(-dif, 'f') if dif < 0 else '0'}],
+            'glosa': f"Costo de la campaña {c['codigo']} del lote {c['lote_campo']} en proceso"[:200]}, fecha, solo=('contabilidad',))
+        repo.registrar_proceso(conn, c['id'], doc, fecha, c['cuenta'], dif)
+    return meta
 
 
 def _campana(conn, campana_id: str) -> dict:
@@ -82,12 +94,19 @@ def valorizar_cosecha(d: Cosecha, campana_id: str = Path(pattern=UUID_RE), token
         kilos = r['neto']
         importe = (kilos * d.valor_kilo).quantize(C2, ROUND_HALF_UP)
         doc = repo_proceso.documento(conn, 'CSA', fecha)
+        # D-190: la cosecha lleva el costo de la campaña acumulado hasta su mes y aún no cosechado; la diferencia con su valor va a la 762201
+        costo = _trasladar(conn, c, doc, fecha, repo.costo_acumulado(conn, c['objeto_id'], fecha[:7]))
+        dif = importe - costo
         _, res = eventos.publicar(conn, 'agro.cosecha', doc, {
             'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': r['item_id'], 'almacen': d.almacen.upper(), 'cantidad': format(kilos, 'f'), 'lote': r['registro'],
                         'costo': format(importe, 'f')}],
+            'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'costo': format(costo, 'f'), 'ganancia': format(max(dif, Decimal('0')), 'f'),
+                        'perdida': format(max(-dif, Decimal('0')), 'f')}],
             'glosa': f"Cosecha propia {r['registro']} · campaña {c['codigo']} del lote {c['lote_campo']} a valor razonable"[:200]}, fecha, solo=('almacenes', 'contabilidad'))
+        if costo:
+            repo.registrar_proceso(conn, campana_id, doc, fecha, c['cuenta'], -costo)
         repo.registrar_cosecha(conn, doc, {'campana_id': campana_id, 'recepcion_id': d.recepcion_id, 'fecha': fecha, 'almacen': d.almacen.upper(), 'kilos': kilos,
-                                           'valor_kilo': d.valor_kilo, 'valor': importe})
+                                           'valor_kilo': d.valor_kilo, 'valor': importe, 'costo': costo})
         return {**_campana(conn, campana_id), 'asiento_id': (res.get('contabilidad') or {}).get('asiento_id')}
 
 
@@ -109,6 +128,35 @@ def cerrar_campana(d: CierreCampana, campana_id: str = Path(pattern=UUID_RE), to
                                                                     'glosa': f"Cierre de la campaña {c['codigo']} del lote {c['lote_campo']}"[:200]}, fecha, solo=('costos',))
         costo = {k: Decimal(str(r['costos']['costo'].get(k, '0.00'))) for k in COMPONENTES}
         total = sum(costo.values(), Decimal('0.00'))
+        # D-190: el costo posterior a la última cosecha sale de la 23 o la 35 contra la 762201
+        resto = _trasladar(conn, c, doc, fecha, total)
+        if resto:
+            eventos.publicar(conn, 'agro.ajuste_campana', doc, {'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'costo': format(resto, 'f')}],
+                                                                'glosa': f"Costo de la campaña {c['codigo']} del lote {c['lote_campo']} posterior a su cosecha"[:200]},
+                             fecha, solo=('contabilidad',))
+            repo.registrar_proceso(conn, campana_id, doc, fecha, c['cuenta'], -resto)
         repo.cerrar(conn, campana_id, {'documento_id': doc, 'fecha': fecha, **costo, 'costo': total, 'kilos': c['kilos'], 'valor': c['valor'],
                                        'resultado': c['valor'] - total})
         return _campana(conn, campana_id)
+
+
+@router.post('/campanas/proceso', status_code=201)
+def cerrar_mes(d: CierreCampana, token: str = Depends(token_actual)):
+    """Cierre del mes de las campañas abiertas (PCA): lleva a la 231101 o la 352101 su costo acumulado aún no cosechado, contra la 713101."""
+    with transaccion(token) as conn:
+        fecha = d.fecha.isoformat()
+        _abrir(conn, fecha, 'agro.maestro.administrar')
+        if not eventos.habilitado(conn, 'contabilidad', fecha):
+            raise ErrorNegocio(409, 'MODULO', 'la 23 se ajusta con un asiento: la empresa no tiene contratado el módulo Contabilidad')
+        campanas = [_campana(conn, i) for i in repo.campanas_abiertas(conn)]
+        pendientes = [(c, repo.costo_acumulado(conn, c['objeto_id'], fecha[:7]) - repo.transferido(conn, c['id']) - repo.en_proceso(conn, c['id'])) for c in campanas]
+        if not any(x for _, x in pendientes):
+            raise ErrorNegocio(409, 'SIN_CAMBIOS', 'la 23 y la 35 ya están iguales al costo de las campañas en curso')
+        doc = repo_proceso.documento(conn, 'PCA', fecha)
+        salida = []
+        for c, x in pendientes:
+            if x:
+                _trasladar(conn, c, doc, fecha, repo.costo_acumulado(conn, c['objeto_id'], fecha[:7]))
+                salida.append({'campana_id': c['id'], 'campana': c['codigo'], 'lote_campo': c['lote_campo'], 'cuenta': c['cuenta'], 'importe': x,
+                               'en_proceso': repo.en_proceso(conn, c['id'])})
+        return {'registro': repo.registro(conn, doc), 'fecha': fecha, 'campanas': salida}

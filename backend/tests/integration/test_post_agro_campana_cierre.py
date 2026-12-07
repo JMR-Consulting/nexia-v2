@@ -25,6 +25,24 @@ def test_cierra_con_el_costo_real_de_costos_y_el_resultado_de_la_campana(cliente
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'la campaña 2026 del lote L-01 ya está cerrada'})
 
 
+def test_el_costo_posterior_a_la_ultima_cosecha_sale_de_la_231101_contra_la_762201(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    m = agro.campo(url_admin_bd, cliente, e, t)
+    cliente.post(f"/api/agro/campanas/{m['campana']}/cosechas", json={'fecha': '2026-12-03', 'recepcion_id': m['cosecha']['id'], 'almacen': 'PRINCIPAL', 'valor_kilo': '9.5'},
+                 headers=cabecera(t))
+    agro.vale_campana(cliente, t, m, fecha='2026-12-04', kilos='50')
+    r = cliente.post(f"/api/agro/campanas/{m['campana']}/cierre", json={'fecha': '2026-12-05'}, headers=cabecera(t))
+    # 50 kg al costo promedio después de la cosecha (4,000 kg: 22,200 + 19,000 = 41,200 → 10.30): 515.00
+    assert (r.status_code, r.json()['cierre']['costo'], r.json()['cierre']['resultado']) == (201, '515.00', '18485.00')
+    assert ejecutar(url_admin_bd, """SELECT v.tipo, c.codigo, l.cargo::text, l.abono::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
+                                     JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
+                                     WHERE v.tipo IN ('agro.campana_proceso', 'agro.ajuste_campana') AND a.empresa_id = %s ORDER BY v.tipo, l.orden""", (e['id'],)) == [
+        ('agro.ajuste_campana', '762201', '515.00', '0.00'), ('agro.ajuste_campana', '231101', '0.00', '515.00'),
+        ('agro.campana_proceso', '231101', '515.00', '0.00'), ('agro.campana_proceso', '713101', '0.00', '515.00')]
+    assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM agr_campana_proceso WHERE campana_id = %s', (m['campana'],)) == [('0.00',)]
+
+
 def test_no_cierra_antes_de_la_ultima_cosecha(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])

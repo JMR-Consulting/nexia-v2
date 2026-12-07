@@ -8,7 +8,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
     r = cliente.get('/api/contabilidad/plantillas', headers=cabecera(token(cliente, e['admin'])))
     cuerpo = r.json()
     assert r.status_code == 200
-    esperado = [('agro.consumo_producto', [], 4), ('agro.cosecha', [], 2), ('agro.ingreso_cajas', [], 2), ('agro.ingreso_descarte', [], 2),
+    esperado = [('agro.ajuste_campana', ['costo'], 2), ('agro.campana_proceso', ['baja', 'sube'], 4), ('agro.consumo_producto', [], 4), ('agro.consumo_propio', [], 4), ('agro.cosecha', ['costo', 'ganancia', 'perdida'], 4), ('agro.ingreso_cajas', [], 2), ('agro.ingreso_descarte', [], 2),
                 ('agro.liquidacion', ['base', 'base_bien', 'igv', 'total'], 5), ('agro.liquidacion_compra', ['base', 'base_bien', 'igv', 'igv_retenido', 'neto'], 6),
                 ('almacenes.salida', [], 4), ('compras.boleta', ['base_bien', 'base_destino', 'total', 'total_linea'], 6),
                 ('compras.factura', ['base', 'base_bien', 'base_destino', 'igv', 'percepcion', 'total'], 9),
@@ -46,7 +46,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 41 and len(ids_b) == 41 and not ids_a & ids_b
+    assert len(ids_a) == 44 and len(ids_b) == 44 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

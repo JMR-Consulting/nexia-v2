@@ -25,7 +25,7 @@ def crear_objeto(conn: Connection, campana_id: str) -> str:
 
 def campana(conn: Connection, i: str) -> dict | None:
     return fila(conn, """SELECT c.id::text AS id, c.codigo, c.estado, c.siembra::text AS siembra, f.codigo AS fundo, f.tenencia, l.codigo AS lote_campo,
-                                l.hectareas, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
+                                l.hectareas, l.cultivo, CASE WHEN l.cultivo = 'permanente' THEN '352101' ELSE '231101' END AS cuenta, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
                          FROM agr_campana c JOIN agr_lote_campo l ON l.empresa_id = c.empresa_id AND l.id = c.lote_id
                          JOIN agr_fundo f ON f.empresa_id = l.empresa_id AND f.id = l.fundo_id
                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
@@ -35,7 +35,7 @@ def campana(conn: Connection, i: str) -> dict | None:
 
 def cosechas(conn: Connection, campana_id: str) -> list[dict]:
     return filas(conn, """SELECT k.documento_id::text AS id, d.serie || '-' || d.numero AS registro, k.fecha::text AS fecha, rd.serie || '-' || rd.numero AS recepcion,
-                                 k.almacen, k.kilos, k.valor_kilo, k.valor
+                                 k.almacen, k.kilos, k.valor_kilo, k.valor, k.costo, k.valor - k.costo AS diferencia
                           FROM agr_cosecha k JOIN documento d ON d.empresa_id = k.empresa_id AND d.id = k.documento_id
                           JOIN documento rd ON rd.empresa_id = k.empresa_id AND rd.id = k.recepcion_id
                           WHERE k.campana_id = CAST(:c AS uuid) ORDER BY k.fecha, d.numero""", c=campana_id)
@@ -51,9 +51,37 @@ def recepcion_campana(conn: Connection, recepcion_id: str) -> str | None:
 
 
 def registrar_cosecha(conn: Connection, doc: str, d: dict) -> None:
-    valor(conn, """INSERT INTO agr_cosecha (empresa_id, documento_id, campana_id, recepcion_id, fecha, almacen, kilos, valor_kilo, valor)
+    valor(conn, """INSERT INTO agr_cosecha (empresa_id, documento_id, campana_id, recepcion_id, fecha, almacen, kilos, valor_kilo, valor, costo)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:campana_id AS uuid), CAST(:recepcion_id AS uuid), CAST(:fecha AS date), :almacen,
-                           :kilos, :valor_kilo, :valor) RETURNING documento_id""", doc=doc, **d)
+                           :kilos, :valor_kilo, :valor, :costo) RETURNING documento_id""", doc=doc, **d)
+
+
+# ---- D-190: la campaña en la 231101 o la 352101 ----
+def costo_acumulado(conn: Connection, objeto: str, periodo: str):
+    """Costo de la campaña en el libro de costos hasta el periodo (como el de las OP, D-171)."""
+    return valor(conn, """SELECT CAST(coalesce(sum(m.importe), 0) AS numeric(14,2)) FROM movimiento_costo m
+                          JOIN operacion_costo oc ON oc.empresa_id = m.empresa_id AND oc.id = m.operacion_id
+                          WHERE m.objeto_costo_id = CAST(:o AS uuid) AND oc.periodo <= :p""", o=objeto, p=periodo)
+
+
+def en_proceso(conn: Connection, campana_id: str):
+    """Lo que la campaña tiene contabilizado en la 23 o la 35."""
+    return valor(conn, 'SELECT CAST(coalesce(sum(importe), 0) AS numeric(14,2)) FROM agr_campana_proceso WHERE campana_id = CAST(:c AS uuid)', c=campana_id)
+
+
+def transferido(conn: Connection, campana_id: str):
+    """Costo de la campaña que ya salió con sus cosechas."""
+    return valor(conn, 'SELECT CAST(coalesce(sum(costo), 0) AS numeric(14,2)) FROM agr_cosecha WHERE campana_id = CAST(:c AS uuid)', c=campana_id)
+
+
+def registrar_proceso(conn: Connection, campana_id: str, doc: str, fecha: str, cuenta: str, importe) -> None:
+    valor(conn, """INSERT INTO agr_campana_proceso (empresa_id, campana_id, documento_id, fecha, cuenta, importe)
+                   VALUES (app_empresa_id(), CAST(:c AS uuid), CAST(:d AS uuid), CAST(:f AS date), :cuenta, :i) RETURNING id""",
+          c=campana_id, d=doc, f=fecha, cuenta=cuenta, i=importe)
+
+
+def campanas_abiertas(conn: Connection) -> list[str]:
+    return [r['id'] for r in filas(conn, "SELECT id::text AS id FROM agr_campana WHERE estado = 'abierta' ORDER BY codigo, id")]
 
 
 def cierre(conn: Connection, campana_id: str) -> dict | None:
@@ -69,3 +97,7 @@ def cerrar(conn: Connection, campana_id: str, d: dict) -> None:
                    VALUES (app_empresa_id(), CAST(:c AS uuid), CAST(:documento_id AS uuid), CAST(:fecha AS date), :material, :mano_obra, :servicio, :cif_variable,
                            :cif_fijo, :costo, :kilos, :valor, :resultado) RETURNING campana_id""", c=campana_id, **d)
     valor(conn, "UPDATE agr_campana SET estado = 'cerrada' WHERE id = CAST(:c AS uuid) RETURNING id", c=campana_id)
+
+
+def registro(conn: Connection, doc: str) -> str:
+    return valor(conn, "SELECT serie || '-' || numero FROM documento WHERE id = CAST(:d AS uuid)", d=doc)

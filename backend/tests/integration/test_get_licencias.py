@@ -9,7 +9,7 @@ def test_lista_los_modulos_licenciables_con_su_estado_en_la_empresa(cliente, url
     x = {m['codigo']: m for m in r.json()}
     assert (r.status_code, x['agro'], x['contabilidad']['estado'], x['textil']['estado'], x['corte']['nombre'], x['corte']['requiere']) == (
         200, {'codigo': 'agro', 'nombre': 'Agroexportación', 'padre': None, 'estado': 'suspendido', 'edicion': 'enterprise', 'desde': '2026-03-01',
-              'ediciones': ['comercial', 'confeccion', 'contable', 'enterprise', 'manufactura', 'textil'], 'requiere': []},
+              'ediciones': ['agro', 'comercial', 'confeccion', 'contable', 'enterprise', 'manufactura', 'textil'], 'requiere': []},
         'activo', 'no_contratado', 'Manufactura · Corte', ['manufactura'])
     assert [m['codigo'] for m in r.json()] == [c for (c,) in ejecutar(url_admin_bd, """SELECT codigo FROM modulo WHERE capa = 'modulo'
                                                                                          ORDER BY coalesce(padre, codigo), padre IS NOT NULL, codigo""")]

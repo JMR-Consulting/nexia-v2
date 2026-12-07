@@ -14,7 +14,7 @@ def test_la_campana_nace_con_su_objeto_de_costo(cliente, url_admin_bd):
                                   JOIN tipo_objeto_costo t ON t.id = o.tipo_id WHERE c.id = %s""", (m['campana'],))
     assert o == [(r.json()['objeto_id'], 'campana_agro', 'abierto')]
     assert (r.status_code, r.json()) == (200, {'id': m['campana'], 'codigo': '2026', 'estado': 'abierta', 'siembra': '2026-04-01', 'fundo': 'F-01', 'tenencia': 'alquilado',
-                                               'lote_campo': 'L-01', 'hectareas': '10.00', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': o[0][0],
+                                               'lote_campo': 'L-01', 'hectareas': '10.00', 'cultivo': 'anual', 'cuenta': '231101', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': o[0][0],
                                                'objeto': 'F-01-L-01-2026', 'cosechas': [], 'kilos': '0.000', 'valor': '0.00', 'cierre': None})
 
 

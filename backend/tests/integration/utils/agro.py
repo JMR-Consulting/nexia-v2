@@ -199,3 +199,12 @@ def campo(url: str, cliente_http, e: dict, t: str) -> dict:
     m.update(campana(cliente_http, t, m))
     m['cosecha'] = aceptada(cliente_http, t, m, origen='propio', campana_id=m['campana'], productor_documento=None, guia=None)
     return m
+
+
+def vale_campana(cliente_http, t: str, m: dict, fecha: str = '2026-12-03', kilos: str = '100') -> dict:
+    """Vale de salida de `kilos` de páprika del almacén PRINCIPAL al objeto de costo de la campaña (a S/ 11.10 el kilo). Devuelve la campaña."""
+    c = cliente_http.get(f"/api/agro/campanas/{m['campana']}/costo", headers=cabecera(t)).json()
+    r = cliente_http.post('/api/almacenes/salidas', json={'fecha': fecha, 'almacen': 'PRINCIPAL', 'objeto_id': c['objeto_id'],
+                                                          'lineas': [{'item_id': m['paprika'], 'cantidad': kilos}]}, headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return c

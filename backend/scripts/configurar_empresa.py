@@ -169,7 +169,16 @@ PLANTILLAS_AGRO = {
     'agro.ingreso_descarte': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='712101')],
     # D-189 (NIC 41, párrafos 13 y 28): la cosecha propia entra al kárdex a su valor razonable menos costos de venta contra la ganancia por
     # medición (cuenta de referencia, P-94)
-    'agro.cosecha': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='762201')],
+    # D-190 (cuentas de Pablo, 07/12): la cosecha propia entra a la 241101 a valor razonable; sale de la 23 o la 35 el costo de la campaña y
+    # la diferencia va a la 762201. Al cierre de mes, la campaña en curso pasa a la 231101 o la 352101 contra la 713101; el costo posterior a la
+    # última cosecha sale al cerrarla contra la 762201. La fruta propia sale al proceso desde la 241101.
+    'agro.cosecha': [_K('cargo', 'fija', 'ingreso', fija='241101'), _L('abono', 'cuenta_hecho', 'costo'), _L('abono', 'fija', 'ganancia', fija='762201'),
+                     _L('cargo', 'fija', 'perdida', fija='762201')],
+    'agro.campana_proceso': [_L('cargo', 'cuenta_hecho', 'sube'), _L('abono', 'fija', 'sube', fija='713101'),
+                             _L('abono', 'cuenta_hecho', 'baja'), _L('cargo', 'fija', 'baja', fija='713101')],
+    'agro.ajuste_campana': [_L('cargo', 'fija', 'costo', fija='762201'), _L('abono', 'cuenta_hecho', 'costo')],
+    'agro.consumo_propio': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='241101'),
+                            _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
 }
 PLANTILLAS_TEXTIL = {'textil.ingreso_tela': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='711101')],
                      # D-162: la tela que el almacén atiende al corte se consume en la OP, igual que un vale de salida
@@ -368,14 +377,14 @@ def completar(conn, e):
             k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
             k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'planillas': 'planillas.planilla.cerrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar', 'comercial': 'comercial.pedido.registrar', 'textil': 'textil.partida.registrar', 'manufactura': 'manufactura.op.registrar', 'agro': 'agro.liquidacion.registrar' if codigo == 'LQA' else 'agro.recepcion.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             # D-145: el pedido en negociación lo anula el propio comercial (no es un comprobante con asiento)
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP', 'DTL', 'DSP', 'PEP', 'MOM', 'OST') else ('agro.recepcion.registrar', False) if codigo in ('TBR', 'OPA', 'VFA', 'CPA', 'DPA', 'CSA', 'CCA') else ('agro.liquidacion.registrar', False) if codigo == 'LQA' else ('documentos.documento.anular', True))))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP', 'DTL', 'DSP', 'PEP', 'MOM', 'OST') else ('agro.recepcion.registrar', False) if codigo in ('TBR', 'OPA', 'VFA', 'CPA', 'DPA', 'CSA', 'CCA', 'PCA') else ('agro.liquidacion.registrar', False) if codigo == 'LQA' else ('documentos.documento.anular', True))))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA, **PLANTILLAS_PLANILLAS, **PLANTILLAS_TEXTIL, **PLANTILLAS_AGRO}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))

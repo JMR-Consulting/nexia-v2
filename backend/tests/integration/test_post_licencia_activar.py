@@ -6,7 +6,7 @@ def test_el_supervisor_activa_agroexportacion_y_aparece_en_la_sesion(cliente, ur
     t = token(cliente, e['supervisor'], e['clave'])
     r = cliente.post('/api/licencias/agro/activar', json={'desde': '2026-12-01', 'edicion': 'enterprise'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, {'codigo': 'agro', 'nombre': 'Agroexportación', 'padre': None, 'estado': 'activo', 'edicion': 'enterprise', 'desde': '2026-12-01',
-                                               'ediciones': ['comercial', 'confeccion', 'contable', 'enterprise', 'manufactura', 'textil'], 'requiere': []})
+                                               'ediciones': ['agro', 'comercial', 'confeccion', 'contable', 'enterprise', 'manufactura', 'textil'], 'requiere': []})
     assert ejecutar(url_admin_bd, "SELECT estado, fecha_corte FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'agro'", (e['id'],)) == [('activo', None)]
     s = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
     assert [m['habilitado'] for m in s.json()['modulos'] if m['codigo'] == 'agro'] == [True]

@@ -32,7 +32,7 @@ FUNDO = """SELECT f.id::text AS id, f.codigo, f.nombre, f.tenencia, t.numero_doc
 
 
 def _con_lotes(conn: Connection, fs: list[dict]) -> list[dict]:
-    ls = filas(conn, """SELECT l.id::text AS id, l.fundo_id::text AS fundo_id, l.codigo, i.id::text AS item_id, i.codigo AS producto, l.variedad, l.hectareas
+    ls = filas(conn, """SELECT l.id::text AS id, l.fundo_id::text AS fundo_id, l.codigo, i.id::text AS item_id, i.codigo AS producto, l.variedad, l.hectareas, l.cultivo
                         FROM agr_lote_campo l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                         WHERE l.fundo_id = ANY(CAST(:f AS uuid[])) ORDER BY l.codigo""", f=[x['id'] for x in fs])
     cs = filas(conn, """SELECT id::text AS id, lote_id::text AS lote_id, codigo, siembra::text AS siembra, cosecha_desde::text AS cosecha_desde, estado
@@ -58,8 +58,8 @@ def lote_repetido(conn: Connection, fundo_id: str, codigo: str) -> bool:
 
 
 def crear_lote(conn: Connection, fundo_id: str, d: dict) -> None:
-    valor(conn, """INSERT INTO agr_lote_campo (empresa_id, fundo_id, codigo, item_id, variedad, hectareas)
-                   VALUES (app_empresa_id(), CAST(:f AS uuid), :codigo, CAST(:item_id AS uuid), :variedad, :hectareas) RETURNING 1""", f=fundo_id, **d)
+    valor(conn, """INSERT INTO agr_lote_campo (empresa_id, fundo_id, codigo, item_id, variedad, hectareas, cultivo)
+                   VALUES (app_empresa_id(), CAST(:f AS uuid), :codigo, CAST(:item_id AS uuid), :variedad, :hectareas, :cultivo) RETURNING 1""", f=fundo_id, **d)
 
 
 def lote(conn: Connection, i: str) -> dict | None:

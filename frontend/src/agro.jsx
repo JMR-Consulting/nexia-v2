@@ -48,8 +48,9 @@ export function Fundos() {
             {agricolas(items).map((p) => <option key={p.id} value={p.id}>{p.codigo} · {p.descripcion}</option>)}</select></label>
           <label>Variedad<input maxLength="40" value={lote.variedad} onChange={(e) => setLote({ ...lote, variedad: e.target.value })} /></label>
           <label style={{ maxWidth: 120 }}>Hectáreas<input type="number" step="0.01" value={lote.hectareas} onChange={(e) => setLote({ ...lote, hectareas: e.target.value })} /></label>
+          <label style={{ maxWidth: 200 }}>Cultivo<select value={lote.cultivo || 'anual'} onChange={(e) => setLote({ ...lote, cultivo: e.target.value })}><option value="anual">Anual o estacional (231101)</option><option value="permanente">Plantación permanente (352101)</option></select></label>
           <button disabled={!lote.codigo || !lote.item_id || !lote.hectareas} onClick={() => enviar(`/agro/fundos/${lote.fundo.id}/lotes`,
-            { codigo: lote.codigo, item_id: lote.item_id, variedad: nulo(lote.variedad), hectareas: lote.hectareas }, () => setLote(null))}>Guardar lote</button>
+            { codigo: lote.codigo, item_id: lote.item_id, variedad: nulo(lote.variedad), hectareas: lote.hectareas, cultivo: lote.cultivo || 'anual' }, () => setLote(null))}>Guardar lote</button>
           <button className="secundario" onClick={() => setLote(null)}>Cancelar</button>
         </div>
       </div>}
@@ -408,7 +409,7 @@ function DetalleProceso({ id, alCambiar }) {
           <label>Almacén de cajas<input value={cierre.almacen} onChange={(e) => setCierre({ ...cierre, almacen: e.target.value })} /></label>
           <label>Ítem del descarte vendible<select value={cierre.descarte_item_id} onChange={(e) => setCierre({ ...cierre, descarte_item_id: e.target.value })}><option value="">—</option>
             {(items.datos || []).map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
-          <label>Valor neto de realización S/ por kg<input type="number" step="0.0001" value={cierre.valor_kilo_nacional} onChange={(e) => setCierre({ ...cierre, valor_kilo_nacional: e.target.value })} /></label>
+          <label>Precio de mercado del descarte S/ por kg<input type="number" step="0.0001" value={cierre.valor_kilo_nacional} onChange={(e) => setCierre({ ...cierre, valor_kilo_nacional: e.target.value })} /></label>
           <button onClick={() => hacer('cierre', { fecha: cierre.fecha, almacen: cierre.almacen, descarte_item_id: cierre.descarte_item_id || null,
             valor_kilo_nacional: cierre.valor_kilo_nacional ? String(cierre.valor_kilo_nacional) : null })}>Cerrar al costo real</button>
         </div>)}
@@ -436,7 +437,7 @@ export function ProcesoPacking() {
   }
   return (
     <>
-      <Encabezado titulo="Proceso y empaque" descripcion="La orden de proceso toma producto de los lotes de recepción aceptados (vale desde el kárdex), produce cajas por presentación, calibre y categoría y deja descarte y merma. La mano de obra, el empaque, los servicios y los CIF se cargan a su objeto de costo; al cerrarla el descarte vendible entra a su valor neto de realización y el resto del costo va a las cajas." />
+      <Encabezado titulo="Proceso y empaque" descripcion="La orden de proceso toma producto de los lotes de recepción aceptados (vale desde el kárdex), produce cajas por presentación, calibre y categoría y deja descarte y merma. La mano de obra, el empaque, los servicios y los CIF se cargan a su objeto de costo; al cerrarla el descarte vendible entra a su precio de mercado y el resto del costo va a las cajas." />
       <Error error={err || lista.error} />
       <div className="fila">
         <label style={{ flex: 2 }}>Producto agrícola<select value={nuevo.item_id} onChange={(e) => setNuevo({ ...nuevo, item_id: e.target.value })}><option value="">Elija…</option>
@@ -626,9 +627,12 @@ export function CampoCosecha() {
     <>
       <Encabezado titulo="Campo y cosecha propia" descripcion="Cada campaña es un objeto de costo: los insumos (vale de salida del almacén), la mano de obra, los servicios y los CIF se le cargan desde sus módulos. La cosecha propia (ticket de balanza de origen propio, aceptado en calidad) entra al kárdex a su valor razonable menos costos de venta por kilo, contra la ganancia por medición (NIC 41), y pasa al proceso como la fruta del acopio. Al cerrar, Costos da el costo real y el resultado de la campaña. Reglas y cuentas propuestas, por confirmar (P-94)." />
       <Error error={err || fundos.error || c.error} />
+      <form className="tarjeta" onSubmit={(e) => { e.preventDefault(); enviar('/agro/campanas/proceso', { fecha: cierre }) }}><div className="fila">
+        <label style={{ maxWidth: 200 }}>Cierre del mes al<input type="date" required value={cierre} onChange={(e) => setCierre(e.target.value)} /></label>
+        <button>Llevar el costo de las campañas a la 231101 / 352101</button></div></form>
       <div className="tarjeta"><div className="fila"><label>Campaña<select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>
         {campanas.map((k) => <option key={k.id} value={k.id}>{k.rotulo}{k.estado === 'cerrada' ? ' (cerrada)' : ''}</option>)}</select></label>
-        {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto}</span>}</div></div>
+        {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto} · cuenta {x.cuenta}</span>}</div></div>
       {x && <>
         <div className="grilla"><Indicador valor={kg(x.kilos)} rotulo="Cosechado" /><Indicador valor={soles(x.valor)} rotulo="Valor razonable" />
           {x.cierre && <><Indicador valor={soles(x.cierre.costo)} rotulo="Costo de la campaña" /><Indicador valor={soles(x.cierre.resultado)} rotulo="Resultado" tono={Number(x.cierre.resultado) < 0 ? 'alerta' : ''} /></>}</div>
@@ -641,7 +645,8 @@ export function CampoCosecha() {
           <button>Valorizar cosecha</button></div></form>}
         <Tabla filas={x.cosechas} columnas={[{ campo: 'registro', titulo: 'Cosecha' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'recepcion', titulo: 'Ticket' },
           { campo: 'kilos', titulo: 'Kilos', num: true, ver: (k) => kg(k.kilos) }, { campo: 'valor_kilo', titulo: 'S/ por kg', num: true },
-          { campo: 'valor', titulo: 'Valor', num: true, ver: (k) => soles(k.valor) }]} />
+          { campo: 'valor', titulo: 'Valor', num: true, ver: (k) => soles(k.valor) }, { campo: 'costo', titulo: 'Costo de campaña', num: true, ver: (k) => soles(k.costo) },
+          { campo: 'diferencia', titulo: 'Diferencia (762201)', num: true, ver: (k) => soles(k.diferencia) }]} />
         {x.estado === 'abierta' ? <form className="tarjeta" onSubmit={(e) => { e.preventDefault(); enviar(`/agro/campanas/${id}/cierre`, { fecha: cierre }) }}><div className="fila">
           <label style={{ maxWidth: 200 }}>Cerrar la campaña al<input type="date" required value={cierre} onChange={(e) => setCierre(e.target.value)} /></label>
           <button>Cerrar campaña</button></div></form>

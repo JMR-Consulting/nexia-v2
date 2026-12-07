@@ -12,8 +12,20 @@ def test_agrega_el_lote_de_campo_con_su_cultivo(cliente, url_admin_bd):
     r = cliente.post(f"/api/agro/fundos/{f['id']}/lotes", json={'codigo': 'l-01', 'item_id': m['ajo'], 'variedad': 'Napuri', 'hectareas': '4.50'}, headers=cabecera(t))
     x = r.json()
     assert (r.status_code, x) == (201, {**f, 'lotes': [{'id': x['lotes'][0]['id'], 'codigo': 'L-01', 'item_id': m['ajo'], 'producto': 'AJO-NAP', 'variedad': 'Napuri',
-                                                        'hectareas': '4.50', 'campanas': []}]})
+                                                        'hectareas': '4.50', 'cultivo': 'anual', 'campanas': []}]})
     assert ejecutar(url_admin_bd, 'SELECT fundo_id::text, item_id::text FROM agr_lote_campo WHERE id = %s', (x['lotes'][0]['id'],)) == [(f['id'], m['ajo'])]
+
+
+def test_plantacion_permanente_y_cultivo_invalido(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = agro.preparar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    f = agro.fundo(cliente, t)
+    r = cliente.post(f"/api/agro/fundos/{f['id']}/lotes", json={'codigo': 'L-02', 'item_id': m['paprika'], 'hectareas': '8', 'cultivo': 'permanente'}, headers=cabecera(t))
+    assert (r.status_code, r.json()['lotes'][0]['cultivo']) == (201, 'permanente')
+    r = cliente.post(f"/api/agro/fundos/{f['id']}/lotes", json={'codigo': 'L-03', 'item_id': m['paprika'], 'hectareas': '8', 'cultivo': 'perenne'}, headers=cabecera(t))
+    assert [x['campo'] for x in r.json()['detalle']] == ['cultivo']
+    assert ejecutar(url_admin_bd, 'SELECT codigo, cultivo FROM agr_lote_campo WHERE fundo_id = %s', (f['id'],)) == [('L-02', 'permanente')]
 
 
 def test_lote_repetido_409_producto_no_agricola_422_fundo_inexistente_404(cliente, url_admin_bd):

@@ -15,7 +15,7 @@ def test_lista_los_fundos_de_la_empresa_con_lotes_y_campanas(cliente, url_admin_
     assert (r.status_code, r.json()) == (200, [{'id': ids['fundo'], 'codigo': 'F-01', 'nombre': 'Fundo F-01', 'tenencia': 'alquilado', 'tercero_documento': '20512345671',
                                                'tercero': 'Agrícola Valle Sur S.A.C.', 'ubicacion': 'Supe, Barranca', 'hectareas': '25.00',
                                                'lotes': [{'id': ids['lote'], 'codigo': 'L-01', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'variedad': 'Papri King',
-                                                          'hectareas': '10.00', 'campanas': [{'id': ids['campana'], 'codigo': '2026', 'siembra': '2026-04-01',
+                                                          'hectareas': '10.00', 'cultivo': 'anual', 'campanas': [{'id': ids['campana'], 'codigo': '2026', 'siembra': '2026-04-01',
                                                                                               'cosecha_desde': None, 'estado': 'abierta'}]}]}])
 
 
