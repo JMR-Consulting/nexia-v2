@@ -20,7 +20,7 @@ def test_confirma_el_borrador_con_numeracion_y_asiento(cliente, url_admin_bd):
     assert r.status_code == 200
     assert v == {**b, 'estado': 'confirmado', 'registro': 'BV-1', 'asiento_id': v['asiento_id']}
     assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '236.00', '0.00', None), ('401111', '0.00', '36.00', None),
-                                                             ('704101', '0.00', '200.00', None)]
+                                                             ('703201', '0.00', '200.00', None)]
 
 
 def test_una_venta_confirmada_no_se_vuelve_a_confirmar(cliente, url_admin_bd):

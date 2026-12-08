@@ -76,6 +76,11 @@ def centro_id(conn: Connection, codigo: str) -> str | None:
     return valor(conn, 'SELECT id::text FROM centro_costo WHERE codigo = :c', c=codigo)
 
 
+def centro_area(conn: Connection, codigo: str) -> str | None:
+    """D-193: área del centro de costo (administracion, ventas, produccion) para la cuenta de la remuneración."""
+    return valor(conn, 'SELECT destino FROM centro_costo WHERE codigo = :c', c=codigo)
+
+
 def centro_destino(conn: Connection, codigo: str) -> str | None:
     return valor(conn, 'SELECT cuenta_destino FROM centro_costo WHERE codigo = :c', c=codigo)
 

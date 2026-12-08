@@ -12,9 +12,9 @@ def test_registra_contabiliza_y_confirma_su_documento(cliente, url_admin_bd):
     assert r.status_code == 201
     assert cuerpo == {'id': cuerpo['id'], 'fecha': '2026-11-10', 'periodo': '2026-11', 'origen': 'manual', 'estado': 'contabilizado', 'glosa': 'Aporte de capital',
                       'serie': 'MAN', 'numero': 1, 'extorna_asiento_id': None, 'total': '5000.00',
-                      'lineas': [{'orden': 1, 'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'cargo': '5000.00', 'abono': '0.00', 'moneda': 'PEN',
+                      'lineas': [{'orden': 1, 'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'cargo': '5000.00', 'abono': '0.00', 'moneda': 'PEN',
                                   'importe_me': None, 'tipo_cambio': None, 'anexo_tipo': None, 'anexo_id': None, 'anexo': None, 'centro_costo': None},
-                                 {'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social - acciones', 'cargo': '0.00', 'abono': '5000.00', 'moneda': 'PEN',
+                                 {'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social', 'cargo': '0.00', 'abono': '5000.00', 'moneda': 'PEN',
                                   'importe_me': None, 'tipo_cambio': None, 'anexo_tipo': None, 'anexo_id': None, 'anexo': None, 'centro_costo': None}]}
     assert ejecutar(url_admin_bd, """SELECT d.estado, d.serie, d.numero FROM asiento a JOIN documento d ON d.id = a.documento_id WHERE a.id = %s""", (cuerpo['id'],)) == [('confirmado', 'MAN', 1)]
 

@@ -21,17 +21,17 @@ def test_al_cierre_del_mes_el_costo_de_la_campana_pasa_a_la_23_o_la_35(cliente, 
     assert ejecutar(url_admin_bd, 'SELECT count(*), sum(importe)::text FROM agr_campana_proceso WHERE empresa_id = %s', (e['id'],)) == [(1, '1110.00')]
 
 
-def test_la_plantacion_permanente_va_a_la_352101(cliente, url_admin_bd):
+def test_la_plantacion_permanente_va_a_la_352201(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     m = agro.campo(url_admin_bd, cliente, e, t)
     ejecutar(url_admin_bd, "UPDATE agr_lote_campo SET cultivo = 'permanente' WHERE id = %s RETURNING id", (m['lote'],))
     agro.vale_campana(cliente, t, m)
     r = cliente.post('/api/agro/campanas/proceso', json={'fecha': '2026-12-31'}, headers=cabecera(t))
-    assert (r.status_code, r.json()['campanas'][0]['cuenta']) == (201, '352101')
+    assert (r.status_code, r.json()['campanas'][0]['cuenta']) == (201, '352201')
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                                      JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
-                                     WHERE v.tipo = 'agro.campana_proceso' AND a.empresa_id = %s AND l.cargo > 0""", (e['id'],)) == [('352101', '1110.00')]
+                                     WHERE v.tipo = 'agro.campana_proceso' AND a.empresa_id = %s AND l.cargo > 0""", (e['id'],)) == [('352201', '1110.00')]
 
 
 def test_sin_permiso_403_sin_modulo_403(cliente, url_admin_bd):

@@ -48,7 +48,7 @@ export function Fundos() {
             {agricolas(items).map((p) => <option key={p.id} value={p.id}>{p.codigo} · {p.descripcion}</option>)}</select></label>
           <label>Variedad<input maxLength="40" value={lote.variedad} onChange={(e) => setLote({ ...lote, variedad: e.target.value })} /></label>
           <label style={{ maxWidth: 120 }}>Hectáreas<input type="number" step="0.01" value={lote.hectareas} onChange={(e) => setLote({ ...lote, hectareas: e.target.value })} /></label>
-          <label style={{ maxWidth: 200 }}>Cultivo<select value={lote.cultivo || 'anual'} onChange={(e) => setLote({ ...lote, cultivo: e.target.value })}><option value="anual">Anual o estacional (231101)</option><option value="permanente">Plantación permanente (352101)</option></select></label>
+          <label style={{ maxWidth: 200 }}>Cultivo<select value={lote.cultivo || 'anual'} onChange={(e) => setLote({ ...lote, cultivo: e.target.value })}><option value="anual">Anual o estacional (231101)</option><option value="permanente">Plantación permanente (352201)</option></select></label>
           <button disabled={!lote.codigo || !lote.item_id || !lote.hectareas} onClick={() => enviar(`/agro/fundos/${lote.fundo.id}/lotes`,
             { codigo: lote.codigo, item_id: lote.item_id, variedad: nulo(lote.variedad), hectareas: lote.hectareas, cultivo: lote.cultivo || 'anual' }, () => setLote(null))}>Guardar lote</button>
           <button className="secundario" onClick={() => setLote(null)}>Cancelar</button>
@@ -629,7 +629,7 @@ export function CampoCosecha() {
       <Error error={err || fundos.error || c.error} />
       <form className="tarjeta" onSubmit={(e) => { e.preventDefault(); enviar('/agro/campanas/proceso', { fecha: cierre }) }}><div className="fila">
         <label style={{ maxWidth: 200 }}>Cierre del mes al<input type="date" required value={cierre} onChange={(e) => setCierre(e.target.value)} /></label>
-        <button>Llevar el costo de las campañas a la 231101 / 352101</button></div></form>
+        <button>Llevar el costo de las campañas a la 231101 / 352201</button></div></form>
       <div className="tarjeta"><div className="fila"><label>Campaña<select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>
         {campanas.map((k) => <option key={k.id} value={k.id}>{k.rotulo}{k.estado === 'cerrada' ? ' (cerrada)' : ''}</option>)}</select></label>
         {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto} · cuenta {x.cuenta}</span>}</div></div>

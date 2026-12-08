@@ -86,11 +86,11 @@ def producto_almacen(url: str, e: dict) -> str:
 
 
 def segundas_almacen(url: str, e: dict) -> str:
-    """Rubro PSEG almacenable a promedio (existencia 211103, productos terminados de segunda) con la prenda POLO-SEG (D-172)."""
+    """Rubro PSEG almacenable a promedio (existencia 211102, productos terminados de segunda) con la prenda POLO-SEG (D-172)."""
     rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'PSEG','Productos de segunda',true,'promedio')
                                        RETURNING id)
                              INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_venta, cuenta_costo_venta)
-                             SELECT %s, id, '601111', '211103', '711101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+                             SELECT %s, id, '601111', '211102', '711101', '702111', '692111' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
     return ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'POLO-SEG','Polo pima navy de segunda','prenda','NIU',%s)
                             RETURNING id::text""", (e['id'], rubro))[0][0]
 

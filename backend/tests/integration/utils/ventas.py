@@ -7,7 +7,7 @@ def maestros(url: str, e: dict, ruc: str = '20131312955') -> dict:
                                                                      VALUES (%s,%s,%s,false,'promedio') RETURNING id)
                                                          INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_venta) SELECT %s, id, %s FROM r
                                                          RETURNING rubro_id::text""", (e['id'], codigo, nombre, e['id'], cuenta))[0][0]
-    pt, srv = rubro('PT', 'Prendas', '702111'), rubro('SRV', 'Servicios', '704101')
+    pt, srv = rubro('PT', 'Prendas', '702111'), rubro('SRV', 'Servicios', '703201')
     sin = ejecutar(url, "INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'OTR','Otros',false,'promedio') RETURNING id::text",
                    (e['id'],))[0][0]
     item = lambda codigo, desc, tipo, unidad, r: ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id)

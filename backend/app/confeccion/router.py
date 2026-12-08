@@ -910,7 +910,7 @@ def _centro(conn, fecha: str) -> str | None:
 
 def _publicar_destajo(conn, doc: str, registro: str, hasta: str, lineas: list[dict]) -> None:
     """Planillas recibe el destajo de los operarios de planilla y a domicilio; Tesorería, lo que hay que pagarles; Contabilidad, el
-    asiento del recibo simple (639101 contra 141201 y 469901). El recibo por honorarios se registra aparte, cuando el operario lo emite."""
+    asiento del recibo simple (639101 contra 141201 y 469905). El recibo por honorarios se registra aparte, cuando el operario lo emite."""
     usa = [m for m in ('planillas', 'tesoreria', 'contabilidad') if eventos.habilitado(conn, m, hasta)]
     if not usa:
         return

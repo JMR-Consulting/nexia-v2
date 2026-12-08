@@ -1,4 +1,5 @@
-"""Plan de cuentas de referencia PCGE 2019 a 6 dígitos (propuesta; lo valida Pablo antes de publicar plantillas, P-23).
+"""Plan de cuentas de referencia a 6 dígitos sobre el árbol del PCGE 2026 del plan de demostración de Pablo (D-193, 08/12/2026).
+Las cuentas que el sistema usa van aquí; las demás hojas del archivo de Pablo y su árbol de agrupadores están en plan_pcge_2026.
 
 (código, nombre, naturaleza, pide_anexo, pide_centro_costo). Los niveles 2 y 3 se crean automáticamente como agrupadores.
 """
@@ -10,8 +11,9 @@ CUENTAS = [
     ('122101', 'Anticipos de clientes', 'acreedora', 'tercero', False),
     ('201101', 'Mercaderías manufacturadas', 'deudora', None, False),
     ('211101', 'Productos terminados - primeras', 'deudora', 'objeto_costo', False),
-    ('211102', 'Productos terminados - saldos de producción', 'deudora', 'objeto_costo', False),
-    ('211103', 'Productos terminados - segundas', 'deudora', 'objeto_costo', False),
+    ('211102', 'Producto terminado segunda calidad', 'deudora', 'objeto_costo', False),            # D-193: las segundas (antes 211103)
+    ('211103', 'Subproductos', 'deudora', 'objeto_costo', False),
+    ('211104', 'Productos terminados - saldos de producción', 'deudora', 'objeto_costo', False),   # D-193: antes 211102
     ('222101', 'Desechos y desperdicios', 'deudora', 'objeto_costo', False),
     ('231101', 'Productos en proceso - partida en tejido', 'deudora', 'objeto_costo', False),
     ('231102', 'Productos en proceso - partida en teñido', 'deudora', 'objeto_costo', False),
@@ -113,9 +115,9 @@ CUENTAS_FASE3 = [
     ('632101', 'Asesoría y consultoría', 'deudora', None, True),
     ('673101', 'Intereses por obligaciones comerciales', 'deudora', None, False),
     ('701111', 'Mercaderías - terceros', 'acreedora', 'tercero', False),
-    ('704101', 'Prestación de servicios - terceros', 'acreedora', 'tercero', False),
+    ('703201', 'Servicios prestados - local', 'acreedora', 'tercero', False),            # D-193: antes 704101 (PCGE 2026: 703 servicios)
     ('709101', 'Devoluciones sobre ventas - terceros', 'deudora', 'tercero', False),
-    ('741101', 'Descuentos, rebajas y bonificaciones concedidos', 'deudora', None, False),
+    ('706101', 'Descuentos concedidos', 'deudora', None, False),                           # D-193: antes 741101
     ('772101', 'Rendimientos ganados - cuentas por cobrar comerciales', 'acreedora', None, False),
     ('691111', 'Costo de ventas - mercaderías - terceros', 'deudora', None, False),
     ('201111', 'Mercaderías - costo', 'deudora', None, False),
@@ -128,19 +130,20 @@ CUENTAS_COSTEO = [
     # D-189: cosecha propia a valor razonable menos costos de venta (NIC 41; cuenta de referencia, por confirmar en P-94)
     ('762201', 'Ganancia por medición de activos biológicos - cosecha propia', 'acreedora', None, False),
     # D-190 (Pablo, 07/12): cuentas del sector agroexportador
-    ('352101', 'Activos biológicos en desarrollo - plantación permanente', 'deudora', 'objeto_costo', False),
+    ('352201', 'Activos biológicos en desarrollo - de origen vegetal (plantación permanente)', 'deudora', 'objeto_costo', False),   # D-193: antes 352101 (3521 es de origen animal)
     ('241102', 'Materias primas - productos agropecuarios de terceros (acopio)', 'deudora', None, False),
     ('602102', 'Compras de materias primas - productos agropecuarios de terceros', 'deudora', None, False),
     ('612102', 'Variación de materias primas - productos agropecuarios de terceros', 'acreedora', None, False),
     ('261101', 'Envases', 'deudora', None, False),
     ('262101', 'Embalajes', 'deudora', None, False),
     # D-191 (Pablo, 07/12): maquila (P-43) y corrección de errores de ejercicios anteriores (P-46, NIC 8)
-    ('694101', 'Costo de ventas - servicios (maquila)', 'deudora', None, False),
+    ('693201', 'Costo de ventas - servicios prestados (maquila, local)', 'deudora', None, False),   # D-193: antes 694101 (PCGE 2026: 693 servicios)
+    ('703202', 'Servicios de maquila - local', 'acreedora', 'tercero', False),
     ('235101', 'Existencias de servicios en proceso (maquila)', 'deudora', 'objeto_costo', False),
     ('215101', 'Existencias de servicios terminados (maquila)', 'deudora', None, False),
     ('591201', 'Utilidades no distribuidas - ingresos de años anteriores', 'acreedora', None, False),
     ('592201', 'Pérdidas acumuladas - gastos de años anteriores', 'deudora', None, False),
-    ('759201', 'Otros ingresos de gestión - recupero de desvalorización de existencias', 'acreedora', None, False),
+    ('755201', 'Recuperación de deterioro de inventarios', 'acreedora', None, False),   # D-193: antes 759201 (PCGE 2026: 7552)
 ]
 ANEXO_ORDEN = ('923101', '924101')
 
@@ -151,7 +154,7 @@ CUENTAS_PLANILLA = [
     ('403901', 'Otras instituciones - SIS semicontributivo', 'acreedora', None, False),
     ('417101', 'Administradoras de fondos de pensiones', 'acreedora', None, False),
     # D-130: destajo con recibo simple y descuentos al personal (defectos) en la planilla mensual
-    ('469901', 'Otras cuentas por pagar diversas - destajo con recibo simple', 'acreedora', 'tercero', False),
+    ('469905', 'Otras cuentas por pagar diversas - destajo con recibo simple', 'acreedora', 'tercero', False),   # D-193: antes 469901 (469901 son tributos en el plan de Pablo)
     ('759901', 'Otros ingresos de gestión - descuentos al personal', 'acreedora', None, False),
     # D-133: construcción civil (por validar, P-75)
     ('621901', 'Otras remuneraciones - movilidad de construcción civil', 'deudora', None, True),
@@ -165,7 +168,12 @@ CUENTAS_PLANILLA = [
     # D-142: crédito EPS por pagar a la entidad prestadora de salud
     ('469904', 'Otras cuentas por pagar diversas - entidades prestadoras de salud (EPS)', 'acreedora', None, False),
     # D-188: subsidios de EsSalud pagados en la planilla, por cobrar (cuenta de referencia, por confirmar en P-95)
-    ('168901', 'Otras cuentas por cobrar diversas - subsidios de EsSalud', 'deudora', None, False),
+    ('169901', 'Otras cuentas por cobrar diversas - subsidios de EsSalud', 'deudora', None, False),   # D-193: antes 168901 (PCGE 2026: 169)
+    # D-193: salarios de planta bajo la 6211 (en el plan de Pablo la 6212 es comisiones); EsSalud y CTS por área
+    ('621102', 'Sueldos · Ventas', 'deudora', None, True),
+    ('621103', 'Salarios · Planta', 'deudora', None, True),
+    ('627102', 'EsSalud · Planta', 'deudora', None, True),
+    ('629102', 'CTS · Planta', 'deudora', None, True),
 ]   # piden la orden: su destino lo dan la imputación de MOD y la distribución del CIF
 
 AGRUPADORES_FASE3 = {
@@ -177,5 +185,19 @@ AGRUPADORES_FASE3 = {
 }
 
 # Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
-MONETARIAS = ('168901', '469901', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
+MONETARIAS = ('169901', '469901', '469905', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
               '421201', '424101')
+
+
+# ---- D-193: nombres y hojas del plan de Pablo ----
+import plan_pcge_2026 as _p26                                                   # noqa: E402
+
+_NOMBRES = {c: n for c, n, _ in _p26.HOJAS}
+_QUITAR = {'621201'}            # «Salarios · Planta» colgaba de la 6212 (comisiones): pasa a 621103
+for _lista in (CUENTAS, CUENTAS_FASE3, CUENTAS_COSTEO, CUENTAS_PLANILLA):
+    _lista[:] = [(c, _NOMBRES.get(c, n), nat, anexo, cc) for c, n, nat, anexo, cc in _lista]
+_USADAS = {c for _l in (CUENTAS, CUENTAS_FASE3, CUENTAS_COSTEO, CUENTAS_PLANILLA) for c, *_ in _l}
+_ANEXO = {'12': 'tercero', '13': 'tercero', '16': 'tercero', '42': 'tercero', '43': 'tercero', '46': 'tercero', '41': 'trabajador', '14': 'trabajador'}
+# las demás hojas del archivo de Pablo: las reciben todas las empresas (configurar y completar)
+CUENTAS_PCGE = [(c, n, nat, _ANEXO.get(c[:2]), False) for c, n, nat in _p26.HOJAS if c not in _USADAS and c not in _QUITAR]
+ARBOL = _p26.ARBOL

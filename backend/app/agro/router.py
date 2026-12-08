@@ -52,7 +52,7 @@ class LoteCampo(Estricto):
     item_id: str = Field(pattern=UUID_RE)
     variedad: str | None = Field(default=None, min_length=1, max_length=40)
     hectareas: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    cultivo: Literal['anual', 'permanente'] = 'anual'                     # D-190: la campaña acumula en la 231101 o en la 352101
+    cultivo: Literal['anual', 'permanente'] = 'anual'                     # D-190: la campaña acumula en la 231101 o en la 352201
 
     @model_validator(mode='after')
     def mayusculas(self):

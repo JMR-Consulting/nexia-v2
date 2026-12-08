@@ -12,10 +12,10 @@ def test_diario_del_periodo_en_orden_de_fecha_y_linea(cliente, url_admin_bd):
     r = cliente.get('/api/contabilidad/diario', params={'periodo': '2026-11'}, headers=cabecera(t))
     assert r.status_code == 200
     assert r.json() == [
-        {'fecha': '2026-11-03', 'asiento_id': a1['id'], 'comprobante': f"{a1['serie']}-{a1['numero']}", 'glosa': 'Aporte de capital', 'estado': 'contabilizado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'cargo': '1000.00', 'abono': '0.00'},
-        {'fecha': '2026-11-03', 'asiento_id': a1['id'], 'comprobante': f"{a1['serie']}-{a1['numero']}", 'glosa': 'Aporte de capital', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social - acciones', 'cargo': '0.00', 'abono': '1000.00'},
+        {'fecha': '2026-11-03', 'asiento_id': a1['id'], 'comprobante': f"{a1['serie']}-{a1['numero']}", 'glosa': 'Aporte de capital', 'estado': 'contabilizado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'cargo': '1000.00', 'abono': '0.00'},
+        {'fecha': '2026-11-03', 'asiento_id': a1['id'], 'comprobante': f"{a1['serie']}-{a1['numero']}", 'glosa': 'Aporte de capital', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social', 'cargo': '0.00', 'abono': '1000.00'},
         {'fecha': '2026-11-20', 'asiento_id': a2['id'], 'comprobante': f"{a2['serie']}-{a2['numero']}", 'glosa': 'Servicio de tejido', 'estado': 'contabilizado', 'orden': 1, 'cuenta': '633101', 'nombre': 'Producción encargada a terceros', 'cargo': '300.00', 'abono': '0.00'},
-        {'fecha': '2026-11-20', 'asiento_id': a2['id'], 'comprobante': f"{a2['serie']}-{a2['numero']}", 'glosa': 'Servicio de tejido', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'cargo': '0.00', 'abono': '300.00'}]
+        {'fecha': '2026-11-20', 'asiento_id': a2['id'], 'comprobante': f"{a2['serie']}-{a2['numero']}", 'glosa': 'Servicio de tejido', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'cargo': '0.00', 'abono': '300.00'}]
 
 
 def test_el_asiento_extornado_y_su_extorno_aparecen(cliente, url_admin_bd):
@@ -26,10 +26,10 @@ def test_el_asiento_extornado_y_su_extorno_aparecen(cliente, url_admin_bd):
     r = cliente.get('/api/contabilidad/diario', params={'periodo': '2026-11'}, headers=cabecera(t))
     assert r.status_code == 200
     assert r.json() == [
-        {'fecha': '2026-11-03', 'asiento_id': a['id'], 'comprobante': f"{a['serie']}-{a['numero']}", 'glosa': 'Registro errado', 'estado': 'extornado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'cargo': '80.00', 'abono': '0.00'},
-        {'fecha': '2026-11-03', 'asiento_id': a['id'], 'comprobante': f"{a['serie']}-{a['numero']}", 'glosa': 'Registro errado', 'estado': 'extornado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social - acciones', 'cargo': '0.00', 'abono': '80.00'},
-        {'fecha': '2026-11-04', 'asiento_id': x['id'], 'comprobante': f"{x['serie']}-{x['numero']}", 'glosa': 'Extorno del registro errado', 'estado': 'contabilizado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'cargo': '0.00', 'abono': '80.00'},
-        {'fecha': '2026-11-04', 'asiento_id': x['id'], 'comprobante': f"{x['serie']}-{x['numero']}", 'glosa': 'Extorno del registro errado', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social - acciones', 'cargo': '80.00', 'abono': '0.00'}]
+        {'fecha': '2026-11-03', 'asiento_id': a['id'], 'comprobante': f"{a['serie']}-{a['numero']}", 'glosa': 'Registro errado', 'estado': 'extornado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'cargo': '80.00', 'abono': '0.00'},
+        {'fecha': '2026-11-03', 'asiento_id': a['id'], 'comprobante': f"{a['serie']}-{a['numero']}", 'glosa': 'Registro errado', 'estado': 'extornado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social', 'cargo': '0.00', 'abono': '80.00'},
+        {'fecha': '2026-11-04', 'asiento_id': x['id'], 'comprobante': f"{x['serie']}-{x['numero']}", 'glosa': 'Extorno del registro errado', 'estado': 'contabilizado', 'orden': 1, 'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'cargo': '0.00', 'abono': '80.00'},
+        {'fecha': '2026-11-04', 'asiento_id': x['id'], 'comprobante': f"{x['serie']}-{x['numero']}", 'glosa': 'Extorno del registro errado', 'estado': 'contabilizado', 'orden': 2, 'cuenta': '501101', 'nombre': 'Capital social', 'cargo': '80.00', 'abono': '0.00'}]
 
 
 def test_no_muestra_asientos_de_otra_empresa(cliente, url_admin_bd):
@@ -69,8 +69,8 @@ def test_exporta_el_diario_a_excel_con_totales(cliente, url_admin_bd):
         ['Periodo 2026-11 · importes en soles', None, None, None, None, None, None],
         [None, None, None, None, None, None, None],
         ['Fecha', 'Comprobante', 'Glosa', 'Cuenta', 'Denominación', 'Cargo', 'Abono'],
-        ['2026-11-03', c, 'Aporte de capital', '104101', 'Cuentas corrientes operativas - MN', 1000, 0],
-        ['2026-11-03', c, 'Aporte de capital', '501101', 'Capital social - acciones', 0, 1000],
+        ['2026-11-03', c, 'Aporte de capital', '104101', 'Banco moneda nacional', 1000, 0],
+        ['2026-11-03', c, 'Aporte de capital', '501101', 'Capital social', 0, 1000],
         ['Totales', None, None, None, None, 1000, 1000]]
 
 

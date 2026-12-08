@@ -6,9 +6,9 @@ def test_crear_cuenta_con_padre_registrado(cliente, url_admin_bd):
     r = cliente.post('/api/contabilidad/cuentas', headers=cabecera(token(cliente, e['admin'])),
                      json={'codigo': '104103', 'nombre': 'Cuenta corriente Banco de la Nación', 'naturaleza': 'deudora'})
     assert r.status_code == 201
-    assert r.json() == {'codigo': '104103', 'nombre': 'Cuenta corriente Banco de la Nación', 'naturaleza': 'deudora', 'nivel': 6, 'padre_codigo': '104',
+    assert r.json() == {'codigo': '104103', 'nombre': 'Cuenta corriente Banco de la Nación', 'naturaleza': 'deudora', 'nivel': 6, 'padre_codigo': '1041',
                         'imputable': True, 'activa': True, 'pide_anexo': None, 'pide_centro_costo': False, 'cif_fijo': False}
-    assert ejecutar(url_admin_bd, "SELECT padre_codigo, imputable FROM cuenta WHERE empresa_id = %s AND codigo = '104103'", (e['id'],)) == [('104', True)]
+    assert ejecutar(url_admin_bd, "SELECT padre_codigo, imputable FROM cuenta WHERE empresa_id = %s AND codigo = '104103'", (e['id'],)) == [('1041', True)]
 
 
 def test_cuenta_que_pide_anexo_y_centro_de_costo(cliente, url_admin_bd):
@@ -26,7 +26,7 @@ def test_cuenta_duplicada_responde_409(cliente, url_admin_bd):
                      json={'codigo': '104101', 'nombre': 'Repetida', 'naturaleza': 'deudora'})
     assert r.status_code == 409
     assert r.json() == {'codigo': 'DUPLICADO', 'mensaje': 'ya existe un registro con esos datos'}
-    assert ejecutar(url_admin_bd, "SELECT nombre FROM cuenta WHERE empresa_id = %s AND codigo = '104101'", (e['id'],)) == [('Cuentas corrientes operativas - MN',)]
+    assert ejecutar(url_admin_bd, "SELECT nombre FROM cuenta WHERE empresa_id = %s AND codigo = '104101'", (e['id'],)) == [('Banco moneda nacional',)]
 
 
 def test_cuenta_sin_padre_registrado_responde_422(cliente, url_admin_bd):

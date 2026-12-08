@@ -25,7 +25,7 @@ def crear_objeto(conn: Connection, campana_id: str) -> str:
 
 def campana(conn: Connection, i: str) -> dict | None:
     return fila(conn, """SELECT c.id::text AS id, c.codigo, c.estado, c.siembra::text AS siembra, f.codigo AS fundo, f.tenencia, l.codigo AS lote_campo,
-                                l.hectareas, l.cultivo, CASE WHEN l.cultivo = 'permanente' THEN '352101' ELSE '231101' END AS cuenta, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
+                                l.hectareas, l.cultivo, CASE WHEN l.cultivo = 'permanente' THEN '352201' ELSE '231101' END AS cuenta, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
                          FROM agr_campana c JOIN agr_lote_campo l ON l.empresa_id = c.empresa_id AND l.id = c.lote_id
                          JOIN agr_fundo f ON f.empresa_id = l.empresa_id AND f.id = l.fundo_id
                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
@@ -56,7 +56,7 @@ def registrar_cosecha(conn: Connection, doc: str, d: dict) -> None:
                            :kilos, :valor_kilo, :valor, :costo) RETURNING documento_id""", doc=doc, **d)
 
 
-# ---- D-190: la campaña en la 231101 o la 352101 ----
+# ---- D-190: la campaña en la 231101 o la 352201 ----
 def costo_acumulado(conn: Connection, objeto: str, periodo: str):
     """Costo de la campaña en el libro de costos hasta el periodo (como el de las OP, D-171)."""
     return valor(conn, """SELECT CAST(coalesce(sum(m.importe), 0) AS numeric(14,2)) FROM movimiento_costo m

@@ -42,7 +42,7 @@ def test_exportacion_de_bienes_y_servicio_gravado_en_dolares(cliente, url_admin_
     assert r.status_code == 201
     assert (v['base_exportacion'], v['base_gravada'], v['igv'], v['total'], v['tipo_cambio']) == ('2000.00', '100.00', '18.00', '2118.00', '3.750000')
     assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '7942.50', '0.00', None), ('401111', '0.00', '67.50', None),
-                                                             ('702111', '0.00', '7500.00', None), ('704101', '0.00', '375.00', None)]
+                                                             ('702111', '0.00', '7500.00', None), ('703201', '0.00', '375.00', None)]
 
 
 def test_detraccion_informativa_sobre_el_minimo(cliente, url_admin_bd):
@@ -69,7 +69,7 @@ def test_notas_de_credito_por_devolucion_y_por_descuento(cliente, url_admin_bd):
     assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('709101', '100.00', '0.00', None), ('401111', '18.00', '0.00', None),
                                                                     ('121201', '0.00', '118.00', None)]
     r = nc('2', '04', '50.00')
-    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('741101', '50.00', '0.00', None), ('401111', '9.00', '0.00', None),
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('706101', '50.00', '0.00', None), ('401111', '9.00', '0.00', None),
                                                                     ('121201', '0.00', '59.00', None)]
     r = nc('3', '06', '2000.00')
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la nota de crédito no puede superar el total del comprobante que modifica'})

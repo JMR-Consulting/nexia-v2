@@ -97,7 +97,7 @@ def test_recibo_simple_va_al_costo_con_su_por_pagar_y_tesoreria_lo_paga(cliente,
     a = ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text, cc.codigo, t.numero_documento FROM asiento s JOIN evento v ON v.id = s.evento_id
                                   JOIN asiento_linea l ON l.asiento_id = s.id JOIN cuenta c ON c.id = l.cuenta_id LEFT JOIN centro_costo cc ON cc.id = l.centro_costo_id
                                   LEFT JOIN tercero t ON t.id = l.anexo_id WHERE s.empresa_id = %s AND v.tipo = 'confeccion.destajo' ORDER BY l.orden""", (e['id'],))
-    assert a == [('639101', '14.70', '0.00', 'ADM', None), ('141201', '0.00', '4.70', None, '40000001'), ('469901', '0.00', '10.00', None, '40000001')]
+    assert a == [('639101', '14.70', '0.00', 'ADM', None), ('141201', '0.00', '4.70', None, '40000001'), ('469905', '0.00', '10.00', None, '40000001')]
     assert ejecutar(url_admin_bd, "SELECT clase, comprobante, total::text FROM tes_documento WHERE empresa_id = %s ORDER BY clase", (e['id'],)) == [
         ('destajo', 'ADC-1', '4.70'), ('recibo_simple', 'PLD-1', '10.00')]
     assert ejecutar(url_admin_bd, "SELECT modalidad, servicio::text, recuperos::text FROM conf_planilla_linea WHERE empresa_id = %s", (e['id'],)) == [

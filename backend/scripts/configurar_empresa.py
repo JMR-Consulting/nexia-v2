@@ -13,9 +13,11 @@ import sys
 from datetime import date
 
 import psycopg2
+from psycopg2.extras import execute_values
 
 sys.path.insert(0, os.path.dirname(__file__))
-from plan_pcge_referencia import ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3, CUENTAS_PLANILLA, MONETARIAS  # noqa: E402
+from plan_pcge_referencia import (ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, ARBOL, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3,  # noqa: E402
+                                  CUENTAS_PCGE, CUENTAS_PLANILLA, MONETARIAS)
 
 ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
@@ -62,14 +64,7 @@ def configurar(conn, ruc, razon, admin, clave_admin, nombre_admin='Administrador
         alcance = 'registro' if (edicion, m) in ALCANCE_REGISTRO else 'completo'
         k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
                      VALUES (%s,%s,%s,'activo',%s,daterange(%s, NULL),%s)""", (e, m, edicion, date(anio, 1, 1), date(anio, 1, 1), alcance))
-    padres = set()
-    for cod, nom, nat, anexo, cc in CUENTAS:
-        for n in (2, 3):
-            if cod[:n] not in padres:
-                k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo) VALUES (%s,%s,%s,%s,%s)",
-                          (e, cod[:n], AGRUPADORES.get(cod[:n], f'Cuenta {cod[:n]}'), nat, None if n == 2 else cod[:2])); padres.add(cod[:n])
-        k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                  (e, cod, nom, nat, cod[:3], anexo, cc))
+    plan_de_cuentas(k, e, CUENTAS)
     for mes in range(1, 13):
         p = f'{anio}-{mes:02d}'
         k.execute("INSERT INTO periodo_contable VALUES (%s,%s,'abierto')", (e, p))
@@ -127,7 +122,7 @@ TIPOS_COMPRA = {'FC': ('01', 'compras.factura'), 'RH': ('02', 'compras.honorario
 PLANTILLAS_VENTAS = {
     'ventas.factura': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea')],
     'ventas.boleta': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea')],
-    'ventas.nota_credito': [_D('cargo', '709101', 'base_devolucion'), _D('cargo', '741101', 'base_descuento'), _D('cargo', '401111', 'igv'),
+    'ventas.nota_credito': [_D('cargo', '709101', 'base_devolucion'), _D('cargo', '706101', 'base_descuento'), _D('cargo', '401111', 'igv'),
                             _D('abono', '121201', 'total')],
     'ventas.nota_debito': [_D('cargo', '121201', 'total'), _D('abono', '401111', 'igv'), _L('abono', 'rubro_venta', 'base', 'linea'),
                            _D('abono', '772101', 'base_interes'), _D('abono', '759101', 'base_otros')],
@@ -218,7 +213,7 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago_destajo': [_T('cargo', 'fija', 'cancelado', '141201'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_gratificacion': [_T('cargo', 'fija', 'cancelado', '411401'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_cts': [_T('cargo', 'fija', 'cancelado', '415101'), _T('abono', 'cuenta_dato', 'banco')],
-    'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469901', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469905', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
 }
 TIPOS_TESORERIA = ('COB', 'PAG')
 
@@ -234,8 +229,10 @@ def _B(lado, cuenta, dato):
 
 
 PLANTILLAS_PLANILLAS = {
-    'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '627101', 'essalud'), _P('cargo', '627101', 'sis'), _P('cargo', '621401', 'gratificacion'),
-                           _P('cargo', '629101', 'cts'), _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
+    # D-193: remuneración, EsSalud y CTS por área del centro de costo (administración, ventas, planta), como el plan de Pablo
+    'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621102', 'remuneracion_ventas'), _P('cargo', '621103', 'remuneracion_planta'),
+                           _P('cargo', '627101', 'essalud_adm'), _P('cargo', '627102', 'essalud_planta'), _P('cargo', '627101', 'sis'), _P('cargo', '621401', 'gratificacion'),
+                           _P('cargo', '629101', 'cts_adm'), _P('cargo', '629102', 'cts_planta'), _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
                            _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'),
                            _P('abono', '141201', 'adelantos'), _P('abono', '403101', 'essalud'), _P('abono', '403901', 'sis'), _P('abono', '411401', 'gratificacion'),
                            _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
@@ -248,10 +245,10 @@ PLANTILLAS_PLANILLAS = {
                            # D-142: crédito EPS, del aporte a EsSalud a la EPS
                            _B('cargo', '403101', 'credito_eps'), _B('abono', '469904', 'credito_eps'),
                            # D-188: subsidio de EsSalud pagado en la planilla, por cobrar a EsSalud (cuenta de referencia, P-95)
-                           _B('cargo', '168901', 'subsidio')],
+                           _B('cargo', '169901', 'subsidio')],
     # D-133: planilla semanal de construcción civil por obra (línea por obrero, con el centro de costo de la obra)
-    'planillas.construccion': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627101', 'essalud'),
-                               _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629101', 'cts'),
+    'planillas.construccion': [_P('cargo', '621103', 'remuneracion'), _P('cargo', '621901', 'movilidad'), _P('cargo', '627102', 'essalud'),
+                               _P('cargo', '627901', 'capacitacion'), _P('cargo', '621401', 'gratificacion'), _P('cargo', '629102', 'cts'),
                                _P('cargo', '621501', 'vacaciones'), _P('cargo', None, 'destino', 'centro_costo_destino'),
                                _P('abono', '411101', 'neto'), _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '469902', 'conafovicer'),
                                _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
@@ -272,7 +269,7 @@ PLANTILLAS_PLANILLAS = {
                               _P('cargo', '622901', 'indemnizaciones'), _P('cargo', '627101', 'essalud'), _P('abono', '403101', 'essalud'),
                               _P('abono', '403201', 'onp'), _P('abono', '417101', 'afp'), _P('abono', '401731', 'quinta'), _P('abono', '411101', 'total')],
     # D-130: destajo con recibo simple al cerrar la planilla de destajo y recibo por honorarios del destajo
-    'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469901', 'por_pagar')],
+    'confeccion.destajo': [_P('cargo', '639101', 'servicio'), _P('abono', '141201', 'aplicado'), _P('abono', '469905', 'por_pagar')],
     'confeccion.honorarios': [_P('cargo', '639101', 'servicio'), _P('abono', '401721', 'retencion'), _P('abono', '141201', 'aplicado'),
                               _P('abono', '424101', 'por_pagar')],
 }
@@ -292,6 +289,26 @@ SUSTENTO_EXIGIDO = (('compra', '01', 'orden_compra'), ('compra', '01', 'guia_rem
 TIPOS_VENTA = {'FV': ('01', 'ventas.factura'), 'BV': ('03', 'ventas.boleta'), 'NCV': ('07', 'ventas.nota_credito'), 'NDV': ('08', 'ventas.nota_debito')}
 
 
+def plan_de_cuentas(k, e, hojas):
+    """D-193: árbol del PCGE 2026 (agrupadores de 2 a 5 dígitos) y las hojas que la empresa aún no tenga, cada una bajo su ancestro más largo."""
+    k.execute("SELECT codigo FROM cuenta WHERE empresa_id = %s", (e,))
+    hay = {c for (c,) in k.fetchall()}
+    nombres = {**AGRUPADORES, **AGRUPADORES_FASE3}
+    grupos = {c: (n, nat) for c, n, nat in ARBOL}
+    for cod, _, nat, _, _ in hojas:
+        for n in (2, 3):
+            grupos.setdefault(cod[:n], (nombres.get(cod[:n], f'Cuenta {cod[:n]}'), nat))
+    filas = []
+    for cod in sorted(grupos, key=lambda c: (len(c), c)):
+        if cod not in hay:
+            padre = next((cod[:n] for n in range(len(cod) - 1, 1, -1) if cod[:n] in grupos), None)
+            filas.append((e, cod, grupos[cod][0][:200], grupos[cod][1], padre, None, False)); hay.add(cod)
+    for cod, nom, nat, anexo, cc in hojas:
+        if cod not in hay:
+            filas.append((e, cod, nom, nat, next(cod[:n] for n in range(5, 1, -1) if cod[:n] in grupos), anexo, cc)); hay.add(cod)
+    execute_values(k, "INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo) VALUES %s", filas, page_size=1000)
+
+
 def completar(conn, e):
     """Configuración de la v0.10 (motor de plantillas), idempotente: también completa empresas creadas antes.
     Tipo DP (documento contable por plantilla, confirmado con el permiso de registrar asientos), cuentas monetarias y
@@ -303,14 +320,7 @@ def completar(conn, e):
         k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
         k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
     # cuentas de Compras y Ventas (fase 3) que la empresa no tenga
-    for cod, nom, nat, anexo, cc in CUENTAS_FASE3 + CUENTAS_COSTEO + CUENTAS_PLANILLA:
-        for n in (2, 3):
-            if not _existe(k, e, cod[:n]):
-                k.execute("INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo) VALUES (%s,%s,%s,%s,%s)",
-                          (e, cod[:n], AGRUPADORES_FASE3.get(cod[:n], AGRUPADORES.get(cod[:n], f'Cuenta {cod[:n]}')), nat, None if n == 2 else cod[:2]))
-        if not _existe(k, e, cod):
-            k.execute("""INSERT INTO cuenta (empresa_id, codigo, nombre, naturaleza, padre_codigo, pide_anexo, pide_centro_costo)
-                         VALUES (%s,%s,%s,%s,%s,%s,%s)""", (e, cod, nom, nat, cod[:3], anexo, cc))
+    plan_de_cuentas(k, e, CUENTAS_FASE3 + CUENTAS_COSTEO + CUENTAS_PLANILLA + CUENTAS_PCGE)
     k.execute("UPDATE cuenta SET monetaria = true WHERE empresa_id = %s AND codigo = ANY(%s) AND NOT monetaria", (e, list(MONETARIAS)))
     # D-124: 923101 y 924101 piden la orden como anexo si aún no tienen movimientos ni son destino de un centro de costo
     k.execute("""UPDATE cuenta c SET pide_anexo = 'objeto_costo' WHERE c.empresa_id = %s AND c.codigo = ANY(%s) AND c.pide_anexo IS NULL

@@ -59,7 +59,7 @@ class ParteMinutos(Estricto):
 
 
 class Segundas(Estricto):
-    item_id: str = Field(pattern=UUID_RE)                                       # el producto de segunda (211103)
+    item_id: str = Field(pattern=UUID_RE)                                       # el producto de segunda (211102)
     almacen: str = Field(pattern=r'^[A-Za-z0-9_-]{1,20}$')
 
 

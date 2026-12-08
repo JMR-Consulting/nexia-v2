@@ -532,17 +532,26 @@ def cerrar_planilla(d: Cierre, token: str = Depends(token_actual)):
             raise ErrorNegocio(409, 'SIN_TRABAJADORES', f'no hay contratos vigentes en {d.periodo}')
         _, hasta = _limites(d.periodo)
         doc = repo.crear_planilla(conn, d.periodo, hasta)
-        publicadas, destinos, retener, carteras = [], {}, [], []
+        publicadas, destinos, areas, retener, carteras = [], {}, {}, [], []
         for x in lineas:
             repo.registrar_linea(conn, doc, x['contrato_id'], x)
             k = repo.contrato(conn, x['contrato_id'])
             if x['centro_costo'] not in destinos:
                 destinos[x['centro_costo']] = repo.centro_destino(conn, x['centro_costo'])
+                areas[x['centro_costo']] = repo.centro_area(conn, x['centro_costo'])
+            # D-193: la remuneración, EsSalud y la CTS van a la cuenta de su área (621101/621102/621103, 627101/627102, 629101/629102)
+            area = areas[x['centro_costo']]
+            rem = x['afecta'] - x['grati_pagada'] - x['vacaciones_gozadas']
+            cero = Decimal('0.00')
             # la remuneración vacacional del mes ya es costo: se reconoció en la provisión de vacaciones de cada mes (D-140)
             costo = (x['afecta'] - x['vacaciones_gozadas'] + x['cts_pagada'] + x['beta'] + x['essalud'] + x['sis'] + x['gratificacion'] + x['bonificacion'] + x['cts']
                      + x['vacaciones'])
             f = lambda v: format(v, 'f')
-            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'], 'remuneracion': f(x['afecta'] - x['grati_pagada'] - x['vacaciones_gozadas']),
+            publicadas.append({'cc': x['centro_costo'], 'anexo': k['trabajador_id'],
+                               'remuneracion': f(rem if area not in ('ventas', 'produccion') else cero), 'remuneracion_ventas': f(rem if area == 'ventas' else cero),
+                               'remuneracion_planta': f(rem if area == 'produccion' else cero),
+                               'essalud_adm': f(x['essalud'] if area != 'produccion' else cero), 'essalud_planta': f(x['essalud'] if area == 'produccion' else cero),
+                               'cts_adm': f(x['cts'] if area != 'produccion' else cero), 'cts_planta': f(x['cts'] if area == 'produccion' else cero),
                                'vacaciones_gozadas': f(x['vacaciones_gozadas']),
                                'grati_pagada': f(x['grati_pagada']), 'cts_pagada': f(x['cts_pagada']), 'beta': f(x['beta']), 'essalud': f(x['essalud']), 'sis': f(x['sis']),
                                'credito_eps': f(x['credito_eps']), 'subsidio': f(x['subsidio']),

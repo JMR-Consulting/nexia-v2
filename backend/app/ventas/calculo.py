@@ -5,7 +5,7 @@ Reglas (contrato v0.2 §3 y §4.2, validadas por Pablo, P-55):
 - Detracción: solo si el total, en soles, supera el monto mínimo del código; importe = total en soles × tasa. Es informativa en la
   venta: el depósito del cliente en la cuenta de detracciones se registra al cobrar (tesorería).
 - Nota de crédito: devolución o anulación (catálogo 09: 01, 02, 06, 07) a 709101; descuento, rebaja o bonificación (04, 05, 08, 09) a
-  741101. Nota de débito (catálogo 10): intereses (01) a 772101; aumento en el valor (02) a la cuenta de venta del rubro de cada
+  706101. Nota de débito (catálogo 10): intereses (01) a 772101; aumento en el valor (02) a la cuenta de venta del rubro de cada
   línea; penalidades u otros conceptos (03) a 759101.
 """
 from decimal import ROUND_HALF_UP, Decimal

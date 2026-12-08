@@ -118,7 +118,7 @@ def test_paga_el_destajo_y_el_recibo_simple_de_la_planilla_de_destajo(cliente, u
     confeccion.destajo_cerrado(cliente, url_admin_bd, e, t, 'recibo_simple')
     fila = cliente.get('/api/tesoreria/cartera', headers=cabecera(t), params={'lado': 'pagar'}).json()[0]
     r = cliente.post('/api/tesoreria/pagos', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': fila['id'], 'fecha': '2026-11-22', 'importe': '14.70'})
-    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('469901', '14.70', '0.00', None), ('104101', '0.00', '14.70', None)]
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('469905', '14.70', '0.00', None), ('104101', '0.00', '14.70', None)]
 
 
 def test_paga_el_recibo_por_honorarios_del_destajo_por_su_neto(cliente, url_admin_bd):

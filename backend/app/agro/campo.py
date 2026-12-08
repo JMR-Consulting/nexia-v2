@@ -2,7 +2,7 @@
 
 Cada campaña es un objeto de costo (campana_agro) al que Almacén, Planillas, Compras y Costos cargan insumos, mano de obra, servicios y CIF.
 Cuentas de Pablo (D-190, 07/12): al cierre de cada mes el costo acumulado de la campaña pasa a la 231101 (cultivo anual o estacional) o a la
-352101 (plantación permanente en desarrollo) contra la 713101. Al cosechar, el ticket de balanza de origen propio entra a la 241101 a su
+352201 (plantación permanente en desarrollo) contra la 713101. Al cosechar, el ticket de balanza de origen propio entra a la 241101 a su
 valor razonable menos costos de venta (NIC 41, párrafos 13 y 28); sale de la 23 o la 35 el costo de la campaña aún no cosechado y la
 diferencia va a la 762201. Así la fruta propia entra al proceso (A.4) como la del acopio. Al cerrar la campaña, Costos devuelve su costo real;
 el costo posterior a la última cosecha sale de la 23 o la 35 contra la 762201 y el resultado es el valor de lo cosechado menos el costo."""
@@ -142,7 +142,7 @@ def cerrar_campana(d: CierreCampana, campana_id: str = Path(pattern=UUID_RE), to
 
 @router.post('/campanas/proceso', status_code=201)
 def cerrar_mes(d: CierreCampana, token: str = Depends(token_actual)):
-    """Cierre del mes de las campañas abiertas (PCA): lleva a la 231101 o la 352101 su costo acumulado aún no cosechado, contra la 713101."""
+    """Cierre del mes de las campañas abiertas (PCA): lleva a la 231101 o la 352201 su costo acumulado aún no cosechado, contra la 713101."""
     with transaccion(token) as conn:
         fecha = d.fecha.isoformat()
         _abrir(conn, fecha, 'agro.maestro.administrar')

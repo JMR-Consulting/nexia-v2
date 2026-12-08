@@ -10,8 +10,8 @@ def test_balance_de_comprobacion_acumula_saldos_por_periodo(cliente, url_admin_b
     asiento(cliente, t, fecha='2026-11-05', cargo='633101', abono='104101', importe='300.00', cc='PRO')
     r = cliente.get('/api/contabilidad/balance', params={'periodo': '2026-11'}, headers=cabecera(t))
     assert r.status_code == 200
-    assert r.json() == [{'cuenta': '104101', 'nombre': 'Cuentas corrientes operativas - MN', 'saldo_inicial': '1000.00', 'cargos': '0.00', 'abonos': '300.00', 'saldo_final': '700.00'},
-                        {'cuenta': '501101', 'nombre': 'Capital social - acciones', 'saldo_inicial': '-1000.00', 'cargos': '0.00', 'abonos': '0.00', 'saldo_final': '-1000.00'},
+    assert r.json() == [{'cuenta': '104101', 'nombre': 'Banco moneda nacional', 'saldo_inicial': '1000.00', 'cargos': '0.00', 'abonos': '300.00', 'saldo_final': '700.00'},
+                        {'cuenta': '501101', 'nombre': 'Capital social', 'saldo_inicial': '-1000.00', 'cargos': '0.00', 'abonos': '0.00', 'saldo_final': '-1000.00'},
                         {'cuenta': '633101', 'nombre': 'Producción encargada a terceros', 'saldo_inicial': '0.00', 'cargos': '300.00', 'abonos': '0.00', 'saldo_final': '300.00'}]
 
 
@@ -21,8 +21,8 @@ def test_balance_por_nivel_dos(cliente, url_admin_bd):
     asiento(cliente, t, fecha='2026-11-05', importe='250.00')
     r = cliente.get('/api/contabilidad/balance', params={'periodo': '2026-11', 'nivel': 2}, headers=cabecera(t))
     assert r.status_code == 200
-    assert r.json() == [{'cuenta': '10', 'nombre': 'Efectivo y equivalentes de efectivo', 'saldo_inicial': '0.00', 'cargos': '250.00', 'abonos': '0.00', 'saldo_final': '250.00'},
-                        {'cuenta': '50', 'nombre': 'Capital', 'saldo_inicial': '0.00', 'cargos': '0.00', 'abonos': '250.00', 'saldo_final': '-250.00'}]
+    assert r.json() == [{'cuenta': '10', 'nombre': 'EFECTIVO Y EQUIVALENTES AL EFECTIVO', 'saldo_inicial': '0.00', 'cargos': '250.00', 'abonos': '0.00', 'saldo_final': '250.00'},
+                        {'cuenta': '50', 'nombre': 'CAPITAL', 'saldo_inicial': '0.00', 'cargos': '0.00', 'abonos': '250.00', 'saldo_final': '-250.00'}]
 
 
 def test_balance_no_incluye_otra_empresa(cliente, url_admin_bd):
@@ -55,8 +55,8 @@ def test_exporta_el_balance_a_excel_con_totales_cuadrados(cliente, url_admin_bd)
         ['Periodo 2026-11 · nivel: Cuenta imputable (6 dígitos) · importes en soles', None, None, None, None, None, None],
         [None, None, None, None, None, None, None],
         ['Cuenta', 'Denominación', 'Saldo inicial', 'Cargos', 'Abonos', 'Saldo deudor', 'Saldo acreedor'],
-        ['104101', 'Cuentas corrientes operativas - MN', 1000, 0, 300, 700, 0],
-        ['501101', 'Capital social - acciones', -1000, 0, 0, 0, 1000],
+        ['104101', 'Banco moneda nacional', 1000, 0, 300, 700, 0],
+        ['501101', 'Capital social', -1000, 0, 0, 0, 1000],
         ['633101', 'Producción encargada a terceros', 0, 300, 0, 300, 0],
         ['Totales', None, 0, 300, 300, 1000, 1000]]
 
@@ -69,4 +69,4 @@ def test_exporta_el_balance_a_pdf(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.headers['content-disposition'] == 'attachment; filename="balance_comprobacion_2026-11.pdf"'
     texto = texto_pdf(r.content)
-    assert [x in texto for x in ('Balance de comprobación', 'nivel: Cuenta', 'Efectivo y equivalentes de efectivo', 'Saldo acreedor', '250.00')] == [True] * 5
+    assert [x in texto for x in ('Balance de comprobación', 'nivel: Cuenta', 'EFECTIVO Y EQUIVALENTES AL EFECTIVO', 'Saldo acreedor', '250.00')] == [True] * 5

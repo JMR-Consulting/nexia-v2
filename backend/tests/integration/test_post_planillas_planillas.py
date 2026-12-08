@@ -17,9 +17,9 @@ def test_cierra_la_planilla_del_mes_con_su_asiento_por_centro_y_trabajador(clien
         'asiento_id': x['asiento_id'], 'totales': {'afecta': '5677.65', 'onp': '390.00', 'afp_aporte': '267.77', 'afp_prima': '36.68', 'afp_comision': '39.36',
         'renta5': '0.00', 'adelantos': '300.00', 'destajo': '0.00', 'defectos': '0.00', 'a_cuenta': '0.00', 'por_retener': '0.00', 'beta': '0.00', 'grati_pagada': '0.00', 'cts_pagada': '0.00', 'neto': '4643.84', 'essalud': '510.99', 'sis': '0.00', 'gratificacion': '937.17', 'bonificacion': '84.35', 'cts': '546.68', 'vacaciones': '468.58', 'vacaciones_gozadas': '0.00', 'credito_eps': '0.00', 'subsidio': '0.00'}})
     assert x['lineas'] == previa['lineas']
-    assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '3000.00', '0.00', 'ADM'), ('621101', '2677.65', '0.00', 'PRO'), ('627101', '270.00', '0.00', 'ADM'),
-        ('627101', '240.99', '0.00', 'PRO'), ('621401', '545.00', '0.00', 'ADM'), ('621401', '476.52', '0.00', 'PRO'), ('629101', '291.67', '0.00', 'ADM'),
-        ('629101', '255.01', '0.00', 'PRO'), ('621501', '250.00', '0.00', 'ADM'), ('621501', '218.58', '0.00', 'PRO'), ('411101', '0.00', '2610.00', None),
+    assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621101', '3000.00', '0.00', 'ADM'), ('621103', '2677.65', '0.00', 'PRO'), ('627101', '270.00', '0.00', 'ADM'),
+        ('627102', '240.99', '0.00', 'PRO'), ('621401', '545.00', '0.00', 'ADM'), ('621401', '476.52', '0.00', 'PRO'), ('629101', '291.67', '0.00', 'ADM'),
+        ('629102', '255.01', '0.00', 'PRO'), ('621501', '250.00', '0.00', 'ADM'), ('621501', '218.58', '0.00', 'PRO'), ('411101', '0.00', '2610.00', None),
         ('411101', '0.00', '2033.84', None), ('403201', '0.00', '390.00', None), ('417101', '0.00', '343.81', None), ('141201', '0.00', '300.00', None),
         ('403101', '0.00', '510.99', None), ('411401', '0.00', '545.00', None), ('411401', '0.00', '476.52', None), ('415101', '0.00', '291.67', None),
         ('415101', '0.00', '255.01', None), ('411501', '0.00', '250.00', None), ('411501', '0.00', '218.58', None)]
@@ -192,7 +192,7 @@ def test_descanso_medico_los_20_primeros_dias_los_paga_el_empleador_y_luego_el_s
     y = x['lineas'][0]
     assert (y['basica'], y['afecta'], y['onp'], y['dias_subsidio'], y['subsidio'], y['neto'], x['totales']['subsidio']) == (
         '2000.00', '2000.00', '260.00', '10.00', '1000.00', '2740.00', '1000.00')
-    assert [z for z in lineas_asiento(url_admin_bd, x['asiento_id']) if z[0] in ('168901', '411101')] == [('411101', '0.00', '2740.00', None), ('168901', '1000.00', '0.00', None)]
+    assert [z for z in lineas_asiento(url_admin_bd, x['asiento_id']) if z[0] in ('169901', '411101')] == [('411101', '0.00', '2740.00', None), ('169901', '1000.00', '0.00', None)]
     assert ejecutar(url_admin_bd, 'SELECT dias_subsidio::text, subsidio::text FROM pla_planilla_linea WHERE empresa_id = %s', (e['id'],)) == [('10.00', '1000.00')]
 
 
@@ -220,4 +220,4 @@ def test_sin_los_aportes_de_la_ley_26790_los_dias_subsidiados_no_tienen_subsidio
     # solo septiembre y octubre de aportes en los 6 meses anteriores: los 10 días desde el 21 no se pagan ni se cobran a EsSalud
     y = x['lineas'][0]
     assert (y['basica'], y['dias_subsidio'], y['subsidio'], y['neto']) == ('2000.00', '10.00', '0.00', '1740.00')
-    assert [z for z in lineas_asiento(url_admin_bd, x['asiento_id']) if z[0] == '168901'] == []
+    assert [z for z in lineas_asiento(url_admin_bd, x['asiento_id']) if z[0] == '169901'] == []
