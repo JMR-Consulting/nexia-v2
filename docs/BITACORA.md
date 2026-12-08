@@ -969,3 +969,4 @@
 - Falló: incluir Contabilidad y Tesorería en NEXIA Confección rompía la edición del taller que opera sola (D-123); se dejó fuera y se anotó en D-191. Suite 1649 de 1649.
 - Sigue: P-54 (libros electrónicos PLE 5.1 y 6.1) como bloque propio, con la estructura oficial de SUNAT.
 - 16:54 Pablo entregó la estructura del PLE (Anexo 2) y los formatos 5.1 y 6.1. Hecho D-192: libros electrónicos 5.1, 5.3 y 6.1 en TXT con su nombre oficial; botones en Contabilidad › Libro diario. P-54 cerrado. Suite 1656 de 1656. Queda validarlos en el programa PLE con datos reales y enlazar el campo 20 con el RCE y el RVIE.
+- 2026-12-08 06:06 Pablo pidió el plan de validación con clientes: entregado JMR-NEX-PV-001 (docs/validacion), 5 pilotos (JMR, Yataco, Gomero, taller del Cono Norte, textil exportadora), fases de 6 a 8 semanas, pruebas por módulo con su control y criterios de aceptación.
