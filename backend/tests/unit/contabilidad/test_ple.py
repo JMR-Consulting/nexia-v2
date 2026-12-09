@@ -21,3 +21,14 @@ def test_plan_nombre_y_contenido():
     assert ple.plan({'codigo': '101101', 'nombre': 'Caja / MN'}, '2026-01') == ['20260100', '101101', 'Caja MN', '01', '', '', '', '1']
     assert ple.nombre('20608231359', '2026-11', '050100', False) == 'LE2060823135920261100050100001011.TXT'
     assert ple.contenido([['a', 'b'], ['c']]) == 'a|b|\r\nc|\r\n'
+
+
+def test_registro_de_un_comprobante_lleva_su_tipo_serie_numero_emision_y_el_dato_estructurado():
+    base = {'asiento_id': 'a9', 'fecha': date(2026, 12, 3), 'origen': 'evento', 'glosa': 'Factura', 'orden': 2, 'primera': 1, 'cuenta': '401111', 'centro_costo': None,
+            'moneda': 'PEN', 'anexo_tipo': None, 'tipo_documento': None, 'numero_documento': None, 'serie': 'FV', 'numero': '7', 'cargo': D('0'), 'abono': D('180'),
+            'comprobante_lado': 'venta', 'comprobante_tipo': '01', 'comprobante': 'F001-123', 'comprobante_fecha': date(2026, 11, 28), 'comprobante_periodo': '2026-12'}
+    assert ple.registro(base, '2026-12') == ['20261200', 'a9', 'M2', '401111', '', '', 'PEN', '', '', '01', 'F001', '123', '03/12/2026', '', '28/11/2026',
+                                             'Factura', '', '0.00', '180.00', '140100&20261200&a9&M1', '1']
+    compra = {**base, 'comprobante_lado': 'compra', 'comprobante_tipo': '07', 'comprobante': 'FC01-9'}
+    assert ple.registro(compra, '2026-12')[9:12] + ple.registro(compra, '2026-12')[19:20] == ['07', 'FC01', '9', '080100&20261200&a9&M1']
+    assert ple.estructurado({**base, 'comprobante_lado': None}) == ''

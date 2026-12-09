@@ -258,9 +258,12 @@ def saldos_por_tercero(conn: Connection, fecha: str) -> list[dict]:
 def lineas_ple(conn: Connection, periodo: str) -> list[dict]:
     """Líneas de los asientos contabilizados del periodo (incluye los extornados y sus extornos), con su documento y el tercero del anexo."""
     return filas(conn, """SELECT a.id::text AS asiento_id, a.fecha, a.origen, a.glosa, l.orden, c.codigo AS cuenta, cc.codigo AS centro_costo, l.moneda,
-                                 l.anexo_tipo, t.tipo_documento, t.numero_documento, d.serie, d.numero::text AS numero, l.cargo, l.abono
+                                 l.anexo_tipo, t.tipo_documento, t.numero_documento, d.serie, d.numero::text AS numero, l.cargo, l.abono,
+                                 k.lado AS comprobante_lado, k.tipo AS comprobante_tipo, k.comprobante, k.fecha AS comprobante_fecha, k.periodo AS comprobante_periodo,
+                                 min(l.orden) OVER (PARTITION BY a.id) AS primera
                           FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                           JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id
+                          LEFT JOIN ctb_comprobante k ON k.empresa_id = a.empresa_id AND k.documento_id = a.documento_id
                           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
                           LEFT JOIN tercero t ON t.empresa_id = l.empresa_id AND t.id = l.anexo_id AND l.anexo_tipo IN ('tercero', 'trabajador')

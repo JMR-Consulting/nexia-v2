@@ -534,6 +534,12 @@ FICHA = ('apellido_paterno', 'apellido_materno', 'nombres', 'nacimiento', 'sexo'
          'situacion_especial', 'tipo_pago', 'sctr_salud', 'sctr_pension', 'eps')
 
 
+def contrato_vigente(conn: Connection, trabajador_id: str) -> dict | None:
+    """D-199: contrato sin cese del trabajador, con lo que pide la remuneración mínima del trabajo nocturno."""
+    return fila(conn, """SELECT regimen, pago, remuneracion, horas_semana FROM pla_contrato
+                         WHERE trabajador_id = CAST(:t AS uuid) AND cese IS NULL""", t=trabajador_id)
+
+
 def trabajador_de_planilla(conn: Connection, i: str) -> dict | None:
     return fila(conn, """SELECT id::text AS id, tipo_documento, numero_documento, nombre FROM tercero WHERE id = CAST(:i AS uuid) AND es_trabajador""", i=i)
 

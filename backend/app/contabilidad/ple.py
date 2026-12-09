@@ -1,8 +1,10 @@
 """Libros electrónicos del PLE (P-54, D-192): 5.1 Libro Diario, 5.3 Detalle del Plan Contable y 6.1 Libro Mayor, según el Anexo 2 de la
 R.S. 286-2009/SUNAT (estructuras entregadas por Pablo el 07/12). Campos separados por «|», cada registro termina en «|».
 Nombre: LE + RUC + AAAA + MM + 00 + libro + 00 + O (1, empresa operativa) + I (1 con información, 0 sin ella) + M (1, soles) + 1 (PLE).
-Sin acceso a los comprobantes de Compras y Ventas (D-013), el documento asociado es el documento interno del asiento (tabla 10: 00, otros) y el
-dato estructurado del campo 20 va vacío. Funciones puras salvo el endpoint."""
+El asiento de un comprobante de compra o de venta toma del índice de comprobantes de Contabilidad (D-146, sin leer las tablas de Compras y
+Ventas, D-013) el tipo, la serie y el número (campos 10 a 12) y la fecha de emisión (campo 15), y lleva en el campo 20 el dato estructurado:
+código del registro (140100 ventas, 080100 compras), periodo, CUO y correlativo, separados por «&» (D-198). Los demás asientos llevan el
+documento interno (tabla 10: 00, otros) y el campo 20 vacío. Funciones puras salvo el endpoint."""
 import re
 from decimal import Decimal
 from typing import Literal
@@ -38,13 +40,29 @@ def fecha(d) -> str:
     return d.strftime('%d/%m/%Y')
 
 
+REGISTRO = {'venta': '140100', 'compra': '080100'}
+
+
+def estructurado(x: dict) -> str:
+    """Campo 20: código del registro, campo 1 (periodo), campo 2 (CUO) y campo 3 (correlativo) del Registro de Ventas o de Compras."""
+    if not x.get('comprobante_lado'):
+        return ''
+    return '&'.join([REGISTRO[x['comprobante_lado']], x['comprobante_periodo'].replace('-', '') + '00', x['asiento_id'],
+                     PREFIJO.get(x['origen'], 'M') + str(x['primera'])])
+
+
 def registro(x: dict, periodo: str) -> list[str]:
     """Una línea de asiento como registro de las estructuras 5.1 y 6.1 (campos 1 a 21)."""
     persona = x['anexo_tipo'] in ('tercero', 'trabajador') and x['tipo_documento']
+    if x.get('comprobante'):
+        serie, _, numero = x['comprobante'].partition('-')
+        tipo, emision = x['comprobante_tipo'], x['comprobante_fecha']
+    else:
+        serie, numero, tipo, emision = x['serie'], x['numero'], '00', x['fecha']
     return [periodo.replace('-', '') + '00', x['asiento_id'], PREFIJO.get(x['origen'], 'M') + str(x['orden']), x['cuenta'], '', alfanumerico(x['centro_costo'], 24),
-            x['moneda'], x['tipo_documento'] if persona else '', alfanumerico(x['numero_documento'], 15) if persona else '', '00',
-            alfanumerico(x['serie']), alfanumerico(x['numero']) or x['asiento_id'][:20], fecha(x['fecha']), '', fecha(x['fecha']), texto(x['glosa']) or 'Asiento',
-            '', importe(x['cargo']), importe(x['abono']), '', '1']
+            x['moneda'], x['tipo_documento'] if persona else '', alfanumerico(x['numero_documento'], 15) if persona else '', tipo,
+            alfanumerico(serie), alfanumerico(numero) or x['asiento_id'][:20], fecha(x['fecha']), '', fecha(emision), texto(x['glosa']) or 'Asiento',
+            '', importe(x['cargo']), importe(x['abono']), estructurado(x), '1']
 
 
 def plan(x: dict, periodo: str) -> list[str]:

@@ -70,3 +70,21 @@ def test_sin_permiso_403_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Planillas'})
     assert cliente.put(f'/api/planillas/trabajadores/{i}/ficha', json=planillas.FICHA).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_ficha WHERE trabajador_id = %s', (i,)) == [(0,)]
+
+
+def test_trabajo_nocturno_exige_la_rmv_mas_35_por_ciento_proporcional_a_la_jornada(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', '1600.00')
+    i = planillas.trabajador_id(url_admin_bd, e, '41234567')
+    r = _ficha(cliente, t, i, nocturno=True)
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el trabajador nocturno no puede ganar menos que la RMV más 35 %: S/ 1,660.50 al mes por su jornada '
+                                                                            '(D. S. 007-2002-TR, art. 8); su contrato tiene S/ 1,600.00'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM pla_ficha WHERE trabajador_id = %s', (i,)) == [(0,)]
+    ejecutar(url_admin_bd, "UPDATE pla_contrato SET horas_semana = 24 WHERE trabajador_id = %s RETURNING id", (i,))
+    r = _ficha(cliente, t, i, nocturno=True)
+    assert (r.status_code, r.json()['nocturno']) == (200, True)
+    planillas.contrato(url_admin_bd, e, '42345678', 'Luis Paz', '0.00', pago='destajo')
+    r = _ficha(cliente, t, planillas.trabajador_id(url_admin_bd, e, '42345678'), nocturno=True)
+    assert r.status_code == 200

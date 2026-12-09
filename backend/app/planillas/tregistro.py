@@ -8,7 +8,7 @@
   régimen pensionario y SCTR salud.
 Los datos que el contrato no tiene se guardan en la ficha del trabajador (pla_ficha)."""
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -149,8 +149,26 @@ def guardar_ficha(d: Ficha, trabajador_id: str = Path(pattern=UUID_RE), token: s
             raise ErrorNegocio(422, 'DATOS', 'con carné de extranjería o pasaporte va la nacionalidad (tabla 4)')
         if t['tipo_documento'] == '7' and d.pais_emisor is None:
             raise ErrorNegocio(422, 'DATOS', 'con pasaporte va el país emisor del documento (tabla 26)')
+        if d.nocturno:
+            _minimo_nocturno(conn, trabajador_id)
         repo.guardar_ficha(conn, trabajador_id, d.model_dump())
         return repo.ficha(conn, trabajador_id)
+
+
+def _minimo_nocturno(conn, trabajador_id: str) -> None:
+    """D-199: quien trabaja de noche (entre las 10 p. m. y las 6 a. m.) no puede percibir menos que la RMV más 35 % (D. S. 007-2002-TR, art. 8;
+    D. S. 008-2002-TR, art. 11), en proporción a su jornada si es parcial. El jornal de construcción civil y el pago a destajo o a domicilio se rigen
+    por su tabla o por lo producido: no se controlan aquí."""
+    k = repo.contrato_vigente(conn, trabajador_id)
+    if k is None or k['pago'] != 'mensual' or k['regimen'] == 'construccion':
+        return
+    par = repo.parametro_vigente(conn, date.today().isoformat())          # la RMV vigente hoy
+    if par is None:
+        return
+    minimo = (par['rmv'] * Decimal('1.35') * min(Decimal('1'), k['horas_semana'] / Decimal('48'))).quantize(Decimal('0.01'), ROUND_HALF_UP)
+    if k['remuneracion'] < minimo:
+        raise ErrorNegocio(422, 'DATOS', f"el trabajador nocturno no puede ganar menos que la RMV más 35 %: S/ {minimo:,.2f} al mes por su jornada "
+                                         f"(D. S. 007-2002-TR, art. 8); su contrato tiene S/ {k['remuneracion']:,.2f}")
 
 
 @router.get('/trabajadores/{trabajador_id}/ficha')

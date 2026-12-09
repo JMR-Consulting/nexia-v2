@@ -2,6 +2,7 @@ import uuid
 
 from tests.integration.utils.contable import asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
+from tests.integration.utils.ventas import maestros
 
 URL = '/api/contabilidad/ple/{}/{}'
 
@@ -26,6 +27,21 @@ def test_libro_diario_5_1_con_el_formato_del_anexo_2(cliente, url_admin_bd):
         f"20261100|{a1['id']}|M2|501101|||PEN|||00|{a1['serie']}|{a1['numero']}|05/11/2026||05/11/2026|Venta al crédito noviembre||0.00|1180.00||1|\r\n"
         f"20261100|{a2['id']}|M1|633101||PRO|PEN|||00|{a2['serie']}|{a2['numero']}|20/11/2026||20/11/2026|Servicio de tejido||300.00|0.00||1|\r\n"
         f"20261100|{a2['id']}|M2|104101|||PEN|||00|{a2['serie']}|{a2['numero']}|20/11/2026||20/11/2026|Servicio de tejido||0.00|300.00||1|\r\n")
+
+
+def test_el_asiento_de_una_factura_lleva_el_comprobante_y_el_dato_estructurado_del_registro_de_ventas(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    v = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '123', 'fecha_emision': '2026-11-28',
+                     'fecha_contable': '2026-12-02', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '1000.00'}]}).json()
+    r = cliente.get(URL.format('2026-12', '050100'), headers=cabecera(t))
+    a = v['asiento_id']
+    assert r.status_code == 200
+    assert r.text == (
+        f"20261200|{a}|M1|121201|||PEN|6|20131312955|01|F001|123|02/12/2026||28/11/2026|Factura F001-123 · Cliente S.A.C.||1180.00|0.00|140100&20261200&{a}&M1|1|\r\n"
+        f"20261200|{a}|M2|401111|||PEN|||01|F001|123|02/12/2026||28/11/2026|Factura F001-123 · Cliente S.A.C.||0.00|180.00|140100&20261200&{a}&M1|1|\r\n"
+        f"20261200|{a}|M3|703201|||PEN|6|20131312955|01|F001|123|02/12/2026||28/11/2026|Factura F001-123 · Cliente S.A.C.||0.00|1000.00|140100&20261200&{a}&M1|1|\r\n")
 
 
 def test_libro_mayor_6_1_ordenado_por_cuenta_y_plan_5_3(cliente, url_admin_bd):
