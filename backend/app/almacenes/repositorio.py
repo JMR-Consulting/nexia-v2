@@ -80,6 +80,12 @@ def objeto(conn: Connection, objeto_id: str) -> dict | None:
                          LEFT JOIN centro_costo cc ON cc.empresa_id = o.empresa_id AND cc.id = o.centro_costo_id WHERE o.id = CAST(:o AS uuid)""", o=objeto_id)
 
 
+def rubros_sin_existencia(conn: Connection, ids: list[str]) -> list[str]:
+    return [r['codigo'] for r in filas(conn, """SELECT DISTINCT r.codigo FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                                                 LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id
+                                                 WHERE i.id = ANY(CAST(:i AS uuid[])) AND c.cuenta_existencia IS NULL ORDER BY 1""", i=ids)]
+
+
 def rubros_sin_cuentas_de_consumo(conn: Connection, ids: list[str]) -> list[str]:
     return [r['codigo'] for r in filas(conn, """SELECT DISTINCT r.codigo FROM item i JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                                                  LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id
@@ -167,3 +173,73 @@ def compensar(conn: Connection, clave: str, movimiento: str, cantidad) -> dict:
 
 def contar_devoluciones(conn: Connection, referencia: str) -> int:
     return valor(conn, "SELECT count(*) FROM movimiento_inventario WHERE clave_idempotente LIKE :k", k=f'devolucion:{referencia}:%')
+
+
+# ---- Toma de inventario físico (D-197) ----
+def saldos_a_fecha(conn: Connection, ubicacion_id: str, fecha: str, item_id: str | None = None) -> list[dict]:
+    """Cantidad y costo de cada ítem en la ubicación según el kárdex al cierre de la fecha."""
+    return filas(conn, """SELECT l.item_id::text AS item_id,
+                                 sum(CASE WHEN m.ubicacion_destino_id = CAST(:u AS uuid) THEN m.cantidad_base ELSE -m.cantidad_base END) AS cantidad,
+                                 sum(CASE WHEN m.ubicacion_destino_id = CAST(:u AS uuid) THEN m.costo_total ELSE -m.costo_total END) AS costo
+                          FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          WHERE m.fecha <= CAST(:f AS date) AND (m.ubicacion_destino_id = CAST(:u AS uuid) OR m.ubicacion_origen_id = CAST(:u AS uuid))
+                            AND (CAST(:i AS uuid) IS NULL OR l.item_id = CAST(:i AS uuid))
+                          GROUP BY l.item_id""", u=ubicacion_id, f=fecha, i=item_id)
+
+
+INVENTARIO = """SELECT v.documento_id::text AS id, d.serie || '-' || d.numero AS registro, a.codigo AS almacen, v.fecha::text AS fecha, v.estado, v.cerrado_en
+                FROM alm_inventario v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id
+                JOIN ubicacion u ON u.empresa_id = v.empresa_id AND u.id = v.ubicacion_id JOIN almacen a ON a.empresa_id = u.empresa_id AND a.id = u.almacen_id"""
+
+
+def inventario(conn: Connection, i: str) -> dict | None:
+    v = fila(conn, INVENTARIO + ' WHERE v.documento_id = CAST(:i AS uuid)', i=i)
+    if v:
+        v['ubicacion_id'] = valor(conn, 'SELECT ubicacion_id::text FROM alm_inventario WHERE documento_id = CAST(:i AS uuid)', i=i)
+        v['lineas'] = filas(conn, """SELECT x.item_id::text AS item_id, i.codigo AS item, i.descripcion, i.unidad_base AS unidad, x.teorico, x.costo_teorico, x.contado,
+                                            x.costo_unitario, r.metodo_valuacion
+                                     FROM alm_inventario_linea x JOIN item i ON i.empresa_id = x.empresa_id AND i.id = x.item_id
+                                     JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                                     WHERE x.inventario_id = CAST(:i AS uuid) ORDER BY i.codigo""", i=i)
+    return v
+
+
+def inventarios(conn: Connection, almacen: str | None) -> list[dict]:
+    return filas(conn, INVENTARIO + ' WHERE (CAST(:a AS text) IS NULL OR a.codigo = :a) ORDER BY v.fecha DESC, d.numero DESC', a=almacen)
+
+
+def conteo_abierto(conn: Connection, ubicacion_id: str) -> str | None:
+    return valor(conn, """SELECT d.serie || '-' || d.numero FROM alm_inventario v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id
+                          WHERE v.ubicacion_id = CAST(:u AS uuid) AND v.estado = 'conteo'""", u=ubicacion_id)
+
+
+def crear_inventario(conn: Connection, documento_id: str, ubicacion_id: str, fecha: str, saldos: list[dict]) -> None:
+    valor(conn, """INSERT INTO alm_inventario (empresa_id, documento_id, ubicacion_id, fecha) VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:u AS uuid), CAST(:f AS date))
+                   RETURNING documento_id""", d=documento_id, u=ubicacion_id, f=fecha)
+    for s in saldos:
+        crear_linea(conn, documento_id, s)
+
+
+def crear_linea(conn: Connection, documento_id: str, s: dict) -> None:
+    valor(conn, """INSERT INTO alm_inventario_linea (empresa_id, inventario_id, item_id, teorico, costo_teorico)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:i AS uuid), :q, :c) RETURNING item_id""", d=documento_id, i=s['item_id'], q=s['cantidad'], c=s['costo'])
+
+
+def contar(conn: Connection, inventario_id: str, item_id: str, contado, costo_unitario) -> None:
+    """Corrige el conteo de una línea existente o agrega el ítem encontrado sin saldo (con su costo unitario)."""
+    hecho = valor(conn, """UPDATE alm_inventario_linea SET contado = :q, costo_unitario = coalesce(:c, costo_unitario)
+                           WHERE inventario_id = CAST(:d AS uuid) AND item_id = CAST(:i AS uuid) RETURNING item_id""", d=inventario_id, i=item_id, q=contado, c=costo_unitario)
+    if hecho is None:
+        valor(conn, """INSERT INTO alm_inventario_linea (empresa_id, inventario_id, item_id, teorico, costo_teorico, contado, costo_unitario)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:i AS uuid), 0, 0, :q, :c) RETURNING item_id""", d=inventario_id, i=item_id, q=contado, c=costo_unitario)
+
+
+def actualizar_teorico(conn: Connection, inventario_id: str, item_id: str, cantidad, costo) -> None:
+    valor(conn, """UPDATE alm_inventario_linea SET teorico = :q, costo_teorico = :c WHERE inventario_id = CAST(:d AS uuid) AND item_id = CAST(:i AS uuid)
+                   RETURNING item_id""", d=inventario_id, i=item_id, q=cantidad, c=costo)
+
+
+def cerrar_inventario(conn: Connection, inventario_id: str) -> None:
+    valor(conn, "UPDATE alm_inventario SET estado = 'cerrado', cerrado_en = clock_timestamp() WHERE documento_id = CAST(:d AS uuid) RETURNING documento_id",
+          d=inventario_id)
+

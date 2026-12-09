@@ -156,6 +156,9 @@ CUENTAS_PLANILLA = [
     # D-130: destajo con recibo simple y descuentos al personal (defectos) en la planilla mensual
     ('469905', 'Otras cuentas por pagar diversas - destajo con recibo simple', 'acreedora', 'tercero', False),   # D-193: antes 469901 (469901 son tributos en el plan de Pablo)
     ('759901', 'Otros ingresos de gestión - descuentos al personal', 'acreedora', None, False),
+    # D-197 (por confirmar, P-97): diferencias de la toma de inventario físico
+    ('659901', 'Otros gastos de gestión - faltantes de inventario', 'deudora', None, False),
+    ('759902', 'Otros ingresos de gestión - sobrantes de inventario', 'acreedora', None, False),
     # D-133: construcción civil (por validar, P-75)
     ('621901', 'Otras remuneraciones - movilidad de construcción civil', 'deudora', None, True),
     ('627901', 'Otras contribuciones - Fondo de capacitación de la construcción', 'deudora', None, True),

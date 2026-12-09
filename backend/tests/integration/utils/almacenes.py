@@ -45,3 +45,10 @@ def comprar(cliente, t, m, cantidad: str, base: str, numero: str = '1', fecha: s
     return cliente.post('/api/compras', headers={'Authorization': f'Bearer {t}'}, json={
         'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001', 'numero': numero, 'fecha_emision': fecha,
         'lineas': [{'item_id': m[item], 'cantidad': cantidad, 'base': base, 'almacen': 'PRINCIPAL'}]}).json()
+
+
+def inventario(cliente, t, fecha: str = '2026-11-30', almacen: str = 'PRINCIPAL') -> dict:
+    """Abre la toma de inventario físico del almacén (D-197)."""
+    r = cliente.post('/api/almacenes/inventarios', headers={'Authorization': f'Bearer {t}'}, json={'almacen': almacen, 'fecha': fecha})
+    assert r.status_code == 201, r.text
+    return r.json()

@@ -135,3 +135,70 @@ export const InventarioInicial = ({ ir }) => <Movimiento ir={ir} titulo="Inventa
   descripcion="Cantidades y valores con que empieza el kárdex de cada almacén. No genera asiento: el saldo contable viene del asiento de apertura." />
 export const ValeSalida = ({ ir }) => <Movimiento ir={ir} titulo="Vale de salida" ruta="/almacenes/salidas" conObjeto
   descripcion="Entrega de materiales a una orden o proyecto: descarga el almacén al costo promedio, carga el costo a la orden y genera el asiento de consumo." />
+
+// D-197: toma de inventario físico. Se abre con el saldo del kárdex a la fecha, se registra lo contado y al cerrarlo la diferencia
+// entra al kárdex como ajuste con su asiento (faltante a 659901, sobrante a 759902).
+export function InventarioFisico() {
+  const almacenes = alm()
+  const items = useDatos('/maestros/items', null, []).datos || []
+  const lista = useDatos('/almacenes/inventarios', null, [])
+  const [nuevo, setNuevo] = useState({ almacen: '', fecha: hoyLocal() })
+  const [v, setV] = useState(null)
+  const [conteo, setConteo] = useState({})
+  const [extra, setExtra] = useState({ item_id: '', contado: '', costo_unitario: '' })
+  const [err, setErr] = useState(null)
+  const abrir = async (id) => { setErr(null); try { const x = await api(`/almacenes/inventarios/${id}`); setV(x); setConteo({}) } catch (ex) { setErr(ex) } }
+  const crear = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { setV(await api('/almacenes/inventarios', { metodo: 'POST', cuerpo: nuevo })); setConteo({}); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const guardar = async (lineas) => {
+    setErr(null)
+    try { setV(await api(`/almacenes/inventarios/${v.id}/conteo`, { metodo: 'PUT', cuerpo: { lineas } })); setConteo({}) } catch (ex) { setErr(ex) }
+  }
+  const cerrar = async () => {
+    if (!window.confirm('¿Cerrar el inventario? Las diferencias entran al kárdex y se genera su asiento.')) return
+    setErr(null)
+    try { setV(await api(`/almacenes/inventarios/${v.id}/cierre`, { metodo: 'POST' })); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const pendientes = Object.entries(conteo).filter(([, c]) => c !== '').map(([item_id, contado]) => ({ item_id, contado }))
+  return (
+    <>
+      <Encabezado titulo="Inventario físico" descripcion="Toma de inventario por almacén: el sistema trae el saldo del kárdex a la fecha; se registra lo contado y al cerrar la diferencia se ajusta en el kárdex con su asiento." />
+      <Error error={err} />
+      <form className="fila" onSubmit={crear}>
+        <label>Almacén<select required value={nuevo.almacen} onChange={(e) => setNuevo({ ...nuevo, almacen: e.target.value })}><option value="">— elegir —</option>
+          {almacenes.map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>
+        <label>Fecha del conteo<input type="date" required value={nuevo.fecha} onChange={(e) => setNuevo({ ...nuevo, fecha: e.target.value })} /></label>
+        <button>Abrir inventario</button>
+      </form>
+      <Tabla filas={lista.datos} columnas={[{ campo: 'registro', titulo: 'Inventario' }, { campo: 'almacen', titulo: 'Almacén' }, { campo: 'fecha', titulo: 'Fecha' },
+        { campo: 'estado', titulo: 'Estado' }, { campo: 'id', titulo: '', ver: (x) => <button className="secundario" onClick={() => abrir(x.id)}>Abrir</button> }]} />
+      {v && <div className="tarjeta">
+        <h3>{v.registro} · almacén {v.almacen} al {v.fecha} · {v.estado === 'conteo' ? 'en conteo' : 'cerrado'}</h3>
+        <div className="grilla">
+          <Indicador valor={`${v.resumen.items - v.resumen.por_contar} de ${v.resumen.items}`} rotulo="Ítems contados" />
+          <Indicador valor={`S/ ${soles(v.resumen.faltante)}`} rotulo="Faltante" /><Indicador valor={`S/ ${soles(v.resumen.sobrante)}`} rotulo="Sobrante" />
+          {v.asiento_id && <Indicador valor="Asiento generado" rotulo={v.asiento_id.slice(0, 8)} />}
+        </div>
+        <Tabla filas={v.lineas} columnas={[{ campo: 'item', titulo: 'Ítem' }, { campo: 'descripcion', titulo: 'Descripción' }, { campo: 'unidad', titulo: 'Unidad' },
+          { campo: 'teorico', titulo: 'Kárdex', num: true, ver: (x) => Number(x.teorico).toLocaleString('es-PE') },
+          { campo: 'contado', titulo: 'Contado', num: true, ver: (x) => (v.estado === 'conteo'
+            ? <input style={{ width: 90 }} value={conteo[x.item_id] ?? (x.contado === null ? '' : Number(x.contado))} onChange={(e) => setConteo({ ...conteo, [x.item_id]: e.target.value })} />
+            : Number(x.contado).toLocaleString('es-PE')) },
+          { campo: 'diferencia', titulo: 'Diferencia', num: true, ver: (x) => (x.diferencia === null ? '' : Number(x.diferencia).toLocaleString('es-PE')) },
+          { campo: 'valor_diferencia', titulo: 'Valor', num: true, ver: (x) => (x.valor_diferencia === null ? '' : soles(x.valor_diferencia)) }]} />
+        {v.estado === 'conteo' && <>
+          <div className="fila"><button disabled={!pendientes.length} onClick={() => guardar(pendientes)}>Guardar conteo</button>
+            <button className="secundario" disabled={v.resumen.por_contar > 0} onClick={cerrar}>Cerrar inventario</button></div>
+          <div className="fila">
+            <label style={{ flex: 2 }}>Ítem encontrado sin saldo en el kárdex<select value={extra.item_id} onChange={(e) => setExtra({ ...extra, item_id: e.target.value })}><option value="">—</option>
+              {items.filter((i) => !v.lineas.some((x) => x.item_id === i.id)).map((i) => <option key={i.id} value={i.id}>{i.codigo} · {i.descripcion}</option>)}</select></label>
+            <label>Contado<input value={extra.contado} onChange={(e) => setExtra({ ...extra, contado: e.target.value })} /></label>
+            <label>Costo unitario<input value={extra.costo_unitario} onChange={(e) => setExtra({ ...extra, costo_unitario: e.target.value })} /></label>
+            <button className="secundario" disabled={!extra.item_id || !extra.contado} onClick={() => { guardar([extra]); setExtra({ item_id: '', contado: '', costo_unitario: '' }) }}>Agregar</button>
+          </div></>}
+      </div>}
+    </>
+  )
+}

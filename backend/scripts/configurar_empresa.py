@@ -142,6 +142,9 @@ PLANTILLAS_VENTAS['ventas.nota_credito'] = PLANTILLAS_VENTAS['ventas.nota_credit
 PLANTILLAS_ALMACENES = {
     'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
                          _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
+    # D-197 (por confirmar, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
+    'almacenes.inventario': [_K('cargo', 'fija', 'ajuste_menos', fija='659901'), _K('abono', 'rubro_existencia', 'ajuste_menos'),
+                             _K('cargo', 'rubro_existencia', 'ajuste_mas'), _K('abono', 'fija', 'ajuste_mas', fija='759902')],
 }
 # D-124 (P-69, opción B): destino mensual del costo de las órdenes contra 791101. La MOD imputada (tarifa × cargas) a 923101 y el
 # CIF repartido a 924101, ambos con la orden como anexo; el CIF fijo no absorbido (baja, NIC 2 p. 13) a 925101.
@@ -174,6 +177,9 @@ PLANTILLAS_AGRO = {
     'agro.ajuste_campana': [_L('cargo', 'fija', 'costo', fija='762201'), _L('abono', 'cuenta_hecho', 'costo')],
     'agro.consumo_propio': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='241101'),
                             _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
+    # D-197 (por confirmar, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
+    'almacenes.inventario': [_K('cargo', 'fija', 'ajuste_menos', fija='659901'), _K('abono', 'rubro_existencia', 'ajuste_menos'),
+                             _K('cargo', 'rubro_existencia', 'ajuste_mas'), _K('abono', 'fija', 'ajuste_mas', fija='759902')],
 }
 PLANTILLAS_TEXTIL = {'textil.ingreso_tela': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='711101')],
                      # D-162: la tela que el almacén atiende al corte se consume en la OP, igual que un vale de salida
@@ -280,7 +286,7 @@ CC_JORNAL_2026 = [('operario', '89.30', '0.3200', '8.60'), ('oficial', '69.75', 
 CC_TASA_2026 = ('0.1500', '0.1000', '0.2222', '0.0200', '0.0045', '0.6000', '1.0000')   # D-141: tabla CAPECO-FTCCP 2026
 AFP_2026_08 = [('HABITAT', '0.0147'), ('INTEGRA', '0.0155'), ('PRIMA', '0.0160'), ('PROFUTURO', '0.0169')]
 COMPONENTES = [('material', 'material'), ('mano_obra', 'mano_obra'), ('servicio', 'servicio'), ('cif_variable', 'cif_variable'), ('cif_fijo', 'cif_fijo')]
-TIPOS_ALMACEN = ('SII', 'VS')
+TIPOS_ALMACEN = ('SII', 'VS', 'TIF')   # D-197: toma de inventario físico
 ALCANCE_REGISTRO = {('confeccion', 'ventas')}
 TIPOS_CONFECCION = ('OSC', 'RMC', 'DAV', 'LMO', 'PLD', 'SRP', 'GSC', 'COC', 'RHD', 'ADC')   # D-130: recibo por honorarios del destajo y adelanto
 TIPOS_COSTEO = (('contabilidad', 'CIF'), ('costos', 'DCI'))   # D-119: CIF del periodo y su distribución
