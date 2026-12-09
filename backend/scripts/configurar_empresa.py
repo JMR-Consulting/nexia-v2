@@ -23,7 +23,7 @@ ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar', 'comercial.pedido.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
-                      'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar'],
+                      'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
@@ -374,7 +374,7 @@ def completar(conn, e):
                    ('contador', 'contabilidad.expediente.registrar'), ('administrador', 'textil.partida.registrar'), ('contador', 'textil.partida.registrar'), ('administrador', 'textil.rollo.auditar'), ('contador', 'textil.rollo.auditar'), ('administrador', 'manufactura.op.registrar'), ('contador', 'manufactura.op.registrar'),
                    ('administrador', 'agro.maestro.administrar'), ('administrador', 'agro.recepcion.registrar'), ('administrador', 'agro.calidad.registrar'),
                    ('contador', 'agro.recepcion.registrar'), ('contador', 'agro.calidad.registrar'),
-                   ('administrador', 'agro.liquidacion.registrar'), ('contador', 'agro.liquidacion.registrar')):
+                   ('administrador', 'agro.liquidacion.registrar'), ('contador', 'agro.liquidacion.registrar'), ('administrador', 'ventas.cpe.administrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     # D-146: sustento que se espera en el expediente de cada tipo de comprobante (editable; por validar, P-83)

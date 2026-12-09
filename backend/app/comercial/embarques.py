@@ -173,6 +173,26 @@ def ver(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_act
         return _embarque(conn, embarque_id)
 
 
+@router.get('/embarques/{embarque_id}/factura-exportacion')
+def factura_exportacion(embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """D-195: propuesta de la factura de exportación del embarque para registrarla en Ventas: cliente, moneda y una línea por estilo, color
+    y talla con las prendas embarcadas y su valor al precio del pedido (el valor de venta según el Incoterm; el FOB queda para la DAM).
+    Ventas la registra con el embarque_id y la emite; Comercial no escribe en Ventas (D-013)."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), permiso=False)
+        e = _embarque(conn, embarque_id)
+        if e['estado'] == 'anulado':
+            raise ErrorNegocio(409, 'ESTADO', 'el embarque está anulado: no se factura')
+        p = repo.pedido(conn, e['pedido_id'])
+        desc = {(x['estilo'], x['color'], x['talla']): x['descripcion'] for x in p['lineas']}
+        lineas = [{'estilo': x['estilo'], 'color': x['color'], 'talla': x['talla'],
+                   'descripcion': f"{x['estilo']} {desc[(x['estilo'], x['color'], x['talla'])]} · {x['color']} · talla {x['talla']}"[:250],
+                   'cantidad': x['prendas'], 'precio': x['precio'], 'valor': x['valor']} for x in e['lineas']]
+        return {'embarque_id': embarque_id, 'embarque': e['registro'], 'cliente_id': repo.cliente_del_embarque(conn, embarque_id), 'cliente': e['cliente'],
+                'po_numero': e['po_numero'], 'incoterm': e['incoterm'], 'moneda': e['moneda'], 'fecha': e['dam_embarque'] or e['fecha'],
+                'lineas': lineas, 'total': e['totales']['valor'], 'fob': e['totales']['fob']}
+
+
 @router.put('/embarques/{embarque_id}/dam')
 def dam(d: Dam, embarque_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     """Con la DAM numerada el embarque queda embarcado y el pedido pasa a embarcado parcial o embarcado."""

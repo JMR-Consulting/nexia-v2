@@ -1,5 +1,6 @@
 import uuid
 
+from tests.integration.utils import comercial
 from tests.integration.utils.compras import lineas_asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, ruc_padron, token, usuario_con_rol
 from tests.integration.utils.ventas import maestros
@@ -22,7 +23,7 @@ def test_factura_registra_la_venta_y_su_asiento_con_la_cuenta_de_venta_del_rubro
                  'fecha_emision': '2026-11-10', 'fecha_vencimiento': '2026-12-10', 'fecha_contable': '2026-11-10', 'moneda': 'PEN', 'tipo_cambio': None,
                  'estado': 'confirmado', 'origen': 'registro', 'base_gravada': '1000.00', 'base_exonerada': '0.00', 'base_inafecta': '0.00',
                  'base_exportacion': '0.00', 'igv': '180.00', 'total': '1180.00', 'detraccion_codigo': None, 'detraccion_importe': None,
-                 'referencia_id': None, 'motivo': None, 'cliente_id': m['cliente'], 'cliente_documento': '20131312955', 'cliente_nombre': 'Cliente S.A.C.',
+                 'referencia_id': None, 'motivo': None, 'embarque_id': None, 'cliente_id': m['cliente'], 'cliente_documento': '20131312955', 'cliente_nombre': 'Cliente S.A.C.',
                  'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '100.000000',
                              'afectacion': '10', 'base': '1000.00', 'igv': '180.00', 'centro_costo': None}],
                  'asiento_id': v['asiento_id'], 'avisos': []}
@@ -305,3 +306,43 @@ def test_producto_terminado_por_identificacion_especifica_sale_de_los_lotes_de_c
         ('211101', '236.25', '0.00', 'OPR-1'), ('211101', '67.50', '0.00', 'OPR-2'), ('692111', '0.00', '236.25', 'OPR-1'), ('692111', '0.00', '67.50', 'OPR-2')]
     r = nc('2', '901')
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'se devolvería más POLO-ALM del que salió con el comprobante (1000.000000)'})
+
+
+def test_factura_de_exportacion_del_embarque_queda_ligada_y_es_una_sola(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = comercial.embarque(cliente, url_admin_bd, e, t)
+    p = cliente.get(f"/api/comercial/embarques/{x['id']}/factura-exportacion", headers=cabecera(t)).json()
+    cuerpo = _factura(m, cliente_id=p['cliente_id'], numero='9', moneda='USD', tipo_cambio='3.750', embarque_id=x['id'],
+                      lineas=[{'item_id': m['polo'], 'descripcion': l['descripcion'], 'cantidad': str(l['cantidad']), 'afectacion': '40', 'base': l['valor']}
+                              for l in p['lineas']])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=cuerpo)
+    v = r.json()
+    assert (r.status_code, v['embarque_id'], v['base_exportacion'], v['total'], v['igv']) == (201, x['id'], p['total'], p['total'], '0.00')
+    assert [l['descripcion'] for l in v['lineas']] == [l['descripcion'] for l in p['lineas']]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={**cuerpo, 'numero': '10'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'EXISTE', 'mensaje': 'el embarque ya tiene la factura F001-9'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE embarque_id = %s', (x['id'],)) == [(1,)]
+
+
+def test_embarque_de_otro_cliente_o_documento_que_no_es_embarque_no_se_factura(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    x = comercial.embarque(cliente, url_admin_bd, e, t)
+    linea = [{'item_id': m['polo'], 'cantidad': '10', 'afectacion': '40', 'base': '100.00'}]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, embarque_id=x['id'], lineas=linea))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el embarque debe estar vigente y ser del mismo cliente de la factura'})
+    otra = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='5')).json()
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='6', embarque_id=otra['id'], lineas=linea))
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'embarque inexistente'})
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM venta WHERE empresa_id = %s AND numero IN ('123', '6')", (e['id'],)) == [(0,)]
+
+
+def test_embarque_con_linea_gravada_o_en_boleta_responde_422(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, embarque_id=str(uuid.uuid4())))
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el embarque se factura con una factura de exportación: todas sus líneas con afectación 40'}])

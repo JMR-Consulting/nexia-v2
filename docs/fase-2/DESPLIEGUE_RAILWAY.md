@@ -21,7 +21,7 @@ Las claves las escribe Pablo en el panel; no van al chat ni al repositorio.
 ```
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 NEXIA_APP_CLAVE=<40 caracteres al azar; botón "Generate" de Railway>
-NEXIA_CLAVE_CIFRADO=<48 caracteres al azar; cifra las credenciales SIRE (D-106). No cambiarla después: las credenciales guardadas dejarían de leerse>
+NEXIA_CLAVE_CIFRADO=<48 caracteres al azar; cifra las credenciales SIRE (D-106) y el certificado digital y la clave de emisión electrónica (D-194). No cambiarla después: lo guardado dejaría de leerse>
 NEXIA_EMPRESA_RUC=20608231359
 NEXIA_EMPRESA_RAZON=JMR CONSULTING ASSOCIATION S.A.C.
 NEXIA_ADMIN_CORREO=<correo de Pablo>
@@ -99,3 +99,29 @@ Tarea programada diaria (por ejemplo, a las 07:00) con la misma imagen del backe
     python scripts/enviar_avisos_contratos.py
 
 Variables: `NEXIA_MIGRACION_URL` y las del correo. Envía a los correos del perfil laboral de cada empresa con Planillas los avisos nuevos (por vencer, vencidos, sin presentar a la AAT, fin del periodo de prueba, tope de cinco años); cada aviso sale una sola vez. El vencimiento del contrato se avisa dos veces: faltando 3 días y, si no se atendió (sin prórroga ni cese), el mismo día con el asunto «ALERTA» (D-173). Si el envío falla, la tarea termina con error y esa empresa queda para la corrida siguiente.
+
+## 10. Emisión electrónica (D-194)
+
+No lleva variables nuevas: usa `NEXIA_CLAVE_CIFRADO`. Se configura por empresa en **Ventas › Emisión electrónica**, con el usuario administrador (permiso sensible `ventas.cpe.administrar`):
+
+| # | Paso | Quién |
+|---|---|---|
+| 1 | Certificado digital de la empresa en .pfx o .p12 con su clave (de una entidad acreditada o el que SUNAT entrega sin costo) | Pablo |
+| 2 | Para la prueba: usuario SOL secundario con perfil de emisión; dirección del ambiente de pruebas (beta) de SUNAT o la que dé la OSE (P-51, P-96) | Pablo |
+| 3 | Subir el certificado y registrar dirección, usuario (sin el RUC) y clave en la pantalla; nunca por chat ni en el repositorio | Pablo o el administrador de la empresa |
+| 4 | Registrar una factura de prueba con serie F001, «Electrónico» › Generar y firmar › Enviar; revisar la constancia (CDR) y descargar el XML | Melanie (validación) |
+| 5 | Pasar a producción: cambiar la dirección por la de producción de SUNAT o de la OSE | Pablo |
+
+El XML se valida contra los esquemas UBL 2.1 de OASIS antes de firmarse. Un comprobante aceptado u observado ya no se regenera; uno rechazado se corrige en la venta (con una nota o una venta nueva, según el caso) y se vuelve a generar.
+
+## 11. Lista para salir en línea
+
+| Control | Cómo se verifica | Estado |
+|---|---|---|
+| Imagen que migra, configura la empresa y responde | Trabajo «imagen» de la CI en cada cambio | Listo |
+| Respaldo diario fuera del servidor y simulacro de restauración | Trabajo «imagen» de la CI (respaldar y simulacro) y §5 | Listo; falta programarlo en Railway |
+| Cabeceras de seguridad y registro técnico | CI (X-Frame-Options, CSP) y §6 | Listo |
+| Cuenta y plan de Railway | P-52, P-68 | Espera a Pablo |
+| Correo de avisos | P-74 y §9 | Espera a Pablo |
+| Emisión electrónica | P-51, P-96 y §10 | Programada; espera certificado y proveedor |
+| SIRE | P-56, P-59 | Programado; espera credenciales |

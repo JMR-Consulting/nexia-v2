@@ -1,6 +1,6 @@
 // NEXIA Comercial y exportación, bloque C.1 (D-145): pedido u orden de compra del cliente y su negociación hasta la aceptación.
 import { useState } from 'react'
-import { api, descargar, hoyLocal, soles } from './api.js'
+import { activo, api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
@@ -194,6 +194,7 @@ function VerEmbarque({ id, alCambiar }) {
         { campo: 'valor', titulo: 'Valor', num: true, ver: (x) => soles(x.valor) }, { campo: 'fob', titulo: 'FOB', num: true, ver: (x) => soles(x.fob) }]} />
       <div className="fila">
         <button className="secundario" onClick={() => descargar(`/comercial/embarques/${id}/packing-list`)}>Packing list (PDF)</button>
+        {e.estado !== 'anulado' && activo('ventas') && <button className="secundario" onClick={() => { window.location.hash = `/venta-nueva/${id}` }}>Factura de exportación</button>}
         {e.estado === 'preparado' && <button className="secundario" onClick={() => { const m = window.prompt('Motivo de la anulación'); if (m) accion('anulacion', 'POST', { motivo: m }) }}>Anular</button>}
       </div>
       {e.estado === 'preparado' ? <div className="fila">

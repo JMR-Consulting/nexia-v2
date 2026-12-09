@@ -183,6 +183,10 @@ def embarque(conn: Connection, i: str) -> dict | None:
     return e
 
 
+def cliente_del_embarque(conn: Connection, i: str) -> str:
+    return valor(conn, 'SELECT tercero_id::text FROM documento WHERE id = CAST(:i AS uuid)', i=i)
+
+
 def embarques_del_pedido(conn: Connection, pedido: str) -> list[dict]:
     return filas(conn, """SELECT e.documento_id::text AS id, d.serie || '-' || d.numero AS registro, e.fecha::text AS fecha, e.dam, e.estado,
                                  coalesce((SELECT sum(hasta - desde + 1) FROM com_caja c WHERE c.empresa_id = e.empresa_id AND c.embarque_id = e.documento_id), 0)::int AS cajas,

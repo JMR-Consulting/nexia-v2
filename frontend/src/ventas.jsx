@@ -1,6 +1,7 @@
 // Ventas con alcance registro (D-103, D-107): lista por periodo, registro de comprobantes emitidos y confirmación de borradores.
-import { useState } from 'react'
-import { activo, api, hoyLocal, periodoActual, soles } from './api.js'
+// Emisión electrónica (D-194): XML UBL 2.1 firmado y envío a SUNAT o a la OSE. Factura de exportación desde el embarque (D-195).
+import { useEffect, useState } from 'react'
+import { activo, api, descargar, hoyLocal, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
 
 const hoy = hoyLocal
@@ -10,6 +11,7 @@ export function Ventas({ ir }) {
   const [periodo, setPeriodo] = useState(periodoActual())
   const { datos, error, cargar } = useDatos('/ventas', { periodo }, [periodo])
   const [msg, setMsg] = useState(null)
+  const [cpe, setCpe] = useState(null)
   const confirmar = async (c) => {
     setMsg(null)
     try { await api(`/ventas/${c.id}/confirmar`, { metodo: 'POST' }); cargar() } catch (ex) { setMsg(ex) }
@@ -17,9 +19,9 @@ export function Ventas({ ir }) {
   return (
     <>
       <h2>Ventas</h2>
-      <p className="nota">Registro de comprobantes emitidos con su asiento automático (el ingreso va a la cuenta de venta del rubro). El IGV y la detracción se calculan con las tasas vigentes. La emisión electrónica llega con el proveedor de facturación.</p>
+      <p className="nota">Registro de comprobantes con su asiento automático (el ingreso va a la cuenta de venta del rubro). El IGV y la detracción se calculan con las tasas vigentes. «Electrónico» genera el XML UBL 2.1 firmado con el certificado de la empresa y lo envía a SUNAT o a la OSE.</p>
       <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
-        <button onClick={() => ir('venta-nueva')}>Registrar venta</button></div>
+        <button onClick={() => ir('venta-nueva')}>Registrar venta</button><button className="secundario" onClick={() => ir('emision-electronica')}>Emisión electrónica</button></div>
       <Error error={error || msg} />
       <Tabla filas={datos} columnas={[
         { campo: 'fecha_emision', titulo: 'Emisión' }, { campo: 'tipo_nombre', titulo: 'Tipo' },
@@ -28,12 +30,113 @@ export function Ventas({ ir }) {
         { campo: 'total', titulo: 'Total', num: true, ver: (c) => `${c.moneda === 'USD' ? 'US$ ' : ''}${soles(c.total)}` },
         { campo: 'detraccion_importe', titulo: 'Detracción', num: true, ver: (c) => (c.detraccion_importe ? soles(c.detraccion_importe) : '') },
         { campo: 'estado', titulo: 'Estado', ver: (c) => (c.estado === 'borrador'
-          ? <button className="secundario" onClick={() => confirmar(c)}>Confirmar</button> : <>{c.estado} · {c.registro}</>) }]} />
+          ? <button className="secundario" onClick={() => confirmar(c)}>Confirmar</button> : <>{c.estado} · {c.registro}</>) },
+        { campo: 'cpe', titulo: 'Electrónico', ver: (c) => (c.estado === 'confirmado' && c.origen !== 'sire'
+          ? <button className="secundario" onClick={() => setCpe(c)}>{cpe?.id === c.id ? 'Abierto' : 'Ver'}</button> : '') }]} />
+      {cpe && <PanelCpe key={cpe.id} venta={cpe} alCerrar={() => setCpe(null)} />}
     </>
   )
 }
 
-export function VentaNueva({ ir }) {
+const ESTADO_CPE = { firmado: 'Firmado, sin enviar', aceptado: 'Aceptado por SUNAT', observado: 'Aceptado con observaciones', rechazado: 'Rechazado',
+  excepcion: 'Excepción: corregir y reenviar', error: 'Sin respuesta del proveedor: reenviar' }
+
+function PanelCpe({ venta, alCerrar }) {
+  const [c, setC] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const leer = async () => { try { setC(await api(`/ventas/${venta.id}/cpe`)) } catch (ex) { if (ex.codigo !== 'NO_EXISTE') setErr(ex); setC(false) } }
+  useEffect(() => { leer() }, [venta.id])
+  const accion = async (ruta) => {
+    setErr(null); setOcupado(true)
+    try { setC(await api(`/ventas/${venta.id}/${ruta}`, { metodo: 'POST' })) } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+  }
+  if (c === null) return null
+  const regenerable = !c || ['firmado', 'rechazado', 'excepcion', 'error'].includes(c.estado)
+  return (
+    <div className="tarjeta">
+      <h3>Comprobante electrónico {venta.serie}-{venta.numero} · {venta.cliente_nombre}</h3>
+      <Error error={err} />
+      {c ? <>
+        <p><b>{ESTADO_CPE[c.estado]}</b> · {c.nombre}.xml · valor resumen {c.resumen}{c.intentos > 0 && <> · {c.intentos} envío(s), el último {c.enviado_en?.slice(0, 16).replace('T', ' ')}</>}</p>
+        {c.codigo !== null && <p>Respuesta {c.codigo}: {c.descripcion}</p>}
+        {c.descripcion && c.codigo === null && <p>{c.descripcion}</p>}
+        {c.observaciones.length > 0 && <ul>{c.observaciones.map((o) => <li key={o}>{o}</li>)}</ul>}
+      </> : <p>Aún no se genera el XML de esta venta.</p>}
+      <div className="fila">
+        {regenerable && <button disabled={ocupado} onClick={() => accion('cpe')}>{c ? 'Volver a generar y firmar' : 'Generar y firmar XML'}</button>}
+        {c && ['firmado', 'excepcion', 'error'].includes(c.estado) && <button disabled={ocupado} onClick={() => accion('cpe/enviar')}>Enviar a SUNAT / OSE</button>}
+        {c && <button className="secundario" onClick={() => descargar(`/ventas/${venta.id}/cpe/xml`)}>Descargar XML</button>}
+        <button className="secundario" onClick={alCerrar}>Cerrar</button>
+      </div>
+    </div>
+  )
+}
+
+const aBase64 = (archivo) => new Promise((ok, mal) => {
+  const r = new FileReader()
+  r.onload = () => ok(String(r.result).split(',')[1])
+  r.onerror = () => mal(r.error)
+  r.readAsDataURL(archivo)
+})
+
+export function EmisionElectronica({ ir }) {
+  const d = useDatos('/ventas/cpe/emisor', null, [])
+  const [f, setF] = useState(null)
+  const [pfx, setPfx] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    if (d.datos) setF({ establecimiento: d.datos.establecimiento, nombre_comercial: d.datos.nombre_comercial || '', cuenta_detracciones: d.datos.cuenta_detracciones || '',
+      url: d.datos.url || '', usuario: d.datos.usuario || '', clave: '', certificado_clave: '' })
+  }, [d.datos])
+  if (!f) return <Error error={d.error} />
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null); setOk(false)
+    const cuerpo = Object.fromEntries(Object.entries({ ...f, certificado_clave: pfx ? f.certificado_clave : '' }).filter(([, v]) => v !== ''))
+    try {
+      if (pfx) cuerpo.certificado_pfx = await aBase64(pfx)
+      await api('/ventas/cpe/emisor', { metodo: 'PUT', cuerpo }); setPfx(null); setOk(true); d.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  const e = d.datos
+  return (
+    <form onSubmit={guardar}>
+      <Encabezado titulo="Emisión electrónica" descripcion="Datos del emisor, certificado digital y proveedor (SUNAT o la OSE contratada). La clave y el certificado se guardan cifrados con la llave del servidor y nunca se muestran." />
+      <Error error={err} />
+      {ok && <div className="aviso">Guardado.</div>}
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Emisor</h3>
+        <div className="fila">
+          <label>Código de establecimiento<input required pattern="[0-9]{4}" value={f.establecimiento} onChange={set('establecimiento')} /></label>
+          <label style={{ flex: 1 }}>Nombre comercial<input maxLength="150" value={f.nombre_comercial} onChange={set('nombre_comercial')} /></label>
+          <label>Cuenta de detracciones (Banco de la Nación)<input pattern="[0-9-]{6,20}" value={f.cuenta_detracciones} onChange={set('cuenta_detracciones')} /></label>
+        </div>
+      </div>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Certificado digital</h3>
+        <p>{e.certificado_titular ? <>Registrado: {e.certificado_titular} · vence el {e.certificado_vence}</> : 'Sin certificado: no se puede firmar.'}</p>
+        <div className="fila">
+          <label>Archivo .pfx o .p12<input type="file" accept=".pfx,.p12" onChange={(x) => setPfx(x.target.files[0] || null)} /></label>
+          {pfx && <label>Clave del certificado<input type="password" required autoComplete="new-password" value={f.certificado_clave} onChange={set('certificado_clave')} /></label>}
+        </div>
+      </div>
+      <div className="tarjeta">
+        <h3 className="titulo-bloque">Proveedor de envío</h3>
+        <p className="nota">Dirección del servicio sendBill de SUNAT o de la OSE, y el usuario SOL secundario (o el que da la OSE) sin el RUC. Deje la clave en blanco para conservar la registrada.</p>
+        <div className="fila">
+          <label style={{ flex: 2 }}>Dirección (https)<input type="url" pattern="https://.*" value={f.url} onChange={set('url')} /></label>
+          <label>Usuario<input value={f.usuario} onChange={set('usuario')} /></label>
+          <label>Clave<input type="password" autoComplete="new-password" value={f.clave} onChange={set('clave')} /></label>
+        </div>
+      </div>
+      <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => ir('ventas')}>Volver a ventas</button></div>
+    </form>
+  )
+}
+
+export function VentaNueva({ ir, embarque }) {
   const cat = useDatos('/ventas/catalogos', null, []).datos
   const terceros = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_cliente)
   const items = useDatos('/maestros/items', null, []).datos || []
@@ -45,6 +148,12 @@ export function VentaNueva({ ir }) {
   const [lineas, setLineas] = useState([{ ...lineaVacia }])
   const [err, setErr] = useState(null)
   const [hecha, setHecha] = useState(null)
+  const propuesta = useDatos(embarque ? `/comercial/embarques/${embarque}/factura-exportacion` : null, null, [embarque]).datos
+  useEffect(() => {
+    if (!propuesta) return
+    setF((x) => ({ ...x, tipo: '01', cliente_id: propuesta.cliente_id, moneda: propuesta.moneda, embarque_id: propuesta.embarque_id, serie: x.serie || 'F001' }))
+    setLineas(propuesta.lineas.map((l) => ({ ...lineaVacia, descripcion: l.descripcion, cantidad: String(l.cantidad), afectacion: '40', base: l.valor })))
+  }, [propuesta])
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const setLinea = (i, k) => (e) => setLineas(lineas.map((l, j) => (j === i ? { ...l, [k]: e.target.value } : l)))
   const nota = f.tipo === '07' || f.tipo === '08'
@@ -72,7 +181,8 @@ export function VentaNueva({ ir }) {
   }
   return (
     <form onSubmit={enviar}>
-      <Encabezado titulo="Registrar venta" descripcion="Comprobante emitido al cliente: el ingreso va a la cuenta de venta del rubro y, si el bien sale del almacén, se registra también su costo de ventas." />
+      <Encabezado titulo={propuesta ? `Factura de exportación del embarque ${propuesta.embarque}` : 'Registrar venta'} descripcion="Comprobante emitido al cliente: el ingreso va a la cuenta de venta del rubro y, si el bien sale del almacén, se registra también su costo de ventas." />
+      {propuesta && <div className="aviso">Pedido {propuesta.po_numero} · {propuesta.incoterm} · {propuesta.moneda} {soles(propuesta.total)} (FOB {soles(propuesta.fob)}). Elija el producto de cada línea y la serie de la factura; las líneas van como exportación (afectación 40).</div>}
       <Error error={err} />
       <div className="tarjeta">
       <h3 className="titulo-bloque">Comprobante</h3>
@@ -106,6 +216,7 @@ export function VentaNueva({ ir }) {
       <h3 className="titulo-bloque">Detalle</h3>
       {lineas.map((l, i) => (
         <div className="fila" key={i}>
+          {l.descripcion && <label style={{ flex: 2 }}>Descripción<input maxLength="250" value={l.descripcion} onChange={setLinea(i, 'descripcion')} /></label>}
           <label style={{ flex: 2 }}>Producto o servicio<select required value={l.item_id} onChange={setLinea(i, 'item_id')}><option value="" disabled>— elegir —</option>
             {items.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
           <label>Cantidad<input required value={l.cantidad} onChange={setLinea(i, 'cantidad')} /></label>

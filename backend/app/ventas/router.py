@@ -53,6 +53,7 @@ class VentaNueva(Estricto):
     detraccion_codigo: str | None = Field(default=None, pattern=r'^[0-9]{3}$')
     referencia_id: str | None = Field(default=None, pattern=UUID_RE)
     motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
+    embarque_id: str | None = Field(default=None, pattern=UUID_RE)   # D-195: factura de exportación del embarque de Comercial
     borrador: bool = False
 
     @model_validator(mode='after')
@@ -69,6 +70,8 @@ class VentaNueva(Estricto):
             raise ValueError('la nota de crédito por corrección de descripción o ajuste de fechas no tiene importe: no se registra aquí')
         if self.detraccion_codigo and self.tipo != '01':
             raise ValueError('la detracción solo va en una factura')
+        if self.embarque_id and (self.tipo != '01' or any(x.afectacion != '40' for x in self.lineas)):
+            raise ValueError('el embarque se factura con una factura de exportación: todas sus líneas con afectación 40')
         if self.fecha_vencimiento and self.fecha_vencimiento < self.fecha_emision:
             raise ValueError('el vencimiento no puede ser anterior a la emisión')
         return self
@@ -124,6 +127,15 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
         sin_cuenta = sorted({items[x.item_id]['rubro'] for x in d.lineas if not items[x.item_id]['cuenta_venta']})
         if sin_cuenta:
             raise ErrorNegocio(422, 'DATOS', f'el rubro {sin_cuenta[0]} no tiene cuenta de venta: complétela en «Rubros»')
+    if d.embarque_id:
+        emb = repo.embarque(conn, d.embarque_id)
+        if emb is None or emb['tipo'] != 'EMB':
+            raise ErrorNegocio(404, 'NO_EXISTE', 'embarque inexistente')
+        if emb['estado'] != 'confirmado' or emb['cliente_id'] != d.cliente_id:
+            raise ErrorNegocio(422, 'DATOS', 'el embarque debe estar vigente y ser del mismo cliente de la factura')
+        ya = repo.factura_del_embarque(conn, d.embarque_id)
+        if ya:
+            raise ErrorNegocio(409, 'EXISTE', f'el embarque ya tiene la factura {ya}')
     if repo.existe(conn, d.tipo, d.serie, numero):
         raise ErrorNegocio(409, 'EXISTE', f'el comprobante {d.serie}-{numero} ya está registrado')
     ub = {}
@@ -153,7 +165,8 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
     cab = {'cliente_id': d.cliente_id, 'tipo': d.tipo, 'serie': d.serie, 'numero': numero, 'fecha_emision': fecha,
            'fecha_vencimiento': d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else None,
            'fecha_contable': (d.fecha_contable or d.fecha_emision).isoformat(), 'moneda': d.moneda, 'tipo_cambio': d.tipo_cambio,
-           **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen}
+           **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen,
+           'embarque_id': d.embarque_id}
     if d.detraccion_codigo:
         t = repo.tasa(conn, 'detraccion', d.detraccion_codigo, fecha)
         if t is None:
