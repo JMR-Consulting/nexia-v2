@@ -41,6 +41,7 @@ from app.planillas.plame import router as plame
 from app.planillas.tregistro import router as tregistro
 from app.planillas.descansos import router as descansos_planilla
 from app.contabilidad.ple import router as ple
+from app.tesoreria.conciliacion import router as conciliacion_bancaria
 from app.comercial.router import router as comercial
 from app.comercial.embarques import router as embarques
 from app.textil.router import router as textil
@@ -89,7 +90,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas_cpe, ventas, almacenes, costos, confeccion, tesoreria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas_cpe, ventas, almacenes, costos, confeccion, tesoreria, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

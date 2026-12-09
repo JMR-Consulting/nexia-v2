@@ -106,3 +106,70 @@ def saldos_cartera(conn: Connection, fecha: str) -> list[dict]:
         SELECT d.tercero_id::text AS tercero_id, d.lado, d.moneda, CAST(sum(d.signo * d.total - coalesce(m.cancelado, 0)) AS numeric(14,2)) AS saldo
         FROM tes_documento d LEFT JOIN m ON m.cancelado_id = d.id
         WHERE d.fecha <= CAST(:f AS date) AND d.clase = 'comprobante' GROUP BY d.tercero_id, d.lado, d.moneda""", f=fecha)
+
+
+# ---- Conciliación bancaria (D-196) ----
+EXTRACTO = """SELECT x.id::text AS id, c.id::text AS cuenta_id, c.codigo AS cuenta, c.moneda, x.desde::text AS desde, x.hasta::text AS hasta, x.saldo_inicial,
+                     x.saldo_final, x.archivo, x.cargado_en,
+                     (SELECT count(*) FROM tes_extracto_linea l WHERE l.empresa_id = x.empresa_id AND l.extracto_id = x.id)::int AS operaciones,
+                     (SELECT count(*) FROM tes_extracto_linea l WHERE l.empresa_id = x.empresa_id AND l.extracto_id = x.id AND l.movimiento_id IS NOT NULL)::int AS conciliadas
+              FROM tes_extracto x JOIN tes_cuenta c ON c.empresa_id = x.empresa_id AND c.id = x.cuenta_id"""
+
+
+def extracto(conn: Connection, i: str) -> dict | None:
+    return fila(conn, EXTRACTO + ' WHERE x.id = CAST(:i AS uuid)', i=i)
+
+
+def extractos(conn: Connection, cuenta_id: str) -> list[dict]:
+    return filas(conn, EXTRACTO + ' WHERE x.cuenta_id = CAST(:c AS uuid) ORDER BY x.desde DESC', c=cuenta_id)
+
+
+def extracto_superpuesto(conn: Connection, cuenta_id: str, desde: str, hasta: str) -> dict | None:
+    return fila(conn, """SELECT desde::text AS desde, hasta::text AS hasta FROM tes_extracto WHERE cuenta_id = CAST(:c AS uuid)
+                         AND daterange(desde, hasta, '[]') && daterange(CAST(:d AS date), CAST(:h AS date), '[]')""", c=cuenta_id, d=desde, h=hasta)
+
+
+def crear_extracto(conn: Connection, cuenta_id: str, d: dict, lineas: list[dict]) -> str:
+    i = valor(conn, """INSERT INTO tes_extracto (empresa_id, cuenta_id, desde, hasta, saldo_inicial, saldo_final, archivo, cargado_por)
+                       VALUES (app_empresa_id(), CAST(:c AS uuid), CAST(:desde AS date), CAST(:hasta AS date), :saldo_inicial, :saldo_final, :archivo,
+                               app_usuario_id()) RETURNING id::text""", c=cuenta_id, **d)
+    for n, x in enumerate(lineas, 1):
+        valor(conn, """INSERT INTO tes_extracto_linea (empresa_id, extracto_id, linea, fecha, descripcion, operacion, importe)
+                       VALUES (app_empresa_id(), CAST(:e AS uuid), :n, :fecha, :descripcion, :operacion, :importe) RETURNING linea""", e=i, n=n, **x)
+    return i
+
+
+def lineas_extracto(conn: Connection, i: str) -> list[dict]:
+    return filas(conn, """SELECT l.linea, l.fecha, l.descripcion, l.operacion, l.importe, l.movimiento_id::text AS movimiento_id, l.forma,
+                                 d.serie || '-' || d.numero AS movimiento
+                          FROM tes_extracto_linea l LEFT JOIN documento d ON d.empresa_id = l.empresa_id AND d.id = l.movimiento_id
+                          WHERE l.extracto_id = CAST(:i AS uuid) ORDER BY l.linea""", i=i)
+
+
+def movimientos_por_conciliar(conn: Connection, cuenta_id: str, hasta: str) -> list[dict]:
+    """Cobros y pagos de la cuenta hasta la fecha que ningún extracto concilió, con su importe con signo (cobro +, pago −)."""
+    return filas(conn, """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.fecha, m.operacion, t.nombre AS tercero, d.comprobante,
+                                 CASE m.tipo WHEN 'cobro' THEN m.importe ELSE -m.importe END AS importe
+                          FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
+                          JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id
+                          JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id
+                          WHERE m.cuenta_id = CAST(:c AS uuid) AND m.fecha <= CAST(:h AS date) AND m.importe > 0
+                            AND NOT EXISTS (SELECT 1 FROM tes_extracto_linea l WHERE l.empresa_id = m.empresa_id AND l.movimiento_id = m.documento_id)
+                          ORDER BY m.fecha, x.numero""", c=cuenta_id, h=hasta)
+
+
+def conciliar(conn: Connection, extracto_id: str, linea: int, movimiento_id: str | None, forma: str | None) -> None:
+    valor(conn, """UPDATE tes_extracto_linea SET movimiento_id = CAST(:m AS uuid), forma = :f,
+                          conciliado_en = CASE WHEN :f IS NULL THEN NULL ELSE clock_timestamp() END
+                   WHERE extracto_id = CAST(:e AS uuid) AND linea = :l RETURNING linea""", e=extracto_id, l=linea, m=movimiento_id, f=forma)
+
+
+def saldo_libros(conn: Connection, cuenta_id: str, hasta: str) -> dict:
+    """Saldo de la cuenta según Tesorería al cierre de la fecha (saldo inicial más cobros menos pagos)."""
+    return fila(conn, """SELECT (c.saldo_inicial + coalesce((SELECT sum(CASE m.tipo WHEN 'cobro' THEN m.importe ELSE -m.importe END) FROM tes_movimiento m
+                                                             WHERE m.empresa_id = c.empresa_id AND m.cuenta_id = c.id AND m.fecha <= CAST(:h AS date)), 0))::numeric(14,2)
+                                AS saldo, c.fecha_inicial FROM tes_cuenta c WHERE c.id = CAST(:c AS uuid)""", c=cuenta_id, h=hasta)
+
+
+def eliminar_extracto(conn: Connection, i: str) -> None:
+    valor(conn, 'DELETE FROM tes_extracto WHERE id = CAST(:i AS uuid) RETURNING id', i=i)

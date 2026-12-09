@@ -1,6 +1,6 @@
 // Tesorería mínima (bloque 3.7, D-127): caja y bancos, cartera por cobrar y por pagar, cobros y pagos que cancelan un comprobante.
 import { useState } from 'react'
-import { api, hoyLocal, soles } from './api.js'
+import { api, hoyLocal, soles, subir } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const mon = (m, v) => `${m === 'PEN' ? 'S/' : 'US$'} ${soles(v)}`
@@ -162,6 +162,81 @@ export function ControlCartera() {
             { campo: 'contabilidad', titulo: 'Contabilidad', num: true, ver: (y) => num(y.contabilidad) },
             { campo: 'diferencia', titulo: 'Diferencia', num: true, ver: (y) => (Number(y.diferencia) ? <b className="alerta">{num(y.diferencia)}</b> : num(y.diferencia)) }]} />
         </>)}
+    </>
+  )
+}
+
+
+// D-196: conciliación bancaria. Se carga el extracto del banco (CSV o Excel), se concilia solo lo que coincide por número de operación
+// o por importe y fecha cercana, y lo demás se concilia a mano; el resumen cuadra saldo según banco y según libros.
+export function ConciliacionBancaria() {
+  const cuentas = (useDatos('/tesoreria/cuentas', null, []).datos || []).filter((c) => c.tipo !== 'caja')
+  const [cuenta, setCuenta] = useState('')
+  const lista = useDatos(cuenta ? `/tesoreria/cuentas/${cuenta}/extractos` : null, null, [cuenta])
+  const [vista, setVista] = useState(null)
+  const [f, setF] = useState({ saldo_inicial: '', saldo_final: '', desde: '', hasta: '' })
+  const [archivo, setArchivo] = useState(null)
+  const [elegido, setElegido] = useState({})
+  const [err, setErr] = useState(null)
+  const abrir = async (id) => { setErr(null); try { setVista(await api(`/tesoreria/extractos/${id}`)) } catch (ex) { setErr(ex) } }
+  const cargar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const campos = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''))
+    try { setVista(await subir(`/tesoreria/cuentas/${cuenta}/extractos`, campos, archivo)); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const conciliar = async (linea, movimiento_id) => {
+    setErr(null)
+    try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${linea}`, { metodo: 'PUT', cuerpo: { movimiento_id } })); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const quitar = async () => {
+    if (!window.confirm('¿Quitar este extracto y sus conciliaciones? Los cobros y pagos no cambian.')) return
+    try { await api(`/tesoreria/extractos/${vista.id}`, { metodo: 'DELETE' }); setVista(null); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const r = vista?.resumen
+  return (
+    <>
+      <Encabezado titulo="Conciliación bancaria" descripcion="Cargue el extracto del banco (CSV o Excel de la banca por internet) con sus saldos: NEX.IA concilia lo que coincide por número de operación o por importe y fecha, y deja el resto para conciliar a mano." />
+      <Error error={err} />
+      <div className="fila">
+        <label>Cuenta<select value={cuenta} onChange={(e) => { setCuenta(e.target.value); setVista(null) }}><option value="">— elegir —</option>
+          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre} ({c.moneda})</option>)}</select></label>
+      </div>
+      {cuenta && <form className="tarjeta" onSubmit={cargar}>
+        <h3 className="titulo-bloque">Cargar extracto</h3>
+        <div className="fila">
+          <label>Archivo<input type="file" required accept=".csv,.txt,.xlsx" onChange={(e) => setArchivo(e.target.files[0] || null)} /></label>
+          <label>Saldo inicial<input required value={f.saldo_inicial} placeholder="0.00" onChange={set('saldo_inicial')} /></label>
+          <label>Saldo final<input required value={f.saldo_final} placeholder="0.00" onChange={set('saldo_final')} /></label>
+          <label>Desde<input type="date" value={f.desde} onChange={set('desde')} /></label>
+          <label>Hasta<input type="date" value={f.hasta} onChange={set('hasta')} /></label>
+          <button>Cargar y conciliar</button>
+        </div>
+      </form>}
+      {cuenta && <Tabla filas={lista.datos} columnas={[{ campo: 'desde', titulo: 'Desde' }, { campo: 'hasta', titulo: 'Hasta' }, { campo: 'archivo', titulo: 'Archivo' },
+        { campo: 'saldo_final', titulo: 'Saldo final', num: true, ver: (x) => mon(x.moneda, x.saldo_final) },
+        { campo: 'conciliadas', titulo: 'Conciliadas', ver: (x) => `${x.conciliadas} de ${x.operaciones}` },
+        { campo: 'id', titulo: '', ver: (x) => <button className="secundario" onClick={() => abrir(x.id)}>Abrir</button> }]} />}
+      {vista && <div className="tarjeta">
+        <h3>Extracto {vista.cuenta} del {vista.desde} al {vista.hasta}</h3>
+        <div className="grilla">
+          <Indicador valor={mon(vista.moneda, r.saldo_banco)} rotulo={`Saldo según banco · sin registrar en la empresa ${soles(r.banco_sin_registrar)}`} />
+          <Indicador valor={mon(vista.moneda, r.saldo_libros)} rotulo={`Saldo según libros · en tránsito ${soles(r.en_transito)}`} />
+          <Indicador valor={mon(vista.moneda, r.diferencia)} rotulo={Number(r.diferencia) ? 'Diferencia por revisar' : 'Conciliación cuadrada'} />
+        </div>
+        <Tabla filas={vista.lineas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'descripcion', titulo: 'Descripción' }, { campo: 'operacion', titulo: 'Operación' },
+          { campo: 'importe', titulo: 'Importe', num: true, ver: (l) => soles(l.importe) },
+          { campo: 'movimiento', titulo: 'Conciliada con', ver: (l) => (l.movimiento_id
+            ? <>{l.movimiento} ({l.forma}) <button className="secundario" onClick={() => conciliar(l.linea, null)}>Deshacer</button></>
+            : <>{(() => { const c = vista.en_transito.filter((m) => m.importe === l.importe); return c.length ? <>
+              <select value={elegido[l.linea] || ''} onChange={(e) => setElegido({ ...elegido, [l.linea]: e.target.value })}><option value="">— cobro o pago —</option>
+                {c.map((m) => <option key={m.id} value={m.id}>{m.registro} · {m.fecha} · {m.comprobante} · {m.tercero}</option>)}</select>
+              <button className="secundario" disabled={!elegido[l.linea]} onClick={() => conciliar(l.linea, elegido[l.linea])}>Conciliar</button></> : 'Sin registrar en la empresa' })()}</>) }]} />
+        {vista.en_transito.length > 0 && <><h4>Partidas en tránsito (registradas en la empresa, aún no en el banco)</h4>
+          <Tabla filas={vista.en_transito} columnas={[{ campo: 'registro', titulo: 'Movimiento' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' },
+            { campo: 'tercero', titulo: 'Tercero' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (m) => soles(m.importe) }]} /></>}
+        <div className="fila"><button className="secundario" onClick={quitar}>Quitar extracto</button><button className="secundario" onClick={() => setVista(null)}>Cerrar</button></div>
+      </div>}
     </>
   )
 }

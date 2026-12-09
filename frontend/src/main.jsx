@@ -11,7 +11,7 @@ import { Login, SelectorEmpresa } from './acceso.jsx'
 import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
-import { CajaBancos, Cartera, ControlCartera } from './tesoreria.jsx'
+import { CajaBancos, Cartera, ConciliacionBancaria, ControlCartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, DescansosMedicos, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
@@ -38,7 +38,7 @@ const MENU = [
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE'], ['emision-electronica', 'Emisión electrónica']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
-  { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['control-cartera', 'Cartera contra contabilidad']] },
+  { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['conciliacion-bancaria', 'Conciliación bancaria'], ['control-cartera', 'Cartera contra contabilidad']] },
   { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
@@ -140,6 +140,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'por-pagar': return <Cartera key="pagar" lado="pagar" />
     case 'caja-bancos': return <CajaBancos />
     case 'control-cartera': return <ControlCartera />
+    case 'conciliacion-bancaria': return <ConciliacionBancaria />
     case 'planilla-mes': return <PlanillaMes />
     case 'trabajadores': return <Trabajadores />
     case 't-registro': return <TRegistro />
