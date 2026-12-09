@@ -982,3 +982,15 @@
 - Riesgo: nada se probó aún contra SUNAT ni una OSE reales (P-96).
 - Sigue: con el certificado y el usuario SOL secundario, la prueba en el ambiente de pruebas de SUNAT; luego los bloques 4 a 9 (conciliación bancaria, inventario físico, campo 20 del PLE, P-53, costo agro por origen, bonificación nocturna).
 - Suite: 2 fallas esperadas (listas de permisos del administrador con ventas.cpe.administrar), adaptadas; 1734 pruebas.
+
+## 2026-12-08 (noche) · Bloques 4 a 9 (D-196 a D-199)
+
+- Pablo: «sigue avanzando».
+- D-196 (migración 0078): conciliación bancaria con el extracto del banco en CSV o Excel, cruce automático por número de operación o por importe y fecha, conciliación manual y resumen cuadrado entre banco y libros.
+- D-197 (migración 0079): toma de inventario físico con ajuste en el kárdex y asiento; cuentas del faltante y sobrante por confirmar (P-97). 45 plantillas iniciales.
+- D-198: el PLE 5.1 y 6.1 lleva el comprobante (tipo, serie, número, emisión) y el campo 20 en los asientos de compras y ventas.
+- D-199: la ficha del T-Registro con trabajo nocturno exige la RMV más 35 %.
+- Bloque 7 (P-53): ya estaba hecho desde el 03/12 (D-173); el mapa lo seguía mostrando como pendiente. Corregido.
+- Bloque 8 (costo de la fruta propia y la comprada): no se programó. Bajo NIC 2 el costo promedio de bienes intercambiables es válido; separarlos es una decisión de gestión de Pablo, con el costo de llevar dos ítems o salidas por lote. Queda como pregunta.
+- La bonificación nocturna y por contacto con agua de construcción civil siguen esperando la tabla del convenio (P-75).
+- Suite completa: 1785 de 1785 en verde.
