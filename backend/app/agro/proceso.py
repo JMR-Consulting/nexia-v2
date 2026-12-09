@@ -15,6 +15,7 @@ from pydantic import Field, model_validator
 
 from app.agro import repositorio as repo_agro
 from app.agro import repositorio_proceso as repo
+from app.agro import repositorio_campo as repo_campo
 from app.agro.router import UUID_RE, Estricto, _abrir, _existe, _producto
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
@@ -183,9 +184,13 @@ def entrar_lote(d: Vale, proceso_id: str = Path(pattern=UUID_RE), token: str = D
         if not eventos.habilitado(conn, 'almacenes', fecha):
             raise ErrorNegocio(409, 'MODULO', 'el producto entra al proceso desde el kárdex: la empresa no tiene contratado el módulo Almacenes')
         doc = repo.documento(conn, 'VFA', fecha)
+        # D-200: la fruta propia sale del ítem con que entró su cosecha, a su propio costo promedio, no del de la fruta comprada
+        cosechado = repo_campo.item_de_cosecha(conn, d.recepcion_id) if r['origen'] == 'propio' else None
+        item = cosechado or p['item_id']
         # D-190: la fruta de cosecha propia sale de la 241101; la comprada, de la cuenta de existencia de su rubro (241102)
         _, res = eventos.publicar(conn, 'agro.consumo_propio' if r['origen'] == 'propio' else 'agro.consumo_producto', doc, {
-            'kardex': [{'linea': 1, 'tipo': 'consumo', 'item_id': p['item_id'], 'almacen': d.almacen.upper(), 'cantidad': str(d.kilos), 'objeto_id': p['objeto_id']}],
+            'kardex': [{'linea': 1, 'tipo': 'consumo', 'item_id': item, 'almacen': d.almacen.upper(), 'cantidad': str(d.kilos), 'objeto_id': p['objeto_id'],
+                        **({'lote': r['registro']} if cosechado else {})}],           # la cosecha entró como lote de su ticket
             'glosa': f"Lote {r['registro']} a la orden de proceso {p['registro']}"[:200]}, fecha)
         costo = sum((m['costo_total'] for m in res['almacenes']['movimientos']), Decimal('0.00'))
         repo.consumir(conn, doc, proceso_id, {'recepcion_id': d.recepcion_id, 'fecha': fecha, 'almacen': d.almacen.upper(), 'kilos': d.kilos, 'costo': costo})

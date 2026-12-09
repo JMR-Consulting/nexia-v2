@@ -285,3 +285,31 @@ def liquidacion(conn: Connection, i: str) -> dict | None:
 
 def liquidaciones(conn: Connection, desde: str, hasta: str) -> list[dict]:
     return filas(conn, LIQUIDACION + ' WHERE l.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date) ORDER BY l.fecha, d.numero', d=desde, h=hasta)
+
+
+# ---- D-200: ítem de la fruta propia de cada producto ----
+def item_propio(conn: Connection, item_id: str) -> dict | None:
+    return fila(conn, """SELECT x.item_propio_id::text AS item_id, i.codigo, i.descripcion FROM agr_producto_propio x
+                         JOIN item i ON i.empresa_id = x.empresa_id AND i.id = x.item_propio_id WHERE x.item_id = CAST(:i AS uuid)""", i=item_id)
+
+
+def candidato_propio(conn: Connection, item_id: str) -> dict | None:
+    """El ítem propuesto para la fruta propia: unidad, si se almacena y si ya es producto de recepciones o la fruta propia de otro producto."""
+    return fila(conn, """SELECT i.id::text AS id, i.codigo, i.unidad_base, coalesce(r.afecta_almacen, false) AS afecta_almacen,
+                                EXISTS (SELECT 1 FROM agr_recepcion x WHERE x.empresa_id = i.empresa_id AND x.item_id = i.id) AS recibido,
+                                (SELECT p.codigo FROM agr_producto_propio y JOIN item p ON p.empresa_id = y.empresa_id AND p.id = y.item_id
+                                 WHERE y.empresa_id = i.empresa_id AND y.item_propio_id = i.id) AS de_otro
+                         FROM item i LEFT JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id WHERE i.id = CAST(:i AS uuid)""", i=item_id)
+
+
+def unidad(conn: Connection, item_id: str) -> str | None:
+    return valor(conn, 'SELECT unidad_base FROM item WHERE id = CAST(:i AS uuid)', i=item_id)
+
+
+def cosechas_con_item(conn: Connection, item_id: str) -> int:
+    return valor(conn, 'SELECT count(*) FROM agr_cosecha WHERE item_id = CAST(:i AS uuid)', i=item_id)
+
+
+def guardar_item_propio(conn: Connection, item_id: str, propio: str) -> None:
+    valor(conn, """INSERT INTO agr_producto_propio (empresa_id, item_id, item_propio_id) VALUES (app_empresa_id(), CAST(:i AS uuid), CAST(:p AS uuid))
+                   ON CONFLICT (empresa_id, item_id) DO UPDATE SET item_propio_id = EXCLUDED.item_propio_id RETURNING item_id""", i=item_id, p=propio)

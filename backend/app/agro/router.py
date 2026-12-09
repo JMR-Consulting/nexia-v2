@@ -340,6 +340,49 @@ def guardar_ficha(d: Ficha, item_id: str = Path(pattern=UUID_RE), token: str = D
         return {'item_id': p['id'], 'producto': p['codigo'], 'descripcion': p['descripcion'], **repo.ficha(conn, item_id)}
 
 
+# ---- D-200: ítem de la fruta propia del producto ----
+class FrutaPropia(Estricto):
+    item_propio_id: str = Field(pattern=UUID_RE)
+
+
+def _fruta_propia(conn, p: dict) -> dict:
+    x = repo.item_propio(conn, p['id'])
+    return {'item_id': p['id'], 'producto': p['codigo'], 'item_propio_id': x['item_id'] if x else None, 'item_propio': x['codigo'] if x else None,
+            'descripcion_propio': x['descripcion'] if x else None}
+
+
+@router.get('/productos/{item_id}/fruta-propia')
+def ver_fruta_propia(item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), None)
+        return _fruta_propia(conn, _producto(conn, item_id))
+
+
+@router.put('/productos/{item_id}/fruta-propia')
+def guardar_fruta_propia(d: FrutaPropia, item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Ítem del kárdex con que entra la cosecha propia del producto: su costo (valor razonable, NIC 41) no se promedia con el de la fruta comprada.
+    No se cambia una vez que entró una cosecha con él."""
+    with transaccion(token) as conn:
+        _abrir(conn, date.today().isoformat(), 'agro.maestro.administrar')
+        p = _producto(conn, item_id)
+        c = _existe(repo.candidato_propio(conn, d.item_propio_id), 'ítem')
+        if c['id'] == p['id']:
+            raise ErrorNegocio(422, 'DATOS', 'la fruta propia va en un ítem distinto del producto: así no se promedia con la comprada')
+        if not c['afecta_almacen']:
+            raise ErrorNegocio(422, 'DATOS', f"el ítem {c['codigo']} no está en un rubro que afecte al almacén")
+        if c['unidad_base'] != repo.unidad(conn, p['id']):
+            raise ErrorNegocio(422, 'DATOS', f"el ítem {c['codigo']} debe tener la misma unidad que {p['codigo']}")
+        if c['recibido']:
+            raise ErrorNegocio(422, 'DATOS', f"el ítem {c['codigo']} es un producto que se recibe en balanza: no puede ser la fruta propia de otro")
+        if c['de_otro'] and c['de_otro'] != p['codigo']:
+            raise ErrorNegocio(409, 'EXISTE', f"el ítem {c['codigo']} ya es la fruta propia de {c['de_otro']}")
+        actual = repo.item_propio(conn, p['id'])
+        if actual and actual['item_id'] != c['id'] and repo.cosechas_con_item(conn, actual['item_id']):
+            raise ErrorNegocio(409, 'EN_USO', f"ya entraron cosechas con el ítem {actual['codigo']}: no se cambia")
+        repo.guardar_item_propio(conn, p['id'], c['id'])
+        return _fruta_propia(conn, p)
+
+
 @router.get('/defectos')
 def ver_defectos(token: str = Depends(token_actual)):
     with transaccion(token) as conn:

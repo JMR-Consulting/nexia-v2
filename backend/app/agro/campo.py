@@ -89,8 +89,12 @@ def valorizar_cosecha(d: Cosecha, campana_id: str = Path(pattern=UUID_RE), token
             raise ErrorNegocio(422, 'DATOS', f"la cosecha no puede valorizarse antes de la recepción {r['registro']} ({r['fecha']})")
         if not eventos.habilitado(conn, 'almacenes', fecha):
             raise ErrorNegocio(409, 'MODULO', 'la cosecha entra al kárdex: la empresa no tiene contratado el módulo Almacenes')
-        if not repo_proceso.items(conn, [r['item_id']])[r['item_id']]['afecta_almacen']:
-            raise ErrorNegocio(422, 'DATOS', f"el ítem {r['producto']} no está en un rubro que afecte al almacén")
+        # D-200: la fruta propia entra con el ítem de fruta propia del producto, para no promediarse con la comprada
+        propio = repo_agro.item_propio(conn, r['item_id'])
+        if propio is None:
+            raise ErrorNegocio(422, 'DATOS', f"registre el ítem de la fruta propia de {r['producto']} en su ficha: su costo se lleva aparte del de la fruta comprada")
+        if not repo_proceso.items(conn, [propio['item_id']])[propio['item_id']]['afecta_almacen']:
+            raise ErrorNegocio(422, 'DATOS', f"el ítem {propio['codigo']} no está en un rubro que afecte al almacén")
         kilos = r['neto']
         importe = (kilos * d.valor_kilo).quantize(C2, ROUND_HALF_UP)
         doc = repo_proceso.documento(conn, 'CSA', fecha)
@@ -98,7 +102,7 @@ def valorizar_cosecha(d: Cosecha, campana_id: str = Path(pattern=UUID_RE), token
         costo = _trasladar(conn, c, doc, fecha, repo.costo_acumulado(conn, c['objeto_id'], fecha[:7]))
         dif = importe - costo
         _, res = eventos.publicar(conn, 'agro.cosecha', doc, {
-            'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': r['item_id'], 'almacen': d.almacen.upper(), 'cantidad': format(kilos, 'f'), 'lote': r['registro'],
+            'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': propio['item_id'], 'almacen': d.almacen.upper(), 'cantidad': format(kilos, 'f'), 'lote': r['registro'],
                         'costo': format(importe, 'f')}],
             'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'costo': format(costo, 'f'), 'ganancia': format(max(dif, Decimal('0')), 'f'),
                         'perdida': format(max(-dif, Decimal('0')), 'f')}],
@@ -106,7 +110,7 @@ def valorizar_cosecha(d: Cosecha, campana_id: str = Path(pattern=UUID_RE), token
         if costo:
             repo.registrar_proceso(conn, campana_id, doc, fecha, c['cuenta'], -costo)
         repo.registrar_cosecha(conn, doc, {'campana_id': campana_id, 'recepcion_id': d.recepcion_id, 'fecha': fecha, 'almacen': d.almacen.upper(), 'kilos': kilos,
-                                           'valor_kilo': d.valor_kilo, 'valor': importe, 'costo': costo})
+                                           'valor_kilo': d.valor_kilo, 'valor': importe, 'costo': costo, 'item_id': propio['item_id']})
         return {**_campana(conn, campana_id), 'asiento_id': (res.get('contabilidad') or {}).get('asiento_id')}
 
 

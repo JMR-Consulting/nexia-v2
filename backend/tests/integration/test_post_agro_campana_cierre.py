@@ -33,13 +33,13 @@ def test_el_costo_posterior_a_la_ultima_cosecha_sale_de_la_231101_contra_la_7622
                  headers=cabecera(t))
     agro.vale_campana(cliente, t, m, fecha='2026-12-04', kilos='50')
     r = cliente.post(f"/api/agro/campanas/{m['campana']}/cierre", json={'fecha': '2026-12-05'}, headers=cabecera(t))
-    # 50 kg al costo promedio después de la cosecha (4,000 kg: 22,200 + 19,000 = 41,200 → 10.30): 515.00
-    assert (r.status_code, r.json()['cierre']['costo'], r.json()['cierre']['resultado']) == (201, '515.00', '18485.00')
+    # D-200: la cosecha propia entró en su propio ítem; los 50 kg de páprika comprada salen a su costo, sin promediarse con la propia: 50 × 11.10 = 555.00
+    assert (r.status_code, r.json()['cierre']['costo'], r.json()['cierre']['resultado']) == (201, '555.00', '18445.00')
     assert ejecutar(url_admin_bd, """SELECT v.tipo, c.codigo, l.cargo::text, l.abono::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                                      JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
                                      WHERE v.tipo IN ('agro.campana_proceso', 'agro.ajuste_campana') AND a.empresa_id = %s ORDER BY v.tipo, l.orden""", (e['id'],)) == [
-        ('agro.ajuste_campana', '762201', '515.00', '0.00'), ('agro.ajuste_campana', '231101', '0.00', '515.00'),
-        ('agro.campana_proceso', '231101', '515.00', '0.00'), ('agro.campana_proceso', '713101', '0.00', '515.00')]
+        ('agro.ajuste_campana', '762201', '555.00', '0.00'), ('agro.ajuste_campana', '231101', '0.00', '555.00'),
+        ('agro.campana_proceso', '231101', '555.00', '0.00'), ('agro.campana_proceso', '713101', '0.00', '555.00')]
     assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM agr_campana_proceso WHERE campana_id = %s', (m['campana'],)) == [('0.00',)]
 
 

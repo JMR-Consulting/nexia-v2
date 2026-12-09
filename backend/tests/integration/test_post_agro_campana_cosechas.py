@@ -123,3 +123,30 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post(f'/api/agro/campanas/{uuid.uuid4()}/cosechas', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_la_fruta_propia_no_se_promedia_con_la_comprada(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    m = agro.campo(url_admin_bd, cliente, e, t)
+    cliente.post(f"/api/agro/campanas/{m['campana']}/cosechas", json={'fecha': '2026-12-03', 'recepcion_id': m['cosecha']['id'], 'almacen': 'PRINCIPAL', 'valor_kilo': '9.5'},
+                 headers=cabecera(t))
+    p = cliente.post('/api/agro/procesos', json={'fecha': '2026-12-04', 'item_id': m['paprika']}, headers=cabecera(t)).json()
+    for recepcion in (m['cosecha']['id'], m['recepcion']['id']):
+        r = cliente.post(f"/api/agro/procesos/{p['id']}/lotes", json={'fecha': '2026-12-04', 'recepcion_id': recepcion, 'kilos': '100', 'almacen': 'PRINCIPAL'}, headers=cabecera(t))
+    # propia a 9.50 el kilo (su valor razonable) y comprada a 11.10 (su liquidación), cada una con su promedio
+    assert (r.status_code, [(x['recepcion'], x['costo']) for x in r.json()['lotes']]) == (201, [('TBR-2', '950.00'), ('TBR-1', '1110.00')])
+    assert ejecutar(url_admin_bd, """SELECT i.codigo, sum(e.cantidad_base)::text FROM existencia e JOIN lote l ON l.id = e.lote_id JOIN item i ON i.id = l.item_id
+                                     WHERE e.empresa_id = %s AND i.codigo IN ('PAP-SEC', 'PAP-PRO') GROUP BY i.codigo ORDER BY 1""", (e['id'],)) == [
+        ('PAP-PRO', '1900.000000'), ('PAP-SEC', '1900.000000')]
+
+
+def test_sin_el_item_de_la_fruta_propia_no_se_valoriza_la_cosecha(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    m = agro.campo(url_admin_bd, cliente, e, t)
+    ejecutar(url_admin_bd, 'DELETE FROM agr_producto_propio WHERE empresa_id = %s RETURNING item_id', (e['id'],))
+    r = cliente.post(f"/api/agro/campanas/{m['campana']}/cosechas", json={'fecha': '2026-12-03', 'recepcion_id': m['cosecha']['id'], 'almacen': 'PRINCIPAL', 'valor_kilo': '9.5'},
+                     headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'registre el ítem de la fruta propia de PAP-SEC en su ficha: su costo se lleva aparte del de la fruta comprada'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM agr_cosecha WHERE empresa_id = %s', (e['id'],)) == [(0,)]

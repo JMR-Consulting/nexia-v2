@@ -994,3 +994,5 @@
 - Bloque 8 (costo de la fruta propia y la comprada): no se programó. Bajo NIC 2 el costo promedio de bienes intercambiables es válido; separarlos es una decisión de gestión de Pablo, con el costo de llevar dos ítems o salidas por lote. Queda como pregunta.
 - La bonificación nocturna y por contacto con agua de construcción civil siguen esperando la tabla del convenio (P-75).
 - Suite completa: 1785 de 1785 en verde.
+- 22:02 Pablo: «Separamos» (costo de la fruta propia y la comprada). Hecho D-200 (migración 0080): ítem de fruta propia por producto; la cosecha entra y sale al proceso con ese ítem. Una prueba cambió su cifra por la decisión: el vale de páprika comprada tras la cosecha sale a 11.10 y ya no al promedio mezclado de 10.30.
+- Suite completa: 1794 de 1794 en verde.

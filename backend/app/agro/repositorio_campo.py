@@ -51,9 +51,14 @@ def recepcion_campana(conn: Connection, recepcion_id: str) -> str | None:
 
 
 def registrar_cosecha(conn: Connection, doc: str, d: dict) -> None:
-    valor(conn, """INSERT INTO agr_cosecha (empresa_id, documento_id, campana_id, recepcion_id, fecha, almacen, kilos, valor_kilo, valor, costo)
+    valor(conn, """INSERT INTO agr_cosecha (empresa_id, documento_id, campana_id, recepcion_id, fecha, almacen, kilos, valor_kilo, valor, costo, item_id)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:campana_id AS uuid), CAST(:recepcion_id AS uuid), CAST(:fecha AS date), :almacen,
-                           :kilos, :valor_kilo, :valor, :costo) RETURNING documento_id""", doc=doc, **d)
+                           :kilos, :valor_kilo, :valor, :costo, CAST(:item_id AS uuid)) RETURNING documento_id""", doc=doc, **d)
+
+
+def item_de_cosecha(conn: Connection, recepcion_id: str) -> str | None:
+    """D-200: ítem del kárdex con que entró la cosecha propia del ticket."""
+    return valor(conn, 'SELECT item_id::text FROM agr_cosecha WHERE recepcion_id = CAST(:r AS uuid)', r=recepcion_id)
 
 
 # ---- D-190: la campaña en la 231101 o la 352201 ----

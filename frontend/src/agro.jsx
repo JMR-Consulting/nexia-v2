@@ -78,6 +78,31 @@ export function Fundos() {
   )
 }
 
+// D-200: el ítem de la fruta de cosecha propia del producto; su costo (valor razonable, NIC 41) no se promedia con el de la fruta comprada
+function FrutaPropia({ item, items }) {
+  const d = useDatos(`/agro/productos/${item}/fruta-propia`, null, [item])
+  const [elegido, setElegido] = useState('')
+  const [err, setErr] = useState(null)
+  const guardar = async () => {
+    setErr(null)
+    try { await api(`/agro/productos/${item}/fruta-propia`, { metodo: 'PUT', cuerpo: { item_propio_id: elegido } }); setElegido(''); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  if (!d.datos) return <Error error={d.error} />
+  return (
+    <div className="tarjeta">
+      <h3 className="titulo-bloque">Fruta de cosecha propia</h3>
+      <Error error={err} />
+      <p>{d.datos.item_propio ? <>La cosecha propia entra al kárdex como <b>{d.datos.item_propio}</b> · {d.datos.descripcion_propio}, con su propio costo.</>
+        : 'Sin ítem de fruta propia: la cosecha propia no se puede valorizar hasta registrarlo.'}</p>
+      <div className="fila">
+        <label style={{ flex: 2 }}>Ítem de la fruta propia (misma unidad, rubro almacenable)<select value={elegido} onChange={(e) => setElegido(e.target.value)}><option value="">Elija…</option>
+          {(items.datos || []).filter((x) => x.id !== item).map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
+        <button disabled={!elegido} onClick={guardar}>Guardar</button>
+      </div>
+    </div>
+  )
+}
+
 export function FichaProducto() {
   const items = useDatos('/maestros/items', null, [])
   const [item, setItem] = useState('')
@@ -109,6 +134,9 @@ export function FichaProducto() {
       <div className="fila">
         <label style={{ flex: 2 }}>Producto agrícola<select value={item} onChange={(e) => { setItem(e.target.value); setTexto(null) }}><option value="">Elija…</option>
           {agricolas(items).map((p) => <option key={p.id} value={p.id}>{p.codigo} · {p.descripcion}</option>)}</select></label>
+      </div>
+      {item && <FrutaPropia item={item} items={items} />}
+      <div className="fila">
         {ficha.datos && !texto && <button onClick={() => setTexto(aTexto(ficha.datos))}>Editar ficha y defectos</button>}
       </div>
       {texto && <div className="tarjeta">

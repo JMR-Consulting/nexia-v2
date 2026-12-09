@@ -196,6 +196,11 @@ def campo(url: str, cliente_http, e: dict, t: str) -> dict:
     """en_planta + la campaña 2026 del lote L-01 (fundo alquilado F-01) y su cosecha de 2,000 kg netos de páprika en el ticket TBR-2 (origen propio,
     2026-12-02) con su calidad aceptada. Devuelve los ids con 'campana' y 'cosecha' (la recepción)."""
     m = en_planta(url, cliente_http, e, t)
+    # D-200: la fruta propia va en su propio ítem (PAP-PRO, del mismo rubro AGRO) para no promediarse con la comprada
+    m['propia'] = ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id)
+                                  SELECT %s, 'PAP-PRO', 'Páprika seca de cosecha propia', 'agricola', 'KGM', id FROM rubro WHERE empresa_id = %s AND codigo = 'AGRO'
+                                  RETURNING id::text""", (e['id'], e['id']))[0][0]
+    ejecutar(url, "INSERT INTO agr_producto_propio (empresa_id, item_id, item_propio_id) VALUES (%s, %s, %s) RETURNING item_id", (e['id'], m['paprika'], m['propia']))
     m.update(campana(cliente_http, t, m))
     m['cosecha'] = aceptada(cliente_http, t, m, origen='propio', campana_id=m['campana'], productor_documento=None, guia=None)
     return m
