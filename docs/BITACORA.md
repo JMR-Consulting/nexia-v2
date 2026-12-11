@@ -1034,3 +1034,15 @@
 - Falló: el archivo traía las fórmulas sin valores guardados (4,147 celdas); se recalculó con LibreOffice antes de comparar. Tres pruebas de plantillas esperaban 49 y ahora son 50; corregidas.
 - Suite completa: 1867 de 1867.
 - Sigue: P-100 (cuenta 655141), depuración del registro real (códigos repetidos, fechas, bienes sin depreciar) por la empresa, depreciación por sector y luego el drawback (P-81).
+
+## 2026-12-11 · Transporte T.1, costo por kilómetro (D-207)
+
+- Pablo: «dale» (seguir con costos de transporte sobre el activo fijo).
+- Hecho: migración 0084 (DDL v0.92). Módulo `transporte` adicional con 10 endpoints y 3 pantallas (Viajes, Costo por kilómetro y Unidades de la flota).
+  - Cada unidad lleva su propio centro CIF.
+  - El viaje (VTR) nace con su objeto de costo; Compras y Almacén le cargan lo directo.
+  - Al cerrar el viaje, Activo fijo suma los km a la lectura del bien de la misma placa (depreciación por km) por evento, sin leer tablas ajenas.
+  - La liquidación del mes (LTR) reparte el pool de CIF de cada unidad a sus viajes por km. Lo no absorbido va a gasto, con asiento 924101/925101 contra 791101.
+- Caso probado: tracto de S/ 450,000, residual 50,000, vida de 800,000 km, con dos viajes de 1,020 y 980 km. Depreciación de marzo: S/ 1,000.00. Reparto: 510.00 y 490.00; con 450.00 directos, costo por km 0.7250. Unidad sin recorrido: S/ 800.00 a gasto (925101).
+- Falló: la traza del documento ahora incluye a Activo fijo entre los suscriptores de los eventos; se ajustó esa prueba. Suite completa: 1899 de 1899 (la prueba de trazabilidad se volvió a correr sola tras el ajuste).
+- Sigue: P-101 (cuentas del costo del servicio y margen contra el flete facturado), datos reales de una transportista (P-99), drawback (P-81).

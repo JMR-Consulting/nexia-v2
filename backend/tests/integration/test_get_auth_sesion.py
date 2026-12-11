@@ -5,7 +5,7 @@ MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plata
            ('calidad', 'Manufactura · Calidad', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('corte', 'Manufactura · Corte', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
-           ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('ventas', 'Ventas', 'modulo')]
+           ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('transporte', 'Transporte', 'modulo'), ('ventas', 'Ventas', 'modulo')]
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
                          'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
@@ -15,7 +15,7 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'planillas.planilla.cerrar',
                          'planillas.trabajador.administrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
                          'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
-                         'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar'})
+                         'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar', 'transporte.unidad.administrar', 'transporte.viaje.registrar'})
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
