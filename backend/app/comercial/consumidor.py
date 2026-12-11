@@ -10,7 +10,7 @@ from app.comercial import repositorio as repo
 from app.db import fila, valor
 from app.plataforma.eventos import suscribir
 
-PLAZO_RECTIFICACION = 15            # días calendario desde la nota para pedir la rectificación de la DAM: control interno por confirmar (P-98)
+PLAZO_RECTIFICACION = 15            # días calendario desde la nota para pedir la rectificación de la DAM: control interno confirmado por Pablo (P-98, 10/12)
 
 
 @suscribir('comercial')

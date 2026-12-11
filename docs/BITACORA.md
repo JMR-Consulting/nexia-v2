@@ -1009,3 +1009,4 @@
 - Sigue: drawback (espera cuentas de P-81), confirmar P-98, y que Pablo recupere su cuenta de GitHub o un Owner corrija la facturación para que vuelva la CI.
 - 21:02 Pablo confirmó las cuentas de los cargos del banco; la comisión está gravada con IGV y pidió corregir el ITAN. Hecho D-204: la comisión se separa en 639102 e IGV 401111 (se puede registrar sin IGV), redondeo en moneda extranjera a la diferencia de cambio; ITAN a 641301 bajo la 6413, con corrección de las empresas ya configuradas. Riesgo anotado en P-98 (4): el IGV de la comisión no pasa por el Registro de Compras.
 - Suite completa: 1817 de 1817 en verde.
+- 22:42 Pablo confirmó el plazo interno de rectificación de la DAM: hasta 15 días desde la nota. P-98 queda solo con el punto (4), el IGV de la comisión en el Registro de Compras.
