@@ -1010,3 +1010,9 @@
 - 21:02 Pablo confirmó las cuentas de los cargos del banco; la comisión está gravada con IGV y pidió corregir el ITAN. Hecho D-204: la comisión se separa en 639102 e IGV 401111 (se puede registrar sin IGV), redondeo en moneda extranjera a la diferencia de cambio; ITAN a 641301 bajo la 6413, con corrección de las empresas ya configuradas. Riesgo anotado en P-98 (4): el IGV de la comisión no pasa por el Registro de Compras.
 - Suite completa: 1817 de 1817 en verde.
 - 22:42 Pablo confirmó el plazo interno de rectificación de la DAM: hasta 15 días desde la nota. P-98 queda solo con el punto (4), el IGV de la comisión en el Registro de Compras.
+
+## 2026-12-11 · Pedido de Pablo: contabilidad y costos por sector (transporte, minería, agro)
+
+- Pablo compartió el índice y dos láminas de una guía de contabilidad de empresas de transporte (costo por kilómetro, flota, depreciación de unidades) y pidió que NEX.IA 2.0 lleve la contabilidad y los costos de empresas de transporte, agrícolas y mineras con buena referencia de cada sector.
+- Hallazgo: NEX.IA v2 no tiene módulo de activo fijo (registro de bienes de la 33, depreciación contable y tributaria, mejoras, bajas y ventas). La flota de transporte, los equipos mineros y las plantaciones lo necesitan; es la base común de los tres sectores.
+- Por regla de trabajo no se programa fuera de la fase en curso: queda la propuesta y la decisión de Pablo en P-99.
