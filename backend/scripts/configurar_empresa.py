@@ -221,8 +221,9 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago_cts': [_T('cargo', 'fija', 'cancelado', '415101'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469905', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
     # D-203 (cuentas por confirmar, P-98): comisiones y portes, ITF e intereses del banco registrados desde la conciliación bancaria
-    'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'itf', '641201'), _T('cargo', 'fija', 'interes', '673111'),
-                              _T('abono', 'cuenta_dato', 'banco')],
+    # D-204 (Pablo, 10/12): la comisión está gravada con IGV; el IGV va a 401111 como crédito fiscal
+    'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'igv', '401111'), _T('cargo', 'fija', 'itf', '641201'),
+                              _T('cargo', 'fija', 'interes', '673111'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,   # redondeo al pasar a soles
     'tesoreria.abono_banco': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'interes', '772201')],
 }
 TIPOS_TESORERIA = ('COB', 'PAG', 'MBA')   # D-203: MBA, cargo o abono del banco sin comprobante
@@ -329,6 +330,12 @@ def completar(conn, e):
         k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,'DP','contabilidad','{}') RETURNING id", (e,)); t = k.fetchone()[0]
         k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado','contabilidad.asiento.registrar',false)", (e, t))
         k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
+    # D-204: el ITAN estaba como 641101, bajo la 6411 (IGV); pasa a la 641301, bajo la 6413, si aún no tiene movimientos
+    k.execute("""UPDATE cuenta c SET codigo = '641301', padre_codigo = '6413' WHERE c.empresa_id = %s AND c.codigo = '641101'
+                 AND c.nombre = 'Impuesto temporal a los activos netos'
+                 AND EXISTS (SELECT 1 FROM cuenta g WHERE g.empresa_id = c.empresa_id AND g.codigo = '6413')
+                 AND NOT EXISTS (SELECT 1 FROM cuenta x WHERE x.empresa_id = c.empresa_id AND x.codigo = '641301')
+                 AND NOT EXISTS (SELECT 1 FROM asiento_linea l WHERE l.empresa_id = c.empresa_id AND l.cuenta_id = c.id)""", (e,))
     # cuentas de Compras y Ventas (fase 3) que la empresa no tenga
     plan_de_cuentas(k, e, CUENTAS_FASE3 + CUENTAS_COSTEO + CUENTAS_PLANILLA + CUENTAS_PCGE)
     k.execute("UPDATE cuenta SET monetaria = true WHERE empresa_id = %s AND codigo = ANY(%s) AND NOT monetaria", (e, list(MONETARIAS)))

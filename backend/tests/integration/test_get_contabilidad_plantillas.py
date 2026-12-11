@@ -27,7 +27,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('planillas.liquidacion', ['afp', 'cts', 'cts_mas', 'cts_menos', 'essalud', 'grati_mas', 'grati_menos', 'gratificacion', 'indemnizaciones', 'onp', 'quinta', 'total', 'vac_mas', 'vac_menos', 'vacaciones'], 22),
                 ('planillas.planilla', ['adelantos', 'afp', 'beta', 'credito_eps', 'cts', 'cts_adm', 'cts_pagada', 'cts_planta', 'defectos', 'destino', 'essalud', 'essalud_adm', 'essalud_planta', 'grati_pagada', 'gratificacion', 'neto', 'onp',
                                         'por_retener', 'quinta', 'remuneracion', 'remuneracion_planta', 'remuneracion_ventas', 'sis', 'subsidio', 'vacaciones', 'vacaciones_gozadas'], 31),
-                ('tesoreria.abono_banco', ['banco', 'interes'], 2), ('tesoreria.cargo_banco', ['banco', 'comision', 'interes', 'itf'], 4),
+                ('tesoreria.abono_banco', ['banco', 'interes'], 2), ('tesoreria.cargo_banco', ['banco', 'comision', 'igv', 'interes', 'itf'], 7),
                 ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),

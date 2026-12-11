@@ -189,11 +189,11 @@ export function ConciliacionBancaria() {
     try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${linea}`, { metodo: 'PUT', cuerpo: { movimiento_id } })); lista.cargar() } catch (ex) { setErr(ex) }
   }
   // D-203: comisión, ITF o interés del banco que la empresa no tenía: se registra con su asiento y queda conciliada
-  const registrar = async (l, concepto) => {
+  const registrar = async (l, concepto, igv) => {
     setErr(null)
     const tc = vista.moneda !== 'PEN' ? window.prompt(`Tipo de cambio del ${l.fecha}`) : null
     if (vista.moneda !== 'PEN' && !tc) return
-    try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${l.linea}/registro`, { metodo: 'POST', cuerpo: { concepto, ...(tc ? { tipo_cambio: tc } : {}) } })); lista.cargar() } catch (ex) { setErr(ex) }
+    try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${l.linea}/registro`, { metodo: 'POST', cuerpo: { concepto, ...(igv === false ? { igv: false } : {}), ...(tc ? { tipo_cambio: tc } : {}) } })); lista.cargar() } catch (ex) { setErr(ex) }
   }
   const FORMA = { automatica: 'automática', manual: 'manual', registrada: 'registrada desde el extracto' }
   const quitar = async () => {
@@ -240,7 +240,8 @@ export function ConciliacionBancaria() {
               <select value={elegido[l.linea] || ''} onChange={(e) => setElegido({ ...elegido, [l.linea]: e.target.value })}><option value="">— cobro o pago —</option>
                 {c.map((m) => <option key={m.id} value={m.id}>{m.registro} · {m.fecha} · {m.comprobante} · {m.tercero}</option>)}</select>
               <button className="secundario" disabled={!elegido[l.linea]} onClick={() => conciliar(l.linea, elegido[l.linea])}>Conciliar</button></> : <>
-              Sin registrar en la empresa · registrar como {Number(l.importe) < 0 && <><button className="secundario" onClick={() => registrar(l, 'comision')}>Comisión</button>
+              Sin registrar en la empresa · registrar como {Number(l.importe) < 0 && <><button className="secundario" title="Comisión gravada: separa el IGV como crédito fiscal" onClick={() => registrar(l, 'comision')}>Comisión con IGV</button>
+                <button className="secundario" onClick={() => registrar(l, 'comision', false)}>Comisión sin IGV</button>
                 <button className="secundario" onClick={() => registrar(l, 'itf')}>ITF</button></>}
                 <button className="secundario" onClick={() => registrar(l, 'interes')}>Interés</button></> })()}</>) }]} />
         {vista.en_transito.length > 0 && <><h4>Partidas en tránsito (registradas en la empresa, aún no en el banco)</h4>

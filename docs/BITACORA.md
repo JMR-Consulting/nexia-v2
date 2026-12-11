@@ -1007,3 +1007,5 @@
 - Falló: la primera prueba de la nota de exportación usó enero de 2027 y el periodo contable no existía; se pasó a diciembre. Al proponer la cuenta del ITF se vio que en el plan de referencia la 641101 es el ITAN bajo la 6411 (IGV); en el árbol de Pablo el ITAN es la 6413. Anotado en P-98, sin cambiarlo.
 - Suite completa: 1814 de 1814 en verde (una prueba de la lista de plantillas adaptada a las 2 nuevas).
 - Sigue: drawback (espera cuentas de P-81), confirmar P-98, y que Pablo recupere su cuenta de GitHub o un Owner corrija la facturación para que vuelva la CI.
+- 21:02 Pablo confirmó las cuentas de los cargos del banco; la comisión está gravada con IGV y pidió corregir el ITAN. Hecho D-204: la comisión se separa en 639102 e IGV 401111 (se puede registrar sin IGV), redondeo en moneda extranjera a la diferencia de cambio; ITAN a 641301 bajo la 6413, con corrección de las empresas ya configuradas. Riesgo anotado en P-98 (4): el IGV de la comisión no pasa por el Registro de Compras.
+- Suite completa: 1817 de 1817 en verde.

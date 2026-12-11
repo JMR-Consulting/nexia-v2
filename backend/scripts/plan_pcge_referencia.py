@@ -48,7 +48,7 @@ CUENTAS = [
     ('633101', 'Producción encargada a terceros', 'deudora', None, True),
     ('636101', 'Energía eléctrica', 'deudora', None, True),
     ('639101', 'Otros servicios prestados por terceros', 'deudora', None, True),
-    ('641101', 'Impuesto temporal a los activos netos', 'deudora', None, True),
+    ('641301', 'Impuesto temporal a los activos netos', 'deudora', None, True),          # D-204: antes 641101, bajo la 6411 (IGV); el ITAN es la 6413
     ('659101', 'Otros gastos de gestión', 'deudora', None, True),
     ('676101', 'Diferencia de cambio - pérdida', 'deudora', None, False),
     ('684121', 'Depreciación de IME - maquinarias y equipos (costo)', 'deudora', None, True),
