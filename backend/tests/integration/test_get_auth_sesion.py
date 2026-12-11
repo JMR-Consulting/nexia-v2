@@ -1,7 +1,7 @@
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
 MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
-           ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('agro', 'Agroexportación', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
+           ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('activo_fijo', 'Activo fijo', 'modulo'), ('agro', 'Agroexportación', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
            ('calidad', 'Manufactura · Calidad', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('corte', 'Manufactura · Corte', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
@@ -14,7 +14,8 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'confeccion.maestro.administrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar',
                          'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'planillas.planilla.cerrar',
                          'planillas.trabajador.administrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
-                         'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar'})
+                         'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
+                         'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar'})
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
@@ -24,7 +25,7 @@ def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
                         'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
-                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('compras', 'contabilidad', 'tesoreria', 'ventas'),
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas'),
                                      'padre': 'manufactura' if c in ('confeccion', 'corte', 'acabado', 'calidad') else None, 'familia': c == 'manufactura'} for c, n, k in MODULOS],
                         'permisos': PERMISOS_ADMIN}
 
@@ -35,7 +36,7 @@ def test_sesion_menu_refleja_modulo_suspendido(cliente, url_admin_bd):
     r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
     assert r.status_code == 200
     # D-103: Compras y Ventas (alcance registro) vienen con Contabilidad
-    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['compras', 'contabilidad', 'ventas']
+    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['activo_fijo', 'compras', 'contabilidad', 'ventas']
 
 
 def test_sesion_sin_token_responde_401(cliente):

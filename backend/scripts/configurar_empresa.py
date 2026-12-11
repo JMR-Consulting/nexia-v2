@@ -23,12 +23,13 @@ ROLES = {
     'administrador': ['seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar',
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar',
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar', 'comercial.pedido.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
-                      'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar'],
+                      'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
+                      'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
                  'confeccion.planilla.cerrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
-                 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar'],
+                 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'activo_fijo.depreciacion.registrar'],
     # D-118: taller. Jefe de taller: órdenes, recepciones, tramos, devoluciones y producción. Digitador: solo producción.
     'jefe_taller': ['confeccion.orden.registrar', 'confeccion.produccion.registrar'],
     'digitador': ['confeccion.produccion.registrar'],
@@ -239,6 +240,21 @@ def _B(lado, cuenta, dato):
     return (lado, 'fija', cuenta, 'dato', 'linea', dato, None, None, None)
 
 
+# D-205: depreciación del activo fijo; el gasto por cuenta y centro de costo (y su destino) contra la depreciación acumulada, y su reversión
+PLANTILLAS_ACTIVO_FIJO = {
+    'activo_fijo.depreciacion': [_L('cargo', 'cuenta_hecho', 'gasto', 'linea'), _L('abono', 'cuenta_hecho', 'acumulada'),
+                                 _L('cargo', 'centro_costo_destino', 'base_destino', 'linea'), _L('abono', 'fija', 'base_destino', fija='791101')],
+    'activo_fijo.depreciacion_anulada': [_L('cargo', 'cuenta_hecho', 'acumulada'), _L('abono', 'cuenta_hecho', 'gasto', 'linea'),
+                                         _L('cargo', 'fija', 'base_destino', fija='791101'), _L('abono', 'centro_costo_destino', 'base_destino', 'linea')],
+}
+# D-205: clases de activo de referencia (cuenta del bien, depreciación acumulada, gasto, método, vida útil en meses, tasa tributaria máxima anual)
+CLASES_ACTIVO = [('TER', 'Terrenos', '331101', None, None, None, None, None),
+                 ('EDI', 'Edificaciones', '332101', '395121', '683121', 'linea_recta', 240, 5),
+                 ('MAQ', 'Maquinaria y equipo', '333101', '395131', '683131', 'linea_recta', 120, 10),
+                 ('VEH', 'Unidades de transporte', '334101', '395141', '683141', 'linea_recta', 60, 20),
+                 ('MUE', 'Muebles y enseres', '335101', '395151', '683151', 'linea_recta', 120, 10),
+                 ('CMP', 'Equipos de cómputo', '336101', '395161', '683161', 'linea_recta', 48, 25),
+                 ('EQD', 'Equipos diversos', '336901', '395161', '683161', 'linea_recta', 120, 10)]
 PLANTILLAS_PLANILLAS = {
     # D-193: remuneración, EsSalud y CTS por área del centro de costo (administración, ventas, planta), como el plan de Pablo
     'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621102', 'remuneracion_ventas'), _P('cargo', '621103', 'remuneracion_planta'),
@@ -374,6 +390,10 @@ def completar(conn, e):
                          ON CONFLICT DO NOTHING""", (e, cat, jornal, buc, mov))
         k.execute("""INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
                      VALUES (%s,'2026-01-01',%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, *CC_TASA_2026))
+    # D-205: clases de activo de referencia (el contador las ajusta)
+    for cod, nom, activo, acum, gasto, metodo, vida, tasa in CLASES_ACTIVO:
+        k.execute("""INSERT INTO af_clase (empresa_id, codigo, nombre, cuenta_activo, deprecia, cuenta_acumulada, cuenta_gasto, metodo, vida_util_meses, tasa_tributaria)
+                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, cod, nom, activo, acum is not None, acum, gasto, metodo, vida, tasa))
     # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
     k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
                  WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
@@ -391,7 +411,8 @@ def completar(conn, e):
                    ('contador', 'contabilidad.expediente.registrar'), ('administrador', 'textil.partida.registrar'), ('contador', 'textil.partida.registrar'), ('administrador', 'textil.rollo.auditar'), ('contador', 'textil.rollo.auditar'), ('administrador', 'manufactura.op.registrar'), ('contador', 'manufactura.op.registrar'),
                    ('administrador', 'agro.maestro.administrar'), ('administrador', 'agro.recepcion.registrar'), ('administrador', 'agro.calidad.registrar'),
                    ('contador', 'agro.recepcion.registrar'), ('contador', 'agro.calidad.registrar'),
-                   ('administrador', 'agro.liquidacion.registrar'), ('contador', 'agro.liquidacion.registrar'), ('administrador', 'ventas.cpe.administrar')):
+                   ('administrador', 'agro.liquidacion.registrar'), ('contador', 'agro.liquidacion.registrar'), ('administrador', 'ventas.cpe.administrar'),
+                   ('administrador', 'activo_fijo.activo.administrar'), ('administrador', 'activo_fijo.depreciacion.registrar'), ('contador', 'activo_fijo.depreciacion.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     # D-146: sustento que se espera en el expediente de cada tipo de comprobante (editable; por validar, P-83)
@@ -404,16 +425,16 @@ def completar(conn, e):
             k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA'), ('activo_fijo', 'DAF')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))
             t = k.fetchone()[0]
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'planillas': 'planillas.planilla.cerrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar', 'comercial': 'comercial.pedido.registrar', 'textil': 'textil.partida.registrar', 'manufactura': 'manufactura.op.registrar', 'agro': 'agro.liquidacion.registrar' if codigo == 'LQA' else 'agro.recepcion.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'borrador','confirmado',%s,false)", (e, t, {'almacenes': 'almacenes.movimiento.registrar', 'confeccion': 'confeccion.orden.registrar', 'tesoreria': 'tesoreria.movimiento.registrar', 'planillas': 'planillas.planilla.cerrar', 'contabilidad': 'contabilidad.asiento.registrar', 'costos': 'costos.objeto.administrar', 'comercial': 'comercial.pedido.registrar', 'textil': 'textil.partida.registrar', 'manufactura': 'manufactura.op.registrar', 'agro': 'agro.liquidacion.registrar' if codigo == 'LQA' else 'agro.recepcion.registrar', 'activo_fijo': 'activo_fijo.depreciacion.registrar'}.get(modulo, f'{modulo}.comprobante.registrar')))
             # D-145: el pedido en negociación lo anula el propio comercial (no es un comprobante con asiento)
-            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP', 'DTL', 'DSP', 'PEP', 'MOM', 'OST') else ('agro.recepcion.registrar', False) if codigo in ('TBR', 'OPA', 'VFA', 'CPA', 'DPA', 'CSA', 'CCA', 'PCA') else ('agro.liquidacion.registrar', False) if codigo == 'LQA' else ('documentos.documento.anular', True))))
+            k.execute("INSERT INTO tipo_documento_transicion VALUES (%s,%s,1,'confirmado','anulado',%s,%s)", (e, t, *(('comercial.pedido.registrar', False) if codigo in ('PED', 'EMB') else ('textil.partida.registrar', False) if codigo in ('IHL', 'PTX', 'LTX') else ('manufactura.op.registrar', False) if codigo in ('OPR', 'OCO', 'ATL', 'LOP', 'DTL', 'DSP', 'PEP', 'MOM', 'OST') else ('agro.recepcion.registrar', False) if codigo in ('TBR', 'OPA', 'VFA', 'CPA', 'DPA', 'CSA', 'CCA', 'PCA') else ('agro.liquidacion.registrar', False) if codigo == 'LQA' else ('activo_fijo.depreciacion.registrar', False) if codigo == 'DAF' else ('documentos.documento.anular', True))))
             k.execute("UPDATE tipo_documento SET maquina_publicada = 1 WHERE id = %s", (t,))
-    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA, **PLANTILLAS_PLANILLAS, **PLANTILLAS_TEXTIL, **PLANTILLAS_AGRO}.items():
+    for tipo, lineas in {**PLANTILLAS, **PLANTILLAS_COMPRAS, **PLANTILLAS_VENTAS, **PLANTILLAS_ALMACENES, **PLANTILLAS_COSTEO, **PLANTILLAS_TESORERIA, **PLANTILLAS_PLANILLAS, **PLANTILLAS_TEXTIL, **PLANTILLAS_AGRO, **PLANTILLAS_ACTIVO_FIJO}.items():
         k.execute("SELECT 1 FROM plantilla_asiento WHERE empresa_id = %s AND tipo_evento = %s", (e, tipo))
         if k.fetchone():
             continue

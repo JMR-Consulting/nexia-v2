@@ -1016,3 +1016,11 @@
 - Pablo compartió el índice y dos láminas de una guía de contabilidad de empresas de transporte (costo por kilómetro, flota, depreciación de unidades) y pidió que NEX.IA 2.0 lleve la contabilidad y los costos de empresas de transporte, agrícolas y mineras con buena referencia de cada sector.
 - Hallazgo: NEX.IA v2 no tiene módulo de activo fijo (registro de bienes de la 33, depreciación contable y tributaria, mejoras, bajas y ventas). La flota de transporte, los equipos mineros y las plantaciones lo necesitan; es la base común de los tres sectores.
 - Por regla de trabajo no se programa fuera de la fase en curso: queda la propuesta y la decisión de Pablo en P-99.
+
+## 2026-12-11 · Activo fijo AF.1 (D-205)
+
+- Pablo aclaró que el activo fijo ya existía (v31 y microapp de LIVES) y es la base de la depreciación por sector; ordenó: primero activo fijo y luego drawback.
+- Hecho: migración 0082 (DDL v0.90), módulo activo_fijo con clases de referencia, registro de bienes con carga inicial, lecturas de uso, depreciación mensual por cuatro métodos con la tributaria y la diferencia temporal, asiento por plantilla con destino, anulación de la última y cuadro de depreciación. 13 archivos de integración y 6 pruebas unitarias del cálculo. Pantallas: registro y ficha del bien, depreciación del periodo, cuadro y clases.
+- Falló: la primera versión del cuadro agrupaba por el id sin la empresa (error interno) y devolvía 0 sin decimales; corregido. Las pruebas que usaban 2025 chocaban con la vigencia del módulo desde 2026; se pasaron a 2026.
+- Sigue: AF.2 (mejoras, bajas, ventas, traslados, carga desde Excel con los 1,096 bienes de LIVES), luego el drawback.
+- Suite completa: 1857 de 1857 en verde (tres listas de permisos y módulos adaptadas al módulo nuevo).

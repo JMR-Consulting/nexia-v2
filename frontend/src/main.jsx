@@ -14,6 +14,7 @@ import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Docu
 import { CajaBancos, Cartera, ConciliacionBancaria, ControlCartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, DescansosMedicos, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import { DatosEmpresa } from './empresa.jsx'
+import { ActivosFijos, ClasesActivo, CuadroDepreciacion, DepreciacionActivos } from './activo_fijo.jsx'
 import { Pedidos, RectificacionesDam, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
@@ -43,6 +44,7 @@ const MENU = [
   { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial'], ['inventario-fisico', 'Inventario físico']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
+  { grupo: 'Activo fijo', icono: 'activo', modulo: 'activo_fijo', items: [['activos-fijos', 'Registro de activos'], ['depreciacion-activos', 'Depreciación del periodo'], ['cuadro-depreciacion', 'Cuadro de depreciación'], ['clases-activo', 'Clases de activo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
@@ -53,6 +55,7 @@ const MENU = [
 const PADRE = { planilla: 'planilla-destajo', 'orden-servicio': 'ordenes-servicio', 'recepcion-orden': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
 
 const ICONOS = {
+  activo: 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6',
   planillas: 'M16 11a4 4 0 1 0-8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   tesoreria: 'M3 7h18v12H3zM3 11h18M7 15h3M17 4H7',
   comercial: 'M2 18h20M4 18l2-8h12l2 8M9 10V6h6v4M12 3v3',
@@ -162,6 +165,10 @@ function Pagina({ ruta, ir, sesion }) {
     case 'tablero-textil': return <TableroTextil />
     case 'licencias': return <Licencias />
     case 'datos-empresa': return <DatosEmpresa />
+    case 'activos-fijos': return <ActivosFijos />
+    case 'depreciacion-activos': return <DepreciacionActivos />
+    case 'cuadro-depreciacion': return <CuadroDepreciacion />
+    case 'clases-activo': return <ClasesActivo />
     case 'recepcion-balanza': return <RecepcionBalanza />
     case 'liquidacion-productor': return <LiquidacionesProductor />
     case 'fundos': return <Fundos />

@@ -159,6 +159,21 @@ CUENTAS_PLANILLA = [
     # D-197 (por confirmar, P-97): diferencias de la toma de inventario físico
     ('659901', 'Otros gastos de gestión - faltantes de inventario', 'deudora', None, False),
     ('759902', 'Otros ingresos de gestión - sobrantes de inventario', 'acreedora', None, False),
+    # D-205: activo fijo, bajo el árbol de Pablo (33 activo, 3951x depreciación acumulada, 6831x gasto)
+    ('331101', 'Terrenos', 'deudora', None, False),
+    ('332101', 'Edificaciones', 'deudora', None, False),
+    ('335101', 'Muebles y enseres', 'deudora', None, False),
+    ('336901', 'Otros equipos', 'deudora', None, False),
+    ('395121', 'Depreciación acumulada - edificaciones', 'acreedora', None, False),
+    ('395131', 'Depreciación acumulada - maquinaria y equipo de explotación', 'acreedora', None, False),
+    ('395141', 'Depreciación acumulada - unidades de transporte', 'acreedora', None, False),
+    ('395151', 'Depreciación acumulada - muebles y enseres', 'acreedora', None, False),
+    ('395161', 'Depreciación acumulada - equipos diversos', 'acreedora', None, False),
+    ('683121', 'Depreciación - edificaciones', 'deudora', None, True),
+    ('683131', 'Depreciación - maquinaria y equipo de explotación', 'deudora', None, True),
+    ('683141', 'Depreciación - unidades de transporte', 'deudora', None, True),
+    ('683151', 'Depreciación - muebles y enseres', 'deudora', None, True),
+    ('683161', 'Depreciación - equipos diversos', 'deudora', None, True),
     # D-203 (por confirmar, P-98): cargos y abonos del banco desde la conciliación bancaria
     ('639102', 'Gastos bancarios - comisiones y portes', 'deudora', None, False),
     ('641201', 'Impuesto a las transacciones financieras', 'deudora', None, False),
