@@ -1,7 +1,8 @@
 """NEXIA Activo fijo (D-205): depreciación de un bien en un periodo, contable y tributaria. Funciones puras, sin base de datos.
 
 Contable, según el método del bien sobre (costo - valor residual):
-- linea_recta: una cuota igual cada mes de su vida útil.
+- linea_recta: lo que falta depreciar entre los meses de vida que quedan (cuota igual; tras una mejora o una carga inicial se ajusta
+  prospectivamente, NIC 16).
 - unidades: por el uso del periodo (km, horas, toneladas) sobre las unidades de toda su vida útil.
 - saldo_decreciente: doble saldo decreciente, 2 / vida útil en meses sobre el valor en libros, sin bajar del valor residual.
 - suma_digitos: por años de vida útil (n, n-1, ... sobre n(n+1)/2), en doceavos.
@@ -45,7 +46,7 @@ def contable(metodo: str, costo: Decimal, residual: Decimal, vida_meses: int, m:
     if m >= vida_meses:
         return _r(falta)
     if metodo == 'linea_recta':
-        cuota = _r(depreciable / vida_meses)
+        cuota = _r(falta / (vida_meses - m + 1))
     elif metodo == 'saldo_decreciente':
         cuota = _r((costo - acumulada) * 2 / vida_meses)
     elif metodo == 'suma_digitos':

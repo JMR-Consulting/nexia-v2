@@ -174,6 +174,7 @@ CUENTAS_PLANILLA = [
     ('683141', 'Depreciación - unidades de transporte', 'deudora', None, True),
     ('683151', 'Depreciación - muebles y enseres', 'deudora', None, True),
     ('683161', 'Depreciación - equipos diversos', 'deudora', None, True),
+    ('655141', 'Costo neto de enajenación y bajas - propiedades, planta y equipo', 'deudora', None, False),   # D-206
     # D-203 (por confirmar, P-98): cargos y abonos del banco desde la conciliación bancaria
     ('639102', 'Gastos bancarios - comisiones y portes', 'deudora', None, False),
     ('641201', 'Impuesto a las transacciones financieras', 'deudora', None, False),

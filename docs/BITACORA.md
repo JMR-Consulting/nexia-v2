@@ -1024,3 +1024,13 @@
 - Falló: la primera versión del cuadro agrupaba por el id sin la empresa (error interno) y devolvía 0 sin decimales; corregido. Las pruebas que usaban 2025 chocaban con la vigencia del módulo desde 2026; se pasaron a 2026.
 - Sigue: AF.2 (mejoras, bajas, ventas, traslados, carga desde Excel con los 1,096 bienes de LIVES), luego el drawback.
 - Suite completa: 1857 de 1857 en verde (tres listas de permisos y módulos adaptadas al módulo nuevo).
+
+## 2026-12-11 · Activo fijo AF.2 (D-206)
+
+- Pablo: «ingresa y avanza».
+- Hecho: migración 0083 (DDL v0.91). Movimientos del bien (mejora, traslado, baja, venta) con documento MAF y asiento de retiro (cargo 39 y 655141, abono 33); fecha de retiro y salida del cuadro; línea recta prospectiva (reparte lo que falta en los meses que restan); carga desde Excel o CSV, todo o nada, con la lista de filas con error. Pantallas: movimiento en la ficha del bien con su historial y carga desde Excel en el registro. 2 archivos de integración nuevos (10 pruebas) y 6 adaptados.
+- Validación local con el registro de activo fijo de una empresa real (hoja de setiembre 2026; los datos no entran al repositorio): 866 filas, 852 cargadas (8 bajas anteriores, 2 notas de crédito negativas y 4 sin cuenta o sin tasa quedaron fuera). La carga bruta fue rechazada con 143 filas señaladas: 92 códigos repetidos para bienes distintos y 27 con alta anterior a la adquisición. Con esas filas normalizadas solo para la prueba, entraron 852 bienes, S/ 22,663,612.66 de costo y S/ 5,689,376.34 de depreciación acumulada al corte 2025-12.
+- Depreciación enero a setiembre 2026: NEX.IA S/ 729,132.35 contra S/ 694,348.06 del registro (+5.0 %). 763 bienes cuadran al sol. Las 89 diferencias son: 8 bienes que el registro no deprecia aunque están en uso desde 2021–2025 (S/ 28,420; uno de S/ 161,209.91 coincide con una nota de crédito del mismo importe, posible bien anulado); 61 por la vida tomada de la tasa (leasing al 33 %: 36.36 meses contra 36; S/ 5,397); 4 al final de su vida que NEX.IA termina de depreciar (S/ 1,541); 16 con acumulada inicial que no cuadra con su fecha y tasa (−S/ 579).
+- Falló: el archivo traía las fórmulas sin valores guardados (4,147 celdas); se recalculó con LibreOffice antes de comparar. Tres pruebas de plantillas esperaban 49 y ahora son 50; corregidas.
+- Suite completa: 1867 de 1867.
+- Sigue: P-100 (cuenta 655141), depuración del registro real (códigos repetidos, fechas, bienes sin depreciar) por la empresa, depreciación por sector y luego el drawback (P-81).

@@ -8,10 +8,12 @@ def test_mes_de_vida_cuenta_desde_el_mes_de_inicio_de_uso():
     assert (periodo_de(mes('2026-12') + 1), periodo_de(mes('2026-01') - 1)) == ('2027-01', '2025-12')
 
 
-def test_linea_recta_cuota_igual_y_el_ultimo_mes_completa_lo_que_falta():
+def test_linea_recta_reparte_lo_que_falta_entre_los_meses_que_quedan():
     assert contable('linea_recta', D('360000'), D('60000'), 60, 1, D('0')) == D('5000.00')
-    assert [contable('linea_recta', D('1000'), D('0'), 3, m, a) for m, a in ((1, D('0')), (2, D('333.33')), (3, D('666.66')))] == [
-        D('333.33'), D('333.33'), D('333.34')]
+    assert [contable('linea_recta', D('1000'), D('0'), 3, m, a) for m, a in ((1, D('0')), (2, D('333.33')), (3, D('666.67')))] == [
+        D('333.33'), D('333.34'), D('333.33')]
+    # tras una mejora de 30,000 en el mes 13 del camión (acumulados 60,000), los 270,000 que faltan se reparten en los 48 meses que quedan
+    assert contable('linea_recta', D('390000'), D('60000'), 60, 13, D('60000')) == D('5625.00')
     # no pasa de lo depreciable ni deprecia antes del inicio o ya depreciado
     assert (contable('linea_recta', D('1000'), D('0'), 3, 2, D('999.99')), contable('linea_recta', D('1000'), D('0'), 3, 0, D('0')),
             contable('linea_recta', D('1000'), D('0'), 3, 4, D('1000'))) == (D('0.01'), D('0.00'), D('0.00'))

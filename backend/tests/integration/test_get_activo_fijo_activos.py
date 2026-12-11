@@ -16,7 +16,7 @@ def test_lista_por_codigo_y_filtra_por_clase_y_estado(cliente, url_admin_bd):
         (m['id'], 'MAQ-001', 'MAQ', '12000.00', 'activo'), (v['id'], 'VEH-001', 'VEH', '360000.00', 'activo')])
     assert set(r.json()[0]) == {'id', 'codigo', 'descripcion', 'clase', 'clase_nombre', 'marca', 'modelo', 'serie', 'placa', 'ubicacion', 'centro_costo',
                                 'comprobante', 'adquisicion', 'inicio', 'costo', 'residual', 'metodo', 'vida_util_meses', 'unidad', 'unidades_vida',
-                                'tasa_tributaria', 'leasing', 'corte', 'acumulada_inicial', 'tributaria_inicial', 'unidades_iniciales', 'estado'}
+                                'tasa_tributaria', 'leasing', 'corte', 'acumulada_inicial', 'tributaria_inicial', 'unidades_iniciales', 'estado', 'retiro'}
     assert [x['codigo'] for x in cliente.get(URL, params={'clase': 'VEH'}, headers=cabecera(c)).json()] == ['VEH-001']
     assert cliente.get(URL, params={'estado': 'baja'}, headers=cabecera(c)).json() == []
 

@@ -1,12 +1,68 @@
-// D-205: Activo fijo AF.1 · clases de activo, registro de bienes con su carga inicial, lecturas de uso, depreciación mensual y cuadro de depreciación
+// D-205/D-206: Activo fijo · clases, registro de bienes y carga desde Excel, lecturas de uso, mejoras, traslados, bajas y ventas, depreciación mensual y cuadro
 import { useState } from 'react'
-import { api, soles } from './api.js'
+import { api, soles, subir } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const METODOS = { linea_recta: 'Línea recta', unidades: 'Unidades de producción', saldo_decreciente: 'Saldo decreciente doble', suma_digitos: 'Suma de dígitos' }
 const UNIDADES = { km: 'km', hora: 'horas', tonelada: 'toneladas', unidad: 'unidades', semana: 'semanas' }
 const vacio = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]))
 const periodoActual = () => new Date().toISOString().slice(0, 7)
+const MOVIMIENTOS = { mejora: 'Mejora', traslado: 'Traslado', baja: 'Baja', venta: 'Venta' }
+
+function Movimiento({ a, alGuardar, alCancelar }) {
+  const [m, setM] = useState({ tipo: 'mejora', fecha: new Date().toISOString().slice(0, 10), motivo: '', importe: '', comprobante: '', vida_util_meses: '', centro_costo: '', ubicacion: '' })
+  const [err, setErr] = useState(null)
+  const campo = (k) => (e) => setM({ ...m, [k]: e.target.value })
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const usa = { mejora: ['importe', 'comprobante', 'vida_util_meses'], traslado: ['centro_costo', 'ubicacion'], baja: [], venta: ['importe', 'comprobante'] }[m.tipo]
+    const cuerpo = vacio({ tipo: m.tipo, fecha: m.fecha, motivo: m.motivo, ...Object.fromEntries(usa.map((k) => [k, m[k]])) })
+    if (cuerpo.vida_util_meses) cuerpo.vida_util_meses = Number(cuerpo.vida_util_meses)
+    if ((m.tipo === 'baja' || m.tipo === 'venta') && !window.confirm(`¿Retirar ${a.codigo}? Se genera el asiento de retiro y el bien deja de depreciarse.`)) return
+    try { await api(`/activo-fijo/activos/${a.id}/movimientos`, { metodo: 'POST', cuerpo }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <form className="tarjeta" onSubmit={enviar}>
+      <Error error={err} />
+      <div className="fila">
+        <label style={{ maxWidth: 150 }}>Movimiento<select value={m.tipo} onChange={campo('tipo')}>{Object.entries(MOVIMIENTOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label style={{ maxWidth: 160 }}>Fecha<input type="date" required value={m.fecha} onChange={campo('fecha')} /></label>
+        <label>Motivo o sustento<input required minLength={3} maxLength={300} value={m.motivo} onChange={campo('motivo')} /></label>
+      </div>
+      <div className="fila">
+        {(m.tipo === 'mejora' || m.tipo === 'venta') && <label style={{ maxWidth: 170 }}>{m.tipo === 'mejora' ? 'Importe de la mejora' : 'Precio de venta'}<input required type="number" step="0.01" min="0.01" value={m.importe} onChange={campo('importe')} /></label>}
+        {(m.tipo === 'mejora' || m.tipo === 'venta') && <label style={{ maxWidth: 170 }}>Comprobante<input maxLength={30} value={m.comprobante} onChange={campo('comprobante')} /></label>}
+        {m.tipo === 'mejora' && a.metodo && <label style={{ maxWidth: 190 }}>Nueva vida útil (meses)<input type="number" min="1" placeholder={a.vida_util_meses} value={m.vida_util_meses} onChange={campo('vida_util_meses')} /></label>}
+        {m.tipo === 'traslado' && <label style={{ maxWidth: 170 }}>Centro de costo destino<input maxLength={10} placeholder={a.centro_costo} value={m.centro_costo} onChange={campo('centro_costo')} /></label>}
+        {m.tipo === 'traslado' && <label>Nueva ubicación<input maxLength={120} placeholder={a.ubicacion || ''} value={m.ubicacion} onChange={campo('ubicacion')} /></label>}
+      </div>
+      <p className="nota">{{ mejora: 'La mejora suma al costo; la depreciación pendiente se reparte en la vida útil que resta (o en la nueva).', traslado: 'Desde el periodo siguiente la depreciación va al nuevo centro de costo.',
+        baja: 'Deprecie el bien hasta el mes anterior. Asiento: cargo a la depreciación acumulada y a 655141 por el valor neto, abono al costo del bien.', venta: 'Mismo asiento de retiro que la baja; el ingreso se registra con la factura de venta.' }[m.tipo]}</p>
+      <div className="fila"><button>Registrar</button><button type="button" className="secundario" onClick={alCancelar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+function Importar({ alTerminar, alCancelar }) {
+  const [archivo, setArchivo] = useState(null)
+  const [err, setErr] = useState(null)
+  const [r, setR] = useState(null)
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null); setR(null)
+    try { setR(await subir('/activo-fijo/activos/importacion', {}, archivo)); alTerminar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <form className="tarjeta" onSubmit={enviar}>
+      <p className="nota">Excel (.xlsx) o CSV con títulos en la primera fila. Obligatorias: codigo, descripcion, clase, centro_costo, adquisicion, costo. Opcionales: residual, placa, serie, marca, modelo, ubicacion,
+        comprobante, inicio, vida_util_meses, tasa_tributaria, corte (AAAA-MM), acumulada_inicial, tributaria_inicial. Se registra todo o nada: si una fila falla, no entra ningún bien.</p>
+      <div className="fila"><input type="file" required accept=".xlsx,.csv" onChange={(e) => setArchivo(e.target.files[0])} /><button>Cargar</button>
+        <button type="button" className="secundario" onClick={alCancelar}>Cerrar</button></div>
+      <Error error={err} />
+      {err?.errores && <Tabla filas={err.errores} columnas={[{ campo: 'fila', titulo: 'Fila', num: true }, { campo: 'mensaje', titulo: 'Error' }]} />}
+      {r && <p className="nota">Registrados {r.registrados} bienes · costo {soles(r.costo)} · depreciación acumulada inicial {soles(r.acumulada_inicial)}.</p>}
+    </form>
+  )
+}
 
 export function ClasesActivo() {
   const d = useDatos('/activo-fijo/clases', null, [])
@@ -110,6 +166,7 @@ function FormBien({ inicial, clases, alGuardar, alCancelar }) {
 function Ficha({ id, clases, alVolver }) {
   const d = useDatos(`/activo-fijo/activos/${id}`, null, [id])
   const [editar, setEditar] = useState(false)
+  const [mover, setMover] = useState(false)
   const [lec, setLec] = useState({ periodo: periodoActual(), unidades: '' })
   const [err, setErr] = useState(null)
   const a = d.datos
@@ -122,10 +179,12 @@ function Ficha({ id, clases, alVolver }) {
   return (
     <>
       <Encabezado titulo={`${a.codigo} · ${a.descripcion}`} descripcion={`${a.clase_nombre} · ${a.metodo ? METODOS[a.metodo] : 'no se deprecia'} · centro de costo ${a.centro_costo}${a.placa ? ` · placa ${a.placa}` : ''}`}>
-        <button className="secundario" onClick={alVolver}>Volver</button><button onClick={() => setEditar(!editar)}>Corregir</button>
+        <button className="secundario" onClick={alVolver}>Volver</button>{a.estado === 'activo' && <><button className="secundario" onClick={() => setMover(!mover)}>Movimiento</button><button onClick={() => setEditar(!editar)}>Corregir</button></>}
       </Encabezado>
       <Error error={err} />
       {editar && <FormBien inicial={{ ...ed, leasing: a.leasing, id }} clases={clases} alGuardar={() => { setEditar(false); d.cargar() }} alCancelar={() => setEditar(false)} />}
+      {mover && <Movimiento a={a} alGuardar={() => { setMover(false); d.cargar() }} alCancelar={() => setMover(false)} />}
+      {a.retiro && <p className="nota">Retirado el {a.retiro} ({a.estado}).</p>}
       <div className="grilla">
         <Indicador valor={soles(a.costo)} rotulo="Costo" /><Indicador valor={soles(a.acumulada)} rotulo="Depreciación acumulada" />
         <Indicador valor={soles(a.valor_neto)} rotulo="Valor neto" /><Indicador valor={soles(a.tributaria_acumulada)} rotulo="Depreciación tributaria" />
@@ -141,6 +200,11 @@ function Ficha({ id, clases, alVolver }) {
       <Tabla filas={a.historial} columnas={[{ campo: 'periodo', titulo: 'Periodo' }, ...(a.metodo === 'unidades' ? [{ campo: 'unidades', titulo: UNIDADES[a.unidad], num: true }] : []),
         { campo: 'contable', titulo: 'Contable', num: true, ver: (h) => soles(h.contable) }, { campo: 'acumulada', titulo: 'Acumulada', num: true, ver: (h) => soles(h.acumulada) },
         { campo: 'tributaria', titulo: 'Tributaria', num: true, ver: (h) => soles(h.tributaria) }, { campo: 'tributaria_acumulada', titulo: 'Trib. acumulada', num: true, ver: (h) => soles(h.tributaria_acumulada) }]} />
+      <h3>Movimientos</h3>
+      <Tabla filas={a.movimientos} columnas={[{ campo: 'registro', titulo: 'Registro' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'tipo', titulo: 'Tipo', ver: (m) => MOVIMIENTOS[m.tipo] },
+        { campo: 'motivo', titulo: 'Motivo' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (m) => (m.importe ? soles(m.importe) : '') },
+        { campo: 'centro_costo', titulo: 'Traslado', ver: (m) => (m.tipo === 'traslado' ? [m.centro_costo && `${m.centro_costo_anterior} → ${m.centro_costo}`, m.ubicacion && `${m.ubicacion_anterior || '—'} → ${m.ubicacion}`].filter(Boolean).join(' · ') : '') },
+        { campo: 'costo', titulo: 'Costo tras', num: true, ver: (m) => soles(m.costo) }, { campo: 'acumulada', titulo: 'Acumulada a la fecha', num: true, ver: (m) => soles(m.acumulada) }]} />
     </>
   )
 }
@@ -150,14 +214,16 @@ export function ActivosFijos() {
   const d = useDatos('/activo-fijo/activos', clase ? { clase } : null, [clase])
   const k = useDatos('/activo-fijo/clases', null, [])
   const [nuevo, setNuevo] = useState(false)
+  const [importar, setImportar] = useState(false)
   const [ficha, setFicha] = useState(null)
   if (ficha) return <Ficha id={ficha} clases={k.datos || []} alVolver={() => { setFicha(null); d.cargar() }} />
   return (
     <>
       <Encabezado titulo="Registro de activos fijos" descripcion="Cada bien con su clase, centro de costo, costo, valor residual, método y vida útil. Para empezar con bienes que ya se venían depreciando, registre su corte y la depreciación contable y tributaria acumulada a esa fecha.">
-        <button onClick={() => setNuevo(true)}>Nuevo bien</button>
+        <button className="secundario" onClick={() => setImportar(true)}>Cargar desde Excel</button><button onClick={() => setNuevo(true)}>Nuevo bien</button>
       </Encabezado>
       <Error error={d.error || k.error} />
+      {importar && <Importar alTerminar={() => d.cargar()} alCancelar={() => setImportar(false)} />}
       {nuevo && k.datos && <FormBien inicial={BIEN} clases={k.datos} alGuardar={(r) => { setNuevo(false); setFicha(r.id) }} alCancelar={() => setNuevo(false)} />}
       <div className="fila"><label style={{ maxWidth: 260 }}>Clase<select value={clase} onChange={(e) => setClase(e.target.value)}><option value="">Todas</option>
         {(k.datos || []).map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} · {c.nombre}</option>)}</select></label></div>

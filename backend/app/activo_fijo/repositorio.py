@@ -51,7 +51,7 @@ def bienes_de_clase(conn: Connection, clase_id: str) -> int:
 ACTIVO = """SELECT a.id::text AS id, a.codigo, a.descripcion, k.codigo AS clase, k.nombre AS clase_nombre, a.marca, a.modelo, a.serie, a.placa, a.ubicacion,
                    c.codigo AS centro_costo, a.comprobante, a.adquisicion::text AS adquisicion, a.inicio::text AS inicio, a.costo, a.residual, a.metodo,
                    a.vida_util_meses, k.unidad, a.unidades_vida, a.tasa_tributaria, a.leasing, a.corte, a.acumulada_inicial, a.tributaria_inicial,
-                   a.unidades_iniciales, a.estado
+                   a.unidades_iniciales, a.estado, a.retiro::text AS retiro
             FROM af_activo a JOIN af_clase k ON k.empresa_id = a.empresa_id AND k.id = a.clase_id
             JOIN centro_costo c ON c.empresa_id = a.empresa_id AND c.id = a.centro_costo_id"""
 
@@ -209,5 +209,56 @@ def cuadro(conn: Connection, periodo: str) -> list[dict]:
                             AND EXISTS (SELECT 1 FROM af_depreciacion q WHERE q.empresa_id = l.empresa_id AND q.documento_id = l.documento_id
                                         AND NOT q.anulada AND q.periodo <= :p)
                           LEFT JOIN af_depreciacion p ON p.empresa_id = l.empresa_id AND p.documento_id = l.documento_id
-                          WHERE to_char(a.adquisicion, 'YYYY-MM') <= :p
+                          WHERE to_char(a.adquisicion, 'YYYY-MM') <= :p AND (a.retiro IS NULL OR to_char(a.retiro, 'YYYY-MM') > :p)
                           GROUP BY a.empresa_id, a.id, k.codigo, c.codigo ORDER BY k.codigo, a.codigo""", p=periodo, ini=periodo[:4] + '-01')
+
+
+# ---- AF.2 (D-206): movimientos del bien ----
+def ultimo_del_bien(conn: Connection, activo_id: str) -> str | None:
+    """Último periodo depreciado del bien: en NEX.IA o, si no hay, el de su carga inicial."""
+    return valor(conn, """SELECT coalesce(max(p.periodo), a.corte) FROM af_activo a
+                          LEFT JOIN af_depreciacion_linea l ON l.empresa_id = a.empresa_id AND l.activo_id = a.id
+                          LEFT JOIN af_depreciacion p ON p.empresa_id = l.empresa_id AND p.documento_id = l.documento_id AND NOT p.anulada
+                          WHERE a.id = CAST(:i AS uuid) GROUP BY a.corte""", i=activo_id)
+
+
+def registrar_movimiento(conn: Connection, activo_id: str, d: dict) -> str:
+    doc = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda)
+                         SELECT app_empresa_id(), t.id, CAST(:f AS date), e.moneda_funcional
+                         FROM tipo_documento t JOIN empresa e ON e.id = t.empresa_id WHERE t.codigo = 'MAF' RETURNING id::text""", f=d['fecha'])
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'MAF')", d=doc)
+    valor(conn, """INSERT INTO af_movimiento (empresa_id, documento_id, activo_id, tipo, fecha, importe, comprobante, motivo, vida_util_meses,
+                                              centro_costo_anterior_id, centro_costo_id, ubicacion_anterior, ubicacion, costo, acumulada, tributaria_acumulada)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:a AS uuid), :tipo, CAST(:fecha AS date), :importe, :comprobante, :motivo, :vida_util_meses,
+                           CAST(:cc_anterior AS uuid), CAST(:cc AS uuid), :ubicacion_anterior, :ubicacion, :costo, :acumulada, :tributaria_acumulada)
+                   RETURNING 1""", d=doc, a=activo_id, **d)
+    return doc
+
+
+def mejorar(conn: Connection, activo_id: str, importe, vida_util_meses: int | None) -> None:
+    valor(conn, """UPDATE af_activo SET costo = costo + :i, vida_util_meses = coalesce(:v, vida_util_meses) WHERE id = CAST(:a AS uuid) RETURNING 1""",
+          a=activo_id, i=importe, v=vida_util_meses)
+
+
+def trasladar(conn: Connection, activo_id: str, cc: str | None, ubicacion: str | None) -> None:
+    valor(conn, """UPDATE af_activo SET centro_costo_id = coalesce(CAST(:c AS uuid), centro_costo_id), ubicacion = coalesce(:u, ubicacion)
+                   WHERE id = CAST(:a AS uuid) RETURNING 1""", a=activo_id, c=cc, u=ubicacion)
+
+
+def retirar(conn: Connection, activo_id: str, estado: str, fecha: str) -> None:
+    valor(conn, "UPDATE af_activo SET estado = :e, retiro = CAST(:f AS date) WHERE id = CAST(:a AS uuid) RETURNING 1", a=activo_id, e=estado, f=fecha)
+
+
+def cuentas_del_bien(conn: Connection, activo_id: str) -> dict:
+    return fila(conn, """SELECT k.cuenta_activo, k.cuenta_acumulada FROM af_activo a JOIN af_clase k ON k.empresa_id = a.empresa_id AND k.id = a.clase_id
+                         WHERE a.id = CAST(:a AS uuid)""", a=activo_id)
+
+
+def movimientos(conn: Connection, activo_id: str) -> list[dict]:
+    return filas(conn, """SELECT m.documento_id::text AS id, d.serie || '-' || d.numero AS registro, m.tipo, m.fecha::text AS fecha, m.importe, m.comprobante,
+                                 m.motivo, m.vida_util_meses, ca.codigo AS centro_costo_anterior, cn.codigo AS centro_costo, m.ubicacion_anterior, m.ubicacion,
+                                 m.costo, m.acumulada, m.tributaria_acumulada
+                          FROM af_movimiento m JOIN documento d ON d.empresa_id = m.empresa_id AND d.id = m.documento_id
+                          LEFT JOIN centro_costo ca ON ca.empresa_id = m.empresa_id AND ca.id = m.centro_costo_anterior_id
+                          LEFT JOIN centro_costo cn ON cn.empresa_id = m.empresa_id AND cn.id = m.centro_costo_id
+                          WHERE m.activo_id = CAST(:a AS uuid) ORDER BY m.fecha, m.registrado_en""", a=activo_id)

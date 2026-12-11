@@ -70,7 +70,7 @@ def test_un_periodo_tras_otro_409_sin_lectura_o_sin_bienes_422(cliente, url_admi
     af.activo(cliente, t, codigo='TRA-001', descripcion='Tracto', clase='TRA', placa='TRC-450', unidades_vida='900000')
     r = cliente.post(URL, json={'periodo': '2026-01'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'falta la lectura de uso del 2026-01 de: TRA-001'})
-    ejecutar(url_admin_bd, "UPDATE af_activo SET estado = 'baja' WHERE codigo = 'TRA-001' AND empresa_id = %s RETURNING 1", (e['id'],))
+    ejecutar(url_admin_bd, "UPDATE af_activo SET estado = 'baja', retiro = '2026-01-31' WHERE codigo = 'TRA-001' AND empresa_id = %s RETURNING 1", (e['id'],))
     af.depreciar(cliente, t, '2026-01')
     r = cliente.post(URL, json={'periodo': '2026-03'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el último periodo depreciado es 2026-01: corresponde 2026-02'})

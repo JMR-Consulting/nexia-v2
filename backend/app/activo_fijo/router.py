@@ -182,7 +182,7 @@ def _ficha(conn, activo_id: str) -> dict:
     acumulada = h[-1]['acumulada'] if h else a['acumulada_inicial']
     tributaria = h[-1]['tributaria_acumulada'] if h else a['tributaria_inicial']
     return {**a, 'acumulada': acumulada, 'valor_neto': a['costo'] - acumulada, 'tributaria_acumulada': tributaria, 'diferencia': acumulada - tributaria,
-            'lecturas': repo.lecturas(conn, activo_id), 'historial': h}
+            'lecturas': repo.lecturas(conn, activo_id), 'historial': h, 'movimientos': repo.movimientos(conn, activo_id)}
 
 
 @router.get('/activos')

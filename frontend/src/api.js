@@ -14,6 +14,7 @@ export class ErrorApi extends Error {
     this.estado = estado
     this.codigo = cuerpo?.codigo
     this.detalle = cuerpo?.detalle
+    this.errores = cuerpo?.errores
   }
 }
 

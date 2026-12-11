@@ -13,7 +13,8 @@ def test_toma_metodo_vida_util_y_tasa_de_su_clase(cliente, url_admin_bd):
         'serie': None, 'placa': 'ABC-123', 'ubicacion': None, 'centro_costo': 'PRO', 'comprobante': 'F001-4512', 'adquisicion': '2026-01-15', 'inicio': '2026-01-15',
         'costo': '360000.00', 'residual': '60000.00', 'metodo': 'linea_recta', 'vida_util_meses': 60, 'unidad': None, 'unidades_vida': None,
         'tasa_tributaria': '20.00', 'leasing': False, 'corte': None, 'acumulada_inicial': '0.00', 'tributaria_inicial': '0.00', 'unidades_iniciales': '0.00',
-        'estado': 'activo', 'acumulada': '0.00', 'valor_neto': '360000.00', 'tributaria_acumulada': '0.00', 'diferencia': '0.00', 'lecturas': [], 'historial': []})
+        'estado': 'activo', 'retiro': None, 'acumulada': '0.00', 'valor_neto': '360000.00', 'tributaria_acumulada': '0.00', 'diferencia': '0.00', 'lecturas': [],
+        'historial': [], 'movimientos': []})
     assert ejecutar(url_admin_bd, "SELECT codigo, metodo, vida_util_meses, tasa_tributaria::text FROM af_activo WHERE empresa_id = %s", (e['id'],)) == [
         ('VEH-001', 'linea_recta', 60, '20.00')]
 
