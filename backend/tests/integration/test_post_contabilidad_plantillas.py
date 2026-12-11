@@ -27,7 +27,7 @@ def test_tipo_de_evento_que_ya_tiene_plantilla_responde_409(cliente, url_admin_b
                      json={'tipo_evento': 'contabilidad.servicio_por_pagar', 'vigente_desde': '2026-11-01', 'lineas': LINEAS})
     assert r.status_code == 409
     assert r.json() == {'codigo': 'EXISTE', 'mensaje': 'ya hay una plantilla para ese tipo de evento'}
-    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(45,)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(47,)]
 
 
 def test_sin_permiso_de_plantillas_responde_403_y_no_crea_nada(cliente, url_admin_bd):
@@ -37,7 +37,7 @@ def test_sin_permiso_de_plantillas_responde_403_y_no_crea_nada(cliente, url_admi
                      json={'tipo_evento': 'contabilidad.energia', 'vigente_desde': '2026-11-01', 'lineas': LINEAS})
     assert r.status_code == 403
     assert r.json() == {'codigo': 'NX011', 'mensaje': 'cambiar plantilla_asiento exige el permiso contabilidad.plantilla.administrar (367)'}
-    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(45,)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(47,)]
 
 
 def test_regla_que_el_dsl_cerrado_no_admite_responde_422(cliente, url_admin_bd):
@@ -47,7 +47,7 @@ def test_regla_que_el_dsl_cerrado_no_admite_responde_422(cliente, url_admin_bd):
                      json={'tipo_evento': 'contabilidad.energia', 'vigente_desde': '2026-11-01', 'lineas': malas})
     assert r.status_code == 422
     assert r.json()['codigo'] == 'DATOS' and r.json()['mensaje'].startswith('datos inválidos para la base: new row for relation "plantilla_linea" violates check constraint')
-    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(45,)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(47,)]
 
 
 def test_datos_invalidos_responden_422(cliente, url_admin_bd):
@@ -64,7 +64,7 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
         assert r.status_code == 422 and r.json()['codigo'] == 'DATOS', r.text
         campos.append([d['campo'] for d in r.json()['detalle']])
     assert campos == [['tipo_evento'], ['lineas'], ['lineas.0'], ['extra'], ['lineas.0.regla_importe']]
-    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(45,)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM plantilla_asiento WHERE empresa_id = %s", (e["id"],)) == [(47,)]
 
 
 def test_sin_token_responde_401(cliente):

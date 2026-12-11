@@ -219,3 +219,32 @@ def crear_item(datos: ItemNuevo, token: str = Depends(token_actual)):
 def cambiar_item(datos: ItemCambio, item_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return _existe(repo.cambiar_item(conn, item_id, datos.descripcion), 'ítem')
+
+
+# ---- D-202: datos generales de la empresa (Configuración › Datos de la empresa) ----
+class DatosEmpresa(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    nombre_comercial: str | None = Field(default=None, min_length=1, max_length=150)
+    domicilio: str = Field(min_length=5, max_length=200)
+    ubigeo: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
+    regimen_tributario: Literal['general', 'mype', 'especial'] | None = None
+    ciiu: str | None = Field(default=None, pattern=r'^[0-9]{4}$')
+    representante: str = Field(min_length=3, max_length=150)
+    representante_documento: str = Field(pattern=r'^[0-9A-Z]{8,12}$')
+    representante_cargo: str = Field(min_length=3, max_length=80)
+    telefono: str | None = Field(default=None, pattern=r'^[0-9+() -]{6,20}$')
+    correo: str | None = Field(default=None, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
+
+@router.get('/empresa/datos')
+def ver_datos_empresa(token: str = Depends(token_actual)):
+    """RUC, razón social y moneda funcional del alta (no cambian aquí) y los datos generales que usan todos los módulos."""
+    with transaccion(token) as conn:
+        return repo.datos_empresa(conn)
+
+
+@router.put('/empresa/datos')
+def fijar_datos_empresa(datos: DatosEmpresa, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        repo.fijar_datos_empresa(conn, datos.model_dump())
+        return repo.datos_empresa(conn)

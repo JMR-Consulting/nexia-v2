@@ -237,22 +237,23 @@ def destajo_del_mes(conn: Connection, periodo: str) -> dict[str, dict]:
 
 
 # ---- D-131: perfil laboral y contratos de trabajo ----
-PERFIL = """SELECT sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta, agraria_grande, correos_avisos,
-                   actualizado_en::text AS actualizado_en FROM pla_perfil"""
+PERFIL = """SELECT p.sectores, p.remype, p.remype_desde, p.dias_alerta, p.agraria_grande, p.correos_avisos, p.actualizado_en::text AS actualizado_en FROM pla_perfil p"""
 
 
 def perfil(conn: Connection, empresa: str | None = None) -> dict | None:
-    return fila(conn, PERFIL + ' WHERE empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id())', e=empresa)
+    return fila(conn, PERFIL + ' WHERE p.empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id())', e=empresa)
+
+
+def empleador(conn: Connection) -> dict | None:
+    """D-202: domicilio y representante legal de los datos generales de la empresa (núcleo), para el contrato."""
+    return fila(conn, """SELECT domicilio, representante, representante_documento, representante_cargo FROM empresa_perfil WHERE empresa_id = app_empresa_id()""")
 
 
 def fijar_perfil(conn: Connection, d: dict) -> None:
-    valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta,
-                                           correos_avisos, agraria_grande)
-                   VALUES (app_empresa_id(), CAST(:sectores AS text[]), :remype, CAST(:remype_desde AS date), :domicilio, :representante, :representante_documento,
-                           :representante_cargo, :dias_alerta, CAST(:correos_avisos AS text[]), :agraria_grande)
+    valor(conn, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, dias_alerta, correos_avisos, agraria_grande)
+                   VALUES (app_empresa_id(), CAST(:sectores AS text[]), :remype, CAST(:remype_desde AS date), :dias_alerta, CAST(:correos_avisos AS text[]), :agraria_grande)
                    ON CONFLICT (empresa_id) DO UPDATE SET sectores = EXCLUDED.sectores, remype = EXCLUDED.remype, remype_desde = EXCLUDED.remype_desde,
-                   domicilio = EXCLUDED.domicilio, representante = EXCLUDED.representante, representante_documento = EXCLUDED.representante_documento,
-                   representante_cargo = EXCLUDED.representante_cargo, dias_alerta = EXCLUDED.dias_alerta, correos_avisos = EXCLUDED.correos_avisos, agraria_grande = EXCLUDED.agraria_grande, actualizado_en = clock_timestamp()
+                   dias_alerta = EXCLUDED.dias_alerta, correos_avisos = EXCLUDED.correos_avisos, agraria_grande = EXCLUDED.agraria_grande, actualizado_en = clock_timestamp()
                    RETURNING empresa_id""", **d)
 
 

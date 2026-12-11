@@ -180,7 +180,7 @@ export function PerfilLaboral() {
   const [ok, setOk] = useState(false)
   if (!datos) return <Error error={error} />
   const v = f || (datos.perfil ? { ...datos.perfil, remype: datos.perfil.remype || '', remype_desde: datos.perfil.remype_desde || '' }
-    : { sectores: [], remype: '', remype_desde: '', domicilio: '', representante: '', representante_documento: '', representante_cargo: 'Gerente General', dias_alerta: 30, correos_avisos: [] })
+    : { sectores: [], remype: '', remype_desde: '', dias_alerta: 30, correos_avisos: [] })
   const guardar = async (e) => {
     e.preventDefault(); setErr(null); setOk(false)
     const { actualizado_en, ...c } = v
@@ -202,11 +202,7 @@ export function PerfilLaboral() {
             onChange={(e) => setF({ ...v, agraria_grande: e.target.checked })} />Agraria con 100 o más trabajadores o ventas sobre 1,700 UIT (EsSalud general)</label>}
           <label style={{ maxWidth: 170 }}>Aviso de vencimiento (días)<input required value={v.dias_alerta} onChange={(e) => setF({ ...v, dias_alerta: e.target.value })} /></label>
           <label style={{ flex: 2 }}>Correos que reciben los avisos (hasta 5, separados por coma)<input value={Array.isArray(v.correos_avisos) ? v.correos_avisos.join(', ') : v.correos_avisos} placeholder="rrhh@empresa.pe, gerencia@empresa.pe" onChange={(e) => setF({ ...v, correos_avisos: e.target.value })} /></label></div>
-        <div className="fila">
-          <label style={{ flex: 2 }}>Domicilio de la empresa<input required value={v.domicilio} onChange={(e) => setF({ ...v, domicilio: e.target.value })} /></label>
-          <label style={{ flex: 2 }}>Representante legal<input required value={v.representante} onChange={(e) => setF({ ...v, representante: e.target.value })} /></label>
-          <label style={{ maxWidth: 160 }}>Documento<input required value={v.representante_documento} onChange={(e) => setF({ ...v, representante_documento: e.target.value.toUpperCase() })} /></label>
-          <label>Cargo<input required value={v.representante_cargo} onChange={(e) => setF({ ...v, representante_cargo: e.target.value })} /></label></div>
+        <p className="nota" style={{ margin: 0 }}>El domicilio y el representante legal que van en los contratos se registran en Configuración › Datos de la empresa.</p>
         <p className="nota" style={{ margin: 0 }}>Regímenes disponibles: {datos.regimenes.map((r) => REGIMEN[r]).join(', ')}{datos.pendientes.length ? ` · En desarrollo para su sector: ${datos.pendientes.join(', ')}` : ''}</p>
       </div>
       <div className="acciones pie"><button>Guardar</button></div>

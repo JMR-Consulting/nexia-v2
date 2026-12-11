@@ -100,3 +100,35 @@ def embarque(cliente_http, url: str, e: dict, t: str, **cambios) -> dict:
     r = cliente_http.post(f"/api/comercial/pedidos/{p['id']}/embarques", json={**EMBARQUE, **cambios}, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def factura_exportada(cliente_http, url: str, e: dict, t: str, dam: bool = True) -> dict:
+    """Embarque EMB-1 (ver embarque), con su DAM 118-2026-40-012345 si dam=True, facturado en Ventas con la factura de exportación F001-9 en dólares
+    al 2026-12-28 (US$ 3,360.00, todas sus líneas con afectación 40). Devuelve el embarque, la factura y los maestros de Ventas."""
+    from tests.integration.utils.ventas import maestros
+    x = embarque(cliente_http, url, e, t)
+    if dam:
+        r = cliente_http.put(f"/api/comercial/embarques/{x['id']}/dam", json={'dam': '118-2026-40-012345', 'numeracion': '2026-12-27', 'embarque': '2026-12-28'},
+                             headers=cabecera(t))
+        assert r.status_code == 200, r.text
+    m = maestros(url, e)
+    p = cliente_http.get(f"/api/comercial/embarques/{x['id']}/factura-exportacion", headers=cabecera(t)).json()
+    r = cliente_http.post('/api/ventas', headers=cabecera(t), json={
+        'tipo': '01', 'cliente_id': p['cliente_id'], 'serie': 'F001', 'numero': '9', 'fecha_emision': '2026-12-28', 'moneda': 'USD', 'tipo_cambio': '3.750',
+        'embarque_id': x['id'], 'lineas': [{'item_id': m['polo'], 'descripcion': l['descripcion'], 'cantidad': str(l['cantidad']), 'afectacion': '40', 'base': l['valor']}
+                                           for l in p['lineas']]})
+    assert r.status_code == 201, r.text
+    return {'embarque': x, 'factura': r.json(), 'maestros': m}
+
+
+def nota_exportacion(cliente_http, url: str, e: dict, t: str, tipo: str = '07', numero: str = '1', fecha: str = '2026-12-29', base: str = '200.00',
+                     dam: bool = True, previa: dict | None = None) -> dict:
+    """Nota de crédito (07, motivo 04 descuento) o de débito (08, motivo 02 aumento de valor) en dólares sobre la factura de exportación F001-9
+    (ver factura_exportada; con `previa` se reutiliza). Devuelve la factura de exportación (con su embarque) y la nota registrada."""
+    f = previa or factura_exportada(cliente_http, url, e, t, dam)
+    r = cliente_http.post('/api/ventas', headers=cabecera(t), json={
+        'tipo': tipo, 'cliente_id': f['factura']['cliente_id'], 'serie': 'FC01' if tipo == '07' else 'FD01', 'numero': numero, 'fecha_emision': fecha, 'moneda': 'USD',
+        'tipo_cambio': '3.760', 'referencia_id': f['factura']['id'], 'motivo': '04' if tipo == '07' else '02',
+        'lineas': [{'item_id': f['maestros']['polo'], 'cantidad': '1', 'afectacion': '40', 'base': base}]})
+    assert r.status_code == 201, r.text
+    return {**f, 'nota': r.json()}

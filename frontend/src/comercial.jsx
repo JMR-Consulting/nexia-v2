@@ -359,6 +359,7 @@ export function TableroComercial() {
           <Indicador valor={x.resumen.atrasados} rotulo="Con la fecha de embarque vencida" />
           <Indicador valor={x.resumen.prendas_por_embarcar.toLocaleString('es-PE')} rotulo="Prendas por embarcar" />
           <Indicador valor={Object.entries(x.resumen.fob_embarcado).map(([m, v]) => monto(m, v)).join(' · ') || '—'} rotulo={`FOB embarcado (${x.resumen.embarques} embarques)`} />
+          <Indicador valor={x.resumen.dam.por_rectificar} rotulo={x.resumen.dam.vencidas ? `DAM por rectificar (${x.resumen.dam.vencidas} vencidas)` : 'DAM por rectificar'} />
         </div>
         <h3>Pedidos vigentes</h3>
         <Tabla filas={x.pedidos} columnas={[{ campo: 'registro', titulo: 'Pedido' }, { campo: 'cliente', titulo: 'Cliente' }, { campo: 'po_numero', titulo: 'PO' },
@@ -370,6 +371,54 @@ export function TableroComercial() {
         <Tabla filas={x.embarques} columnas={[{ campo: 'registro', titulo: 'Embarque' }, { campo: 'pedido', titulo: 'Pedido' }, { campo: 'cliente', titulo: 'Cliente' },
           { campo: 'fecha', titulo: 'Fecha' }, { campo: 'dam', titulo: 'DAM', ver: (e) => e.dam || 'Sin DAM' }, { campo: 'estado', titulo: 'Estado', ver: (e) => ESTADO_PED[e.estado] },
           { campo: 'prendas', titulo: 'Prendas', num: true, ver: (e) => e.prendas.toLocaleString('es-PE') }, { campo: 'fob', titulo: 'FOB', num: true, ver: (e) => monto(e.moneda, e.fob) }]} />
+      </>}
+    </>
+  )
+}
+
+// D-201: notas de crédito y débito de exportación que cambian el valor de la DAM; Exportaciones registra la solicitud y la rectificación
+const ESTADO_RECT = { pendiente: 'Pendiente', solicitada: 'Solicitada al agente', rectificada: 'Rectificada' }
+export function RectificacionesDam() {
+  const [estado, setEstado] = useState('abiertas')
+  const d = useDatos('/comercial/rectificaciones-dam', { estado }, [estado])
+  const [abierta, setAbierta] = useState(null)
+  const [f, setF] = useState({ fecha: hoyLocal(), expediente: '' })
+  const [err, setErr] = useState(null)
+  const x = d.datos
+  const avanzar = async (n, siguiente) => {
+    setErr(null)
+    try {
+      await api(`/comercial/rectificaciones-dam/${n.nota_id}`, { metodo: 'PUT', cuerpo: { estado: siguiente, fecha: f.fecha, ...(f.expediente ? { expediente: f.expediente } : {}) } })
+      setAbierta(null); setF({ fecha: hoyLocal(), expediente: '' }); d.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Rectificación de la DAM" descripcion="Cada nota de crédito o débito sobre una factura de exportación cambia el valor declarado en la DAM del embarque. Exportaciones pide la rectificación al agente de aduana dentro del plazo interno y registra cuándo la pidió y cuándo Aduanas la aceptó." />
+      <div className="fila">
+        <label>Mostrar<select value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <option value="abiertas">Por rectificar</option><option value="pendiente">Pendientes</option><option value="solicitada">Solicitadas</option>
+          <option value="rectificada">Rectificadas</option><option value="todas">Todas</option></select></label>
+      </div>
+      <Error error={err || d.error} />
+      {x && <>
+        <div className="grilla">
+          <Indicador valor={x.resumen.pendientes} rotulo="Pendientes de pedir" />
+          <Indicador valor={x.resumen.solicitadas} rotulo="Pedidas al agente" />
+          <Indicador valor={x.resumen.vencidas} rotulo="Fuera del plazo interno" />
+        </div>
+        <Tabla filas={x.notas} columnas={[{ campo: 'comprobante', titulo: 'Nota', ver: (n) => `${n.tipo === '07' ? 'NC' : 'ND'} ${n.comprobante}` }, { campo: 'factura', titulo: 'Factura' },
+          { campo: 'fecha', titulo: 'Emisión' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (n) => dinero(n.moneda, n.importe) },
+          { campo: 'embarque', titulo: 'Embarque' }, { campo: 'dam', titulo: 'DAM', ver: (n) => n.dam || 'Sin DAM: declarar el valor neto' },
+          { campo: 'limite', titulo: 'Plazo', ver: (n) => (n.vencida ? <b className="alerta">{n.limite}</b> : n.limite) },
+          { campo: 'estado', titulo: 'Estado', ver: (n) => ESTADO_RECT[n.estado] + (n.expediente ? ` · ${n.expediente}` : '') },
+          { campo: 'nota_id', titulo: '', ver: (n) => (n.estado === 'rectificada' ? n.rectificada
+            : abierta === n.nota_id ? <span className="fila">
+              <input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} />
+              <input placeholder="Expediente" maxLength="40" value={f.expediente} onChange={(e) => setF({ ...f, expediente: e.target.value })} />
+              {n.estado === 'pendiente' && <button className="secundario" onClick={() => avanzar(n, 'solicitada')}>Solicitada</button>}
+              <button onClick={() => avanzar(n, 'rectificada')}>Rectificada</button></span>
+              : <button className="secundario" onClick={() => setAbierta(n.nota_id)}>Registrar avance</button>) }]} />
       </>}
     </>
   )

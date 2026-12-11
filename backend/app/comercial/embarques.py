@@ -293,5 +293,6 @@ def tablero(desde: date = Query(), hasta: date = Query(), al: date | None = Quer
                 fob[e['moneda']] = fob.get(e['moneda'], Decimal('0.00')) + Decimal(str(e['fob']))
         return {'resumen': {'pedidos_vigentes': len(pedidos), 'atrasados': sum(1 for p in pedidos if p['dias_atraso'] > 0),
                             'prendas_por_embarcar': sum(max(p['prendas'] - p['embarcadas'], 0) for p in pedidos),
-                            'embarques': len(embarques), 'fob_embarcado': {k: fob[k] for k in sorted(fob)}},
+                            'embarques': len(embarques), 'fob_embarcado': {k: fob[k] for k in sorted(fob)},
+                            'dam': repo.rectificaciones_abiertas(conn, corte.isoformat())},      # D-201: notas de exportación por rectificar
                 'pedidos': pedidos, 'embarques': embarques}

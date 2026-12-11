@@ -13,7 +13,8 @@ import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } fr
 import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
 import { CajaBancos, Cartera, ConciliacionBancaria, ControlCartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, DescansosMedicos, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
-import { Pedidos, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
+import { DatosEmpresa } from './empresa.jsx'
+import { Pedidos, RectificacionesDam, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
 import { DescuentosTaller, OrdenesServicioTaller } from './talleres.jsx'
@@ -35,7 +36,7 @@ const MENU = [
   { grupo: 'Manufactura · Calidad', icono: 'taller', modulo: 'calidad', items: [['calidad-produccion', 'Inspecciones y defectos']] },
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Agroexportación', icono: 'agro', modulo: 'agro', items: [['tablero-agro', 'Tablero de agroexportación'], ['recepcion-balanza', 'Recepción en balanza'], ['liquidacion-productor', 'Liquidación al productor'], ['proceso-packing', 'Proceso y empaque'], ['pallets-despacho', 'Pallets y despacho'], ['fundos', 'Fundos, lotes y campañas'], ['campo-cosecha', 'Campo y cosecha propia'], ['ficha-producto', 'Ficha, precios y defectos'], ['presentaciones', 'Presentaciones de caja']] },
-  { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque']] },
+  { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque'], ['rectificaciones-dam', 'Rectificación de la DAM']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE'], ['emision-electronica', 'Emisión electrónica']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['conciliacion-bancaria', 'Conciliación bancaria'], ['control-cartera', 'Cartera contra contabilidad']] },
@@ -46,7 +47,7 @@ const MENU = [
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
   { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
-  { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['licencias', 'Módulos contratados'], ['sire-credenciales', 'Credenciales SIRE']] },
+  { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['datos-empresa', 'Datos de la empresa'], ['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['licencias', 'Módulos contratados'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
 // Pantallas de detalle: a qué opción del menú pertenecen (para resaltarla y armar la ruta de migas)
 const PADRE = { planilla: 'planilla-destajo', 'orden-servicio': 'ordenes-servicio', 'recepcion-orden': 'ordenes-servicio', modelo: 'modelos', asiento: 'asientos', 'asiento-nuevo': 'asientos', plantilla: 'plantillas', documento: 'documentos', orden: 'ordenes' }
@@ -153,12 +154,14 @@ function Pagina({ ruta, ir, sesion }) {
     case 'pedidos': return <Pedidos />
     case 'tolerancias-embarque': return <ToleranciasEmbarque />
     case 'tablero-comercial': return <TableroComercial />
+    case 'rectificaciones-dam': return <RectificacionesDam />
     case 'partidas': return <Partidas />
     case 'ingreso-hilo': return <IngresoHilo />
     case 'tolerancias-merma': return <ToleranciasMerma />
     case 'defectos-textil': return <DefectosTextil />
     case 'tablero-textil': return <TableroTextil />
     case 'licencias': return <Licencias />
+    case 'datos-empresa': return <DatosEmpresa />
     case 'recepcion-balanza': return <RecepcionBalanza />
     case 'liquidacion-productor': return <LiquidacionesProductor />
     case 'fundos': return <Fundos />

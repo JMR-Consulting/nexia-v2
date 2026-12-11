@@ -188,6 +188,14 @@ export function ConciliacionBancaria() {
     setErr(null)
     try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${linea}`, { metodo: 'PUT', cuerpo: { movimiento_id } })); lista.cargar() } catch (ex) { setErr(ex) }
   }
+  // D-203: comisión, ITF o interés del banco que la empresa no tenía: se registra con su asiento y queda conciliada
+  const registrar = async (l, concepto) => {
+    setErr(null)
+    const tc = vista.moneda !== 'PEN' ? window.prompt(`Tipo de cambio del ${l.fecha}`) : null
+    if (vista.moneda !== 'PEN' && !tc) return
+    try { setVista(await api(`/tesoreria/extractos/${vista.id}/lineas/${l.linea}/registro`, { metodo: 'POST', cuerpo: { concepto, ...(tc ? { tipo_cambio: tc } : {}) } })); lista.cargar() } catch (ex) { setErr(ex) }
+  }
+  const FORMA = { automatica: 'automática', manual: 'manual', registrada: 'registrada desde el extracto' }
   const quitar = async () => {
     if (!window.confirm('¿Quitar este extracto y sus conciliaciones? Los cobros y pagos no cambian.')) return
     try { await api(`/tesoreria/extractos/${vista.id}`, { metodo: 'DELETE' }); setVista(null); lista.cargar() } catch (ex) { setErr(ex) }
@@ -227,11 +235,14 @@ export function ConciliacionBancaria() {
         <Tabla filas={vista.lineas} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'descripcion', titulo: 'Descripción' }, { campo: 'operacion', titulo: 'Operación' },
           { campo: 'importe', titulo: 'Importe', num: true, ver: (l) => soles(l.importe) },
           { campo: 'movimiento', titulo: 'Conciliada con', ver: (l) => (l.movimiento_id
-            ? <>{l.movimiento} ({l.forma}) <button className="secundario" onClick={() => conciliar(l.linea, null)}>Deshacer</button></>
+            ? <>{l.movimiento} ({FORMA[l.forma]}) <button className="secundario" onClick={() => conciliar(l.linea, null)}>Deshacer</button></>
             : <>{(() => { const c = vista.en_transito.filter((m) => m.importe === l.importe); return c.length ? <>
               <select value={elegido[l.linea] || ''} onChange={(e) => setElegido({ ...elegido, [l.linea]: e.target.value })}><option value="">— cobro o pago —</option>
                 {c.map((m) => <option key={m.id} value={m.id}>{m.registro} · {m.fecha} · {m.comprobante} · {m.tercero}</option>)}</select>
-              <button className="secundario" disabled={!elegido[l.linea]} onClick={() => conciliar(l.linea, elegido[l.linea])}>Conciliar</button></> : 'Sin registrar en la empresa' })()}</>) }]} />
+              <button className="secundario" disabled={!elegido[l.linea]} onClick={() => conciliar(l.linea, elegido[l.linea])}>Conciliar</button></> : <>
+              Sin registrar en la empresa · registrar como {Number(l.importe) < 0 && <><button className="secundario" onClick={() => registrar(l, 'comision')}>Comisión</button>
+                <button className="secundario" onClick={() => registrar(l, 'itf')}>ITF</button></>}
+                <button className="secundario" onClick={() => registrar(l, 'interes')}>Interés</button></> })()}</>) }]} />
         {vista.en_transito.length > 0 && <><h4>Partidas en tránsito (registradas en la empresa, aún no en el banco)</h4>
           <Tabla filas={vista.en_transito} columnas={[{ campo: 'registro', titulo: 'Movimiento' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' },
             { campo: 'tercero', titulo: 'Tercero' }, { campo: 'importe', titulo: 'Importe', num: true, ver: (m) => soles(m.importe) }]} /></>}

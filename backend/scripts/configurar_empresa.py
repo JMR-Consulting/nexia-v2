@@ -220,8 +220,12 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago_gratificacion': [_T('cargo', 'fija', 'cancelado', '411401'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_cts': [_T('cargo', 'fija', 'cancelado', '415101'), _T('abono', 'cuenta_dato', 'banco')],
     'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469905', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
+    # D-203 (cuentas por confirmar, P-98): comisiones y portes, ITF e intereses del banco registrados desde la conciliación bancaria
+    'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'itf', '641201'), _T('cargo', 'fija', 'interes', '673111'),
+                              _T('abono', 'cuenta_dato', 'banco')],
+    'tesoreria.abono_banco': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'interes', '772201')],
 }
-TIPOS_TESORERIA = ('COB', 'PAG')
+TIPOS_TESORERIA = ('COB', 'PAG', 'MBA')   # D-203: MBA, cargo o abono del banco sin comprobante
 
 
 # D-128 (contrato de Planillas v0.1 §4): asiento de la planilla mensual por trabajador (línea con su centro y su anexo).

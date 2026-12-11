@@ -94,6 +94,10 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
              'cartera': {'lado': 'cobrar', 'tercero_id': v['cliente_id'], 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'],
                          'vencimiento': v['fecha_vencimiento'], 'moneda': v['moneda'], 'total': format(v['total'], 'f'), 'signo': -1 if tipo == '07' else 1,
                          'detraccion': format(v['detraccion_importe'], 'f') if v['detraccion_importe'] else None, 'referencia_id': v['referencia_id']}}
+    exportada = repo.factura_exportada(conn, v['referencia_id']) if tipo in ('07', '08') else None
+    if exportada:                                       # D-201: Comercial controla la rectificación de la DAM del embarque
+        datos['exportacion'] = {**exportada, 'tipo': tipo, 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'], 'motivo': v['motivo'],
+                                'moneda': v['moneda'], 'importe': format(v['total'], 'f')}
     _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, v['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:

@@ -253,3 +253,43 @@ def embarques_en(conn: Connection, desde: str, hasta: str) -> list[str]:
     return [r['id'] for r in filas(conn, """SELECT e.documento_id::text AS id FROM com_embarque e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
                                             WHERE e.estado <> 'anulado' AND coalesce(e.dam_embarque, e.fecha) BETWEEN CAST(:d AS date) AND CAST(:h AS date)
                                             ORDER BY coalesce(e.dam_embarque, e.fecha), d.numero""", d=desde, h=hasta)]
+
+
+# ---- Rectificación de la DAM por notas de exportación (D-201) ----
+def anotar_nota(conn: Connection, nota_id: str, x: dict, limite: str) -> None:
+    """La nota de Ventas queda anotada contra su embarque; si el evento se repite, no se duplica."""
+    valor(conn, """INSERT INTO com_dam_rectificacion (empresa_id, nota_id, embarque_id, tipo, comprobante, factura, fecha, motivo, moneda, importe, limite)
+                   VALUES (app_empresa_id(), CAST(:n AS uuid), CAST(:embarque_id AS uuid), :tipo, :comprobante, :factura, CAST(:fecha AS date), :motivo, :moneda,
+                           CAST(:importe AS numeric), CAST(:l AS date))
+                   ON CONFLICT (empresa_id, nota_id) DO NOTHING RETURNING 1""", n=nota_id, l=limite,
+          **{k: x[k] for k in ('embarque_id', 'tipo', 'comprobante', 'factura', 'fecha', 'motivo', 'moneda', 'importe')})
+
+
+RECTIFICACION = """SELECT r.nota_id::text AS nota_id, r.tipo, r.comprobante, r.factura, r.fecha::text AS fecha, r.motivo, r.moneda, r.importe,
+                          r.embarque_id::text AS embarque_id, d.serie || '-' || d.numero AS embarque, e.dam, r.limite::text AS limite, r.estado,
+                          r.solicitada::text AS solicitada, r.expediente, r.rectificada::text AS rectificada
+                   FROM com_dam_rectificacion r JOIN com_embarque e ON e.empresa_id = r.empresa_id AND e.documento_id = r.embarque_id
+                   JOIN documento d ON d.empresa_id = r.empresa_id AND d.id = r.embarque_id"""
+
+
+def rectificaciones(conn: Connection, estados: tuple[str, ...]) -> list[dict]:
+    return filas(conn, RECTIFICACION + ' WHERE r.estado = ANY(CAST(:s AS text[])) ORDER BY r.limite, r.fecha, r.comprobante', s=list(estados))
+
+
+def rectificacion(conn: Connection, nota_id: str) -> dict | None:
+    return fila(conn, RECTIFICACION + ' WHERE r.nota_id = CAST(:n AS uuid)', n=nota_id)
+
+
+def solicitar_rectificacion(conn: Connection, nota_id: str, fecha: str, expediente: str | None) -> None:
+    valor(conn, """UPDATE com_dam_rectificacion SET estado = 'solicitada', solicitada = CAST(:f AS date), expediente = :x
+                   WHERE nota_id = CAST(:n AS uuid) RETURNING estado""", n=nota_id, f=fecha, x=expediente)
+
+
+def cerrar_rectificacion(conn: Connection, nota_id: str, fecha: str, expediente: str | None) -> None:
+    valor(conn, """UPDATE com_dam_rectificacion SET estado = 'rectificada', rectificada = CAST(:f AS date), expediente = coalesce(:x, expediente)
+                   WHERE nota_id = CAST(:n AS uuid) RETURNING estado""", n=nota_id, f=fecha, x=expediente)
+
+
+def rectificaciones_abiertas(conn: Connection, corte: str) -> dict:
+    return fila(conn, """SELECT count(*)::int AS por_rectificar, count(*) FILTER (WHERE limite < CAST(:c AS date))::int AS vencidas
+                         FROM com_dam_rectificacion WHERE estado <> 'rectificada'""", c=corte)

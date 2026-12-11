@@ -34,7 +34,7 @@ Estados: **H** = hecho, con evidencia verificable; **P** = parcial; **N** = no i
 | 20 | 2.2 | Licencias y ediciones: activar y suspender módulos | P | Funciones en la base y menú por módulos contratados; falta pantalla de administración |
 | 21 | 2.2 | Terceros: CRUD | H | 4 archivos de integración; pantalla; RUC verificado con el padrón de SUNAT (D-095, test_get_sunat_ruc) |
 | 22 | 2.2 | Catálogo, rubros, unidades, centros y almacenes | P | Alta y cambio de centros de costo, rubros con cuentas e ítems: 6 endpoints con pruebas (D-098) y pantallas con recorrido. Unidades son un catálogo común. Falta alta de almacenes y ubicaciones (con Compras) |
-| 23 | 2.2 | Configuración general | N | Pendiente |
+| 23 | 2.2 | Configuración general | N | Hecho: datos generales de la empresa en pantalla (D-202) |
 | 24 | 2.3 | Motor de documentos, numeración y estados en la base, con líneas económicas autorizadas, valorizadas y con fuente auténtica (370, 374, 383–386) | H | DDL v0.9, T01–T122 |
 | 25 | 2.3 | Eventos, auditoría y evidencias en la base | H | DDL v0.6; consulta de auditoría en la UI |
 | 26 | 2.3 | Kárdex, lotes, existencias y motor de costos en la base | H | DDL v0.6, caso integral v0.6 |

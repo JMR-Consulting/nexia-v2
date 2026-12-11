@@ -1,7 +1,9 @@
 """Tesorería · conciliación bancaria (D-196): extracto del banco por cuenta y periodo, cruce automático con los cobros y pagos de
 Tesorería, conciliación manual y resumen: saldo según banco, saldo según libros, partidas en tránsito y partidas del banco sin
-registrar en la empresa. Solo tablas de Tesorería, documentos y terceros (D-013)."""
+registrar en la empresa. Las comisiones, el ITF y los intereses del banco se registran desde su línea (D-203). Solo tablas de Tesorería,
+documentos y terceros (D-013)."""
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Path, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
+from app.plataforma import eventos
 from app.tesoreria import extracto as lector
 from app.tesoreria import repositorio as repo
 
@@ -23,6 +26,15 @@ PERMISO = 'tesoreria.movimiento.registrar'
 class Conciliar(BaseModel):
     model_config = ConfigDict(extra='forbid')
     movimiento_id: str | None = Field(pattern=UUID_RE)      # null deshace la conciliación de la línea
+
+
+class CargoBanco(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    concepto: Literal['comision', 'itf', 'interes']
+    tipo_cambio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=6)   # cuenta en moneda extranjera
+
+
+NOMBRE_CARGO = {'comision': 'Comisión del banco', 'itf': 'ITF', 'interes': 'Interés del banco'}
 
 
 def _vista(conn, i: str) -> dict:
@@ -136,3 +148,37 @@ def eliminar(extracto_id: str = Path(pattern=UUID_RE), token: str = Depends(toke
         if repo.extracto(conn, extracto_id) is None:
             raise ErrorNegocio(404, 'NO_EXISTE', 'extracto inexistente')
         repo.eliminar_extracto(conn, extracto_id)
+
+
+@router.post('/extractos/{extracto_id}/lineas/{linea}/registro')
+def registrar_cargo(d: CargoBanco, extracto_id: str = Path(pattern=UUID_RE), linea: int = Path(ge=1, le=5000), token: str = Depends(token_actual)):
+    """D-203: la línea del banco que la empresa no tenía (comisión o porte, ITF, interés) se registra como movimiento de la cuenta con su
+    asiento y queda conciliada. Comisión e ITF son cargos; el interés puede ser un cargo (sobregiro o préstamo) o un abono (depósito)."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn, PERMISO)
+        x = repo.extracto(conn, extracto_id)
+        if x is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', 'extracto inexistente')
+        l = next((y for y in repo.lineas_extracto(conn, extracto_id) if y['linea'] == linea), None)
+        if l is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'el extracto no tiene la línea {linea}')
+        if l['movimiento_id']:
+            raise ErrorNegocio(409, 'ESTADO', f"la línea {linea} ya está conciliada con {l['movimiento']}")
+        if d.concepto in ('comision', 'itf') and l['importe'] > 0:
+            raise ErrorNegocio(422, 'DATOS', f"la línea {linea} es un abono de {l['importe']}: la comisión y el ITF son cargos del banco")
+        if (x['moneda'] != 'PEN') != (d.tipo_cambio is not None):
+            raise ErrorNegocio(422, 'DATOS', 'el tipo de cambio va solo, y siempre, con cuentas en moneda extranjera')
+        fecha = l['fecha'].isoformat()
+        c = repo.cuenta(conn, x['cuenta_id'])
+        if eventos.habilitado(conn, 'contabilidad', fecha) and not c['cuenta_contable']:
+            raise ErrorNegocio(422, 'DATOS', f"la cuenta {c['codigo']} no tiene su cuenta contable: asígnela para que el cargo tenga asiento")
+        importe = abs(l['importe'])
+        i = repo.registrar_cargo_banco(conn, c, {'tipo': 'cobro' if l['importe'] > 0 else 'pago', 'concepto': d.concepto, 'fecha': fecha, 'importe': importe,
+                                                 'tipo_cambio': d.tipo_cambio, 'operacion': l['operacion']})
+        evento = 'tesoreria.abono_banco' if l['importe'] > 0 else 'tesoreria.cargo_banco'
+        _, r = eventos.publicar(conn, evento, i, {'banco': format(importe, 'f'), 'cuenta_banco': c['cuenta_contable'], d.concepto: format(importe, 'f'),
+                                                  'glosa': f"{NOMBRE_CARGO[d.concepto]} · {c['codigo']} · {l['descripcion']}"[:200]}, fecha)
+        if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
+            raise ErrorNegocio(409, 'SIN_ASIENTO', 'el cargo del banco no genera asiento con la plantilla vigente')
+        repo.conciliar(conn, extracto_id, linea, i, 'registrada')
+        return _vista(conn, extracto_id)

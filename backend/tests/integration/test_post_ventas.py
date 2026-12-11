@@ -346,3 +346,31 @@ def test_embarque_con_linea_gravada_o_en_boleta_responde_422(cliente, url_admin_
     t = token(cliente, e['admin'])
     r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, embarque_id=str(uuid.uuid4())))
     assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, el embarque se factura con una factura de exportación: todas sus líneas con afectación 40'}])
+
+
+def test_nota_de_credito_y_de_debito_de_exportacion_pasan_a_comercial_para_rectificar_la_dam(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    f = comercial.factura_exportada(cliente, url_admin_bd, e, t)
+    nota = lambda tipo, serie, motivo, fecha, base: cliente.post('/api/ventas', headers=cabecera(t), json={
+        'tipo': tipo, 'cliente_id': f['factura']['cliente_id'], 'serie': serie, 'numero': '1', 'fecha_emision': fecha, 'moneda': 'USD', 'tipo_cambio': '3.760',
+        'referencia_id': f['factura']['id'], 'motivo': motivo, 'lineas': [{'item_id': f['maestros']['polo'], 'cantidad': '1', 'afectacion': '40', 'base': base}]})
+    nc = nota('07', 'FC01', '04', '2026-12-29', '200.00')
+    nd = nota('08', 'FD01', '02', '2026-12-30', '75.50')
+    assert (nc.status_code, nc.json()['total'], nd.status_code, nd.json()['total']) == (201, '200.00', 201, '75.50')
+    assert ejecutar(url_admin_bd, """SELECT nota_id::text, embarque_id::text, tipo, comprobante, factura, fecha::text, motivo, moneda, importe::text, limite::text, estado
+                                     FROM com_dam_rectificacion WHERE empresa_id = %s ORDER BY tipo""", (e['id'],)) == [
+        (nc.json()['id'], f['embarque']['id'], '07', 'FC01-1', 'F001-9', '2026-12-29', '04', 'USD', '200.00', '2027-01-13', 'pendiente'),
+        (nd.json()['id'], f['embarque']['id'], '08', 'FD01-1', 'F001-9', '2026-12-30', '02', 'USD', '75.50', '2027-01-14', 'pendiente')]
+
+
+def test_nota_de_credito_de_una_factura_sin_embarque_no_pasa_a_comercial(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    comercial.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    f = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, lineas=[{'item_id': m['polo'], 'cantidad': '10', 'afectacion': '40', 'base': '500.00'}])).json()
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '07', 'cliente_id': m['cliente'], 'serie': 'FC01', 'numero': '1', 'fecha_emision': '2026-11-15',
+                                                               'referencia_id': f['id'], 'motivo': '04', 'lineas': [{'item_id': m['polo'], 'cantidad': '1', 'afectacion': '40', 'base': '50.00'}]})
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_dam_rectificacion WHERE empresa_id = %s', (e['id'],)) == [(0,)]

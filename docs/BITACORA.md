@@ -996,3 +996,14 @@
 - Suite completa: 1785 de 1785 en verde.
 - 22:02 Pablo: «Separamos» (costo de la fruta propia y la comprada). Hecho D-200 (migración 0080): ítem de fruta propia por producto; la cosecha entra y sale al proceso con ese ítem. Una prueba cambió su cifra por la decisión: el vale de páprika comprada tras la cosecha sale a 11.10 y ya no al promedio mezclado de 10.30.
 - Suite completa: 1794 de 1794 en verde.
+
+## 2026-12-10 · Rectificación de la DAM, datos de la empresa y cargos del banco (D-201 a D-203)
+
+- Pablo preguntó por el doble factor de GitHub: su cuenta lo tiene (app autenticadora); quedó en la recuperación de dos factores porque GitHub no está en su Microsoft Authenticator. La CI del commit 5a63a1c sigue sin correr por la facturación de GitHub (pago fallido o límite de gasto).
+- Pablo: «avanza la recomendación» (bloques 1, 4 y 2 de lo que se avanza sin él).
+- D-201 (migración 0081, DDL v0.89): las notas de crédito y débito de exportación pasan de Ventas a Comercial por evento; Comercial controla la rectificación de la DAM con plazo interno de 15 días (por confirmar, P-98). Pantalla y contador en el tablero.
+- D-202: datos generales de la empresa en el núcleo; el domicilio y el representante salen del perfil laboral de Planillas (una tabla por concepto) y el contrato los lee de ahí.
+- D-203: comisiones, ITF e intereses del banco se registran desde la línea del extracto con su asiento y quedan conciliados. Cuentas propuestas por confirmar (P-98). 47 plantillas iniciales.
+- Falló: la primera prueba de la nota de exportación usó enero de 2027 y el periodo contable no existía; se pasó a diciembre. Al proponer la cuenta del ITF se vio que en el plan de referencia la 641101 es el ITAN bajo la 6411 (IGV); en el árbol de Pablo el ITAN es la 6413. Anotado en P-98, sin cambiarlo.
+- Suite completa: 1814 de 1814 en verde (una prueba de la lista de plantillas adaptada a las 2 nuevas).
+- Sigue: drawback (espera cuentas de P-81), confirmar P-98, y que Pablo recupere su cuenta de GitHub o un Owner corrija la facturación para que vuelva la CI.

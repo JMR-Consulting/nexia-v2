@@ -25,10 +25,11 @@ def contrato(url: str, e: dict, dni: str, nombre: str, remuneracion: str = '3000
 
 
 def perfil(url: str, e: dict, remype: str | None = None, desde: str | None = None, sectores: tuple = ('comercio',), dias: int = 30) -> None:
-    """Perfil laboral de la empresa: domicilio y representante para los contratos y, si se indica, su acreditación en el REMYPE."""
-    ejecutar(url, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, domicilio, representante, representante_documento, representante_cargo, dias_alerta)
-                     VALUES (%s, %s, %s, %s, 'Av. Los Próceres 123, Lima', 'Carla Ruiz Vega', '40111222', 'Gerente General', %s) RETURNING empresa_id""",
+    """Perfil laboral de la empresa y, si se indica, su acreditación en el REMYPE; con los datos de la empresa (domicilio y representante, D-202) para los contratos."""
+    ejecutar(url, """INSERT INTO pla_perfil (empresa_id, sectores, remype, remype_desde, dias_alerta) VALUES (%s, %s, %s, %s, %s) RETURNING empresa_id""",
              (e['id'], list(sectores), remype, desde, dias))
+    ejecutar(url, """INSERT INTO empresa_perfil (empresa_id, domicilio, representante, representante_documento, representante_cargo)
+                     VALUES (%s, 'Av. Los Próceres 123, Lima', 'Carla Ruiz Vega', '40111222', 'Gerente General') RETURNING empresa_id""", (e['id'],))
 
 
 def construccion(url: str, e: dict, valor: str = '500000.00') -> str:

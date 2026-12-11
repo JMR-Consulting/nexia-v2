@@ -164,3 +164,26 @@ def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
                       LEFT JOIN padron_sunat p ON t.tipo_documento = '6' AND p.ruc = t.numero_documento WHERE t.id = CAST(:t AS uuid)""", t=tercero)
     aviso = aviso_sunat(t['numero_documento'], t['estado'], t['condicion']) if t else None
     return [aviso] if aviso else []
+
+
+# ---- D-202: datos generales de la empresa ----
+PERFIL_CAMPOS = ('nombre_comercial', 'domicilio', 'ubigeo', 'regimen_tributario', 'ciiu', 'representante', 'representante_documento', 'representante_cargo',
+                 'telefono', 'correo')
+
+
+def datos_empresa(conn: Connection) -> dict:
+    return fila(conn, """SELECT e.ruc, e.razon_social, e.moneda_funcional, p.nombre_comercial, p.domicilio, p.ubigeo, p.regimen_tributario, p.ciiu, p.representante,
+                                p.representante_documento, p.representante_cargo, p.telefono, p.correo
+                         FROM empresa e LEFT JOIN empresa_perfil p ON p.empresa_id = e.id WHERE e.id = app_empresa_id()""")
+
+
+def fijar_datos_empresa(conn: Connection, d: dict) -> None:
+    valor(conn, """INSERT INTO empresa_perfil (empresa_id, nombre_comercial, domicilio, ubigeo, regimen_tributario, ciiu, representante, representante_documento,
+                                               representante_cargo, telefono, correo, actualizado_por)
+                   VALUES (app_empresa_id(), :nombre_comercial, :domicilio, :ubigeo, :regimen_tributario, :ciiu, :representante, :representante_documento,
+                           :representante_cargo, :telefono, :correo, app_usuario_id())
+                   ON CONFLICT (empresa_id) DO UPDATE SET nombre_comercial = EXCLUDED.nombre_comercial, domicilio = EXCLUDED.domicilio, ubigeo = EXCLUDED.ubigeo,
+                   regimen_tributario = EXCLUDED.regimen_tributario, ciiu = EXCLUDED.ciiu, representante = EXCLUDED.representante,
+                   representante_documento = EXCLUDED.representante_documento, representante_cargo = EXCLUDED.representante_cargo, telefono = EXCLUDED.telefono,
+                   correo = EXCLUDED.correo, actualizado_en = clock_timestamp(), actualizado_por = app_usuario_id() RETURNING empresa_id""",
+          **{c: d[c] for c in PERFIL_CAMPOS})

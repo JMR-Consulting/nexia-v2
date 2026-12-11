@@ -32,7 +32,7 @@ def test_sin_perfil_no_arma_el_contrato(cliente, url_admin_bd):
     planillas.activar(url_admin_bd, e)
     k = planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres')
     r = cliente.get(f'/api/planillas/contratos/{k}/documento', headers=cabecera(token(cliente, e['admin'])))
-    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_PERFIL', 'mensaje': 'registre el perfil laboral de la empresa (domicilio y representante) para armar el contrato'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_PERFIL', 'mensaje': 'registre el domicilio y el representante legal en Configuración › Datos de la empresa para armar el contrato'})
 
 
 def test_contrato_de_otra_empresa_responde_404(cliente, url_admin_bd):

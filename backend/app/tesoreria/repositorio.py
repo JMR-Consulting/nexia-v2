@@ -66,11 +66,11 @@ def bloquear(conn: Connection, i: str) -> None:
 
 
 MOVIMIENTO = """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.tipo, m.concepto, c.codigo AS cuenta, m.fecha::text AS fecha,
-                       d.comprobante, t.nombre AS tercero, d.moneda, m.importe, m.detraccion, m.retencion, m.tipo_cambio, m.operacion
+                       d.comprobante, t.nombre AS tercero, c.moneda, m.importe, m.detraccion, m.retencion, m.tipo_cambio, m.operacion
                 FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
                 JOIN tes_cuenta c ON c.empresa_id = m.empresa_id AND c.id = m.cuenta_id
-                JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id
-                JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id"""
+                LEFT JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id          -- D-203: el cargo del banco no cancela nada
+                LEFT JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id"""
 
 
 def movimientos_documento(conn: Connection, i: str) -> list[dict]:
@@ -151,8 +151,8 @@ def movimientos_por_conciliar(conn: Connection, cuenta_id: str, hasta: str) -> l
     return filas(conn, """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.fecha, m.operacion, t.nombre AS tercero, d.comprobante,
                                  CASE m.tipo WHEN 'cobro' THEN m.importe ELSE -m.importe END AS importe
                           FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
-                          JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id
-                          JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id
+                          LEFT JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id
+                          LEFT JOIN tercero t ON t.empresa_id = d.empresa_id AND t.id = d.tercero_id
                           WHERE m.cuenta_id = CAST(:c AS uuid) AND m.fecha <= CAST(:h AS date) AND m.importe > 0
                             AND NOT EXISTS (SELECT 1 FROM tes_extracto_linea l WHERE l.empresa_id = m.empresa_id AND l.movimiento_id = m.documento_id)
                           ORDER BY m.fecha, x.numero""", c=cuenta_id, h=hasta)
@@ -162,6 +162,18 @@ def conciliar(conn: Connection, extracto_id: str, linea: int, movimiento_id: str
     valor(conn, """UPDATE tes_extracto_linea SET movimiento_id = CAST(:m AS uuid), forma = :f,
                           conciliado_en = CASE WHEN :f IS NULL THEN NULL ELSE clock_timestamp() END
                    WHERE extracto_id = CAST(:e AS uuid) AND linea = :l RETURNING linea""", e=extracto_id, l=linea, m=movimiento_id, f=forma)
+
+
+def registrar_cargo_banco(conn: Connection, cuenta: dict, d: dict) -> str:
+    """D-203: cargo o abono del banco sin comprobante (comisión, ITF, interés), como movimiento de la cuenta con su documento MBA."""
+    i = valor(conn, """INSERT INTO documento (empresa_id, tipo_documento_id, fecha_operativa, moneda, tipo_cambio)
+                       SELECT app_empresa_id(), id, CAST(:f AS date), :m, :tc FROM tipo_documento WHERE codigo = 'MBA' RETURNING id::text""",
+              f=d['fecha'], m=cuenta['moneda'], tc=d['tipo_cambio'])
+    valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'MBA')", d=i)
+    valor(conn, """INSERT INTO tes_movimiento (empresa_id, documento_id, tipo, concepto, cuenta_id, fecha, importe, tipo_cambio, operacion)
+                   VALUES (app_empresa_id(), CAST(:i AS uuid), :tipo, :concepto, CAST(:c AS uuid), CAST(:fecha AS date), :importe, :tipo_cambio, :operacion)
+                   RETURNING documento_id""", i=i, c=cuenta['id'], **{k: d[k] for k in ('tipo', 'concepto', 'fecha', 'importe', 'tipo_cambio', 'operacion')})
+    return i
 
 
 def saldo_libros(conn: Connection, cuenta_id: str, hasta: str) -> dict:

@@ -139,10 +139,6 @@ class Perfil(Estricto):
     sectores: list[SECTOR] = Field(min_length=1, max_length=5)
     remype: Literal['micro', 'pequena'] | None = None
     remype_desde: date | None = None
-    domicilio: str = Field(min_length=5, max_length=200)
-    representante: str = Field(min_length=3, max_length=150)
-    representante_documento: str = Field(pattern=r'^[0-9A-Z]{8,12}$')
-    representante_cargo: str = Field(min_length=3, max_length=80)
     dias_alerta: int = Field(default=30, ge=1, le=120)
     agraria_grande: bool = False                                          # D-134: 100 o más trabajadores o ventas sobre 1,700 UIT: EsSalud general
     correos_avisos: list[CORREO] = Field(default=[], max_length=5)        # D-132: reciben el correo diario de avisos
@@ -306,7 +302,7 @@ def _validar_plazo(modalidad: str, desde: date, hasta: date | None) -> None:
 
 @router.get('/perfil')
 def ver_perfil(token: str = Depends(token_actual)):
-    """Perfil laboral de la empresa (sectores, REMYPE, representante) y los regímenes que puede usar en sus contratos."""
+    """Perfil laboral de la empresa (sectores, REMYPE, avisos; el domicilio y el representante están en los datos de la empresa, D-202) y los regímenes que puede usar en sus contratos."""
     with transaccion(token) as conn:
         p = repo.perfil(conn)
         return {'perfil': p, 'regimenes': _regimenes(p), 'pendientes': [REGIMEN_SECTOR[x] for x in (p['sectores'] if p else []) if x in REGIMEN_SECTOR]}
@@ -369,9 +365,9 @@ def documento_contrato(contrato_id: str = Path(pattern=UUID_RE), prorroga: int |
     """El contrato (o su prórroga) en Word, con los datos de la empresa y del trabajador, para revisarlo y firmarlo."""
     with transaccion(token) as conn:
         k = _contrato_vigente(conn, contrato_id)
-        p = repo.perfil(conn)
+        p = repo.empleador(conn)
         if p is None:
-            raise ErrorNegocio(409, 'SIN_PERFIL', 'registre el perfil laboral de la empresa (domicilio y representante) para armar el contrato')
+            raise ErrorNegocio(409, 'SIN_PERFIL', 'registre el domicilio y el representante legal en Configuración › Datos de la empresa para armar el contrato')
         empresa = repo.empresa(conn)
         if prorroga is None:
             contenido, nombre = contratos.contrato(empresa, p, k), f"contrato-{k['numero_documento']}.docx"

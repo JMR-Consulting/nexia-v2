@@ -159,6 +159,11 @@ CUENTAS_PLANILLA = [
     # D-197 (por confirmar, P-97): diferencias de la toma de inventario físico
     ('659901', 'Otros gastos de gestión - faltantes de inventario', 'deudora', None, False),
     ('759902', 'Otros ingresos de gestión - sobrantes de inventario', 'acreedora', None, False),
+    # D-203 (por confirmar, P-98): cargos y abonos del banco desde la conciliación bancaria
+    ('639102', 'Gastos bancarios - comisiones y portes', 'deudora', None, False),
+    ('641201', 'Impuesto a las transacciones financieras', 'deudora', None, False),
+    ('673111', 'Intereses por préstamos de instituciones financieras', 'deudora', None, False),
+    ('772201', 'Rendimientos ganados - depósitos en instituciones financieras', 'acreedora', None, False),
     # D-133: construcción civil (por validar, P-75)
     ('621901', 'Otras remuneraciones - movilidad de construcción civil', 'deudora', None, True),
     ('627901', 'Otras contribuciones - Fondo de capacitación de la construcción', 'deudora', None, True),

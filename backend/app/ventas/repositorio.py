@@ -55,6 +55,12 @@ def embarque(conn: Connection, documento_id: str) -> dict | None:
                          JOIN tipo_documento td ON td.empresa_id = d.empresa_id AND td.id = d.tipo_documento_id WHERE d.id = CAST(:d AS uuid)""", d=documento_id)
 
 
+def factura_exportada(conn: Connection, documento_id: str) -> dict | None:
+    """D-201: la factura que modifica la nota, si es la de exportación de un embarque."""
+    return fila(conn, """SELECT embarque_id::text AS embarque_id, serie || '-' || numero AS factura FROM venta
+                         WHERE documento_id = CAST(:d AS uuid) AND embarque_id IS NOT NULL""", d=documento_id)
+
+
 def factura_del_embarque(conn: Connection, embarque_id: str) -> str | None:
     return valor(conn, "SELECT serie || '-' || numero FROM venta WHERE embarque_id = CAST(:e AS uuid)", e=embarque_id)
 
