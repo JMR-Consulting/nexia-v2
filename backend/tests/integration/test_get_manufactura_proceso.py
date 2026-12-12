@@ -10,11 +10,11 @@ def test_muestra_lo_que_cada_op_tiene_en_la_23_y_lo_pendiente_del_cierre(cliente
     c = token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))
     r = cliente.get('/api/manufactura/proceso', headers=cabecera(c))
     assert (r.status_code, r.json()) == (200, {'en_23': [], 'cierres': [],
-                                               'pendiente': [{'op': 'OPR-1', 'cuenta': '231201', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}]})
+                                               'pendiente': [{'op': 'OPR-1', 'etapa': 'corte', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}]})
     cliente.post('/api/manufactura/proceso', json={'fecha': '2026-12-31'}, headers=cabecera(t))
     y = cliente.get('/api/manufactura/proceso', headers=cabecera(c)).json()
     assert (y['en_23'], y['pendiente'], [(z['registro'], z['fecha'], z['ajuste'], z['lineas']) for z in y['cierres']]) == (
-        [{'op_id': x['id'], 'op': 'OPR-1', 'cuenta': '231201', 'importe': '3780.00'}], [], [('PEP-1', '2026-12-31', '3780.00', 1)])
+        [{'op_id': x['id'], 'op': 'OPR-1', 'etapa': 'corte', 'importe': '3780.00'}], [], [('PEP-1', '2026-12-31', '3780.00', 1)])
     otra = empresa(url_admin_bd)
     manufactura.activar(url_admin_bd, otra)
     assert cliente.get('/api/manufactura/proceso', headers=cabecera(token(cliente, otra['admin']))).json() == {'en_23': [], 'cierres': [], 'pendiente': []}

@@ -16,7 +16,7 @@ def test_la_cosecha_propia_entra_al_kardex_a_valor_razonable_contra_la_ganancia_
     x = r.json()
     # 2,000 kg × 9.50 = 19,000.00 a valor razonable menos costos de venta (NIC 41, párrafo 13)
     assert (r.status_code, x) == (201, {'id': m['campana'], 'codigo': '2026', 'estado': 'abierta', 'siembra': '2026-04-01', 'fundo': 'F-01', 'tenencia': 'alquilado',
-                                        'lote_campo': 'L-01', 'hectareas': '10.00', 'cultivo': 'anual', 'cuenta': '231101', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': x['objeto_id'],
+                                        'lote_campo': 'L-01', 'hectareas': '10.00', 'cultivo': 'anual', 'clase': 'transitorio', 'item_id': m['paprika'], 'producto': 'PAP-SEC', 'objeto_id': x['objeto_id'],
                                         'objeto': 'F-01-L-01-2026', 'cosechas': [{'id': x['cosechas'][0]['id'], 'registro': 'CSA-1', 'fecha': '2026-12-03', 'recepcion': 'TBR-2',
                                         'almacen': 'PRINCIPAL', 'kilos': '2000.000', 'valor_kilo': '9.5000', 'valor': '19000.00', 'costo': '0.00', 'diferencia': '19000.00'}], 'kilos': '2000.000', 'valor': '19000.00',
                                         'cierre': None, 'asiento_id': x['asiento_id']})

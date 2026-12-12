@@ -25,7 +25,6 @@ from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/activo-fijo', tags=['activo_fijo'])
 MAX_FILAS = 5000
-COSTO_NETO = '655141'
 
 
 class Movimiento(BaseModel):

@@ -21,8 +21,8 @@ def test_lleva_a_la_23_el_costo_de_las_op_en_proceso_y_lo_saca_al_liquidar(clien
     r = _cerrar(cliente, t, '2026-12-15')
     y = r.json()
     assert (r.status_code, y['fecha'], y['ajustes'], y['en_23']) == (201, '2026-12-15', [
-        {'op': 'OPR-1', 'cuenta': '231201', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}],
-        [{'op_id': x['id'], 'op': 'OPR-1', 'cuenta': '231201', 'importe': '3780.00'}])
+        {'op': 'OPR-1', 'etapa': 'corte', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}],
+        [{'op_id': x['id'], 'op': 'OPR-1', 'etapa': 'corte', 'importe': '3780.00'}])
     assert (y['cierres'][0]['registro'], y['cierres'][0]['ajuste']) == ('PEP-1', '3780.00')
     pep = ejecutar(url_admin_bd, "SELECT id FROM documento WHERE empresa_id = %s AND serie = 'PEP' AND numero = '1'", (e['id'],))[0][0]
     assert _asiento(url_admin_bd, e, pep) == [('231201', '3780.00', '0.00', 'OPR-1'), ('713101', '0.00', '3780.00', None)]
@@ -32,8 +32,8 @@ def test_lleva_a_la_23_el_costo_de_las_op_en_proceso_y_lo_saca_al_liquidar(clien
     cliente.post(f"/api/manufactura/ops/{x['id']}/avances", json={'fecha': '2026-12-16', 'etapa': 'CORTE', 'entra': '1000', 'sale': '400'}, headers=cabecera(t))
     r = _cerrar(cliente, t, '2026-12-31')
     assert r.status_code == 201, r.text
-    assert r.json()['ajustes'] == [{'op': 'OPR-1', 'cuenta': '231201', 'antes': '3780.00', 'ahora': '0.00', 'importe': '-3780.00'},
-                                   {'op': 'OPR-1', 'cuenta': '231202', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}]
+    assert r.json()['ajustes'] == [{'op': 'OPR-1', 'etapa': 'corte', 'antes': '3780.00', 'ahora': '0.00', 'importe': '-3780.00'},
+                                   {'op': 'OPR-1', 'etapa': 'proceso', 'antes': '0.00', 'ahora': '3780.00', 'importe': '3780.00'}]
     pep2 = ejecutar(url_admin_bd, "SELECT id FROM documento WHERE empresa_id = %s AND serie = 'PEP' AND numero = '2'", (e['id'],))[0][0]
     assert _asiento(url_admin_bd, e, pep2) == [('231202', '3780.00', '0.00', 'OPR-1'), ('713101', '0.00', '3780.00', None), ('231201', '0.00', '3780.00', 'OPR-1'),
                                                ('713101', '3780.00', '0.00', None)]
@@ -56,7 +56,7 @@ def test_lo_que_entro_a_la_21_por_partes_no_queda_en_la_23(cliente, url_admin_bd
     # 400 de 1,000 entraron a la 21 por 1,512.00: en la 23 quedan 3,780.00 − 1,512.00 = 2,268.00 (D-172)
     assert cliente.post(f"/api/manufactura/ops/{x['id']}/ingresos", json={'fecha': '2026-12-05', 'almacen': 'PRINCIPAL', 'cantidad': '400'}, headers=cabecera(t)).status_code == 201
     r = _cerrar(cliente, t, '2026-12-31')
-    assert (r.status_code, r.json()['ajustes']) == (201, [{'op': 'OPR-1', 'cuenta': '231202', 'antes': '0.00', 'ahora': '2268.00', 'importe': '2268.00'}])
+    assert (r.status_code, r.json()['ajustes']) == (201, [{'op': 'OPR-1', 'etapa': 'proceso', 'antes': '0.00', 'ahora': '2268.00', 'importe': '2268.00'}])
     assert ejecutar(url_admin_bd, 'SELECT sum(importe)::text FROM mfg_proceso WHERE op_id = %s', (x['id'],)) == [('2268.00',)]
 
 

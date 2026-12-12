@@ -1,9 +1,10 @@
 """NEXIA Manufactura: productos en proceso en la 23 (D-171, P-91: Pablo, 02/12).
 
 Las OP abiertas están en proceso y su costo queda en la 23. Al cierre del mes, la 23 de cada OP (con la OP como anexo) se ajusta al costo
-acumulado en el libro de costos hasta ese mes, contra la 713101: 231201 mientras la OP está en corte y 231202 cuando alguna prenda ya pasó a la
-etapa siguiente. Al liquidar, lo que la OP tenía en la 23 sale contra la 713101 (lo hace la liquidación con el mismo evento). Manufactura guarda
-lo contabilizado por OP y cuenta; Contabilidad genera el asiento con la plantilla manufactura.proceso."""
+acumulado en el libro de costos hasta ese mes, contra la 713101, separado por etapa: «corte» mientras la OP está en corte y «proceso» cuando
+alguna prenda ya pasó a la etapa siguiente. Al liquidar, lo que la OP tenía en la 23 sale contra la 713101 (lo hace la liquidación con el mismo
+evento). Manufactura guarda lo contabilizado por OP y etapa; la cuenta de cada etapa la pone la plantilla manufactura.proceso, que el contador
+puede cambiar (D-213: por defecto 231201 y 231202)."""
 from datetime import date
 from decimal import Decimal
 
@@ -17,7 +18,7 @@ from app.manufactura.router import Estricto, _abrir
 from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/manufactura', tags=['manufactura'])
-EN_CORTE, EN_PROCESO = '231201', '231202'
+ETAPAS = ('corte', 'proceso')
 
 
 class Cierre(Estricto):
@@ -25,25 +26,25 @@ class Cierre(Estricto):
 
 
 def publicar(conn, documento_id: str, fecha: str, lineas: list[dict], glosa: str) -> None:
-    """Publica el ajuste de la 23 (una línea por OP y cuenta: «sube» o «baja») y lo guarda como contabilizado."""
+    """Publica el ajuste de la 23 (una línea por OP y etapa: «sube» o «baja») y lo guarda como contabilizado."""
     eventos.publicar(conn, 'manufactura.proceso', documento_id, {
-        'lineas': [{'objeto': x['objeto'], 'cuenta': x['cuenta'], 'sube': str(x['importe']) if x['importe'] > 0 else '0',
-                    'baja': str(-x['importe']) if x['importe'] < 0 else '0'} for x in lineas], 'glosa': glosa}, fecha, solo=('contabilidad',))
+        'lineas': [{'objeto': x['objeto'], f"sube_{x['etapa']}": str(x['importe']) if x['importe'] > 0 else '0',
+                    f"baja_{x['etapa']}": str(-x['importe']) if x['importe'] < 0 else '0'} for x in lineas], 'glosa': glosa}, fecha, solo=('contabilidad',))
     repo.registrar(conn, documento_id, fecha, lineas)
 
 
 def ajustes(conn, periodo: str) -> list[dict]:
-    """Lo que hay que subir o bajar en la 23 por OP y cuenta para que quede igual al costo acumulado de las OP vigentes."""
-    actual = {(x['op_id'], x['cuenta']): x['importe'] for x in repo.en_23(conn)}
+    """Lo que hay que subir o bajar en la 23 por OP y etapa para que quede igual al costo acumulado de las OP vigentes."""
+    actual = {(x['op_id'], x['etapa']): x['importe'] for x in repo.en_23(conn)}
     lineas = []
     for o in repo.ops(conn, periodo):
         vigente = o['estado'] in ('abierta', 'en_proceso')
-        meta = {EN_PROCESO if o['paso_corte'] else EN_CORTE: o['costo']} if vigente and o['costo'] > 0 else {}
-        for cuenta in (EN_CORTE, EN_PROCESO):
-            dif = meta.get(cuenta, Decimal('0.00')) - actual.get((o['id'], cuenta), Decimal('0.00'))
+        meta = {'proceso' if o['paso_corte'] else 'corte': o['costo']} if vigente and o['costo'] > 0 else {}
+        for etapa in ETAPAS:
+            dif = meta.get(etapa, Decimal('0.00')) - actual.get((o['id'], etapa), Decimal('0.00'))
             if dif:
-                lineas.append({'op_id': o['id'], 'op': o['registro'], 'objeto': o['objeto'], 'cuenta': cuenta, 'antes': actual.get((o['id'], cuenta), Decimal('0.00')),
-                               'ahora': meta.get(cuenta, Decimal('0.00')), 'importe': dif})
+                lineas.append({'op_id': o['id'], 'op': o['registro'], 'objeto': o['objeto'], 'etapa': etapa, 'antes': actual.get((o['id'], etapa), Decimal('0.00')),
+                               'ahora': meta.get(etapa, Decimal('0.00')), 'importe': dif})
     return lineas
 
 
@@ -60,7 +61,7 @@ def cerrar(d: Cierre, token: str = Depends(token_actual)):
             raise ErrorNegocio(409, 'SIN_CAMBIOS', 'la 23 ya está igual al costo de las OP en proceso')
         doc = repo.documento(conn, fecha)
         publicar(conn, doc, fecha, lineas, f'Productos en proceso al {fecha}')
-        return {'fecha': fecha, 'ajustes': [{k: x[k] for k in ('op', 'cuenta', 'antes', 'ahora', 'importe')} for x in lineas],
+        return {'fecha': fecha, 'ajustes': [{k: x[k] for k in ('op', 'etapa', 'antes', 'ahora', 'importe')} for x in lineas],
                 'en_23': repo.en_23(conn), 'cierres': repo.cierres(conn)}
 
 
@@ -70,4 +71,4 @@ def ver(token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         _abrir(conn, date.today().isoformat(), permiso=False)
         return {'en_23': repo.en_23(conn), 'cierres': repo.cierres(conn), 'pendiente': [
-            {k: x[k] for k in ('op', 'cuenta', 'antes', 'ahora', 'importe')} for x in ajustes(conn, date.today().isoformat()[:7])]}
+            {k: x[k] for k in ('op', 'etapa', 'antes', 'ahora', 'importe')} for x in ajustes(conn, date.today().isoformat()[:7])]}

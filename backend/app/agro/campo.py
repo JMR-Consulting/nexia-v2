@@ -1,7 +1,7 @@
 """NEXIA Agroexportación A.5: campo, costo de la campaña y cosecha propia a valor razonable (D-189 y D-190, NIC 41).
 
 Cada campaña es un objeto de costo (campana_agro) al que Almacén, Planillas, Compras y Costos cargan insumos, mano de obra, servicios y CIF.
-Cuentas de Pablo (D-190, 07/12): al cierre de cada mes el costo acumulado de la campaña pasa a la 231101 (cultivo anual o estacional) o a la
+Cuentas de Pablo (D-190, 07/12), por defecto en la plantilla y cambiables por el contador (D-213): al cierre de cada mes el costo acumulado de la campaña pasa a la 231101 (cultivo anual o estacional) o a la
 352201 (plantación permanente en desarrollo) contra la 713101. Al cosechar, el ticket de balanza de origen propio entra a la 241101 a su
 valor razonable menos costos de venta (NIC 41, párrafos 13 y 28); sale de la 23 o la 35 el costo de la campaña aún no cosechado y la
 diferencia va a la 762201. Así la fruta propia entra al proceso (A.4) como la del acopio. Al cerrar la campaña, Costos devuelve su costo real;
@@ -44,9 +44,9 @@ def _trasladar(conn, c: dict, doc: str, fecha: str, acumulado: Decimal) -> Decim
     dif = meta - repo.en_proceso(conn, c['id'])
     if dif:
         eventos.publicar(conn, 'agro.campana_proceso', doc, {
-            'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'sube': format(dif, 'f') if dif > 0 else '0', 'baja': format(-dif, 'f') if dif < 0 else '0'}],
+            'lineas': [{'objeto': c['objeto_id'], f"sube_{c['clase']}": format(dif, 'f') if dif > 0 else '0', f"baja_{c['clase']}": format(-dif, 'f') if dif < 0 else '0'}],
             'glosa': f"Costo de la campaña {c['codigo']} del lote {c['lote_campo']} en proceso"[:200]}, fecha, solo=('contabilidad',))
-        repo.registrar_proceso(conn, c['id'], doc, fecha, c['cuenta'], dif)
+        repo.registrar_proceso(conn, c['id'], doc, fecha, c['clase'], dif)
     return meta
 
 
@@ -104,11 +104,11 @@ def valorizar_cosecha(d: Cosecha, campana_id: str = Path(pattern=UUID_RE), token
         _, res = eventos.publicar(conn, 'agro.cosecha', doc, {
             'kardex': [{'linea': 1, 'tipo': 'ingreso', 'item_id': propio['item_id'], 'almacen': d.almacen.upper(), 'cantidad': format(kilos, 'f'), 'lote': r['registro'],
                         'costo': format(importe, 'f')}],
-            'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'costo': format(costo, 'f'), 'ganancia': format(max(dif, Decimal('0')), 'f'),
+            'lineas': [{'objeto': c['objeto_id'], f"costo_{c['clase']}": format(costo, 'f'), 'ganancia': format(max(dif, Decimal('0')), 'f'),
                         'perdida': format(max(-dif, Decimal('0')), 'f')}],
             'glosa': f"Cosecha propia {r['registro']} · campaña {c['codigo']} del lote {c['lote_campo']} a valor razonable"[:200]}, fecha, solo=('almacenes', 'contabilidad'))
         if costo:
-            repo.registrar_proceso(conn, campana_id, doc, fecha, c['cuenta'], -costo)
+            repo.registrar_proceso(conn, campana_id, doc, fecha, c['clase'], -costo)
         repo.registrar_cosecha(conn, doc, {'campana_id': campana_id, 'recepcion_id': d.recepcion_id, 'fecha': fecha, 'almacen': d.almacen.upper(), 'kilos': kilos,
                                            'valor_kilo': d.valor_kilo, 'valor': importe, 'costo': costo, 'item_id': propio['item_id']})
         return {**_campana(conn, campana_id), 'asiento_id': (res.get('contabilidad') or {}).get('asiento_id')}
@@ -135,10 +135,10 @@ def cerrar_campana(d: CierreCampana, campana_id: str = Path(pattern=UUID_RE), to
         # D-190: el costo posterior a la última cosecha sale de la 23 o la 35 contra la 762201
         resto = _trasladar(conn, c, doc, fecha, total)
         if resto:
-            eventos.publicar(conn, 'agro.ajuste_campana', doc, {'lineas': [{'objeto': c['objeto_id'], 'cuenta': c['cuenta'], 'costo': format(resto, 'f')}],
+            eventos.publicar(conn, 'agro.ajuste_campana', doc, {'lineas': [{'objeto': c['objeto_id'], f"costo_{c['clase']}": format(resto, 'f')}],
                                                                 'glosa': f"Costo de la campaña {c['codigo']} del lote {c['lote_campo']} posterior a su cosecha"[:200]},
                              fecha, solo=('contabilidad',))
-            repo.registrar_proceso(conn, campana_id, doc, fecha, c['cuenta'], -resto)
+            repo.registrar_proceso(conn, campana_id, doc, fecha, c['clase'], -resto)
         repo.cerrar(conn, campana_id, {'documento_id': doc, 'fecha': fecha, **costo, 'costo': total, 'kilos': c['kilos'], 'valor': c['valor'],
                                        'resultado': c['valor'] - total})
         return _campana(conn, campana_id)
@@ -161,6 +161,6 @@ def cerrar_mes(d: CierreCampana, token: str = Depends(token_actual)):
         for c, x in pendientes:
             if x:
                 _trasladar(conn, c, doc, fecha, repo.costo_acumulado(conn, c['objeto_id'], fecha[:7]))
-                salida.append({'campana_id': c['id'], 'campana': c['codigo'], 'lote_campo': c['lote_campo'], 'cuenta': c['cuenta'], 'importe': x,
+                salida.append({'campana_id': c['id'], 'campana': c['codigo'], 'lote_campo': c['lote_campo'], 'clase': c['clase'], 'importe': x,
                                'en_proceso': repo.en_proceso(conn, c['id'])})
         return {'registro': repo.registro(conn, doc), 'fecha': fecha, 'campanas': salida}

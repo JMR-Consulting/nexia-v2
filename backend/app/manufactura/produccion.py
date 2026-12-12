@@ -191,7 +191,7 @@ def liquidar(d: Liquidacion, op_id: str = Path(pattern=UUID_RE), token: str = De
                             'lote': x['registro'], 'costo': '0.00'}],
                 'glosa': f"Segundas de la OP {x['registro']} a costo cero"[:200]}, fecha, solo=('almacenes',))
         if en_23 := repo_proceso.en_23(conn, op_id):                      # D-171: lo que la OP tenía en la 23 sale contra la 713101
-            productos_en_proceso.publicar(conn, doc, fecha, [{'op_id': op_id, 'objeto': objeto, 'cuenta': z['cuenta'], 'importe': -z['importe']} for z in en_23],
+            productos_en_proceso.publicar(conn, doc, fecha, [{'op_id': op_id, 'objeto': objeto, 'etapa': z['etapa'], 'importe': -z['importe']} for z in en_23],
                              f"Sale de productos en proceso la OP {x['registro']}")
         repo.liquidar(conn, {'op_id': op_id, 'documento_id': doc, 'fecha': fecha, 'buenas': buenas, 'segundas': segundas,
                              'merma': sum((s['merma'] for s in x['ruta']), Decimal('0')), 'minutos': repo.minutos_op(conn, op_id), 'almacen': almacen, **componentes,

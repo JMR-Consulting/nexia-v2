@@ -1,4 +1,4 @@
-"""Repositorio de productos en proceso (D-171): lo contabilizado en la 23 por OP y cuenta y el costo acumulado de cada OP a un periodo."""
+"""Repositorio de productos en proceso (D-171): lo contabilizado en la 23 por OP y etapa y el costo acumulado de cada OP a un periodo."""
 from sqlalchemy.engine import Connection
 
 from app.db import filas, valor
@@ -28,11 +28,11 @@ def costo_acumulado(conn: Connection, objeto: str, periodo: str):
 
 
 def en_23(conn: Connection, op_id: str | None = None) -> list[dict]:
-    """Lo contabilizado en la 23 por OP y cuenta."""
-    return filas(conn, """SELECT p.op_id::text AS op_id, d.serie || '-' || d.numero AS op, p.cuenta, CAST(sum(p.importe) AS numeric(14,2)) AS importe
+    """Lo contabilizado en la 23 por OP y etapa."""
+    return filas(conn, """SELECT p.op_id::text AS op_id, d.serie || '-' || d.numero AS op, p.etapa, CAST(sum(p.importe) AS numeric(14,2)) AS importe
                           FROM mfg_proceso p JOIN documento d ON d.empresa_id = p.empresa_id AND d.id = p.op_id
                           WHERE CAST(:o AS uuid) IS NULL OR p.op_id = CAST(:o AS uuid)
-                          GROUP BY p.op_id, d.serie, d.numero, p.cuenta HAVING sum(p.importe) <> 0 ORDER BY d.numero, p.cuenta""", o=op_id)
+                          GROUP BY p.op_id, d.serie, d.numero, p.etapa HAVING sum(p.importe) <> 0 ORDER BY d.numero, p.etapa""", o=op_id)
 
 
 def documento(conn: Connection, fecha: str) -> str:
@@ -45,9 +45,9 @@ def documento(conn: Connection, fecha: str) -> str:
 
 def registrar(conn: Connection, documento_id: str, fecha: str, lineas: list[dict]) -> None:
     for x in lineas:
-        valor(conn, """INSERT INTO mfg_proceso (empresa_id, documento_id, fecha, op_id, cuenta, importe)
-                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:f AS date), CAST(:op_id AS uuid), :cuenta, :importe) RETURNING id""",
-              d=documento_id, f=fecha, op_id=x['op_id'], cuenta=x['cuenta'], importe=x['importe'])
+        valor(conn, """INSERT INTO mfg_proceso (empresa_id, documento_id, fecha, op_id, etapa, importe)
+                       VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:f AS date), CAST(:op_id AS uuid), :etapa, :importe) RETURNING id""",
+              d=documento_id, f=fecha, op_id=x['op_id'], etapa=x['etapa'], importe=x['importe'])
 
 
 def cierres(conn: Connection) -> list[dict]:

@@ -35,9 +35,8 @@ def test_comision_itf_e_interes_quedan_registrados_con_su_asiento_y_conciliados(
         {'linea': 3, 'fecha': '2026-11-30', 'descripcion': 'INTERESES GANADOS', 'operacion': '9002', 'importe': '3.20', 'movimiento_id': ids[2], 'forma': 'registrada', 'movimiento': 'MBA-3'}]
     assert v['resumen'] == {'saldo_banco': '990.65', 'banco_sin_registrar': '0.00', 'saldo_banco_ajustado': '990.65', 'saldo_libros': '990.65', 'en_transito': '0.00',
                             'saldo_libros_ajustado': '990.65', 'diferencia': '0.00'}
-    # La comisión está gravada: 12.50 = 10.59 de comisión + 1.91 de IGV (crédito fiscal)
-    assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, ids[0])) == [('639102', '10.59', '0.00', None), ('401111', '1.91', '0.00', None),
-                                                                            ('104101', '0.00', '12.50', None)]
+    # Sin factura del banco la comisión va entera al gasto: el IGV no es crédito fiscal (D-213)
+    assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, ids[0])) == [('639102', '12.50', '0.00', None), ('104101', '0.00', '12.50', None)]
     assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, ids[1])) == [('641201', '0.05', '0.00', None), ('104101', '0.00', '0.05', None)]
     assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, ids[2])) == [('104101', '3.20', '0.00', None), ('772201', '0.00', '3.20', None)]
     assert ejecutar(url_admin_bd, """SELECT tipo, concepto, cancelado_id, fecha::text, importe::text, operacion FROM tes_movimiento WHERE cuenta_id = %s ORDER BY tes_movimiento.importe""",
@@ -60,19 +59,19 @@ def test_cuenta_en_dolares_exige_el_tipo_de_cambio_y_el_asiento_va_en_soles(clie
     r = cliente.post(url, headers=cabecera(t), json={'concepto': 'comision', 'tipo_cambio': '3.750'})
     m = r.json()['lineas'][0]['movimiento_id']
     assert r.status_code == 200, r.text
-    # US$ 12.50 x 3.750 = S/ 46.88; la comisión (10.59) y el IGV (1.91) pasan a soles por separado y el céntimo de redondeo va a la diferencia de cambio
-    assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, m)) == [('639102', '39.71', '0.00', None), ('401111', '7.16', '0.00', None),
-                                                                        ('104101', '0.00', '46.88', None), ('676101', '0.01', '0.00', None)]
+    # US$ 12.50 x 3.750 = S/ 46.88, entera al gasto
+    assert lineas_asiento(url_admin_bd, _asiento(url_admin_bd, m)) == [('639102', '46.88', '0.00', None), ('104101', '0.00', '46.88', None)]
     assert ejecutar(url_admin_bd, 'SELECT importe::text, tipo_cambio::text FROM tes_movimiento WHERE documento_id = %s', (m,)) == [('12.50', '3.750000')]
 
 
-def test_comision_sin_igv_va_entera_al_gasto_y_el_itf_no_lleva_igv(cliente, url_admin_bd):
+def test_la_comision_con_factura_va_por_compras_y_sin_ella_entera_al_gasto(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     _, x = _extracto(cliente, url_admin_bd, e, t)
     url = f"/api/tesoreria/extractos/{x['id']}/lineas"
-    r = cliente.post(f'{url}/2/registro', headers=cabecera(t), json={'concepto': 'itf', 'igv': True})
-    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'solo la comisión del banco lleva IGV: el ITF y los intereses no están gravados'})
+    r = cliente.post(f'{url}/1/registro', headers=cabecera(t), json={'concepto': 'comision', 'igv': True})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'si el banco emitió factura por la comisión, regístrela en Compras (su IGV es crédito fiscal y '
+                                                                             'entra al Registro de Compras) y concilie esta línea con su pago; desde el extracto la comisión va entera al gasto'})
     r = cliente.post(f'{url}/1/registro', headers=cabecera(t), json={'concepto': 'comision', 'igv': False})
     assert r.status_code == 200
     m = r.json()['lineas'][0]['movimiento_id']

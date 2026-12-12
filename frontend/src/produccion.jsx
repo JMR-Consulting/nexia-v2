@@ -265,10 +265,10 @@ export function ProductosEnProceso() {
           <Indicador valor={`S/ ${sol(x.pendiente.reduce((s, r) => s + Number(r.importe), 0))}`} rotulo="Por ajustar al costo de hoy" />
         </div>
         <h4>Por ajustar</h4>
-        <Tabla filas={x.pendiente} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'antes', titulo: 'En la 23', num: true, ver: (r) => sol(r.antes) },
+        <Tabla filas={x.pendiente} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'etapa', titulo: 'Etapa' }, { campo: 'antes', titulo: 'En la 23', num: true, ver: (r) => sol(r.antes) },
           { campo: 'ahora', titulo: 'Costo acumulado', num: true, ver: (r) => sol(r.ahora) }, { campo: 'importe', titulo: 'Ajuste', num: true, ver: (r) => sol(r.importe) }]} />
         <h4>En la 23</h4>
-        <Tabla filas={x.en_23} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'importe', titulo: 'S/', num: true, ver: (r) => sol(r.importe) }]} />
+        <Tabla filas={x.en_23} columnas={[{ campo: 'op', titulo: 'OP' }, { campo: 'etapa', titulo: 'Etapa' }, { campo: 'importe', titulo: 'S/', num: true, ver: (r) => sol(r.importe) }]} />
         <h4>Cierres</h4>
         <Tabla filas={x.cierres} columnas={[{ campo: 'registro', titulo: 'Documento' }, { campo: 'fecha', titulo: 'Fecha' }, { campo: 'lineas', titulo: 'Líneas', num: true },
           { campo: 'ajuste', titulo: 'Ajuste neto S/', num: true, ver: (r) => sol(r.ajuste) }]} />

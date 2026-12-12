@@ -25,7 +25,7 @@ def crear_objeto(conn: Connection, campana_id: str) -> str:
 
 def campana(conn: Connection, i: str) -> dict | None:
     return fila(conn, """SELECT c.id::text AS id, c.codigo, c.estado, c.siembra::text AS siembra, f.codigo AS fundo, f.tenencia, l.codigo AS lote_campo,
-                                l.hectareas, l.cultivo, CASE WHEN l.cultivo = 'permanente' THEN '352201' ELSE '231101' END AS cuenta, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
+                                l.hectareas, l.cultivo, CASE WHEN l.cultivo = 'permanente' THEN 'permanente' ELSE 'transitorio' END AS clase, i.id::text AS item_id, i.codigo AS producto, c.objeto_costo_id::text AS objeto_id, o.codigo AS objeto
                          FROM agr_campana c JOIN agr_lote_campo l ON l.empresa_id = c.empresa_id AND l.id = c.lote_id
                          JOIN agr_fundo f ON f.empresa_id = l.empresa_id AND f.id = l.fundo_id
                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
@@ -61,7 +61,7 @@ def item_de_cosecha(conn: Connection, recepcion_id: str) -> str | None:
     return valor(conn, 'SELECT item_id::text FROM agr_cosecha WHERE recepcion_id = CAST(:r AS uuid)', r=recepcion_id)
 
 
-# ---- D-190: la campaña en la 231101 o la 352201 ----
+# ---- D-190: la campaña en la 23 o la 35 por clase de cultivo; la cuenta la pone la plantilla (D-213) ----
 def costo_acumulado(conn: Connection, objeto: str, periodo: str):
     """Costo de la campaña en el libro de costos hasta el periodo (como el de las OP, D-171)."""
     return valor(conn, """SELECT CAST(coalesce(sum(m.importe), 0) AS numeric(14,2)) FROM movimiento_costo m
@@ -79,10 +79,10 @@ def transferido(conn: Connection, campana_id: str):
     return valor(conn, 'SELECT CAST(coalesce(sum(costo), 0) AS numeric(14,2)) FROM agr_cosecha WHERE campana_id = CAST(:c AS uuid)', c=campana_id)
 
 
-def registrar_proceso(conn: Connection, campana_id: str, doc: str, fecha: str, cuenta: str, importe) -> None:
-    valor(conn, """INSERT INTO agr_campana_proceso (empresa_id, campana_id, documento_id, fecha, cuenta, importe)
-                   VALUES (app_empresa_id(), CAST(:c AS uuid), CAST(:d AS uuid), CAST(:f AS date), :cuenta, :i) RETURNING id""",
-          c=campana_id, d=doc, f=fecha, cuenta=cuenta, i=importe)
+def registrar_proceso(conn: Connection, campana_id: str, doc: str, fecha: str, clase: str, importe) -> None:
+    valor(conn, """INSERT INTO agr_campana_proceso (empresa_id, campana_id, documento_id, fecha, clase, importe)
+                   VALUES (app_empresa_id(), CAST(:c AS uuid), CAST(:d AS uuid), CAST(:f AS date), :clase, :i) RETURNING id""",
+          c=campana_id, d=doc, f=fecha, clase=clase, i=importe)
 
 
 def campanas_abiertas(conn: Connection) -> list[str]:

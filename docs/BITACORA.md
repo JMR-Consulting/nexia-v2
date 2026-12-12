@@ -1092,3 +1092,11 @@
 - Hecho: cuenta 693211 «Costo de ventas - servicios prestados - local - terceros (transporte de carga)», bajo la 69321. La liquidación del costo por km carga ahí el CIF absorbido contra 791101; al no pedir anexo, el asiento resume los viajes en una línea.
 - Recomendado para confirmar (P-101): centro TRP con destino 693211 para los costos directos del viaje; 925101 para el CIF no absorbido; margen contra el flete facturado.
 - Suite completa: 1953 de 1953.
+
+## 2026-12-12 · Todos los asientos configurables (D-213) y confirmaciones P-97, P-98(4), P-101
+
+- Pablo: «todos los asientos son configurables, si bien lo lanzamos con una plantilla se pueden cambiar. Cada contador tiene su propio estilo»; confirma P-101 (b), P-97 y el IGV de la comisión (P-98).
+- Revisión de cuentas fijas en el código: solo Manufactura (231201/231202) y Agro (231101/352201) las fijaban. Ahora guardan etapa o clase de cultivo y la cuenta la pone la plantilla (migración 0088, DDL v0.96). Cuentas por defecto sin cambio; asientos de prueba iguales.
+- Tesorería: la comisión tomada del extracto va entera a 639102; con factura del banco se registra en Compras. Pedir IGV desde el extracto devuelve 422 con esa indicación.
+- Nota de despliegue: las empresas creadas antes de la 0088 deben recargar las plantillas manufactura.proceso, agro.campana_proceso, agro.cosecha, agro.ajuste_campana y tesoreria.cargo_banco (hoy solo hay empresas de prueba).
+- Sigue: lo que depende de Pablo (P-96, P-56/P-59, P-51, Railway, P-80, P-84, P-86, P-99, P-75, P-23).

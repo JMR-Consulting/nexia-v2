@@ -11,7 +11,7 @@ def test_al_cierre_del_mes_el_costo_de_la_campana_pasa_a_la_23_o_la_35(cliente, 
     agro.vale_campana(cliente, t, m)
     r = cliente.post('/api/agro/campanas/proceso', json={'fecha': '2026-12-31'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (201, {'registro': 'PCA-1', 'fecha': '2026-12-31', 'campanas': [
-        {'campana_id': m['campana'], 'campana': '2026', 'lote_campo': 'L-01', 'cuenta': '231101', 'importe': '1110.00', 'en_proceso': '1110.00'}]})
+        {'campana_id': m['campana'], 'campana': '2026', 'lote_campo': 'L-01', 'clase': 'transitorio', 'importe': '1110.00', 'en_proceso': '1110.00'}]})
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                                      JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
                                      WHERE v.tipo = 'agro.campana_proceso' AND a.empresa_id = %s ORDER BY l.orden""", (e['id'],)) == [
@@ -28,7 +28,7 @@ def test_la_plantacion_permanente_va_a_la_352201(cliente, url_admin_bd):
     ejecutar(url_admin_bd, "UPDATE agr_lote_campo SET cultivo = 'permanente' WHERE id = %s RETURNING id", (m['lote'],))
     agro.vale_campana(cliente, t, m)
     r = cliente.post('/api/agro/campanas/proceso', json={'fecha': '2026-12-31'}, headers=cabecera(t))
-    assert (r.status_code, r.json()['campanas'][0]['cuenta']) == (201, '352201')
+    assert (r.status_code, r.json()['campanas'][0]['clase']) == (201, 'permanente')
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text FROM asiento a JOIN asiento_linea l ON l.empresa_id = a.empresa_id AND l.asiento_id = a.id
                                      JOIN cuenta c ON c.id = l.cuenta_id JOIN evento v ON v.id = a.evento_id
                                      WHERE v.tipo = 'agro.campana_proceso' AND a.empresa_id = %s AND l.cargo > 0""", (e['id'],)) == [('352201', '1110.00')]

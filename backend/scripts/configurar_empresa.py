@@ -143,7 +143,7 @@ PLANTILLAS_VENTAS['ventas.nota_credito'] = PLANTILLAS_VENTAS['ventas.nota_credit
 PLANTILLAS_ALMACENES = {
     'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
                          _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
-    # D-197 (por confirmar, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
+    # D-197 (confirmado por Pablo, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
     'almacenes.inventario': [_K('cargo', 'fija', 'ajuste_menos', fija='659901'), _K('abono', 'rubro_existencia', 'ajuste_menos'),
                              _K('cargo', 'rubro_existencia', 'ajuste_mas'), _K('abono', 'fija', 'ajuste_mas', fija='759902')],
 }
@@ -171,14 +171,19 @@ PLANTILLAS_AGRO = {
     # D-190 (cuentas de Pablo, 07/12): la cosecha propia entra a la 241101 a valor razonable; sale de la 23 o la 35 el costo de la campaña y
     # la diferencia va a la 762201. Al cierre de mes, la campaña en curso pasa a la 231101 o la 352101 contra la 713101; el costo posterior a la
     # última cosecha sale al cerrarla contra la 762201. La fruta propia sale al proceso desde la 241101.
-    'agro.cosecha': [_K('cargo', 'fija', 'ingreso', fija='241101'), _L('abono', 'cuenta_hecho', 'costo'), _L('abono', 'fija', 'ganancia', fija='762201'),
+    # D-213: la cuenta de cada clase de cultivo es de la plantilla (cultivo transitorio 231101, plantación permanente 352201)
+    'agro.cosecha': [_K('cargo', 'fija', 'ingreso', fija='241101'), _L('abono', 'fija', 'costo_transitorio', fija='231101'),
+                     _L('abono', 'fija', 'costo_permanente', fija='352201'), _L('abono', 'fija', 'ganancia', fija='762201'),
                      _L('cargo', 'fija', 'perdida', fija='762201')],
-    'agro.campana_proceso': [_L('cargo', 'cuenta_hecho', 'sube'), _L('abono', 'fija', 'sube', fija='713101'),
-                             _L('abono', 'cuenta_hecho', 'baja'), _L('cargo', 'fija', 'baja', fija='713101')],
-    'agro.ajuste_campana': [_L('cargo', 'fija', 'costo', fija='762201'), _L('abono', 'cuenta_hecho', 'costo')],
+    'agro.campana_proceso': [_L('cargo', 'fija', 'sube_transitorio', fija='231101'), _L('cargo', 'fija', 'sube_permanente', fija='352201'),
+                             _L('abono', 'fija', 'sube_transitorio', fija='713101'), _L('abono', 'fija', 'sube_permanente', fija='713101'),
+                             _L('abono', 'fija', 'baja_transitorio', fija='231101'), _L('abono', 'fija', 'baja_permanente', fija='352201'),
+                             _L('cargo', 'fija', 'baja_transitorio', fija='713101'), _L('cargo', 'fija', 'baja_permanente', fija='713101')],
+    'agro.ajuste_campana': [_L('cargo', 'fija', 'costo_transitorio', fija='762201'), _L('cargo', 'fija', 'costo_permanente', fija='762201'),
+                            _L('abono', 'fija', 'costo_transitorio', fija='231101'), _L('abono', 'fija', 'costo_permanente', fija='352201')],
     'agro.consumo_propio': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='241101'),
                             _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
-    # D-197 (por confirmar, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
+    # D-197 (confirmado por Pablo, P-97): inventario físico; el faltante a otros gastos de gestión y el sobrante a otros ingresos de gestión
     'almacenes.inventario': [_K('cargo', 'fija', 'ajuste_menos', fija='659901'), _K('abono', 'rubro_existencia', 'ajuste_menos'),
                              _K('cargo', 'rubro_existencia', 'ajuste_mas'), _K('abono', 'fija', 'ajuste_mas', fija='759902')],
 }
@@ -191,9 +196,12 @@ PLANTILLAS_TEXTIL = {'textil.ingreso_tela': [_K('cargo', 'rubro_existencia', 'in
                      # variación de desechos y desperdicios. En ambos la OP baja su costo y la 92 baja contra la 79 por el mismo importe.
                      'manufactura.devolucion_tela': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'rubro_consumo', 'ingreso', 'objeto_costo'),
                                                      _K('abono', 'centro_costo_destino', 'ingreso', 'objeto_costo'), _K('cargo', 'fija', 'ingreso', fija='791101')],
-                     # D-171 (P-91): la 23 de cada OP (anexo la OP) sube o baja hasta su costo acumulado, contra la 713101
-                     'manufactura.proceso': [_L('cargo', 'cuenta_hecho', 'sube'), _L('abono', 'fija', 'sube', fija='713101'),
-                                             _L('abono', 'cuenta_hecho', 'baja'), _L('cargo', 'fija', 'baja', fija='713101')],
+                     # D-171 (P-91): la 23 de cada OP (anexo la OP) sube o baja hasta su costo acumulado, contra la 713101; la cuenta de cada
+                     # etapa es de la plantilla (D-213: corte 231201, proceso 231202)
+                     'manufactura.proceso': [_L('cargo', 'fija', 'sube_corte', fija='231201'), _L('cargo', 'fija', 'sube_proceso', fija='231202'),
+                                             _L('abono', 'fija', 'sube_corte', fija='713101'), _L('abono', 'fija', 'sube_proceso', fija='713101'),
+                                             _L('abono', 'fija', 'baja_corte', fija='231201'), _L('abono', 'fija', 'baja_proceso', fija='231202'),
+                                             _L('cargo', 'fija', 'baja_corte', fija='713101'), _L('cargo', 'fija', 'baja_proceso', fija='713101')],
                      'manufactura.desperdicio': [_K('cargo', 'rubro_existencia', 'ingreso'), _K('abono', 'fija', 'ingreso', fija='712101'),
                                                  _K('abono', 'centro_costo_destino', 'ingreso', 'objeto_costo'), _K('cargo', 'fija', 'ingreso', fija='791101')]}
 PLANTILLAS_COSTEO = {
@@ -232,7 +240,8 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.pago_recibo': [_T('cargo', 'fija', 'cancelado', '469905', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')],
     # D-203 (cuentas por confirmar, P-98): comisiones y portes, ITF e intereses del banco registrados desde la conciliación bancaria
     # D-204 (Pablo, 10/12): la comisión está gravada con IGV; el IGV va a 401111 como crédito fiscal
-    'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'igv', '401111'), _T('cargo', 'fija', 'itf', '641201'),
+    # D-213 (P-98): sin factura del banco, la comisión va entera al gasto (sin crédito fiscal); con factura se registra en Compras
+    'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'itf', '641201'),
                               _T('cargo', 'fija', 'interes', '673111'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,   # redondeo al pasar a soles
     'tesoreria.abono_banco': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'interes', '772201')],
 }

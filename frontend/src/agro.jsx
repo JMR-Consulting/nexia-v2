@@ -660,7 +660,7 @@ export function CampoCosecha() {
         <button>Llevar el costo de las campañas a la 231101 / 352201</button></div></form>
       <div className="tarjeta"><div className="fila"><label>Campaña<select value={id} onChange={(e) => setId(e.target.value)}><option value="">—</option>
         {campanas.map((k) => <option key={k.id} value={k.id}>{k.rotulo}{k.estado === 'cerrada' ? ' (cerrada)' : ''}</option>)}</select></label>
-        {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto} · cuenta {x.cuenta}</span>}</div></div>
+        {x && <span className="nota">Objeto de costo {x.objeto} · {x.hectareas} ha · {x.producto} · cultivo {x.clase} (su cuenta la pone la plantilla)</span>}</div></div>
       {x && <>
         <div className="grilla"><Indicador valor={kg(x.kilos)} rotulo="Cosechado" /><Indicador valor={soles(x.valor)} rotulo="Valor razonable" />
           {x.cierre && <><Indicador valor={soles(x.cierre.costo)} rotulo="Costo de la campaña" /><Indicador valor={soles(x.cierre.resultado)} rotulo="Resultado" tono={Number(x.cierre.resultado) < 0 ? 'alerta' : ''} /></>}</div>
