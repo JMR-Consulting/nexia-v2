@@ -159,6 +159,7 @@ CUENTAS_PLANILLA = [
     # D-197 (por confirmar, P-97): diferencias de la toma de inventario físico
     ('659901', 'Otros gastos de gestión - faltantes de inventario', 'deudora', None, False),
     ('759902', 'Otros ingresos de gestión - sobrantes de inventario', 'acreedora', None, False),
+    ('759903', 'Otros ingresos de gestión - restitución de derechos arancelarios (drawback)', 'acreedora', None, False),   # D-208
     # D-205: activo fijo, bajo el árbol de Pablo (33 activo, 3951x depreciación acumulada, 6831x gasto)
     ('331101', 'Terrenos', 'deudora', None, False),
     ('332101', 'Edificaciones', 'deudora', None, False),
@@ -193,6 +194,7 @@ CUENTAS_PLANILLA = [
     ('469904', 'Otras cuentas por pagar diversas - entidades prestadoras de salud (EPS)', 'acreedora', None, False),
     # D-188: subsidios de EsSalud pagados en la planilla, por cobrar (cuenta de referencia, por confirmar en P-95)
     ('169901', 'Otras cuentas por cobrar diversas - subsidios de EsSalud', 'deudora', None, False),   # D-193: antes 168901 (PCGE 2026: 169)
+    ('169902', 'Otras cuentas por cobrar diversas - drawback por cobrar', 'deudora', 'tercero', False),   # D-208
     # D-193: salarios de planta bajo la 6211 (en el plan de Pablo la 6212 es comisiones); EsSalud y CTS por área
     ('621102', 'Sueldos · Ventas', 'deudora', None, True),
     ('621103', 'Salarios · Planta', 'deudora', None, True),
@@ -209,7 +211,7 @@ AGRUPADORES_FASE3 = {
 }
 
 # Cuentas monetarias (activo o pasivo; D-091): las únicas que se reexpresan en moneda extranjera
-MONETARIAS = ('169901', '469901', '469905', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
+MONETARIAS = ('169901', '169902', '469901', '469905', '101101', '104101', '104102', '107101', '121201', '122101', '403101', '403201', '411101', '411401', '411501', '415101', '421101',
               '421201', '424101')
 
 

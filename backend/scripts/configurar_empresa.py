@@ -200,6 +200,9 @@ PLANTILLAS_COSTEO = {
     'confeccion.mano_obra': [_C('cargo', 'acumulacion', '923101'), _C('abono', 'acumulacion', '791101')],
     'costos.distribucion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
                             _C('cargo', 'baja', '925101'), _C('abono', 'baja', '791101')],
+    # D-208: provisión del drawback al numerar la solicitud y su ajuste cuando SUNAT aprueba menos o rechaza
+    'comercial.drawback': [_D('cargo', '169902', 'restitucion'), _D('abono', '759903', 'restitucion')],
+    'comercial.drawback_ajuste': [_D('cargo', '759903', 'menor'), _D('abono', '169902', 'menor')],
     # D-207: el CIF de las unidades repartido a los viajes por km (absorbido) o como gasto del periodo (unidad sin recorrido)
     'transporte.liquidacion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
                                _C('cargo', 'baja', '925101'), _C('abono', 'baja', '791101')],
@@ -215,6 +218,8 @@ _DIFERENCIA = [_T('cargo', 'fija', None, '676101', 'diferencia', 'calculo'), _T(
 PLANTILLAS_TESORERIA = {
     'tesoreria.cobro': [_T('cargo', 'cuenta_dato', 'banco'), _T('cargo', 'cuenta_dato', 'detraccion'), _T('cargo', 'fija', 'retencion', '401141'),
                         _T('abono', 'fija', 'cancelado', '121201', 'valor_libros')] + _DIFERENCIA,
+    # D-208: el abono en cuenta del drawback cancela la cuenta por cobrar a SUNAT
+    'tesoreria.cobro_drawback': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'cancelado', '169902', 'valor_libros')] + _DIFERENCIA,
     'tesoreria.pago': [_T('cargo', 'fija', 'cancelado', '421201', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco'),
                        _T('abono', 'fija', 'retencion', '401141')] + _DIFERENCIA,
     'tesoreria.pago_honorarios': [_T('cargo', 'fija', 'cancelado', '424101', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,
@@ -399,6 +404,9 @@ def completar(conn, e):
     for cod, nom, activo, acum, gasto, metodo, vida, tasa in CLASES_ACTIVO:
         k.execute("""INSERT INTO af_clase (empresa_id, codigo, nombre, cuenta_activo, deprecia, cuenta_acumulada, cuenta_gasto, metodo, vida_util_meses, tasa_tributaria)
                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, cod, nom, activo, acum is not None, acum, gasto, metodo, vida, tasa))
+    # D-208: tasa de restitución del drawback vigente (3 % del FOB en 2026); una nueva tasa se registra con su fecha de inicio
+    k.execute("""INSERT INTO com_drawback_tasa (empresa_id, desde, tasa, norma) VALUES (%s, '2026-01-01', 3.00, 'D.S. 104-95-EF y modificatorias')
+                 ON CONFLICT DO NOTHING""", (e,))
     # D-119: centro de costos indirectos de producción (CIF): sus gastos del mes forman el CIF que Costos reparte
     k.execute("""INSERT INTO centro_costo (empresa_id, codigo, nombre, destino, cif) SELECT %s, 'CIF', 'Costos indirectos de producción', 'produccion', true
                  WHERE NOT EXISTS (SELECT 1 FROM centro_costo WHERE empresa_id = %s AND codigo = 'CIF') RETURNING id""", (e, e))
@@ -431,7 +439,7 @@ def completar(conn, e):
             k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA'), ('activo_fijo', 'DAF'), ('activo_fijo', 'MAF'), ('transporte', 'VTR'), ('transporte', 'LTR')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA'), ('activo_fijo', 'DAF'), ('activo_fijo', 'MAF'), ('transporte', 'VTR'), ('transporte', 'LTR'), ('comercial', 'SDR'), ('comercial', 'RDB')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))

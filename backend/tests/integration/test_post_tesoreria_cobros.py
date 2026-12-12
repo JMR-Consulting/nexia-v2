@@ -1,6 +1,6 @@
 import uuid
 
-from tests.integration.utils import tesoreria
+from tests.integration.utils import comercial, tesoreria
 from tests.integration.utils.compras import lineas_asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 from tests.integration.utils.ventas import maestros
@@ -53,6 +53,19 @@ def test_cobro_en_dolares_lleva_la_diferencia_de_cambio(cliente, url_admin_bd):
     r = cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={'cuenta_id': usd, 'documento_id': f['id'], 'fecha': '2026-11-25', 'importe': '1180.00', 'tipo_cambio': '3.800'})
     assert (r.status_code, r.json()['documento']['saldo']) == (201, '0.00')
     assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('104102', '4484.00', '0.00', None), ('121201', '0.00', '4366.00', None), ('776101', '0.00', '118.00', None)]
+
+
+def test_cobro_del_drawback_cancela_la_cuenta_por_cobrar_a_sunat(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    banco = tesoreria.cuenta(url_admin_bd, e)
+    r = cliente.post('/api/tesoreria/cobros', json={'cuenta_id': banco, 'documento_id': s['id'], 'fecha': '2026-12-15', 'importe': '378.00'}, headers=cabecera(t))
+    x = r.json()
+    assert (r.status_code, x['comprobante'], x['tercero'], x['documento']['saldo']) == (
+        201, 'DRAWBACK 118-2026-13-000123', 'SUPERINTENDENCIA NACIONAL DE ADUANAS Y DE ADMINISTRACION TRIBUTARIA - SUNAT', '0.00')
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id WHERE l.asiento_id = %s
+                                     ORDER BY l.orden""", (x['asiento_id'],)) == [('104101', '378.00', '0.00'), ('169902', '0.00', '378.00')]
 
 
 def test_cuenta_de_otra_moneda_o_sin_cuenta_contable_no_cobra(cliente, url_admin_bd):

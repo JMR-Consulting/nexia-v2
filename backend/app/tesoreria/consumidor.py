@@ -17,7 +17,7 @@ def cartera(conn: Connection, evento_id: str, tipo: str) -> dict:
             ref = None                                       # el comprobante que modifica es anterior a Tesorería
         valor(conn, """INSERT INTO tes_documento (empresa_id, id, documento_id, clase, lado, tipo_evento, tercero_id, comprobante, fecha, vencimiento, moneda, total,
                                                   signo, detraccion, honorarios, referencia_id)
-                       VALUES (app_empresa_id(), CASE WHEN :clase = 'comprobante' THEN CAST(:d AS uuid) ELSE gen_random_uuid() END, CAST(:d AS uuid), :clase, :lado,
+                       VALUES (app_empresa_id(), CASE WHEN :clase IN ('comprobante', 'drawback') THEN CAST(:d AS uuid) ELSE gen_random_uuid() END, CAST(:d AS uuid), :clase, :lado,
                                :t, CAST(:tercero AS uuid), :comprobante, CAST(:fecha AS date), CAST(:vencimiento AS date), :moneda, CAST(:total AS numeric), :signo,
                                CAST(:detraccion AS numeric), :honorarios, CAST(:ref AS uuid))
                        ON CONFLICT (empresa_id, documento_id, tercero_id) DO NOTHING RETURNING 1""",

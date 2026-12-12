@@ -12,7 +12,8 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('activo_fijo.retiro', ['acumulada', 'costo', 'valor_neto'], 3),
                 ('agro.ajuste_campana', ['costo'], 2), ('agro.campana_proceso', ['baja', 'sube'], 4), ('agro.consumo_producto', [], 4), ('agro.consumo_propio', [], 4), ('agro.cosecha', ['costo', 'ganancia', 'perdida'], 4), ('agro.ingreso_cajas', [], 2), ('agro.ingreso_descarte', [], 2),
                 ('agro.liquidacion', ['base', 'base_bien', 'igv', 'total'], 5), ('agro.liquidacion_compra', ['base', 'base_bien', 'igv', 'igv_retenido', 'neto'], 6),
-                ('almacenes.inventario', [], 4), ('almacenes.salida', [], 4), ('compras.boleta', ['base_bien', 'base_destino', 'total', 'total_linea'], 6),
+                ('almacenes.inventario', [], 4), ('almacenes.salida', [], 4),
+                ('comercial.drawback', ['restitucion'], 2), ('comercial.drawback_ajuste', ['menor'], 2), ('compras.boleta', ['base_bien', 'base_destino', 'total', 'total_linea'], 6),
                 ('compras.factura', ['base', 'base_bien', 'base_destino', 'igv', 'percepcion', 'total'], 9),
                 ('compras.honorarios', ['base', 'base_destino', 'neto', 'retencion_cuarta'], 5),
                 ('compras.nota_credito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
@@ -30,7 +31,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('planillas.planilla', ['adelantos', 'afp', 'beta', 'credito_eps', 'cts', 'cts_adm', 'cts_pagada', 'cts_planta', 'defectos', 'destino', 'essalud', 'essalud_adm', 'essalud_planta', 'grati_pagada', 'gratificacion', 'neto', 'onp',
                                         'por_retener', 'quinta', 'remuneracion', 'remuneracion_planta', 'remuneracion_ventas', 'sis', 'subsidio', 'vacaciones', 'vacaciones_gozadas'], 31),
                 ('tesoreria.abono_banco', ['banco', 'interes'], 2), ('tesoreria.cargo_banco', ['banco', 'comision', 'igv', 'interes', 'itf'], 7),
-                ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6),
+                ('tesoreria.cobro', ['banco', 'cancelado', 'detraccion', 'retencion'], 6), ('tesoreria.cobro_drawback', ['banco', 'cancelado'], 4),
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
@@ -49,7 +50,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 51 and len(ids_b) == 51 and not ids_a & ids_b
+    assert len(ids_a) == 54 and len(ids_b) == 54 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

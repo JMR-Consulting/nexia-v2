@@ -132,3 +132,23 @@ def nota_exportacion(cliente_http, url: str, e: dict, t: str, tipo: str = '07', 
         'lineas': [{'item_id': f['maestros']['polo'], 'cantidad': '1', 'afectacion': '40', 'base': base}]})
     assert r.status_code == 201, r.text
     return {**f, 'nota': r.json()}
+
+
+DAM_DRAWBACK = {'dam': '118-2026-40-012345', 'numeracion': '2026-11-20', 'embarque': '2026-11-21'}
+SOLICITUD = {'solicitud': '118-2026-13-000123', 'fecha': '2026-12-01', 'tipo_cambio': '3.7500'}
+LINEA_DRAWBACK = {'subpartida': '6109100031', 'costo_produccion': '2500.00', 'insumo': 'DAM 118-2026-10-054321 hilado importado'}
+
+
+def embarcado(cliente_http, url: str, e: dict, t: str) -> dict:
+    """Embarque EMB-1 (ver embarque) embarcado con la DAM 118-2026-40-012345 del 21/11/2026: FOB US$ 3,360.00."""
+    x = embarque(cliente_http, url, e, t)
+    r = cliente_http.put(f"/api/comercial/embarques/{x['id']}/dam", json=DAM_DRAWBACK, headers=cabecera(t))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def drawback(cliente_http, t: str, embarque_id: str, **cambios) -> dict:
+    r = cliente_http.post('/api/comercial/drawback/solicitudes', json={**SOLICITUD, 'lineas': [{**LINEA_DRAWBACK, 'embarque_id': embarque_id}], **cambios},
+                          headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    return r.json()

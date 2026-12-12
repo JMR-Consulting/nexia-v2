@@ -152,7 +152,7 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
                                'cuenta_detraccion': bn['cuenta_contable'] if bn else None, 'retencion': s(d.retencion),
                                'cancelado': s(total), 'documento_cancelado': doc['documento_id']}.items() if v is not None}
     nombre = {'cobro': 'Cobro', 'pago': 'Pago'}[tipo] + (' de la detracción' if concepto == 'detraccion' else '')
-    evento = 'tesoreria.cobro' if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else {
+    evento = ('tesoreria.cobro_drawback' if doc['clase'] == 'drawback' else 'tesoreria.cobro') if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else {
         'comprobante': 'tesoreria.pago', 'remuneracion': 'tesoreria.pago_remuneracion', 'destajo': 'tesoreria.pago_destajo',
         'recibo_simple': 'tesoreria.pago_recibo', 'gratificacion': 'tesoreria.pago_gratificacion', 'cts': 'tesoreria.pago_cts'}[doc['clase']])
     _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())

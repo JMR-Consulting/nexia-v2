@@ -1046,3 +1046,17 @@
 - Caso probado: tracto de S/ 450,000, residual 50,000, vida de 800,000 km, con dos viajes de 1,020 y 980 km. Depreciación de marzo: S/ 1,000.00. Reparto: 510.00 y 490.00; con 450.00 directos, costo por km 0.7250. Unidad sin recorrido: S/ 800.00 a gasto (925101).
 - Falló: la traza del documento ahora incluye a Activo fijo entre los suscriptores de los eventos; se ajustó esa prueba. Suite completa: 1899 de 1899 (la prueba de trazabilidad se volvió a correr sola tras el ajuste).
 - Sigue: P-101 (cuentas del costo del servicio y margen contra el flete facturado), datos reales de una transportista (P-99), drawback (P-81).
+
+## 2026-12-11 · Comercial C.5: drawback (D-208)
+
+- Pablo: «Avanza con todo y después me dices qué depende de mí».
+- Hecho: migración 0085 (DDL v0.93), 7 endpoints y pantalla Comercial › Drawback.
+  - Tasa por vigencia: 3 % del FOB en 2026.
+  - Solicitud numerada con el tope del 50 % del costo de producción y de US$ 20 millones por subpartida al año, y plazo de 180 días hábiles desde el embarque.
+  - Calendario de días hábiles con los 16 feriados nacionales de 2026 y el extraordinario del 13/08; verificado contra un cálculo independiente.
+  - Provisión 169902/759903 y cuenta por cobrar a SUNAT en la cartera de Tesorería; el cobro abona la 169902.
+  - Resolución por menos o rechazada extorna la diferencia.
+- Caso probado: FOB US$ 3,360.00 × 3 % = US$ 100.80 × 3.75 = S/ 378.00. Aprobado US$ 90.00: ajuste de S/ 40.50; el cobro de S/ 337.50 cancela la 169902.
+- Falló: las cuentas propuestas 759901 y 169901 ya eran de otro concepto en el plan; se usan 759903 y 169902. La 169902 necesita anexo y ser cuenta monetaria para que Tesorería la cancele.
+- Suite completa: 1925 de 1925.
+- Sigue: P-81 (confirmar cuentas, momento y moneda del abono), P-80 (muestras).
