@@ -1060,3 +1060,15 @@
 - Falló: las cuentas propuestas 759901 y 169901 ya eran de otro concepto en el plan; se usan 759903 y 169902. La 169902 necesita anexo y ser cuenta monetaria para que Tesorería la cancele.
 - Suite completa: 1925 de 1925.
 - Sigue: P-81 (confirmar cuentas, momento y moneda del abono), P-80 (muestras).
+
+## 2026-12-11 · Contabilidad T.2: requerimientos de SUNAT con plazo (D-209)
+
+- Hecho: migración 0086 (DDL v0.94), 6 endpoints y 2 pantallas (Requerimientos de SUNAT, Proveedores no habidos).
+  - Vencimiento fijado por SUNAT o por plazo en días hábiles.
+  - Semáforo, prórroga y atención con el número del escrito.
+  - Lista de comprobantes cruzada con el expediente, con su paquete ZIP.
+  - Alerta de compras a proveedores no habidos o con RUC no activo según el padrón.
+- Caso probado: notificación del jueves 03/12/2026 con 4 días hábiles; vence el 11/12 (el 8 y el 9 son feriados).
+- Suite completa: 1939 de 1939.
+- No se hizo: asignación escolar y bonificaciones por agua y turno nocturno de construcción civil (P-75). Las fuentes públicas de 2026 no dan las tasas y falta saber cuándo se paga la asignación.
+- Sigue: lo que depende de Pablo (P-81, P-84, P-75, P-99 a P-101).

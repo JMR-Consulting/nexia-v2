@@ -1,0 +1,139 @@
+// Contabilidad · control tributario T.2 (D-209): requerimientos de SUNAT con su plazo y la lista de comprobantes cruzada con el expediente;
+// T.3 parcial: compras de proveedores no habidos o con RUC no activo según el padrón de SUNAT
+import { useState } from 'react'
+import { api, descargar, periodoActual, soles } from './api.js'
+import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
+
+const TIPOS = { requerimiento: 'Requerimiento', carta_inductiva: 'Carta inductiva', esquela: 'Esquela', resolucion: 'Resolución', otro: 'Otro' }
+const SEMAFORO = { vencido: '🔴 Vencido', por_vencer: '🟠 Por vencer', en_plazo: '🟢 En plazo', atendido: '✔ Atendido' }
+const FALTA = { orden_compra: 'OC', guia_remitente: 'guía remitente', guia_transportista: 'guía transportista', contrato: 'contrato', cotizacion: 'cotización',
+  conformidad: 'conformidad', correo: 'correo', comprobante_xml: 'XML', constancia_pago: 'constancia de pago', detraccion: 'detracción', otro: 'otro' }
+const hoy = () => new Date().toISOString().slice(0, 10)
+
+function lista(texto) {
+  // una línea por comprobante: RUC y serie-número separados por espacio, coma, punto y coma o tabulación
+  return texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [ruc, comprobante] = l.split(/[\s,;\t]+/)
+    return { ruc, comprobante: (comprobante || '').toUpperCase() }
+  })
+}
+
+function Nuevo({ alGuardar, alCancelar }) {
+  const [f, setF] = useState({ tipo: 'requerimiento', numero: '', notificacion: hoy(), modo: 'plazo', plazo_habiles: '3', vencimiento: '', materia: '', responsable: '', pedido: '' })
+  const [err, setErr] = useState(null)
+  const campo = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const cuerpo = { tipo: f.tipo, numero: f.numero.toUpperCase(), notificacion: f.notificacion, materia: f.materia, comprobantes: lista(f.pedido),
+      ...(f.modo === 'plazo' ? { plazo_habiles: Number(f.plazo_habiles) } : { vencimiento: f.vencimiento }), ...(f.responsable ? { responsable: f.responsable } : {}) }
+    try { alGuardar(await api('/contabilidad/requerimientos', { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) }
+  }
+  return (
+    <form className="tarjeta" onSubmit={enviar}>
+      <Error error={err} />
+      <div className="fila">
+        <label style={{ maxWidth: 170 }}>Tipo<select value={f.tipo} onChange={campo('tipo')}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Número<input required pattern="[0-9A-Za-z/-]{4,40}" value={f.numero} onChange={campo('numero')} /></label>
+        <label style={{ maxWidth: 170 }}>Notificado el<input required type="date" value={f.notificacion} onChange={campo('notificacion')} /></label>
+        <label style={{ maxWidth: 200 }}>Vence<select value={f.modo} onChange={campo('modo')}><option value="plazo">en días hábiles</option><option value="fecha">en la fecha que fija SUNAT</option></select></label>
+        {f.modo === 'plazo' ? <label style={{ maxWidth: 120 }}>Días hábiles<input required type="number" min="1" max="90" value={f.plazo_habiles} onChange={campo('plazo_habiles')} /></label>
+          : <label style={{ maxWidth: 170 }}>Fecha<input required type="date" min={f.notificacion} value={f.vencimiento} onChange={campo('vencimiento')} /></label>}
+      </div>
+      <div className="fila">
+        <label>Materia (tributo, periodos, qué pide)<input required minLength={3} maxLength={200} value={f.materia} onChange={campo('materia')} /></label>
+        <label style={{ maxWidth: 240 }}>Responsable<input minLength={3} maxLength={120} value={f.responsable} onChange={campo('responsable')} /></label>
+      </div>
+      <label>Comprobantes que pide (uno por línea: RUC y serie-número)<textarea rows={4} value={f.pedido} onChange={campo('pedido')} placeholder="20100047218 F001-77" /></label>
+      <p className="nota">El plazo en días hábiles se cuenta desde el día siguiente a la notificación, sin sábados, domingos ni feriados nacionales. Los días no laborables del
+        sector público no se descuentan: presente con margen.</p>
+      <div className="fila"><button>Registrar</button><button type="button" className="secundario" onClick={alCancelar}>Cancelar</button></div>
+    </form>
+  )
+}
+
+function Detalle({ r, alCambiar, alVolver }) {
+  const [p, setP] = useState({ vencimiento: '', motivo: '' })
+  const [a, setA] = useState({ presentado: hoy(), escrito: '' })
+  const [err, setErr] = useState(null)
+  const enviar = (ruta, cuerpo) => async (e) => {
+    e.preventDefault(); setErr(null)
+    try { alCambiar(await api(`/contabilidad/requerimientos/${r.id}/${ruta}`, { metodo: 'PUT', cuerpo })) } catch (ex) { setErr(ex) }
+  }
+  const paquete = async () => {
+    setErr(null)
+    try { await descargar('/contabilidad/expedientes/paquete', null, { comprobantes: r.comprobantes.map(({ ruc, comprobante }) => ({ ruc, comprobante })) }) } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo={`${TIPOS[r.tipo]} ${r.numero}`} descripcion={`${r.materia} · notificado el ${r.notificacion}${r.responsable ? ` · ${r.responsable}` : ''}`}>
+        <button className="secundario" onClick={alVolver}>Volver</button>
+        {r.comprobantes.length > 0 && <button onClick={paquete}>Paquete de la lista (ZIP)</button>}
+      </Encabezado>
+      <Error error={err} />
+      <div className="grilla">
+        <Indicador valor={SEMAFORO[r.semaforo]} rotulo={r.presentado ? `Presentado el ${r.presentado} · ${r.escrito}` : `Vence el ${r.vence}${r.prorroga ? ' (prorrogado)' : ''}`} />
+        {r.dias_habiles != null && <Indicador valor={r.dias_habiles} rotulo="Días hábiles que quedan" />}
+        <Indicador valor={`${r.registrados} de ${r.comprobantes.length}`} rotulo="Comprobantes registrados" />
+        <Indicador valor={`${r.completos} de ${r.comprobantes.length}`} rotulo="Con su sustento completo" />
+      </div>
+      <Tabla filas={r.comprobantes} columnas={[{ campo: 'ruc', titulo: 'RUC' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'tercero', titulo: 'Razón social', ver: (c) => c.tercero || 'No registrado' },
+        { campo: 'periodo', titulo: 'Periodo' }, { campo: 'total', titulo: 'Total', num: true, ver: (c) => (c.total ? soles(c.total) : '') },
+        { campo: 'sustentos', titulo: 'Sustentos', num: true }, { campo: 'faltantes', titulo: 'Le falta', ver: (c) => c.faltantes.map((x) => FALTA[x]).join(', ') }]} />
+      {!r.presentado && <div className="fila">
+        <form className="tarjeta" onSubmit={enviar('prorroga', p)}>
+          <h3>Prórroga concedida</h3>
+          <label>Nuevo vencimiento<input required type="date" min={r.vencimiento} value={p.vencimiento} onChange={(e) => setP({ ...p, vencimiento: e.target.value })} /></label>
+          <label>Motivo<input required minLength={3} maxLength={300} value={p.motivo} onChange={(e) => setP({ ...p, motivo: e.target.value })} /></label>
+          <button className="secundario">Registrar prórroga</button>
+        </form>
+        <form className="tarjeta" onSubmit={enviar('atencion', a)}>
+          <h3>Atención</h3>
+          <label>Presentado el<input required type="date" min={r.notificacion} value={a.presentado} onChange={(e) => setA({ ...a, presentado: e.target.value })} /></label>
+          <label>N.° de escrito o expediente<input required minLength={3} maxLength={60} value={a.escrito} onChange={(e) => setA({ ...a, escrito: e.target.value })} /></label>
+          <button>Registrar atención</button>
+        </form>
+      </div>}
+    </>
+  )
+}
+
+export function Requerimientos() {
+  const [semaforo, setSemaforo] = useState('')
+  const d = useDatos('/contabilidad/requerimientos', semaforo ? { semaforo } : {}, [semaforo])
+  const [nuevo, setNuevo] = useState(false)
+  const [sel, setSel] = useState(null)
+  if (sel) return <Detalle r={sel} alVolver={() => { setSel(null); d.cargar() }} alCambiar={setSel} />
+  return (
+    <>
+      <Encabezado titulo="Requerimientos de SUNAT" descripcion="Requerimientos, cartas inductivas y esquelas con su vencimiento, su prórroga y su atención; la lista de comprobantes que piden, cruzada con el expediente tributario.">
+        <button onClick={() => setNuevo(true)}>Nuevo requerimiento</button>
+      </Encabezado>
+      <Error error={d.error} />
+      {nuevo && <Nuevo alGuardar={(r) => { setNuevo(false); d.cargar(); setSel(r) }} alCancelar={() => setNuevo(false)} />}
+      <div className="fila"><label style={{ maxWidth: 200 }}>Semáforo<select value={semaforo} onChange={(e) => setSemaforo(e.target.value)}><option value="">Todos</option>
+        {Object.entries(SEMAFORO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
+      <Tabla filas={d.datos} alClic={async (x) => setSel(await api(`/contabilidad/requerimientos/${x.id}`))} columnas={[{ campo: 'semaforo', titulo: 'Estado', ver: (x) => SEMAFORO[x.semaforo] },
+        { campo: 'tipo', titulo: 'Tipo', ver: (x) => TIPOS[x.tipo] }, { campo: 'numero', titulo: 'Número' }, { campo: 'materia', titulo: 'Materia' },
+        { campo: 'notificacion', titulo: 'Notificado' }, { campo: 'vence', titulo: 'Vence' }, { campo: 'dias_habiles', titulo: 'Días hábiles', num: true },
+        { campo: 'pedidos', titulo: 'Comprobantes', num: true }, { campo: 'responsable', titulo: 'Responsable' }]} />
+    </>
+  )
+}
+
+export function NoHabidos() {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const valido = /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(periodo)
+  const d = useDatos(valido ? '/contabilidad/controles/no-habidos' : null, { periodo }, [periodo])
+  const x = d.error || !valido ? null : d.datos
+  return (
+    <>
+      <Encabezado titulo="Proveedores no habidos" descripcion="Compras del periodo cuyo proveedor figura en el padrón de SUNAT como no habido, no hallado o con RUC no activo: revise el crédito fiscal y el medio de pago." />
+      <div className="fila"><label style={{ maxWidth: 160 }}>Periodo<input value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Error error={d.error} />
+      {x && !x.padron && <p className="nota">No hay padrón de SUNAT cargado: el control necesita la carga del padrón reducido de RUC.</p>}
+      {x && x.padron && <p className="nota">Padrón cargado el {x.padron}.</p>}
+      {x && <Tabla filas={x.comprobantes} columnas={[{ campo: 'fecha', titulo: 'Emisión' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'ruc', titulo: 'RUC' },
+        { campo: 'proveedor', titulo: 'Proveedor' }, { campo: 'total', titulo: 'Total', num: true, ver: (c) => soles(c.total) }, { campo: 'estado', titulo: 'Estado' }, { campo: 'condicion', titulo: 'Condición' }]} />}
+    </>
+  )
+}
