@@ -3,8 +3,8 @@
 El viaje (VTR) nace en ruta con el odómetro de salida y su objeto de costo, al que Compras y Almacén cargan lo directo; se cierra con la
 llegada y el odómetro, y su recorrido va por evento a Activo fijo como lectura de uso de la unidad. La liquidación del mes (LTR) reparte el
 pool de CIF del centro de cada unidad (depreciación, seguros, mantenimiento) entre sus viajes cerrados del mes por kilómetro; la unidad
-sin recorrido deja su CIF como gasto del periodo. El asiento de destino (924101 absorbido, 925101 no absorbido, contra 791101) sale del
-libro de costos, como la distribución del CIF de Costos (D-124)."""
+sin recorrido deja su CIF como gasto del periodo. El asiento de destino (693211 costo del servicio absorbido, D-212; 925101 no absorbido;
+contra 791101) sale del libro de costos, como la distribución del CIF de Costos (D-124)."""
 import calendar
 from datetime import date
 from decimal import Decimal

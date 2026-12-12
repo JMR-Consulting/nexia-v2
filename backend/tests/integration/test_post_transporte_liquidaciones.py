@@ -38,7 +38,7 @@ def test_reparte_el_cif_de_cada_unidad_a_sus_viajes_por_km_y_deja_como_gasto_el_
         ('CIF-U01-2026-03', '0.00'), ('CIF-U02-2026-03', '0.00'), ('VTR-1', '960.00'), ('VTR-2', '490.00')]
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.cargo::text, l.abono::text FROM asiento_linea l JOIN asiento a ON a.id = l.asiento_id JOIN evento v ON v.id = a.evento_id
                                      JOIN cuenta c ON c.id = l.cuenta_id WHERE v.documento_id = %s ORDER BY l.orden""", (x['id'],)) == [
-        ('924101', '490.00', '0.00'), ('924101', '510.00', '0.00'), ('791101', '0.00', '1000.00'), ('925101', '800.00', '0.00'), ('791101', '0.00', '800.00')]
+        ('693211', '1000.00', '0.00'), ('791101', '0.00', '1000.00'), ('925101', '800.00', '0.00'), ('791101', '0.00', '800.00')]
 
 
 def test_un_mes_una_vez_y_en_orden_y_sin_datos_409(cliente, url_admin_bd):

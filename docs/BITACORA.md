@@ -1081,3 +1081,14 @@
   - Tarifas por ruta, generales o del cliente, por viaje o por tonelada. El viaje sin flete toma la tarifa vigente: 28 t × 230.00 = 6,440.00, y con tarifa de cliente 6,200.00.
   - Mantenimiento preventivo por km o días contra el odómetro.
 - Suite completa: 1953 de 1953.
+
+## 2026-12-12 · Confirmaciones de Pablo (D-212)
+
+- Pablo:
+  - P-100 confirmado (655141).
+  - P-81 correcto (169902/759903, provisión al numerar, soles al tipo de cambio de la solicitud).
+  - P-101: costo del servicio a una cuenta 69.
+  - Regla: todo es plan contable; siempre recomendar la cuenta exacta para que la confirme.
+- Hecho: cuenta 693211 «Costo de ventas - servicios prestados - local - terceros (transporte de carga)», bajo la 69321. La liquidación del costo por km carga ahí el CIF absorbido contra 791101; al no pedir anexo, el asiento resume los viajes en una línea.
+- Recomendado para confirmar (P-101): centro TRP con destino 693211 para los costos directos del viaje; 925101 para el CIF no absorbido; margen contra el flete facturado.
+- Suite completa: 1953 de 1953.

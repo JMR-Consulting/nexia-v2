@@ -203,8 +203,9 @@ PLANTILLAS_COSTEO = {
     # D-208: provisión del drawback al numerar la solicitud y su ajuste cuando SUNAT aprueba menos o rechaza
     'comercial.drawback': [_D('cargo', '169902', 'restitucion'), _D('abono', '759903', 'restitucion')],
     'comercial.drawback_ajuste': [_D('cargo', '759903', 'menor'), _D('abono', '169902', 'menor')],
-    # D-207: el CIF de las unidades repartido a los viajes por km (absorbido) o como gasto del periodo (unidad sin recorrido)
-    'transporte.liquidacion': [_C('cargo', 'distribucion', '924101', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
+    # D-207: el CIF de las unidades repartido a los viajes por km (absorbido) o como gasto del periodo (unidad sin recorrido);
+    # D-212 (P-101): lo absorbido es costo del servicio de transporte, 693211
+    'transporte.liquidacion': [_C('cargo', 'distribucion', '693211', 'positivo'), _C('abono', 'distribucion', '791101', 'positivo'),
                                _C('cargo', 'baja', '925101'), _C('abono', 'baja', '791101')],
 }
 # D-127 (contrato de Compras y Ventas v0.2 §4.3, validado por Pablo, P-55): cobros y pagos que cancelan un comprobante a su valor en
