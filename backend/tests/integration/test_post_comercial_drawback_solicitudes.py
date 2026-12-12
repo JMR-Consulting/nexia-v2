@@ -15,14 +15,17 @@ def test_numera_la_solicitud_provisiona_el_drawback_y_lo_lleva_a_la_cartera(clie
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     x = comercial.embarcado(cliente, url_admin_bd, e, t)
-    r = cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': x['id']}]}, headers=cabecera(t))
+    i = comercial.insumo(cliente, url_admin_bd, e, t)
+    r = cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': x['id'], 'insumos': [i]}]}, headers=cabecera(t))
     s = r.json()
     # 3 % de US$ 3,360.00 = 100.80 (el 50 % del costo, 1,250.00, no limita); al 3.75: S/ 378.00
     assert (r.status_code, s) == (201, {'id': s['id'], 'registro': 'SDR-1', 'solicitud': '118-2026-13-000123', 'fecha': '2026-12-01', 'tasa': '3.00', 'tipo_cambio': '3.7500',
                                         'estado': 'numerada', 'resolucion': None, 'fecha_resolucion': None, 'aprobado': None, 'fob': '3360.00', 'restitucion': '100.80',
                                         'soles': '378.00', 'lineas': [{'embarque_id': x['id'], 'embarque': 'EMB-1', 'dam': '118-2026-40-012345', 'dam_embarque': '2026-11-21',
-                                                                       'subpartida': '6109100031', 'fob': '3360.00', 'costo_produccion': '2500.00',
-                                                                       'insumo': 'DAM 118-2026-10-054321 hilado importado', 'restitucion': '100.80'}]})
+                                                                       'subpartida': '6109100031', 'fob': '3360.00', 'costo_produccion': '2500.00', 'por_encargo': False,
+                                                                       'restitucion': '100.80', 'insumos': [{'dam': '118-2026-10-054321', 'numeracion': '2026-10-15',
+                                                                                                             'serie': 1, 'descripcion': 'Hilado de algodón peinado 30/1',
+                                                                                                             'ad_valorem': '45.00', 'vale_id': i['vale_id'], 'vale': 'VS-1'}]}]})
     assert _asiento(url_admin_bd, s['id']) == [('169902', '378.00', '0.00'), ('759903', '0.00', '378.00')]
     assert ejecutar(url_admin_bd, """SELECT d.clase, d.comprobante, t.numero_documento, d.total::text FROM tes_documento d JOIN tercero t ON t.id = d.tercero_id
                                      WHERE d.id = %s""", (s['id'],)) == [('drawback', 'DRAWBACK 118-2026-13-000123', '20131312955', '378.00')]
@@ -32,7 +35,8 @@ def test_el_tope_del_50_por_ciento_del_costo_de_produccion(cliente, url_admin_bd
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     x = comercial.embarcado(cliente, url_admin_bd, e, t)
-    s = comercial.drawback(cliente, t, x['id'], lineas=[{**comercial.LINEA_DRAWBACK, 'embarque_id': x['id'], 'costo_produccion': '150.00'}])
+    i = comercial.insumo(cliente, url_admin_bd, e, t)
+    s = comercial.drawback(cliente, t, x['id'], i, lineas=[{**comercial.LINEA_DRAWBACK, 'embarque_id': x['id'], 'costo_produccion': '150.00', 'insumos': [i]}])
     assert (s['restitucion'], s['soles']) == ('75.00', '281.25')
 
 
@@ -40,7 +44,9 @@ def test_reglas_de_fecha_plazo_tasa_duplicado_estado_y_moneda(cliente, url_admin
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     x = comercial.embarcado(cliente, url_admin_bd, e, t)
-    pedir = lambda i=x['id'], **c: cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': i}], **c}, headers=cabecera(t))
+    i = comercial.insumo(cliente, url_admin_bd, e, t)
+    pedir = lambda emb=x['id'], **c: cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': emb, 'insumos': [i]}], **c},
+                                                  headers=cabecera(t))
     r = pedir(fecha='2026-11-20')
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la solicitud es anterior al embarque EMB-1 (2026-11-21)'})
     ejecutar(url_admin_bd, "UPDATE com_embarque SET dam_numeracion = '2026-01-02', dam_embarque = '2026-01-02' WHERE documento_id = %s RETURNING 1", (x['id'],))
@@ -72,15 +78,18 @@ def test_tope_anual_de_20_millones_de_fob_por_subpartida(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     x = comercial.embarcado(cliente, url_admin_bd, e, t)
-    comercial.drawback(cliente, t, x['id'])
+    i = comercial.insumo(cliente, url_admin_bd, e, t)
+    comercial.drawback(cliente, t, x['id'], i)
     ejecutar(url_admin_bd, 'UPDATE com_drawback_linea SET fob = 19999500 WHERE embarque_id = %s RETURNING 1', (x['id'],))
     y = cliente.post(f"/api/comercial/pedidos/{x['pedido_id']}/embarques", json={**comercial.EMBARQUE, 'contenedor': 'MSCU7654321', 'cajas': [
         {**comercial.CAJA, 'desde': 33, 'hasta': 40, 'estilo': 'POLO-B01', 'color': 'BLANCO', 'talla': 'L'}]}, headers=cabecera(t)).json()
     assert cliente.put(f"/api/comercial/embarques/{y['id']}/dam", json={**comercial.DAM_DRAWBACK, 'dam': '118-2026-40-012346'}, headers=cabecera(t)).status_code == 200
     # EMB-2: 200 prendas a US$ 4.20 = 840.00; con los 19,999,500.00 ya pedidos la subpartida pasaría el tope
-    r = cliente.post(URL, json={**comercial.SOLICITUD, 'solicitud': '118-2026-13-000124', 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': y['id']}]}, headers=cabecera(t))
+    r = cliente.post(URL, json={**comercial.SOLICITUD, 'solicitud': '118-2026-13-000124', 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': y['id'], 'insumos': [i]}]},
+                     headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'TOPE', 'mensaje': 'la subpartida 6109100031 llegaría a US$ 20,000,340.00 de FOB en 2026: el tope anual es US$ 20,000,000.00'})
-    r = cliente.post(URL, json={**comercial.SOLICITUD, 'solicitud': '118-2026-13-000124', 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': y['id'], 'subpartida': '6109100039'}]},
+    r = cliente.post(URL, json={**comercial.SOLICITUD, 'solicitud': '118-2026-13-000124', 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': y['id'], 'subpartida': '6109100039',
+                                                                                                    'insumos': [i]}]},
                      headers=cabecera(t))
     assert (r.status_code, r.json()['restitucion']) == (201, '25.20')
 
@@ -89,10 +98,14 @@ def test_cuerpo_invalido_422_embarque_inexistente_422_consulta_403_sin_token_401
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
     x = comercial.embarcado(cliente, url_admin_bd, e, t)
-    linea = {**comercial.LINEA_DRAWBACK, 'embarque_id': x['id']}
+    ins = {**comercial.INSUMO, 'vale_id': str(uuid.uuid4())}
+    linea = {**comercial.LINEA_DRAWBACK, 'embarque_id': x['id'], 'insumos': [ins]}
+    # la DAM de importación debe ser de importación para el consumo (régimen 10, no admisión temporal 20) y con ad valorem pagado
     for cambio in ({'solicitud': 'abc'}, {'tipo_cambio': '0'}, {'fecha': '2026-13-01'}, {'lineas': []}, {'lineas': [linea, linea]},
-                   {'lineas': [{**linea, 'subpartida': '61091000'}]}, {'lineas': [{**linea, 'costo_produccion': '0'}]}, {'lineas': [{**linea, 'insumo': 'DAM'}]},
-                   {'lineas': [{**linea, 'embarque_id': 'x'}]}, {'x': 1}):
+                   {'lineas': [{**linea, 'subpartida': '61091000'}]}, {'lineas': [{**linea, 'costo_produccion': '0'}]}, {'lineas': [{**linea, 'insumos': []}]},
+                   {'lineas': [{**linea, 'insumos': [{**ins, 'dam': '118-2026-20-054321'}]}]}, {'lineas': [{**linea, 'insumos': [{**ins, 'ad_valorem': '0'}]}]},
+                   {'lineas': [{**linea, 'insumos': [{**ins, 'vale_id': 'x'}]}]}, {'lineas': [{**linea, 'insumos': [{k: v for k, v in ins.items() if k != 'serie'}]}]},
+                   {'lineas': [{**linea, 'insumo': 'DAM 118-2026-10-054321'}]}, {'lineas': [{**linea, 'embarque_id': 'x'}]}, {'x': 1}):
         r = cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [linea], **cambio}, headers=cabecera(t))
         assert (r.status_code, r.json()['codigo']) == (422, 'DATOS'), cambio
     r = cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**linea, 'embarque_id': str(uuid.uuid4())}]}, headers=cabecera(t))
@@ -101,3 +114,35 @@ def test_cuerpo_invalido_422_embarque_inexistente_422_consulta_403_sin_token_401
     assert r.status_code == 403
     assert cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [linea]}).status_code == 401
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_drawback WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_insumo_importado_dentro_de_36_meses_y_consumido_con_vale_de_almacen(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    x = comercial.embarcado(cliente, url_admin_bd, e, t)
+    i = comercial.insumo(cliente, url_admin_bd, e, t)
+    pedir = lambda *ins: cliente.post(URL, json={**comercial.SOLICITUD, 'lineas': [{**comercial.LINEA_DRAWBACK, 'embarque_id': x['id'], 'insumos': list(ins)}]},
+                                      headers=cabecera(t))
+    r = pedir(i, {**i, 'descripcion': 'Otra descripción'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la serie 1 de la DAM 118-2026-10-054321 se repite en el embarque EMB-1'})
+    r = pedir({**i, 'numeracion': '2026-11-22'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la DAM de importación 118-2026-10-054321 es posterior al embarque EMB-1 (2026-11-21)'})
+    # embarque del 21/11/2026: el insumo vale si la DAM de importación se numeró desde el 21/11/2023
+    r = pedir({**i, 'numeracion': '2023-11-20'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'PLAZO', 'mensaje': 'la DAM de importación 118-2026-10-054321 se numeró el 2023-11-20: el insumo debe importarse '
+                                                                     'dentro de los 36 meses anteriores al embarque del 2026-11-21 (art. 4 del D.S. 104-95-EF)'})
+    r = pedir({**i, 'vale_id': str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'vale de almacén inexistente'})
+    r = pedir({**i, 'vale_id': x['id']})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'vale de almacén inexistente'})
+    ejecutar(url_admin_bd, "UPDATE com_embarque SET dam_numeracion = '2026-11-08', dam_embarque = '2026-11-09' WHERE documento_id = %s RETURNING 1", (x['id'],))
+    r = pedir(i)
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el vale VS-1 es posterior al embarque EMB-1 (2026-11-09)'})
+    ejecutar(url_admin_bd, "UPDATE com_embarque SET dam_numeracion = '2026-11-20', dam_embarque = '2026-11-21' WHERE documento_id = %s RETURNING 1", (x['id'],))
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_drawback WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+    r = pedir({**i, 'numeracion': '2023-11-21'}, {**i, 'serie': 2, 'descripcion': 'Elastano', 'ad_valorem': '12.30'})
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, """SELECT linea, dam, numeracion::text, serie, descripcion, ad_valorem::text, vale_id::text FROM com_drawback_insumo
+                                     WHERE documento_id = %s ORDER BY linea""", (r.json()['id'],)) == [
+        (1, '118-2026-10-054321', '2023-11-21', 1, 'Hilado de algodón peinado 30/1', '45.00', i['vale_id']),
+        (2, '118-2026-10-054321', '2026-10-15', 2, 'Elastano', '12.30', i['vale_id'])]

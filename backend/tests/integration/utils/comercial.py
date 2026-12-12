@@ -136,7 +136,30 @@ def nota_exportacion(cliente_http, url: str, e: dict, t: str, tipo: str = '07', 
 
 DAM_DRAWBACK = {'dam': '118-2026-40-012345', 'numeracion': '2026-11-20', 'embarque': '2026-11-21'}
 SOLICITUD = {'solicitud': '118-2026-13-000123', 'fecha': '2026-12-01', 'tipo_cambio': '3.7500'}
-LINEA_DRAWBACK = {'subpartida': '6109100031', 'costo_produccion': '2500.00', 'insumo': 'DAM 118-2026-10-054321 hilado importado'}
+LINEA_DRAWBACK = {'subpartida': '6109100031', 'costo_produccion': '2500.00'}
+INSUMO = {'dam': '118-2026-10-054321', 'numeracion': '2026-10-15', 'serie': 1, 'descripcion': 'Hilado de algodón peinado 30/1', 'ad_valorem': '45.00'}
+
+
+def insumo(cliente_http, url: str, e: dict, t: str) -> dict:
+    """Insumo importado con la DAM 118-2026-10-054321 (serie 1, ad valorem US$ 45.00) consumido con el vale VS-1 del 2026-11-10: saldo inicial
+    de 10 kg de hilado HIL-30 (S/ 120.00) y salida de 3 kg al proyecto PRY-001. Sin terceros: el RUC de SUNAT queda para el drawback."""
+    from tests.integration.utils import almacenes
+    almacenes.activar(url, e)
+    almacenes.almacen(url, e)
+    ejecutar(url, "UPDATE centro_costo SET cuenta_destino = '941101' WHERE empresa_id = %s AND codigo = 'ADM' RETURNING id", (e['id'],))
+    rubro = ejecutar(url, """WITH r AS (INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion) VALUES (%s,'MP','MP',true,'promedio') RETURNING id)
+                             INSERT INTO rubro_cuenta (empresa_id, rubro_id, cuenta_compra, cuenta_existencia, cuenta_variacion, cuenta_consumo)
+                             SELECT %s, id, '602101', '241101', '612101', '656101' FROM r RETURNING rubro_id::text""", (e['id'], e['id']))[0][0]
+    hilo = ejecutar(url, """INSERT INTO item (empresa_id, codigo, descripcion, tipo, unidad_base, rubro_id) VALUES (%s,'HIL-30','Hilado 30/1 importado','otro','KGM',%s)
+                            RETURNING id::text""", (e['id'], rubro))[0][0]
+    o = almacenes.objeto(url, e)
+    r = cliente_http.post('/api/almacenes/saldo-inicial', headers=cabecera(t), json={'fecha': '2026-11-01', 'almacen': 'PRINCIPAL',
+                          'lineas': [{'item_id': hilo, 'cantidad': '10', 'costo_total': '120.00'}]})
+    assert r.status_code == 201, r.text
+    r = cliente_http.post('/api/almacenes/salidas', headers=cabecera(t), json={'fecha': '2026-11-10', 'almacen': 'PRINCIPAL', 'objeto_id': o,
+                          'lineas': [{'item_id': hilo, 'cantidad': '3'}]})
+    assert r.status_code == 201, r.text
+    return {**INSUMO, 'vale_id': r.json()['id']}
 
 
 def embarcado(cliente_http, url: str, e: dict, t: str) -> dict:
@@ -147,8 +170,20 @@ def embarcado(cliente_http, url: str, e: dict, t: str) -> dict:
     return r.json()
 
 
-def drawback(cliente_http, t: str, embarque_id: str, **cambios) -> dict:
-    r = cliente_http.post('/api/comercial/drawback/solicitudes', json={**SOLICITUD, 'lineas': [{**LINEA_DRAWBACK, 'embarque_id': embarque_id}], **cambios},
-                          headers=cabecera(t))
+def drawback(cliente_http, t: str, embarque_id: str, insumo_: dict, **cambios) -> dict:
+    r = cliente_http.post('/api/comercial/drawback/solicitudes', json={**SOLICITUD, 'lineas': [{**LINEA_DRAWBACK, 'embarque_id': embarque_id, 'insumos': [insumo_]}],
+                                                                        **cambios}, headers=cabecera(t))
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def expediente_completo(cliente_http, t: str, solicitud_id: str) -> dict:
+    """Sube un PDF distinto por cada documento que pide el expediente de la solicitud."""
+    url = f'/api/comercial/drawback/solicitudes/{solicitud_id}'
+    x = cliente_http.get(f'{url}/expediente', headers=cabecera(t)).json()
+    for n, d in enumerate(x['documentos'], 1):
+        datos = {'clase': d['clase'], **({'embarque_id': d['embarque_id']} if d['embarque_id'] else {}), **({'referencia': d['referencia']} if d['referencia'] else {})}
+        r = cliente_http.post(f'{url}/sustentos', headers=cabecera(t), data=datos, files={'archivo': (f"{d['clase']}.pdf", b'%PDF-1.4 expediente ' + str(n).encode(), 'application/pdf')})
+        assert r.status_code == 201, r.text
+        x = r.json()
+    return x

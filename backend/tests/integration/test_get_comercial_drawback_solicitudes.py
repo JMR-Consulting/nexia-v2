@@ -7,7 +7,7 @@ URL = '/api/comercial/drawback/solicitudes'
 def test_lista_y_filtra_por_estado_y_anio(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     resumen = {k: v for k, v in s.items() if k != 'lineas'}
     r = cliente.get(URL, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))))
     assert (r.status_code, r.json()) == (200, [resumen])
@@ -19,7 +19,7 @@ def test_lista_y_filtra_por_estado_y_anio(cliente, url_admin_bd):
 def test_filtro_invalido_422_otra_empresa_no_ve_sin_token_401(cliente, url_admin_bd):
     e, f = empresa(url_admin_bd), empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     for q in ({'estado': 'cobrada'}, {'anio': 1999}, {'anio': 'x'}):
         r = cliente.get(URL, params=q, headers=cabecera(t))
         assert (r.status_code, r.json()['codigo']) == (422, 'DATOS'), q

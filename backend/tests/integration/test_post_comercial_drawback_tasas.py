@@ -17,7 +17,7 @@ def test_registra_una_tasa_que_rige_desde_su_fecha(cliente, url_admin_bd):
 def test_no_repite_vigencia_ni_cambia_la_de_una_solicitud_numerada(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     r = cliente.post(URL, json={**TASA, 'desde': '2026-01-01'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (409, {'codigo': 'EXISTE', 'mensaje': 'ya hay una tasa desde el 2026-01-01'})
     r = cliente.post(URL, json={**TASA, 'desde': '2026-11-15'}, headers=cabecera(t))

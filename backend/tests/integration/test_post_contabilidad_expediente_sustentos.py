@@ -1,6 +1,6 @@
 import uuid
 
-from app.contabilidad.archivos import OLE
+from app.comun.archivos import OLE
 from tests.integration.utils import expedientes as x
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
 

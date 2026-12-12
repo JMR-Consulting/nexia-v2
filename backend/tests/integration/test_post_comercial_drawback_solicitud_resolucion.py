@@ -17,7 +17,8 @@ def _saldo(url, doc):
 def test_aprobada_por_lo_solicitado_no_mueve_la_provision(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
+    comercial.expediente_completo(cliente, t, s['id'])
     r = cliente.post(f"/api/comercial/drawback/solicitudes/{s['id']}/resolucion", json={'estado': 'aprobada', 'fecha': '2026-12-10', 'resolucion': 'RES-118-2026-000777',
                                                                                          'aprobado': '100.80'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, {**s, 'estado': 'aprobada', 'resolucion': 'RES-118-2026-000777', 'fecha_resolucion': '2026-12-10', 'aprobado': '100.80'})
@@ -28,7 +29,8 @@ def test_aprobada_por_lo_solicitado_no_mueve_la_provision(cliente, url_admin_bd)
 def test_aprobada_por_menos_extorna_la_diferencia_y_la_descuenta_de_la_cartera(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
+    comercial.expediente_completo(cliente, t, s['id'])
     r = cliente.post(f"/api/comercial/drawback/solicitudes/{s['id']}/resolucion", json={'estado': 'aprobada', 'fecha': '2026-12-10', 'resolucion': 'RES-118-2026-000777',
                                                                                          'aprobado': '90.00'}, headers=cabecera(t))
     assert (r.status_code, r.json()['estado'], r.json()['aprobado']) == (200, 'aprobada', '90.00')
@@ -41,7 +43,8 @@ def test_aprobada_por_menos_extorna_la_diferencia_y_la_descuenta_de_la_cartera(c
 def test_rechazada_extorna_toda_la_provision(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
+    comercial.expediente_completo(cliente, t, s['id'])
     r = cliente.post(f"/api/comercial/drawback/solicitudes/{s['id']}/resolucion", json={'estado': 'rechazada', 'fecha': '2026-12-10', 'resolucion': 'RES-118-2026-000778'},
                      headers=cabecera(t))
     assert (r.status_code, r.json()['estado'], r.json()['aprobado']) == (200, 'rechazada', '0.00')
@@ -53,10 +56,14 @@ def test_rechazada_extorna_toda_la_provision(cliente, url_admin_bd):
 def test_reglas_409_y_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     url = f"/api/comercial/drawback/solicitudes/{s['id']}/resolucion"
     r = cliente.post(url, json={'estado': 'aprobada', 'fecha': '2026-11-30', 'resolucion': 'RES-1', 'aprobado': '90.00'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la resolución es anterior a la numeración (2026-12-01)'})
+    # sin el expediente de la revisión documentaria no se registra la resolución: solicitud, DAM y factura de exportación, DAM de importación y vale
+    r = cliente.post(url, json={'estado': 'aprobada', 'fecha': '2026-12-10', 'resolucion': 'RES-1', 'aprobado': '90.00'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (409, {'codigo': 'EXPEDIENTE', 'mensaje': 'el expediente de la solicitud 118-2026-13-000123 está incompleto: faltan 5 documentos'})
+    comercial.expediente_completo(cliente, t, s['id'])
     r = cliente.post(url, json={'estado': 'aprobada', 'fecha': '2026-12-10', 'resolucion': 'RES-1', 'aprobado': '100.81'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'lo aprobado (US$ 100.81) supera lo solicitado (US$ 100.80)'})
     assert cliente.post(url, json={'estado': 'aprobada', 'fecha': '2026-12-10', 'resolucion': 'RES-1', 'aprobado': '100.80'}, headers=cabecera(t)).status_code == 200
@@ -67,7 +74,7 @@ def test_reglas_409_y_422(cliente, url_admin_bd):
 def test_cuerpo_invalido_422_inexistente_404_consulta_403_sin_token_401(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     url = f"/api/comercial/drawback/solicitudes/{s['id']}/resolucion"
     bueno = {'estado': 'rechazada', 'fecha': '2026-12-10', 'resolucion': 'RES-118-2026-000778'}
     for cuerpo in ({**bueno, 'aprobado': '10.00'}, {**bueno, 'estado': 'aprobada'}, {**bueno, 'estado': 'cobrada'}, {**bueno, 'resolucion': 'R'},

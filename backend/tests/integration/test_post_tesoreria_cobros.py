@@ -58,7 +58,7 @@ def test_cobro_en_dolares_lleva_la_diferencia_de_cambio(cliente, url_admin_bd):
 def test_cobro_del_drawback_cancela_la_cuenta_por_cobrar_a_sunat(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])
-    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'])
+    s = comercial.drawback(cliente, t, comercial.embarcado(cliente, url_admin_bd, e, t)['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     banco = tesoreria.cuenta(url_admin_bd, e)
     r = cliente.post('/api/tesoreria/cobros', json={'cuenta_id': banco, 'documento_id': s['id'], 'fecha': '2026-12-15', 'importe': '378.00'}, headers=cabecera(t))
     x = r.json()

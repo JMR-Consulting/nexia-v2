@@ -1,6 +1,6 @@
 import pytest
 
-from app.contabilidad.archivos import OLE, limpiar, tipo
+from app.comun.archivos import OLE, limpiar, tipo
 
 EML = b'From: a@b.pe\r\nTo: c@d.pe\r\nSubject: OC\r\nDate: Mon, 2 Nov 2026 09:00:00 -0500\r\n\r\ncuerpo'
 

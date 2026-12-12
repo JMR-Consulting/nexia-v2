@@ -76,10 +76,20 @@ def crear_solicitud(conn: Connection, d: dict, lineas: list[dict], tercero: str)
     valor(conn, """INSERT INTO com_drawback (empresa_id, documento_id, solicitud, fecha, tasa, tipo_cambio)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), :solicitud, CAST(:fecha AS date), :tasa, :tipo_cambio) RETURNING 1""", doc=doc, **d)
     for x in lineas:
-        valor(conn, """INSERT INTO com_drawback_linea (empresa_id, documento_id, embarque_id, subpartida, fob, costo_produccion, insumo, restitucion)
-                       VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:embarque_id AS uuid), :subpartida, :fob, :costo_produccion, :insumo, :restitucion)
-                       RETURNING 1""", doc=doc, **x)
+        valor(conn, """INSERT INTO com_drawback_linea (empresa_id, documento_id, embarque_id, subpartida, fob, costo_produccion, por_encargo, restitucion)
+                       VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:embarque_id AS uuid), :subpartida, :fob, :costo_produccion, :por_encargo, :restitucion)
+                       RETURNING 1""", doc=doc, **{k: v for k, v in x.items() if k != 'insumos'})
+        for n, i in enumerate(x['insumos'], 1):
+            valor(conn, """INSERT INTO com_drawback_insumo (empresa_id, documento_id, embarque_id, linea, dam, numeracion, serie, descripcion, ad_valorem, vale_id)
+                           VALUES (app_empresa_id(), CAST(:doc AS uuid), CAST(:e AS uuid), :n, :dam, CAST(:numeracion AS date), :serie, :descripcion, :ad_valorem,
+                                   CAST(:vale_id AS uuid)) RETURNING 1""", doc=doc, e=x['embarque_id'], n=n, **i)
     return doc
+
+
+def vale(conn: Connection, i: str) -> dict | None:
+    """Documento de la plataforma: el vale de salida de almacén (VS) que consumió el insumo."""
+    return fila(conn, """SELECT d.id::text AS id, t.codigo, d.estado, d.fecha_operativa::text AS fecha, d.serie || '-' || d.numero AS registro
+                         FROM documento d JOIN tipo_documento t ON t.empresa_id = d.empresa_id AND t.id = d.tipo_documento_id WHERE d.id = CAST(:i AS uuid)""", i=i)
 
 
 def crear_ajuste(conn: Connection, fecha: str, tercero: str) -> str:
@@ -109,8 +119,57 @@ def solicitud(conn: Connection, i: str) -> dict | None:
     s = fila(conn, SOLICITUD + ' WHERE s.documento_id = CAST(:i AS uuid)', i=i)
     if s:
         s['lineas'] = filas(conn, """SELECT l.embarque_id::text AS embarque_id, d.serie || '-' || d.numero AS embarque, e.dam, e.dam_embarque::text AS dam_embarque,
-                                            l.subpartida, l.fob, l.costo_produccion, l.insumo, l.restitucion
+                                            l.subpartida, l.fob, l.costo_produccion, l.por_encargo, l.restitucion
                                      FROM com_drawback_linea l JOIN com_embarque e ON e.empresa_id = l.empresa_id AND e.documento_id = l.embarque_id
                                      JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id
                                      WHERE l.documento_id = CAST(:i AS uuid) ORDER BY e.dam_embarque, d.numero""", i=i)
+        for x in s['lineas']:
+            x['insumos'] = filas(conn, """SELECT i.dam, i.numeracion::text AS numeracion, i.serie, i.descripcion, i.ad_valorem, i.vale_id::text AS vale_id,
+                                                 d.serie || '-' || d.numero AS vale
+                                          FROM com_drawback_insumo i JOIN documento d ON d.empresa_id = i.empresa_id AND d.id = i.vale_id
+                                          WHERE i.documento_id = CAST(:i AS uuid) AND i.embarque_id = CAST(:e AS uuid) ORDER BY i.linea""", i=i, e=x['embarque_id'])
     return s
+
+
+# ---- expediente (D-214) ----
+def sustentos(conn: Connection, documento_id: str) -> list[dict]:
+    return filas(conn, """SELECT s.id::text AS id, s.clase, s.embarque_id::text AS embarque_id, s.referencia, a.nombre
+                          FROM com_drawback_sustento s JOIN com_drawback_archivo a ON a.empresa_id = s.empresa_id AND a.id = s.archivo_id
+                          WHERE s.documento_id = CAST(:d AS uuid) ORDER BY a.subido_en, s.id""", d=documento_id)
+
+
+def archivo_por_huella(conn: Connection, sha256: str) -> str | None:
+    return valor(conn, 'SELECT id::text FROM com_drawback_archivo WHERE sha256 = :h', h=sha256)
+
+
+def guardar_archivo(conn: Connection, nombre: str, mime: str, contenido: bytes, sha256: str) -> str:
+    return valor(conn, """INSERT INTO com_drawback_archivo (empresa_id, nombre, mime, contenido, sha256) VALUES (app_empresa_id(), :n, :m, :c, :h)
+                          RETURNING id::text""", n=nombre, m=mime, c=contenido, h=sha256)
+
+
+def sustento_con_archivo(conn: Connection, documento_id: str, archivo_id: str) -> str | None:
+    return valor(conn, 'SELECT clase FROM com_drawback_sustento WHERE documento_id = CAST(:d AS uuid) AND archivo_id = CAST(:a AS uuid)',
+                 d=documento_id, a=archivo_id)
+
+
+def agregar(conn: Connection, documento_id: str, archivo_id: str, clase: str, embarque_id: str | None, referencia: str | None) -> None:
+    valor(conn, """INSERT INTO com_drawback_sustento (empresa_id, documento_id, clase, embarque_id, referencia, archivo_id)
+                   VALUES (app_empresa_id(), CAST(:d AS uuid), :c, CAST(:e AS uuid), :r, CAST(:a AS uuid)) RETURNING 1""",
+          d=documento_id, c=clase, e=embarque_id, r=referencia, a=archivo_id)
+
+
+def contenido(conn: Connection, documento_id: str, sustento_id: str) -> dict | None:
+    return fila(conn, """SELECT a.nombre, a.mime, a.contenido FROM com_drawback_sustento s
+                         JOIN com_drawback_archivo a ON a.empresa_id = s.empresa_id AND a.id = s.archivo_id
+                         WHERE s.documento_id = CAST(:d AS uuid) AND s.id = CAST(:s AS uuid)""", d=documento_id, s=sustento_id)
+
+
+def quitar(conn: Connection, documento_id: str, sustento_id: str) -> bool:
+    """Quita el documento del expediente; el archivo se borra solo si ya no ampara otra solicitud."""
+    a = valor(conn, 'DELETE FROM com_drawback_sustento WHERE documento_id = CAST(:d AS uuid) AND id = CAST(:s AS uuid) RETURNING archivo_id::text',
+              d=documento_id, s=sustento_id)
+    if a is None:
+        return False
+    valor(conn, """WITH x AS (DELETE FROM com_drawback_archivo WHERE id = CAST(:a AS uuid)
+                              AND NOT EXISTS (SELECT 1 FROM com_drawback_sustento WHERE archivo_id = CAST(:a AS uuid)) RETURNING 1) SELECT count(*) FROM x""", a=a)
+    return True

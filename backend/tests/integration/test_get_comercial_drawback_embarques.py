@@ -18,7 +18,7 @@ def test_embarques_con_su_plazo_de_180_dias_habiles_y_su_estado(cliente, url_adm
     r = cliente.get(URL, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [fila])
     assert cliente.get(URL, params={'estado': 'solicitado'}, headers=cabecera(t)).json() == []
-    comercial.drawback(cliente, t, x['id'])
+    comercial.drawback(cliente, t, x['id'], comercial.insumo(cliente, url_admin_bd, e, t))
     r = cliente.get(URL, params={'estado': 'solicitado'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [{**fila, 'solicitud': '118-2026-13-000123', 'dias_habiles': None, 'estado_drawback': 'solicitado'}])
 

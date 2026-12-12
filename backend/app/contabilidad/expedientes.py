@@ -18,7 +18,7 @@ from app.comun import exportar
 from app.comun.errores import ErrorNegocio
 from app.comun.exportar import Reporte
 from app.comun.sesion import token_actual
-from app.contabilidad import archivos
+from app.comun import archivos
 from app.contabilidad import repositorio_expedientes as repo
 from app.db import transaccion
 from app.plataforma import eventos

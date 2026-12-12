@@ -1100,3 +1100,11 @@
 - Tesorería: la comisión tomada del extracto va entera a 639102; con factura del banco se registra en Compras. Pedir IGV desde el extracto devuelve 422 con esa indicación.
 - Nota de despliegue: las empresas creadas antes de la 0088 deben recargar las plantillas manufactura.proceso, agro.campana_proceso, agro.cosecha, agro.ajuste_campana y tesoreria.cargo_banco (hoy solo hay empresas de prueba).
 - Sigue: lo que depende de Pablo (P-96, P-56/P-59, P-51, Railway, P-80, P-84, P-86, P-99, P-75, P-23).
+
+## 2026-12-12 · Expediente del drawback (D-214)
+
+- Pablo: el expediente guarda DAM de exportación, factura de exportación, movimiento de almacén del insumo importado y la solicitud; la empresa importa el insumo con su propia DAM y paga ad valorem e IGV.
+- Contra DESPA-PG.07 v5 y el D.S. 104-95-EF faltaba probar el origen importado: se agregó la DAM de importación del insumo (régimen 10, 36 meses antes del embarque, ad valorem pagado) y la factura del taller si hubo producción por encargo.
+- Hecho: insumo por DAM, serie y vale de almacén en la solicitud; expediente por solicitud con lo que falta; adjuntar, descargar y quitar archivos; la resolución exige el expediente completo. Migración 0089 (DDL v0.97), 4 endpoints nuevos con su prueba, pantalla de drawback actualizada.
+- El reconocedor de tipo de archivo pasó a app/comun.
+- Sigue: muestras de PO y packing list (P-80).

@@ -1,4 +1,4 @@
-"""Control tributario (D-146): reconoce el tipo de un sustento por su contenido, no por su nombre ni por lo que declara el navegador."""
+"""Común (D-146, D-214): reconoce el tipo de un sustento por su contenido, no por su nombre ni por lo que declara el navegador."""
 import re
 
 FIRMAS = {b'%PDF-': 'application/pdf', b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG\r\n\x1a\n': 'image/png'}
