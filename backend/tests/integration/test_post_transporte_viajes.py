@@ -57,6 +57,29 @@ def test_no_sale_en_un_mes_ya_liquidado(cliente, url_admin_bd):
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el costo de transporte de 2026-03 ya está liquidado: el viaje sale en un mes posterior'})
 
 
+def test_sin_flete_toma_la_tarifa_vigente_del_cliente_o_la_general(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    u = tr.flota(url_admin_bd, cliente, e, t)
+    ejecutar(url_admin_bd, "INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s,'6','20100055237','Molinera Andina S.A.',true) RETURNING id",
+             (e['id'],))
+    tarifa = lambda **x: cliente.post('/api/transporte/tarifas', json={'origen': 'Lima', 'destino': 'Arequipa', 'desde': '2026-01-01', **x}, headers=cabecera(t))
+    sin_flete = {k: v for k, v in tr.VIAJE.items() if k != 'flete'}
+    r = cliente.post(URL, json={**sin_flete, 'unidad_id': u['id']}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'indique el flete: no hay tarifa vigente para Lima - Arequipa al 2026-03-02'})
+    assert tarifa(modalidad='tonelada', precio='230.00').status_code == 201
+    assert tarifa(modalidad='tonelada', precio='250.00', desde='2026-04-01').status_code == 201
+    assert tarifa(modalidad='viaje', precio='6200.00', cliente_documento='20100055237').status_code == 201
+    r = cliente.post(URL, json={**sin_flete, 'unidad_id': u['id'], 'carga': None, 'toneladas': None}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la tarifa de Lima - Arequipa es por tonelada: indique las toneladas'})
+    # general vigente al 02/03: 28 t × 230.00 = 6,440.00
+    v = cliente.post(URL, json={**sin_flete, 'unidad_id': u['id']}, headers=cabecera(t)).json()
+    assert v['flete'] == '6440.00'
+    tr.cerrar(cliente, t, v['id'], '2026-03-04', '121020.0')
+    w = cliente.post(URL, json={**sin_flete, 'unidad_id': u['id'], 'odometro_salida': '121020.0', 'salida': '2026-03-10', 'cliente_documento': '20100055237'}, headers=cabecera(t))
+    assert (w.status_code, w.json()['flete']) == (201, '6200.00')
+
+
 def test_cuerpo_invalido_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     t = token(cliente, e['admin'])

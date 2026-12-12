@@ -252,3 +252,24 @@ export function ConciliacionBancaria() {
     </>
   )
 }
+
+// D-210: control de bancarización (TUO de la Ley 28194, arts. 4 y 8): comprobantes desde S/ 2,000 o US$ 500 cancelados con efectivo de caja
+export function Bancarizacion() {
+  const [q, setQ] = useState({ periodo: new Date().toISOString().slice(0, 7), lado: '' })
+  const valido = /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(q.periodo)
+  const d = useDatos(valido ? '/tesoreria/controles/bancarizacion' : null, q, [q.periodo, q.lado])
+  const x = d.error || !valido ? null : d.datos
+  return (
+    <>
+      <Encabezado titulo="Bancarización" descripcion="Comprobantes desde S/ 2,000 o US$ 500 (sobre el total de la obligación, no por cuota) cancelados en el mes con efectivo de caja. El pago al proveedor sin medio de pago no permite deducir el gasto o costo ni usar el crédito fiscal." />
+      <div className="fila">
+        <label style={{ maxWidth: 160 }}>Periodo<input value={q.periodo} onChange={(e) => setQ({ ...q, periodo: e.target.value })} /></label>
+        <label style={{ maxWidth: 200 }}>Lado<select value={q.lado} onChange={(e) => setQ({ ...q, lado: e.target.value })}><option value="">Pagos y cobros</option><option value="pagar">Pagos a proveedores</option><option value="cobrar">Cobros a clientes</option></select></label>
+      </div>
+      <Error error={d.error} />
+      {x && <Tabla filas={x.comprobantes} columnas={[{ campo: 'lado', titulo: 'Lado', ver: (c) => (c.lado === 'pagar' ? 'Pago' : 'Cobro') }, { campo: 'comprobante', titulo: 'Comprobante' },
+        { campo: 'tercero', titulo: 'Tercero' }, { campo: 'fecha', titulo: 'Emisión' }, { campo: 'total', titulo: 'Total', num: true, ver: (c) => `${c.moneda} ${c.total}` },
+        { campo: 'en_efectivo', titulo: 'En efectivo', num: true, ver: (c) => `${c.moneda} ${c.en_efectivo}` }, { campo: 'cajas', titulo: 'Caja' }, { campo: 'riesgo', titulo: 'Riesgo' }]} />}
+    </>
+  )
+}

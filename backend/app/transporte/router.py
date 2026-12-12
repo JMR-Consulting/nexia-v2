@@ -109,7 +109,7 @@ class ViajeNuevo(BaseModel):
     destino: str = Field(min_length=2, max_length=80)
     carga: str | None = Field(default=None, min_length=2, max_length=120)
     toneladas: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=2)
-    flete: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    flete: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)   # sin flete: el de la tarifa vigente (D-211)
     salida: date
     odometro_salida: Decimal = Field(ge=0, max_digits=12, decimal_places=1)
 
@@ -165,10 +165,18 @@ def crear_viaje(d: ViajeNuevo, token: str = Depends(token_actual)):
             if t is None:
                 raise ErrorNegocio(422, 'DATOS', f'el cliente {d.cliente_documento} no está registrado como tercero')
             cliente = t['id']
+        flete = d.flete
+        if flete is None:
+            tf = repo.tarifa_vigente(conn, d.origen, d.destino, cliente, d.salida.isoformat())
+            if tf is None:
+                raise ErrorNegocio(422, 'DATOS', f'indique el flete: no hay tarifa vigente para {d.origen} - {d.destino} al {d.salida.isoformat()}')
+            if tf['modalidad'] == 'tonelada' and d.toneladas is None:
+                raise ErrorNegocio(422, 'DATOS', f'la tarifa de {d.origen} - {d.destino} es por tonelada: indique las toneladas')
+            flete = tf['precio'] if tf['modalidad'] == 'viaje' else (tf['precio'] * d.toneladas).quantize(Decimal('0.01'))
         centro = repo.centro(conn, 'PRO')
         if centro is None:
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el centro de costo PRO para los costos directos del viaje')
-        doc = repo.crear_viaje(conn, {**d.model_dump(exclude={'cliente_documento'}), 'salida': d.salida.isoformat(), 'cliente_id': cliente, 'placa': u['placa']},
+        doc = repo.crear_viaje(conn, {**d.model_dump(exclude={'cliente_documento'}), 'flete': flete, 'salida': d.salida.isoformat(), 'cliente_id': cliente, 'placa': u['placa']},
                                centro['id'])
         return _viaje(repo.viaje(conn, doc))
 

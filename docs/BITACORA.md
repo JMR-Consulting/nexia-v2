@@ -1072,3 +1072,12 @@
 - Suite completa: 1939 de 1939.
 - No se hizo: asignación escolar y bonificaciones por agua y turno nocturno de construcción civil (P-75). Las fuentes públicas de 2026 no dan las tasas y falta saber cuándo se paga la asignación.
 - Sigue: lo que depende de Pablo (P-81, P-84, P-75, P-99 a P-101).
+
+## 2026-12-12 · Bancarización (D-210) y Transporte T.2 (D-211)
+
+- Pablo: «Procede con lo que puedas avanzar».
+- Hecho, bancarización: control en Tesorería con un endpoint y su pantalla. Lista los comprobantes desde S/ 2,000 o US$ 500, medidos sobre el total de la obligación, cancelados con efectivo de caja en el mes. Probado con una factura de 2,360.00 pagada en dos cuotas en efectivo: sale aunque cada cuota es menor que el umbral.
+- Hecho, transporte: migración 0087 (DDL v0.95), 5 endpoints y 2 pantallas.
+  - Tarifas por ruta, generales o del cliente, por viaje o por tonelada. El viaje sin flete toma la tarifa vigente: 28 t × 230.00 = 6,440.00, y con tarifa de cliente 6,200.00.
+  - Mantenimiento preventivo por km o días contra el odómetro.
+- Suite completa: 1953 de 1953.

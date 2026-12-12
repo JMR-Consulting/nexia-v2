@@ -174,3 +174,59 @@ def liquidacion(conn: Connection, periodo: str) -> dict | None:
                                      FROM trp_liquidacion_unidad x JOIN trp_unidad u ON u.empresa_id = x.empresa_id AND u.id = x.unidad_id
                                      WHERE x.documento_id = CAST(:d AS uuid) ORDER BY u.placa""", d=cab['id'])
     return cab
+
+
+# ---- T.2 (D-211): tarifario por ruta y mantenimiento preventivo ----
+TARIFA = """SELECT x.id::text AS id, x.origen, x.destino, t.numero_documento AS cliente_documento, t.nombre AS cliente, x.modalidad, x.precio, x.desde::text AS desde
+            FROM trp_tarifa x LEFT JOIN tercero t ON t.empresa_id = x.empresa_id AND t.id = x.cliente_id"""
+
+
+def tarifas(conn: Connection) -> list[dict]:
+    return filas(conn, TARIFA + ' ORDER BY lower(x.origen), lower(x.destino), t.nombre NULLS FIRST, x.desde')
+
+
+def tarifa_repetida(conn: Connection, d: dict) -> bool:
+    return bool(valor(conn, """SELECT 1 FROM trp_tarifa WHERE lower(origen) = lower(:origen) AND lower(destino) = lower(:destino)
+                               AND cliente_id IS NOT DISTINCT FROM CAST(:cliente_id AS uuid) AND desde = CAST(:desde AS date)""", **d))
+
+
+def crear_tarifa(conn: Connection, d: dict) -> str:
+    return valor(conn, """INSERT INTO trp_tarifa (empresa_id, origen, destino, cliente_id, modalidad, precio, desde)
+                          VALUES (app_empresa_id(), :origen, :destino, CAST(:cliente_id AS uuid), :modalidad, :precio, CAST(:desde AS date)) RETURNING id::text""", **d)
+
+
+def tarifa(conn: Connection, i: str) -> dict | None:
+    return fila(conn, TARIFA + ' WHERE x.id = CAST(:i AS uuid)', i=i)
+
+
+def tarifa_vigente(conn: Connection, origen: str, destino: str, cliente_id: str | None, fecha: str) -> dict | None:
+    """La del cliente si la hay; si no, la general de la ruta; en ambos casos, la de inicio más reciente hasta la fecha."""
+    return fila(conn, TARIFA + """ WHERE lower(x.origen) = lower(:o) AND lower(x.destino) = lower(:d) AND x.desde <= CAST(:f AS date)
+                                   AND (x.cliente_id IS NULL OR x.cliente_id = CAST(:c AS uuid))
+                                   ORDER BY (x.cliente_id IS NULL), x.desde DESC LIMIT 1""", o=origen, d=destino, c=cliente_id, f=fecha)
+
+
+MANTENIMIENTO = """SELECT m.id::text AS id, u.id::text AS unidad_id, u.placa, m.tarea, m.cada_km, m.cada_dias, m.ultimo_km, m.ultima_fecha::text AS ultima_fecha,
+                          u.odometro, (m.ultimo_km + m.cada_km)::numeric(12,1) AS proximo_km, (m.ultima_fecha + m.cada_dias)::text AS proxima_fecha
+                   FROM trp_mantenimiento m JOIN trp_unidad u ON u.empresa_id = m.empresa_id AND u.id = m.unidad_id"""
+
+
+def mantenimientos(conn: Connection, unidad_id: str | None) -> list[dict]:
+    return filas(conn, MANTENIMIENTO + ' WHERE u.activa AND (CAST(:u AS text) IS NULL OR u.id = CAST(:u AS uuid)) ORDER BY u.placa, m.tarea', u=unidad_id)
+
+
+def mantenimiento(conn: Connection, i: str) -> dict | None:
+    return fila(conn, MANTENIMIENTO + ' WHERE m.id = CAST(:i AS uuid)', i=i)
+
+
+def tarea_repetida(conn: Connection, unidad_id: str, tarea: str) -> bool:
+    return bool(valor(conn, 'SELECT 1 FROM trp_mantenimiento WHERE unidad_id = CAST(:u AS uuid) AND lower(tarea) = lower(:t)', u=unidad_id, t=tarea))
+
+
+def crear_mantenimiento(conn: Connection, d: dict) -> str:
+    return valor(conn, """INSERT INTO trp_mantenimiento (empresa_id, unidad_id, tarea, cada_km, cada_dias, ultimo_km, ultima_fecha)
+                          VALUES (app_empresa_id(), CAST(:unidad_id AS uuid), :tarea, :cada_km, :cada_dias, :ultimo_km, CAST(:ultima_fecha AS date)) RETURNING id::text""", **d)
+
+
+def realizar(conn: Connection, i: str, km, fecha: str) -> None:
+    valor(conn, 'UPDATE trp_mantenimiento SET ultimo_km = :k, ultima_fecha = CAST(:f AS date) WHERE id = CAST(:i AS uuid) RETURNING 1', i=i, k=km, f=fecha)

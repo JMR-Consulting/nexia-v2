@@ -211,3 +211,97 @@ export function CostoKilometro() {
     </>
   )
 }
+
+// D-211: tarifario por ruta (el viaje sin flete toma la tarifa vigente) y mantenimiento preventivo por km o por días
+export function TarifasTransporte() {
+  const d = useDatos('/transporte/tarifas', {}, [])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const campo = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const enviar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api('/transporte/tarifas', { metodo: 'POST', cuerpo: vacio(f) }); setF(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Tarifas por ruta" descripcion="Flete por viaje o por tonelada, general o del cliente, con su fecha de inicio. El viaje registrado sin flete toma la tarifa vigente a su salida (primero la del cliente).">
+        <button onClick={() => setF({ origen: '', destino: '', cliente_documento: '', modalidad: 'tonelada', precio: '', desde: hoy() })}>Nueva tarifa</button>
+      </Encabezado>
+      <Error error={d.error || err} />
+      {f && <form className="tarjeta" onSubmit={enviar}>
+        <div className="fila">
+          <label>Origen<input required minLength={2} maxLength={80} value={f.origen} onChange={campo('origen')} /></label>
+          <label>Destino<input required minLength={2} maxLength={80} value={f.destino} onChange={campo('destino')} /></label>
+          <label style={{ maxWidth: 180 }}>Cliente (RUC o DNI, opcional)<input pattern="[0-9]{8}|[0-9]{11}" value={f.cliente_documento} onChange={campo('cliente_documento')} /></label>
+        </div>
+        <div className="fila">
+          <label style={{ maxWidth: 160 }}>Por<select value={f.modalidad} onChange={campo('modalidad')}><option value="tonelada">Tonelada</option><option value="viaje">Viaje</option></select></label>
+          <label style={{ maxWidth: 160 }}>Precio (S/ sin IGV)<input required type="number" step="0.01" min="0.01" value={f.precio} onChange={campo('precio')} /></label>
+          <label style={{ maxWidth: 160 }}>Desde<input required type="date" value={f.desde} onChange={campo('desde')} /></label>
+          <button>Guardar</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button>
+        </div>
+      </form>}
+      <Tabla filas={d.datos} columnas={[{ campo: 'origen', titulo: 'Ruta', ver: (x) => `${x.origen} → ${x.destino}` }, { campo: 'cliente', titulo: 'Cliente', ver: (x) => x.cliente || 'General' },
+        { campo: 'modalidad', titulo: 'Por', ver: (x) => (x.modalidad === 'viaje' ? 'Viaje' : 'Tonelada') }, { campo: 'precio', titulo: 'Precio', num: true, ver: (x) => soles(x.precio) },
+        { campo: 'desde', titulo: 'Desde' }]} />
+    </>
+  )
+}
+
+const MANT = { vencido: '🔴 Vencido', por_vencer: '🟠 Por vencer', al_dia: '🟢 Al día' }
+
+export function MantenimientoTransporte() {
+  const [estado, setEstado] = useState('')
+  const d = useDatos('/transporte/mantenimientos', estado ? { estado } : {}, [estado])
+  const u = useDatos('/transporte/unidades', {}, [])
+  const [f, setF] = useState(null)
+  const [hecho, setHecho] = useState(null)
+  const [err, setErr] = useState(null)
+  const campo = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const cuerpo = vacio(f)
+    if (cuerpo.cada_dias) cuerpo.cada_dias = Number(cuerpo.cada_dias)
+    try { await api('/transporte/mantenimientos', { metodo: 'POST', cuerpo }); setF(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api(`/transporte/mantenimientos/${hecho.id}/realizado`, { metodo: 'POST', cuerpo: { fecha: hecho.fecha, odometro: hecho.odometro } }); setHecho(null); d.cargar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Mantenimiento preventivo" descripcion="Cada tarea de cada unidad cada tantos km o días, contra el odómetro que dejan los viajes. Por vencer: 10 % o menos del intervalo, o 7 días o menos.">
+        <button onClick={() => setF({ unidad_id: '', tarea: '', cada_km: '', cada_dias: '', ultimo_km: '', ultima_fecha: hoy() })}>Nueva tarea</button>
+      </Encabezado>
+      <Error error={d.error || err} />
+      {f && u.datos && <form className="tarjeta" onSubmit={guardar}>
+        <div className="fila">
+          <label style={{ maxWidth: 220 }}>Unidad<select required value={f.unidad_id} onChange={campo('unidad_id')}><option value="">Elija…</option>
+            {u.datos.filter((x) => x.activa).map((x) => <option key={x.id} value={x.id}>{x.placa} · {x.descripcion}</option>)}</select></label>
+          <label>Tarea<input required minLength={3} maxLength={80} value={f.tarea} onChange={campo('tarea')} placeholder="Cambio de aceite y filtros" /></label>
+          <label style={{ maxWidth: 130 }}>Cada (km)<input type="number" step="0.1" min="0.1" value={f.cada_km} onChange={campo('cada_km')} /></label>
+          <label style={{ maxWidth: 130 }}>Cada (días)<input type="number" min="1" value={f.cada_dias} onChange={campo('cada_dias')} /></label>
+        </div>
+        <div className="fila">
+          <label style={{ maxWidth: 170 }}>Última vez (km)<input required type="number" step="0.1" min="0" value={f.ultimo_km} onChange={campo('ultimo_km')} /></label>
+          <label style={{ maxWidth: 170 }}>Última vez (fecha)<input required type="date" value={f.ultima_fecha} onChange={campo('ultima_fecha')} /></label>
+          <button>Guardar</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button>
+        </div>
+      </form>}
+      {hecho && <form className="tarjeta" onSubmit={registrar}>
+        <p className="nota">{hecho.placa} · {hecho.tarea}: registre cuándo se hizo.</p>
+        <div className="fila">
+          <label style={{ maxWidth: 170 }}>Fecha<input required type="date" value={hecho.fecha} onChange={(e) => setHecho({ ...hecho, fecha: e.target.value })} /></label>
+          <label style={{ maxWidth: 170 }}>Odómetro<input required type="number" step="0.1" min={hecho.ultimo_km} max={hecho.odometro} value={hecho.odometro} onChange={(e) => setHecho({ ...hecho, odometro: e.target.value })} /></label>
+          <button>Registrar</button><button type="button" className="secundario" onClick={() => setHecho(null)}>Cancelar</button>
+        </div>
+      </form>}
+      <div className="fila"><label style={{ maxWidth: 180 }}>Estado<select value={estado} onChange={(e) => setEstado(e.target.value)}><option value="">Todos</option>
+        {Object.entries(MANT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
+      <Tabla filas={d.datos} alClic={(m) => setHecho({ ...m, fecha: hoy(), odometro: m.odometro })} columnas={[{ campo: 'estado', titulo: 'Estado', ver: (m) => MANT[m.estado] },
+        { campo: 'placa', titulo: 'Unidad' }, { campo: 'tarea', titulo: 'Tarea' }, { campo: 'cada_km', titulo: 'Cada', ver: (m) => [m.cada_km && `${km(m.cada_km)} km`, m.cada_dias && `${m.cada_dias} días`].filter(Boolean).join(' o ') },
+        { campo: 'ultima_fecha', titulo: 'Última vez', ver: (m) => `${m.ultima_fecha} · ${km(m.ultimo_km)} km` }, { campo: 'odometro', titulo: 'Odómetro', num: true, ver: (m) => km(m.odometro) },
+        { campo: 'faltan_km', titulo: 'Faltan (km)', num: true, ver: (m) => km(m.faltan_km) }, { campo: 'faltan_dias', titulo: 'Faltan (días)', num: true }]} />
+    </>
+  )
+}
