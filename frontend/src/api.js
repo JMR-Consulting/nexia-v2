@@ -71,3 +71,16 @@ export const periodoActual = () => hoyLocal().slice(0, 7)
 // Módulos habilitados de la sesión vigente (los fija App al cargar la sesión): las pantallas muestran solo lo contratado
 export const sesionActual = { modulos: [] }
 export const activo = (m) => sesionActual.modulos.some((x) => x.codigo === m && x.habilitado)
+
+// D-216: exportar una lista a CSV que Excel abre en español (separador «;», BOM UTF-8)
+export function descargarCsv(nombre, filas) {
+  if (!filas || !filas.length) return
+  const cols = Object.keys(filas[0])
+  const celda = (v) => { const s = v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const texto = '﻿' + [cols.join(';'), ...filas.map((f) => cols.map((c) => celda(f[c])).join(';'))].join('\r\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }))
+  a.download = nombre
+  a.click()
+  URL.revokeObjectURL(a.href)
+}

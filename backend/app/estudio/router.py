@@ -1,0 +1,264 @@
+"""Estudio contable (D-216, Pablo 12/12): la edición Contable organiza la cartera de clientes del estudio y controla sus declaraciones.
+Cada cliente tiene su régimen y sus obligaciones mensuales (PDT 621 IGV-Renta, PLAME); el vencimiento sale del cronograma de SUNAT por el
+último dígito del RUC (o el de buenos contribuyentes). El panel del mes da el estado de cada declaración: presentada, presentada fuera de
+plazo, pendiente, por vencer (tres días hábiles o menos) o vencida. Las tareas del equipo y los vencimientos forman el calendario."""
+import calendar as calendario_mes
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.comun import calendario
+from app.comun.errores import ErrorNegocio
+from app.comun.ruc import ruc_valido
+from app.comun.sesion import token_actual
+from app.db import transaccion
+from app.estudio import repositorio as repo
+from app.plataforma import eventos
+
+router = APIRouter(prefix='/api/estudio', tags=['estudio'])
+UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+PERIODO_RE = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
+CARTERA, DECLARAR = 'estudio.cartera.administrar', 'estudio.declaracion.registrar'
+OBLIGACION = {'igv_renta': 'PDT 621 IGV-Renta mensual', 'plame': 'PLAME (PDT 601)'}
+POR_VENCER = 3                                                             # días hábiles
+
+
+class Estricto(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+def _abrir(conn, permiso: str | None) -> None:
+    if not eventos.habilitado(conn, 'estudio', date.today().isoformat()):
+        raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Estudio contable')
+    if permiso:
+        repo.exigir_permiso(conn, permiso)
+
+
+def _existe(x, que: str):
+    if x is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', f'{que} inexistente')
+    return x
+
+
+def _grupo(ruc: str, buen_contribuyente: bool) -> str:
+    if buen_contribuyente:
+        return 'buc'
+    d = int(ruc[-1])
+    return str(d) if d < 2 else f'{d - d % 2}-{d - d % 2 + 1}'
+
+
+def _periodo_siguiente(p: str, n: int = 1) -> str:
+    m = int(p[:4]) * 12 + int(p[5:]) - 1 + n
+    return f'{m // 12}-{m % 12 + 1:02d}'
+
+
+def _responsable(conn, correo: str | None) -> str | None:
+    if correo is None:
+        return None
+    return _existe(repo.usuario(conn, correo), 'usuario del estudio')['id']
+
+
+@router.get('/cronograma')
+def cronograma(anio: int = Query(ge=2020, le=2100), token: str = Depends(token_actual)):
+    """Cronograma de obligaciones mensuales de SUNAT del ejercicio, por último dígito del RUC."""
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        return repo.cronograma(conn, anio)
+
+
+# ---- clientes ----
+class Cliente(Estricto):
+    regimen: Literal['general', 'mype', 'especial', 'nrus']
+    buen_contribuyente: bool = False
+    obligaciones: list[Literal['igv_renta', 'plame']] = Field(min_length=1, max_length=2)
+    responsable: str | None = Field(default=None, min_length=5, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+    honorario: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+
+    @model_validator(mode='after')
+    def coherente(self):
+        if len(set(self.obligaciones)) != len(self.obligaciones):
+            raise ValueError('una obligación se indica una sola vez')
+        if self.regimen == 'nrus' and 'igv_renta' in self.obligaciones:
+            raise ValueError('el Nuevo RUS paga su cuota: no presenta el PDT 621')
+        return self
+
+
+class ClienteNuevo(Cliente):
+    ruc: str = Field(pattern=r'^(10|15|17|20)[0-9]{9}$')
+    nombre: str | None = Field(default=None, min_length=3, max_length=200)
+
+
+class ClienteCambio(Cliente):
+    activo: bool = True
+
+
+def _datos(conn, d: Cliente) -> dict:
+    return {'regimen': d.regimen, 'buen_contribuyente': d.buen_contribuyente, 'obligaciones': list(d.obligaciones),
+            'responsable_id': _responsable(conn, d.responsable), 'honorario': d.honorario}
+
+
+@router.get('/clientes')
+def listar_clientes(activo: bool | None = None, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        return repo.clientes(conn, activo)
+
+
+@router.post('/clientes', status_code=201)
+def crear_cliente(d: ClienteNuevo, token: str = Depends(token_actual)):
+    """El cliente se toma de los terceros por su RUC; si no existe, se registra con el nombre que se indique."""
+    if not ruc_valido(d.ruc):
+        raise ErrorNegocio(422, 'DATOS', f'el RUC {d.ruc} no es válido: revise el dígito verificador')
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        t = repo.tercero(conn, d.ruc)
+        if t is None:
+            if d.nombre is None:
+                raise ErrorNegocio(422, 'DATOS', f'el RUC {d.ruc} no está en los terceros: indique la razón social')
+            tid = repo.crear_tercero(conn, d.ruc, d.nombre)
+        else:
+            tid = t['id']
+            if repo.cliente(conn, tid):
+                raise ErrorNegocio(409, 'EXISTE', f"{t['nombre']} ya es cliente del estudio")
+        repo.guardar_cliente(conn, tid, _datos(conn, d), True)
+        return repo.cliente(conn, tid)
+
+
+@router.put('/clientes/{cliente_id}')
+def cambiar_cliente(d: ClienteCambio, cliente_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
+        repo.guardar_cliente(conn, cliente_id, {**_datos(conn, d), 'activo': d.activo}, False)
+        return repo.cliente(conn, cliente_id)
+
+
+# ---- declaraciones ----
+class Declaracion(Estricto):
+    obligacion: Literal['igv_renta', 'plame']
+    periodo: str = Field(pattern=PERIODO_RE)
+    presentada: date
+    numero_orden: str = Field(pattern=r'^[0-9]{6,12}$')
+    pagado: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+
+
+def _vence(conn, c: dict, periodo: str):
+    v = repo.vencimientos(conn, [periodo]).get((periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
+    return v.isoformat() if v else None
+
+
+@router.post('/clientes/{cliente_id}/declaraciones', status_code=201)
+def declarar(d: Declaracion, cliente_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Registra la presentación con el número de orden de la constancia de SUNAT; se marca fuera de plazo si es posterior al vencimiento."""
+    with transaccion(token) as conn:
+        _abrir(conn, DECLARAR)
+        c = _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
+        if d.obligacion not in c['obligaciones']:
+            raise ErrorNegocio(422, 'DATOS', f"{c['nombre']} no tiene la obligación {OBLIGACION[d.obligacion]}")
+        if d.presentada.isoformat()[:7] <= d.periodo:
+            raise ErrorNegocio(422, 'DATOS', f'la declaración de {d.periodo} se presenta desde el mes siguiente')
+        if d.presentada > date.today():
+            raise ErrorNegocio(422, 'DATOS', 'la fecha de presentación no puede ser futura')
+        ya = repo.declarada(conn, cliente_id, d.obligacion, d.periodo)
+        if ya:
+            raise ErrorNegocio(409, 'EXISTE', f"{OBLIGACION[d.obligacion]} de {d.periodo} ya está presentada (orden {ya['numero_orden']} del {ya['presentada']})")
+        repo.registrar_declaracion(conn, cliente_id, {**d.model_dump(), 'presentada': d.presentada.isoformat()})
+        vence = _vence(conn, c, d.periodo)
+        return {'cliente_id': cliente_id, 'obligacion': d.obligacion, 'periodo': d.periodo, 'presentada': d.presentada.isoformat(),
+                'numero_orden': d.numero_orden, 'pagado': d.pagado, 'vence': vence,
+                'estado': 'presentada_tarde' if vence and d.presentada.isoformat() > vence else 'presentada'}
+
+
+def _estado(vence: date | None, dec: dict | None, hoy: date) -> str:
+    if dec:
+        return 'presentada_tarde' if vence and dec['presentada'] > vence else 'presentada'
+    if vence is None:
+        return 'sin_cronograma'
+    if hoy > vence:
+        return 'vencida'
+    return 'por_vencer' if calendario.habiles_entre(hoy, vence) <= POR_VENCER else 'pendiente'
+
+
+def _panel(conn, periodos: list[str], hoy: date) -> list[dict]:
+    venc, decl = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos)
+    r = []
+    for c in repo.clientes(conn, True):
+        g = _grupo(c['ruc'], c['buen_contribuyente'])
+        for p in periodos:
+            for o in c['obligaciones']:
+                v, x = venc.get((p, g)), decl.get((c['id'], o, p))
+                r.append({'cliente_id': c['id'], 'ruc': c['ruc'], 'cliente': c['nombre'], 'responsable': c['responsable'], 'obligacion': o, 'periodo': p,
+                          'vence': v.isoformat() if v else None, 'presentada': x['presentada'].isoformat() if x else None,
+                          'numero_orden': x['numero_orden'] if x else None, 'estado': _estado(v, x, hoy)})
+    return r
+
+
+@router.get('/panel')
+def panel(periodo: str = Query(pattern=PERIODO_RE), al: date | None = None, token: str = Depends(token_actual)):
+    """Estado de las declaraciones del periodo de todos los clientes activos, con el resumen por estado y los honorarios del mes."""
+    hoy = al or date.today()
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        filas = _panel(conn, [periodo], hoy)
+        estados = ('vencida', 'por_vencer', 'pendiente', 'presentada_tarde', 'presentada', 'sin_cronograma')
+        clientes = repo.clientes(conn, True)
+        return {'periodo': periodo, 'al': hoy.isoformat(), 'resumen': {e: sum(1 for x in filas if x['estado'] == e) for e in estados},
+                'clientes': len(clientes), 'honorarios': sum((c['honorario'] for c in clientes if c['honorario']), Decimal('0.00')), 'declaraciones': filas}
+
+
+@router.get('/calendario')
+def ver_calendario(mes: str = Query(pattern=PERIODO_RE), al: date | None = None, token: str = Depends(token_actual)):
+    """Lo que vence en el mes: las declaraciones del periodo anterior (y cualquier otra con vencimiento en el mes) y las tareas, por fecha."""
+    hoy = al or date.today()
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        items = [{'fecha': x['vence'], 'tipo': 'declaracion', 'cliente_id': x['cliente_id'], 'cliente': x['cliente'], 'responsable': x['responsable'],
+                  'detalle': f"{OBLIGACION[x['obligacion']]} {x['periodo']}", 'estado': x['estado']}
+                 for x in _panel(conn, [_periodo_siguiente(mes, -2), _periodo_siguiente(mes, -1)], hoy) if x['vence'] and x['vence'][:7] == mes]
+        ultimo = f'{mes}-{calendario_mes.monthrange(int(mes[:4]), int(mes[5:]))[1]:02d}'
+        items += [{'fecha': t['vence'], 'tipo': 'tarea', 'cliente_id': t['cliente_id'], 'cliente': t['cliente'], 'responsable': t['responsable'],
+                   'detalle': t['titulo'], 'estado': 'hecha' if t['estado'] == 'hecha' else 'vencida' if date.fromisoformat(t['vence']) < hoy else 'pendiente'}
+                  for t in repo.tareas(conn, None, None, f'{mes}-01', ultimo)]
+        return sorted(items, key=lambda x: (x['fecha'], x['tipo'], x['cliente'] or '', x['detalle']))
+
+
+# ---- tareas ----
+class Tarea(Estricto):
+    titulo: str = Field(min_length=3, max_length=120)
+    detalle: str | None = Field(default=None, min_length=1, max_length=1000)
+    cliente_id: str | None = Field(default=None, pattern=UUID_RE)
+    responsable: str = Field(min_length=5, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+    vence: date
+
+
+@router.get('/tareas')
+def listar_tareas(estado: Literal['pendiente', 'hecha'] | None = None, responsable: str | None = Query(default=None, max_length=120),
+                  token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        return repo.tareas(conn, estado, responsable, None, None)
+
+
+@router.post('/tareas', status_code=201)
+def crear_tarea(d: Tarea, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        if d.cliente_id:
+            _existe(repo.cliente(conn, d.cliente_id), 'cliente del estudio')
+        i = repo.crear_tarea(conn, {'titulo': d.titulo, 'detalle': d.detalle, 'cliente_id': d.cliente_id,
+                                    'responsable_id': _responsable(conn, d.responsable), 'vence': d.vence.isoformat()})
+        return repo.tarea(conn, i)
+
+
+@router.post('/tareas/{tarea_id}/hecha')
+def completar(tarea_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        t = _existe(repo.tarea(conn, tarea_id), 'tarea')
+        if t['estado'] == 'hecha':
+            raise ErrorNegocio(409, 'ESTADO', f"la tarea ya está hecha desde el {t['hecha_en']}")
+        repo.completar_tarea(conn, tarea_id, date.today().isoformat())
+        return repo.tarea(conn, tarea_id)

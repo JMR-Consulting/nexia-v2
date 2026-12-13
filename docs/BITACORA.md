@@ -1115,3 +1115,10 @@
 - Transporte: nuevo suscriptor que guarda lo facturado por viaje y comprobante (neto de notas de crédito); viaje y liquidación con facturado y margen sobre lo facturado.
 - Migración 0090 (DDL v0.98).
 - Sigue: depreciación por sector (minería y aves) en Activo fijo, que necesita las cuentas de Pablo.
+
+## 2026-12-12 · Estudio contable E.1 (D-216)
+
+- Pablo pidió que la edición Contable haga lo de la lámina Automatiza / Organiza / Controla.
+- Hecho: módulo «estudio» en las ediciones Contable y Enterprise con clientes, cronograma de SUNAT 2026, panel de declaraciones, tareas, calendario y exportación CSV; 10 endpoints con su prueba; 4 pantallas en el menú «Estudio contable».
+- Cronograma 2026 cargado del portal de SUNAT y verificado contra la nota de prensa y medios (todas las fechas en día de semana y en el mes siguiente).
+- Pendiente: E.2 Buzón SOL y SUNAFIL (P-102), WhatsApp (P-103), cronograma 2027 (P-104); detracciones y cobranzas por cliente en el panel.
