@@ -14,7 +14,8 @@ def test_operario_onp_semana_completa_con_horas_extra():
     assert x == {'dias': D('6'), 'jornal': D('89.30'), 'basico': D('535.80'), 'dominical': D('89.30'), 'buc': D('171.46'), 'horas_extra': D('58.05'),
                  'movilidad': D('51.60'), 'afecta': D('854.61'), 'onp': D('111.10'), 'afp': D('0.00'), 'conafovicer': D('12.50'), 'renta5': D('0.00'),
                  'neto': D('782.61'), 'essalud': D('76.91'), 'capacitacion': D('2.41'), 'cts': D('80.37'), 'vacaciones': D('53.58'), 'gratificacion': D('138.90'),
-                 'bonificacion': D('12.50'), 'altura': D('0.00'), 'bae': D('0.00'), 'feriados': D('0.00'), 'asfalto': D('0.00')}
+                 'bonificacion': D('12.50'), 'altura': D('0.00'), 'bae': D('0.00'), 'feriados': D('0.00'), 'asfalto': D('0.00'),
+                 'nocturno': D('0.00'), 'agua': D('0.00'), 'escolaridad': D('0.00')}
 
 
 def test_peon_afp_con_dias_parciales():
@@ -45,3 +46,39 @@ def test_altura_bae_feriado_y_asfalto_caliente():
         D('14.29'), D('133.95'), D('89.30'), D('13.50'), D('1034.10'), D('134.43'), D('952.27'))
     # las provisiones siguen sobre el básico (CTS y vacaciones) y el básico con el dominical (gratificación)
     assert (x['cts'], x['vacaciones'], x['gratificacion']) == (D('80.37'), D('53.58'), D('138.90'))
+
+
+def test_turno_nocturno_y_contacto_con_agua_son_remunerativos():
+    x = construccion.linea(TABLA, {**TASAS, 'nocturno': D('0.20'), 'agua': D('0.20')},
+                           {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0'), 'dias_nocturno': D('3'), 'dias_agua': D('2')}, P, {'pension': 'ONP', 'comision': None}, None)
+    # Tabla 22 de la PLAME (0309 y 0310): 20 % del jornal básico por día en turno nocturno (3) y en contacto directo con agua (2); afectos a ONP y EsSalud
+    assert (x['nocturno'], x['agua'], x['afecta'], x['onp'], x['essalud'], x['neto']) == (
+        D('53.58'), D('35.72'), D('885.86'), D('115.16'), D('79.73'), D('809.80'))
+
+
+def test_escolaridad_fraccionada_se_paga_en_la_semana_que_cierra_el_mes():
+    x = {**TASAS, 'escolaridad_jornales': D('30'), 'escolaridad_pago': 'mensual', 'escolaridad_mes': 3}
+    d, k = {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0')}, {'pension': 'ONP', 'comision': None, 'hijos_escolares': 2}
+    # 30 jornales al año por hijo ÷ 12 = 2.5 jornales por hijo; sin aportes (0211): la base de ONP y EsSalud no cambia
+    y = construccion.linea(TABLA, x, d, P, k, None, None, 12)
+    assert (y['escolaridad'], y['afecta'], y['onp'], y['essalud'], y['neto']) == (D('446.50'), D('796.56'), D('103.55'), D('71.69'), D('1178.61'))
+    # una semana que no cierra el mes no la paga
+    assert construccion.linea(TABLA, x, d, P, k, None, None, None)['escolaridad'] == D('0.00')
+
+
+def test_escolaridad_completa_solo_en_el_mes_elegido():
+    x = {**TASAS, 'escolaridad_jornales': D('30'), 'escolaridad_pago': 'anual', 'escolaridad_mes': 3}
+    d, k = {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0')}, {'pension': 'ONP', 'comision': None, 'hijos_escolares': 2}
+    assert construccion.linea(TABLA, x, d, P, k, None, None, 3)['escolaridad'] == D('5358.00')
+    assert construccion.linea(TABLA, x, d, P, k, None, None, 12)['escolaridad'] == D('0.00')
+    # sin hijos con derecho no hay asignación
+    assert construccion.linea(TABLA, x, d, P, {**k, 'hijos_escolares': 0}, None, None, 3)['escolaridad'] == D('0.00')
+
+
+def test_escolaridad_es_renta_de_quinta():
+    x = {**TASAS, 'escolaridad_jornales': D('30'), 'escolaridad_pago': 'mensual', 'escolaridad_mes': 3}
+    d, k = {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0')}, {'pension': 'ONP', 'comision': None, 'hijos_escolares': 2}
+    q = {'mes': 12, 'anterior': D('40000'), 'retenido': D('100'), 'en_el_mes': D('0'), 'retenido_mes': D('0')}
+    # diciembre en el tramo del 8 %: la escolaridad de 446.50 sube la retención en 35.72
+    assert construccion.linea(TABLA, x, d, P, {**k, 'hijos_escolares': 0}, None, q, 12)['renta5'] == D('706.68')
+    assert construccion.linea(TABLA, x, d, P, k, None, q, 12)['renta5'] == D('742.40')

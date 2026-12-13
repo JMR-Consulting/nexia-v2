@@ -18,7 +18,8 @@ def test_agrega_una_vigencia_y_conserva_la_anterior(cliente, url_admin_bd):
         ('2026-01-01', 'oficial', '69.75'), ('2026-01-01', 'operario', '89.30'), ('2026-01-01', 'peon', '62.80'),
         ('2027-01-01', 'oficial', '71.00'), ('2027-01-01', 'operario', '91.50'), ('2027-01-01', 'peon', '64.00')],
         {'desde': '2027-01-01', 'cts': '0.1500', 'vacaciones': '0.1000', 'gratificacion': '0.3077', 'conafovicer': '0.0200', 'capacitacion': '0.0045',
-         'extra_1': '0.6000', 'extra_2': '1.0000', 'altura': '0.0800', 'asfalto': '4.50', 'bae_equipo_mediano': '0.0800', 'bae_equipo_pesado': '0.1000', 'bae_electromecanico': '0.2200', 'bae_soldador_6g': '0.2500', 'bae_topografo': '0.0900'})
+         'extra_1': '0.6000', 'extra_2': '1.0000', 'altura': '0.0800', 'asfalto': '4.50', 'bae_equipo_mediano': '0.0800', 'bae_equipo_pesado': '0.1000', 'bae_electromecanico': '0.2200', 'bae_soldador_6g': '0.2500', 'bae_topografo': '0.0900', 'nocturno': '0.2000', 'agua': '0.2000',
+         'escolaridad_jornales': '30.00', 'escolaridad_pago': 'mensual', 'escolaridad_mes': 3})
     assert cliente.get('/api/planillas/construccion/tabla', headers=cabecera(t)).json() == x
     r = cliente.post('/api/planillas/construccion/tabla', headers=cabecera(t), json=TABLA)
     assert (r.status_code, r.json()) == (409, {'codigo': 'DUPLICADO', 'mensaje': 'ya hay una tabla vigente desde el 2027-01-01'})
@@ -44,3 +45,20 @@ def test_sin_permiso_responde_403(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/planillas/construccion/tabla', json=TABLA)
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_agua_configurable_y_escolaridad_completa_en_el_mes_elegido(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.construccion(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    cuerpo = {**TABLA, 'tasas': {**TABLA['tasas'], 'agua': '0.25', 'escolaridad_pago': 'anual', 'escolaridad_mes': 4}}
+    r = cliente.post('/api/planillas/construccion/tabla', headers=cabecera(t), json={**cuerpo, 'tasas': {**cuerpo['tasas'], 'escolaridad_pago': 'trimestral'}})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': 'tasas.escolaridad_pago', 'error': "Input should be 'mensual' or 'anual'"}])
+    r = cliente.post('/api/planillas/construccion/tabla', headers=cabecera(t), json={**cuerpo, 'tasas': {**cuerpo['tasas'], 'escolaridad_mes': 13}})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': 'tasas.escolaridad_mes', 'error': 'Input should be less than or equal to 12'}])
+    r = cliente.post('/api/planillas/construccion/tabla', headers=cabecera(t), json=cuerpo)
+    assert (r.status_code, {c: r.json()['tasas'][-1][c] for c in ('nocturno', 'agua', 'escolaridad_jornales', 'escolaridad_pago', 'escolaridad_mes')}) == (
+        201, {'nocturno': '0.2000', 'agua': '0.2500', 'escolaridad_jornales': '30.00', 'escolaridad_pago': 'anual', 'escolaridad_mes': 4})
+    assert ejecutar(url_admin_bd, "SELECT agua::text, escolaridad_pago, escolaridad_mes FROM pla_cc_tasa WHERE empresa_id = %s ORDER BY desde", (e['id'],)) == [
+        ('0.2000', 'mensual', 3), ('0.2500', 'anual', 4)]

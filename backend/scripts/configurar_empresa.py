@@ -276,7 +276,10 @@ CLASES_ACTIVO = [('TER', 'Terrenos', '331101', None, None, None, None, None),
                  ('VEH', 'Unidades de transporte', '334101', '395141', '683141', 'linea_recta', 60, 20),
                  ('MUE', 'Muebles y enseres', '335101', '395151', '683151', 'linea_recta', 120, 10),
                  ('CMP', 'Equipos de cómputo', '336101', '395161', '683161', 'linea_recta', 48, 25),
-                 ('EQD', 'Equipos diversos', '336901', '395161', '683161', 'linea_recta', 120, 10)]
+                 ('EQD', 'Equipos diversos', '336901', '395161', '683161', 'linea_recta', 120, 10),
+                 # D-220: por sector (cuentas confirmadas por Pablo); método de unidades de producción
+                 ('AVE', 'Aves de postura', '351111', '398111', '685111', 'unidades', 18, 25, 'semana'),
+                 ('MIN', 'Desarrollo minero', '344201', '396101', '686141', 'unidades', 120, 10, 'tonelada')]
 PLANTILLAS_PLANILLAS = {
     # D-193: remuneración, EsSalud y CTS por área del centro de costo (administración, ventas, planta), como el plan de Pablo
     'planillas.planilla': [_P('cargo', '621101', 'remuneracion'), _P('cargo', '621102', 'remuneracion_ventas'), _P('cargo', '621103', 'remuneracion_planta'),
@@ -303,7 +306,8 @@ PLANTILLAS_PLANILLAS = {
                                _P('abono', '403101', 'essalud'), _P('abono', '469903', 'capacitacion'), _P('abono', '411401', 'gratificacion'),
                                _P('abono', '415101', 'cts'), _P('abono', '411501', 'vacaciones'), _P('abono', '791101', 'destino'),
                                _P('abono', '401731', 'quinta'),   # D-141: renta de 5.ª de la semana
-                               _P('cargo', '621901', 'asfalto')],  # D-142: asfalto caliente, condición de trabajo
+                               _P('cargo', '621901', 'asfalto'),   # D-142: asfalto caliente, condición de trabajo
+                               _P('cargo', '622102', 'escolaridad')],   # D-221: asignación por escolaridad
     # D-136: ajuste de la provisión al importe real de la gratificación y de la CTS del semestre
     'planillas.gratificacion': [_P('cargo', '621401', 'ajuste_mas'), _P('abono', '411401', 'ajuste_mas'), _P('cargo', '411401', 'ajuste_menos'),
                                 ('abono', 'fija', '621401', 'dato', 'linea', 'ajuste_menos', None, 'linea', None)],
@@ -413,9 +417,11 @@ def completar(conn, e):
         k.execute("""INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2)
                      VALUES (%s,'2026-01-01',%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, *CC_TASA_2026))
     # D-205: clases de activo de referencia (el contador las ajusta)
-    for cod, nom, activo, acum, gasto, metodo, vida, tasa in CLASES_ACTIVO:
-        k.execute("""INSERT INTO af_clase (empresa_id, codigo, nombre, cuenta_activo, deprecia, cuenta_acumulada, cuenta_gasto, metodo, vida_util_meses, tasa_tributaria)
-                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, cod, nom, activo, acum is not None, acum, gasto, metodo, vida, tasa))
+    for cod, nom, activo, acum, gasto, metodo, vida, tasa, *unidad in CLASES_ACTIVO:
+        k.execute("""INSERT INTO af_clase (empresa_id, codigo, nombre, cuenta_activo, deprecia, cuenta_acumulada, cuenta_gasto, metodo, vida_util_meses, tasa_tributaria,
+                                          unidad)
+                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", (e, cod, nom, activo, acum is not None, acum, gasto, metodo, vida, tasa,
+                                                                         unidad[0] if unidad else None))
     # D-208: tasa de restitución del drawback vigente (3 % del FOB en 2026); una nueva tasa se registra con su fecha de inicio
     k.execute("""INSERT INTO com_drawback_tasa (empresa_id, desde, tasa, norma) VALUES (%s, '2026-01-01', 3.00, 'D.S. 104-95-EF y modificatorias')
                  ON CONFLICT DO NOTHING""", (e,))

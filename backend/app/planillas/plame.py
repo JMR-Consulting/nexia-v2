@@ -120,6 +120,9 @@ def conceptos_cc(l: dict, x: dict, p: dict, afp: dict | None) -> list[tuple[str,
         ing('0106', l['horas_extra'] - p1)
     ing('0303', l['altura'])
     ing('0306', l['bae'])
+    ing('0309', l.get('nocturno', 0))                                 # D-221: turno nocturno 20 % del jornal básico
+    ing('0310', l.get('agua', 0))                                     # D-221: contacto directo con agua
+    ing('0211', l.get('escolaridad', 0))                              # D-221: asignación por escolaridad, 30 jornales al año por hijo
     ing('0909', l['movilidad'])
     ing('0917', l['asfalto'])
     ing('0602', l['conafovicer'])

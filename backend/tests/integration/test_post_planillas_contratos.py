@@ -15,7 +15,7 @@ def test_crea_el_contrato_y_al_trabajador_como_tercero(cliente, url_admin_bd):
         'regimen': 'general', 'cargo': 'Asistente contable', 'centro_costo': 'ADM', 'pago': 'mensual', 'remuneracion': '3200.00', 'asignacion_familiar': True, 'pension': 'AFP',
         'afp': 'INTEGRA', 'comision': 'mixta', 'cuspp': '612345ATRRO1', 'salud': 'essalud', 'ingreso': '2026-11-16', 'cese': None,
         'modalidad': 'indeterminado', 'fin': None, 'vence': None, 'prorrogas': 0, 'causa': None, 'funciones': None, 'jornada': 'completa', 'horas_semana': '48.0',
-        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'especialidad': None, 'obra': None, 'area': 'operativa', 'prorratea': True, 'cts_entidad': None, 'cts_cuenta': None})
+        'prueba_meses': 3, 'domicilio': None, 'registro_aat': None, 'categoria': None, 'especialidad': None, 'hijos_escolares': 0, 'obra': None, 'area': 'operativa', 'prorratea': True, 'cts_entidad': None, 'cts_cuenta': None})
     assert ejecutar(url_admin_bd, 'SELECT es_trabajador, es_cliente FROM tercero WHERE id = %s', (k['trabajador_id'],)) == [(True, False)]
 
 
@@ -167,3 +167,19 @@ def test_contrato_agrario_del_personal_operativo_con_la_rmv_como_piso(cliente, u
     assert ejecutar(url_admin_bd, 'SELECT regimen, prorratea FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('agrario', False)]
     r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'prorratea': False})
     assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, solo el régimen agrario prorratea o no la gratificación y la CTS'}])
+
+
+def test_hijos_con_escolaridad_solo_en_el_obrero_de_construccion_civil(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    planillas.construccion(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**CUERPO, 'hijos_escolares': 2})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': '', 'error': 'Value error, la asignación por escolaridad (hijos_escolares) es del obrero de construcción civil'}])
+    cuerpo = {**CUERPO, 'regimen': 'construccion', 'pago': 'jornal', 'remuneracion': '0', 'categoria': 'peon', 'obra': 'OB-01', 'modalidad': 'especifico',
+              'fin': '2027-06-30', 'causa': 'Ejecución de la obra Edificio Los Álamos hasta su culminación.'}
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'hijos_escolares': 21})
+    assert (r.status_code, r.json()['detalle']) == (422, [{'campo': 'hijos_escolares', 'error': 'Input should be less than or equal to 20'}])
+    r = cliente.post('/api/planillas/contratos', headers=cabecera(t), json={**cuerpo, 'hijos_escolares': 2})
+    assert (r.status_code, r.json()['hijos_escolares']) == (201, 2)
+    assert ejecutar(url_admin_bd, 'SELECT regimen, hijos_escolares FROM pla_contrato WHERE empresa_id = %s', (e['id'],)) == [('construccion', 2)]

@@ -177,6 +177,13 @@ CUENTAS_PLANILLA = [
     ('683151', 'Depreciación - muebles y enseres', 'deudora', None, True),
     ('683161', 'Depreciación - equipos diversos', 'deudora', None, True),
     ('655141', 'Costo neto de enajenación y bajas - propiedades, planta y equipo', 'deudora', None, False),   # D-206
+    # D-220 (Pablo 13/12): depreciación por sector, según el PCGE 2019 — aves de postura (activo biológico en producción) y minería
+    ('351111', 'Activos biológicos en producción - de origen animal - costo', 'deudora', None, False),
+    ('398111', 'Depreciación acumulada - activos biológicos en producción de origen animal', 'acreedora', None, False),
+    ('685111', 'Depreciación de activos biológicos en producción - de origen animal', 'deudora', None, True),
+    ('344201', 'Costos de exploración y desarrollo - costos de desarrollo', 'deudora', None, False),
+    ('396101', 'Amortización acumulada - intangibles - costo', 'acreedora', None, False),
+    ('686141', 'Amortización de intangibles - costos de exploración y desarrollo', 'deudora', None, True),
     # D-203 (por confirmar, P-98): cargos y abonos del banco desde la conciliación bancaria
     ('639102', 'Gastos bancarios - comisiones y portes', 'deudora', None, False),
     ('641201', 'Impuesto a las transacciones financieras', 'deudora', None, False),
@@ -189,6 +196,7 @@ CUENTAS_PLANILLA = [
     ('469903', 'Otras cuentas por pagar diversas - Fondo de capacitación de la construcción', 'acreedora', None, False),
     # D-134: régimen agrario (por validar, P-76)
     ('622101', 'Otras remuneraciones - Bonificación especial por trabajo agrario (BETA)', 'deudora', None, True),
+    ('622102', 'Otras remuneraciones - Asignación por escolaridad de construcción civil', 'deudora', None, True),
     # D-139: indemnización por despido arbitrario y por vacaciones no gozadas
     ('622901', 'Otras remuneraciones - indemnizaciones laborales', 'deudora', None, True),
     # D-142: crédito EPS por pagar a la entidad prestadora de salud

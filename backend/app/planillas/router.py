@@ -83,6 +83,8 @@ class Contrato(Estricto):
     categoria: Literal['operario', 'oficial', 'peon'] | None = None
     # D-142: especialidad del operario para la bonificación por alta especialización (BAE)
     especialidad: Literal['equipo_mediano', 'equipo_pesado', 'electromecanico', 'soldador_6g', 'topografo'] | None = None
+    # D-221: hijos en edad escolar con derecho a la asignación por escolaridad del obrero de construcción civil
+    hijos_escolares: int = Field(default=0, ge=0, le=20)
     obra: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
     # D-134: el régimen agrario es del personal operativo; gratificación y CTS prorrateadas salvo que el trabajador elija sus oportunidades
     area: Literal['operativa', 'administrativa', 'soporte'] = 'operativa'
@@ -108,6 +110,8 @@ class Contrato(Estricto):
             raise ValueError('el obrero de construcción civil lleva su categoría, su obra y pago por jornal; los demás contratos, ninguno')
         if self.especialidad and self.categoria != 'operario':
             raise ValueError('la especialidad (BAE) es solo del operario de construcción civil')
+        if self.hijos_escolares and not cc:
+            raise ValueError('la asignación por escolaridad (hijos_escolares) es del obrero de construcción civil')
         return self
 
     @model_validator(mode='after')

@@ -58,6 +58,13 @@ class Tasas(Estricto):
     bae_electromecanico: Decimal = Field(default=Decimal('0.22'), **TASA)
     bae_soldador_6g: Decimal = Field(default=Decimal('0.25'), **TASA)
     bae_topografo: Decimal = Field(default=Decimal('0.09'), **TASA)
+    # D-221 (Tabla 22 de la PLAME): turno nocturno y contacto directo con agua, 20 % del jornal básico por día (configurables); asignación
+    # por escolaridad de 30 jornales al año por hijo, fraccionada cada mes o completa en el mes que la empresa elija
+    nocturno: Decimal = Field(default=Decimal('0.20'), **TASA)
+    agua: Decimal = Field(default=Decimal('0.20'), **TASA)
+    escolaridad_jornales: Decimal = Field(default=Decimal('30'), ge=0, le=365, max_digits=5, decimal_places=2)
+    escolaridad_pago: Literal['mensual', 'anual'] = 'mensual'
+    escolaridad_mes: int = Field(default=3, ge=1, le=12)
 
 
 class Tabla(Estricto):
@@ -81,11 +88,14 @@ class Tareo(Estricto):
     dias_altura: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
     dias_asfalto: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
     feriados: Decimal = Field(default=Decimal('0'), ge=0, le=2, max_digits=3, decimal_places=1)
+    # D-221: días en turno nocturno y en contacto directo con agua
+    dias_nocturno: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
+    dias_agua: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
 
     @model_validator(mode='after')
     def dentro_de_los_dias(self):
-        if self.dias_altura > self.dias or self.dias_asfalto > self.dias:
-            raise ValueError('los días con altura o asfalto no pasan de los días laborados')
+        if max(self.dias_altura, self.dias_asfalto, self.dias_nocturno, self.dias_agua) > self.dias:
+            raise ValueError('los días con altura, asfalto, turno nocturno o agua no pasan de los días laborados')
         return self
 
 
@@ -198,8 +208,9 @@ def guardar_tareo(d: Tareos, obra_id: str = Path(pattern=UUID_RE), semana: date 
         return list(repo.tareo(conn, obra_id, semana.isoformat()).values())
 
 
-CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0'), 'dias_altura': Decimal('0'), 'dias_asfalto': Decimal('0'), 'feriados': Decimal('0')}
-TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'movilidad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
+CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0'), 'dias_altura': Decimal('0'), 'dias_asfalto': Decimal('0'), 'feriados': Decimal('0'),
+        'dias_nocturno': Decimal('0'), 'dias_agua': Decimal('0')}
+TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'nocturno', 'agua', 'movilidad', 'escolaridad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
            'vacaciones', 'gratificacion', 'bonificacion')
 
 
@@ -210,12 +221,13 @@ def _calcular(conn, obra_id: str, semana: date) -> list[dict]:
     if p is None or tasas is None or len(tabla) < 3:
         raise ErrorNegocio(409, 'SIN_PARAMETROS', f'no hay parámetros de planilla y tabla de construcción civil vigentes al {hasta}')
     tareo, lineas = repo.tareo(conn, obra_id, semana.isoformat()), []
+    cierre = semana.month if (semana + timedelta(days=7)).month != semana.month else None   # D-221: la semana que cierra el mes
     for k in repo.obreros_de_la_semana(conn, obra_id, semana.isoformat(), hasta.isoformat()):
         afp = repo.afp_vigente(conn, k['afp'], hasta.isoformat()[:7]) if k['pension'] == 'AFP' else None
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes")
         q = repo.quinta_construccion(conn, k['trabajador_id'], hasta.isoformat())
-        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp, q)
+        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp, q, cierre)
         lineas.append({'contrato_id': k['id'], 'trabajador_id': k['trabajador_id'], 'numero_documento': k['numero_documento'], 'nombre': k['nombre'],
                        'categoria': k['categoria'], 'pension': k['pension'], 'afp_nombre': k['afp'], **x})
     return lineas
@@ -259,8 +271,8 @@ def cerrar(d: Cierre, token: str = Depends(token_actual)):
         publicadas = [{'cc': o['centro_costo'], 'anexo': x['trabajador_id'], 'remuneracion': f(x['afecta']), 'movilidad': f(x['movilidad']), 'essalud': f(x['essalud']),
                        'capacitacion': f(x['capacitacion']), 'gratificacion': f(x['gratificacion'] + x['bonificacion']), 'cts': f(x['cts']),
                        'vacaciones': f(x['vacaciones']), 'neto': f(x['neto']), 'onp': f(x['onp']), 'afp': f(x['afp']), 'conafovicer': f(x['conafovicer']),
-                       'quinta': f(x['renta5']), 'asfalto': f(x['asfalto']),
-                       'destino': f(x['afecta'] + x['movilidad'] + x['asfalto'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['bonificacion'] + x['cts']
+                       'quinta': f(x['renta5']), 'asfalto': f(x['asfalto']), 'escolaridad': f(x['escolaridad']),
+                       'destino': f(x['afecta'] + x['movilidad'] + x['asfalto'] + x['escolaridad'] + x['essalud'] + x['capacitacion'] + x['gratificacion'] + x['bonificacion'] + x['cts']
                                     + x['vacaciones']) if destino else '0'}
                       for x in lineas]
         carteras = [{'lado': 'pagar', 'clase': 'remuneracion', 'tercero_id': x['trabajador_id'], 'comprobante': f"Obra {o['codigo']} {d.semana}", 'fecha': hasta,

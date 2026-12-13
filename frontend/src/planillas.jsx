@@ -37,7 +37,7 @@ export function Trabajadores() {
       await api('/planillas/contratos', { metodo: 'POST', cuerpo: { trabajador: { tipo_documento: n.tipo_documento, numero_documento: n.numero_documento, nombre: n.nombre },
         regimen: n.regimen, cargo: n.cargo, centro_costo: n.centro_costo, pago: n.regimen === 'construccion' ? 'jornal' : (n.pago || 'mensual'),
         remuneracion: n.regimen !== 'construccion' && (n.pago || 'mensual') === 'mensual' ? n.remuneracion : '0',
-        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra, ...((n.categoria || 'operario') === 'operario' && n.especialidad ? { especialidad: n.especialidad } : {}) } : {}),
+        ...(n.regimen === 'construccion' ? { categoria: n.categoria || 'operario', obra: n.obra, hijos_escolares: Number(n.hijos_escolares || 0), ...((n.categoria || 'operario') === 'operario' && n.especialidad ? { especialidad: n.especialidad } : {}) } : {}),
         ...(n.regimen === 'agrario' ? { area: 'operativa', prorratea: n.prorratea !== false } : {}),
         ...(n.cts_entidad ? { cts_entidad: n.cts_entidad } : {}), ...(n.cts_cuenta ? { cts_cuenta: n.cts_cuenta } : {}), asignacion_familiar: n.asignacion_familiar, pension: n.pension,
         ingreso: n.ingreso, salud: n.regimen === 'micro' ? n.salud : 'essalud', ...(n.pension === 'AFP' ? { afp: n.afp, comision: n.comision, ...(n.cuspp ? { cuspp: n.cuspp } : {}) } : {}),
@@ -73,7 +73,8 @@ export function Trabajadores() {
             <label style={{ maxWidth: 160 }}>Categoría<select value={n.categoria || 'operario'} onChange={(e) => setN({ ...n, categoria: e.target.value })}>{Object.entries(CATEGORIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             {(n.categoria || 'operario') === 'operario' && <label style={{ maxWidth: 230 }}>Especialidad (BAE)<select value={n.especialidad || ''} onChange={(e) => setN({ ...n, especialidad: e.target.value })}>
               <option value="">Sin especialidad</option>{Object.entries(ESPECIALIDAD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
-            <label style={{ maxWidth: 160 }}>Obra (código)<input required value={n.obra || ''} onChange={(e) => setN({ ...n, obra: e.target.value.toUpperCase() })} /></label></>}
+            <label style={{ maxWidth: 160 }}>Obra (código)<input required value={n.obra || ''} onChange={(e) => setN({ ...n, obra: e.target.value.toUpperCase() })} /></label>
+            <label style={{ maxWidth: 170 }}>Hijos en edad escolar<input type="number" min="0" max="20" value={n.hijos_escolares || 0} onChange={(e) => setN({ ...n, hijos_escolares: e.target.value })} /></label></>}
           {n.regimen === 'agrario' && <label style={{ display: 'flex', gap: 6, alignItems: 'center', maxWidth: 300 }}><input type="checkbox" checked={n.prorratea !== false}
             onChange={(e) => setN({ ...n, prorratea: e.target.checked })} />Gratificación y CTS prorrateadas en el mes</label>}
           {n.regimen !== 'construccion' && n.regimen !== 'agrario' && <label style={{ maxWidth: 190 }}>Pago<select value={n.pago || 'mensual'} onChange={(e) => setN({ ...n, pago: e.target.value })}><option value="mensual">Mensual</option>
@@ -320,11 +321,18 @@ export function ParametrosPlanilla() {
 // ---- D-133: construcción civil, planilla semanal por obra ----
 const lunesDe = (f) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
 const ESPECIALIDAD = { equipo_mediano: 'Operario de equipo mediano', equipo_pesado: 'Operario de equipo pesado', electromecanico: 'Electromecánico', soldador_6g: 'Soldador homologado 6G', topografo: 'Topógrafo' }
-const TAREO = [['dias', 'Días'], ['horas_1', 'H. extra (2 primeras)'], ['horas_2', 'H. extra (resto)'], ['dias_altura', 'Días en altura'], ['dias_asfalto', 'Días con asfalto'], ['feriados', 'Feriados no laborados']]
+const TAREO = [['dias', 'Días'], ['horas_1', 'H. extra (2 primeras)'], ['horas_2', 'H. extra (resto)'], ['dias_altura', 'Días en altura'], ['dias_asfalto', 'Días con asfalto'], ['feriados', 'Feriados no laborados'],
+  ['dias_nocturno', 'Días turno nocturno'], ['dias_agua', 'Días en contacto con agua']]
+// D-221: tasas del régimen por vigencia, editables (nocturno y agua en % del jornal básico; escolaridad en jornales al año por hijo)
+const TASAS_CC = [['cts', 'CTS'], ['vacaciones', 'Vacaciones'], ['gratificacion', 'Gratificación'], ['conafovicer', 'Conafovicer'], ['capacitacion', 'Fondo de capacitación'],
+  ['extra_1', 'H. extra 2 primeras'], ['extra_2', 'H. extra resto'], ['altura', 'Altura'], ['asfalto', 'Asfalto S/ por día'], ['bae_equipo_mediano', 'BAE equipo mediano'],
+  ['bae_equipo_pesado', 'BAE equipo pesado'], ['bae_electromecanico', 'BAE electromecánico'], ['bae_soldador_6g', 'BAE soldador 6G'], ['bae_topografo', 'BAE topógrafo'],
+  ['nocturno', 'Turno nocturno'], ['agua', 'Contacto con agua'], ['escolaridad_jornales', 'Escolaridad (jornales/año por hijo)']]
 const COLS_CC = [{ campo: 'nombre', titulo: 'Obrero', ver: (x) => <b>{x.nombre}</b> }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
   { campo: 'dias', titulo: 'Días', num: true }, { campo: 'basico', titulo: 'Básico', num: true, ver: (x) => soles(x.basico) }, { campo: 'dominical', titulo: 'Dominical', num: true, ver: (x) => soles(x.dominical) },
   { campo: 'buc', titulo: 'BUC', num: true, ver: (x) => soles(x.buc) }, { campo: 'horas_extra', titulo: 'H. extra', num: true, ver: (x) => soles(x.horas_extra) },
   { campo: 'altura', titulo: 'Altura, BAE y feriados', num: true, ver: (x) => soles(Number(x.altura) + Number(x.bae) + Number(x.feriados)) },
+  { campo: 'nocturno', titulo: 'Nocturno y agua', num: true, ver: (x) => soles(Number(x.nocturno) + Number(x.agua)) }, { campo: 'escolaridad', titulo: 'Escolaridad', num: true, ver: (x) => soles(x.escolaridad) },
   { campo: 'movilidad', titulo: 'Movilidad y asfalto', num: true, ver: (x) => soles(Number(x.movilidad) + Number(x.asfalto)) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
   { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
   { campo: 'cts', titulo: 'CTS', num: true, ver: (x) => soles(x.cts) }, { campo: 'gratificacion', titulo: 'Gratif.', num: true, ver: (x) => soles(x.gratificacion) }]
@@ -337,13 +345,15 @@ export function ConstruccionCivil() {
   const [semana, setSemana] = useState(lunesDe(hoyLocal()))
   const [tareo, setTareo] = useState({})
   const [nueva, setNueva] = useState(null)
+  const [vig, setVig] = useState(null)
   const [err, setErr] = useState(null)
   const previa = useDatos(obra ? '/planillas/construccion/semanas/previa' : null, { obra_id: obra, semana }, [obra, semana])
   const p = previa.datos
   const guardado = useDatos(obra ? `/planillas/construccion/tareo/${obra}/${semana}` : null, null, [obra, semana, p])
   const fila = (x) => {
     const g = (guardado.datos || []).find((y) => y.contrato_id === x.contrato_id)
-    return tareo[x.contrato_id] || { dias: x.dias, horas_1: g?.horas_1 || '0', horas_2: g?.horas_2 || '0', dias_altura: g?.dias_altura || '0', dias_asfalto: g?.dias_asfalto || '0', feriados: g?.feriados || '0' }
+    return tareo[x.contrato_id] || { dias: x.dias, horas_1: g?.horas_1 || '0', horas_2: g?.horas_2 || '0', dias_altura: g?.dias_altura || '0', dias_asfalto: g?.dias_asfalto || '0', feriados: g?.feriados || '0',
+      dias_nocturno: g?.dias_nocturno || '0', dias_agua: g?.dias_agua || '0' }
   }
   const guardarTareo = async () => {
     setErr(null)
@@ -363,10 +373,24 @@ export function ConstruccionCivil() {
     try { await api('/planillas/construccion/obras', { metodo: 'POST', cuerpo: { ...c, ...(renocc ? { renocc } : {}), ...(fin ? { fin } : {}) } }); setNueva(null); obras.cargar() } catch (ex) { setErr(ex) }
   }
   const vigente = (tabla?.jornales || []).filter((j) => j.desde === (tabla?.tasas || []).slice(-1)[0]?.desde)
+  const ultimaTasa = (tabla?.tasas || []).slice(-1)[0]
+  const abrirVigencia = () => {
+    const { desde, ...t } = ultimaTasa || {}
+    setVig({ desde: hoyLocal(), jornales: ['operario', 'oficial', 'peon'].map((c) => { const j = vigente.find((x) => x.categoria === c) || {}; return { categoria: c, jornal: j.jornal || '', buc: j.buc || '', movilidad: j.movilidad || '' } }),
+      tasas: { escolaridad_pago: 'mensual', escolaridad_mes: 3, ...t } })
+  }
+  const guardarVigencia = async (e) => {
+    e.preventDefault(); setErr(null)
+    try {
+      await api('/planillas/construccion/tabla', { metodo: 'POST', cuerpo: { ...vig, tasas: { ...vig.tasas, escolaridad_mes: Number(vig.tasas.escolaridad_mes) } } })
+      setVig(null); window.location.reload()
+    } catch (ex) { setErr(ex) }
+  }
   return (
     <>
       <Encabezado titulo="Construcción civil" descripcion="Planilla semanal (lunes a domingo) de los obreros de cada obra de más de 50 UIT: jornal de su categoría, dominical, BUC, movilidad y horas extra; ONP o AFP y Conafovicer; EsSalud, Fondo de capacitación y provisiones de CTS, vacaciones y gratificación. Renta de 5.ª del mes retenida en sus semanas; horas extra al 60 % y 100 % y gratificación de 40 jornales por semestre con su bonificación (tabla CAPECO-FTCCP).">
         <button className="secundario" onClick={() => setNueva({ codigo: '', nombre: '', ubicacion: '', valor: '', renocc: '', centro_costo: '', inicio: hoyLocal(), fin: '' })}>+ Nueva obra</button>
+        <button className="secundario" onClick={abrirVigencia}>Tabla y tasas del régimen</button>
       </Encabezado>
       <Error error={err || previa.error || obras.error} />
       {nueva && <form className="tarjeta" onSubmit={crearObra}><div className="fila">
@@ -379,6 +403,18 @@ export function ConstruccionCivil() {
         <label style={{ maxWidth: 190 }}>Inicio<input type="date" value={nueva.inicio} onChange={(e) => setNueva({ ...nueva, inicio: e.target.value })} /></label>
         <label style={{ maxWidth: 190 }}>Fin<input type="date" value={nueva.fin} onChange={(e) => setNueva({ ...nueva, fin: e.target.value })} /></label>
         <button>Registrar obra</button><button type="button" className="secundario" onClick={() => setNueva(null)}>Cancelar</button></div></form>}
+      {vig && <form className="tarjeta" onSubmit={guardarVigencia}>
+        <div className="fila"><label style={{ maxWidth: 190 }}>Vigente desde<input type="date" required value={vig.desde} onChange={(e) => setVig({ ...vig, desde: e.target.value })} /></label></div>
+        {vig.jornales.map((j, i) => <div className="fila" key={j.categoria}><b style={{ minWidth: 90 }}>{CATEGORIA[j.categoria]}</b>
+          {[['jornal', 'Jornal S/'], ['buc', 'BUC (tasa)'], ['movilidad', 'Movilidad S/']].map(([c, r]) => <label key={c} style={{ maxWidth: 150 }}>{r}<input required value={j[c]}
+            onChange={(e) => setVig({ ...vig, jornales: vig.jornales.map((y, k) => k === i ? { ...y, [c]: e.target.value } : y) })} /></label>)}</div>)}
+        <div className="fila" style={{ flexWrap: 'wrap' }}>{TASAS_CC.map(([c, r]) => <label key={c} style={{ maxWidth: 170 }}>{r}<input value={vig.tasas[c] ?? ''}
+          onChange={(e) => setVig({ ...vig, tasas: { ...vig.tasas, [c]: e.target.value } })} /></label>)}
+          <label style={{ maxWidth: 200 }}>Pago de escolaridad<select value={vig.tasas.escolaridad_pago} onChange={(e) => setVig({ ...vig, tasas: { ...vig.tasas, escolaridad_pago: e.target.value } })}>
+            <option value="mensual">Fraccionada cada mes</option><option value="anual">Completa en un mes</option></select></label>
+          {vig.tasas.escolaridad_pago === 'anual' && <label style={{ maxWidth: 120 }}>Mes de pago<input type="number" min="1" max="12" value={vig.tasas.escolaridad_mes}
+            onChange={(e) => setVig({ ...vig, tasas: { ...vig.tasas, escolaridad_mes: e.target.value } })} /></label>}</div>
+        <div className="fila"><button>Guardar vigencia</button><button type="button" className="secundario" onClick={() => setVig(null)}>Cancelar</button></div></form>}
       <div className="grilla">{vigente.map((j) => <Indicador key={j.categoria} valor={`S/ ${soles(j.jornal)}`} rotulo={`Jornal ${CATEGORIA[j.categoria].toLowerCase()} · BUC ${(Number(j.buc) * 100).toFixed(0)} %`} />)}</div>
       <div className="tarjeta"><div className="fila">
         <label style={{ flex: 2 }}>Obra<select value={obra} onChange={(e) => setObra(e.target.value)}><option value="">— elija la obra —</option>

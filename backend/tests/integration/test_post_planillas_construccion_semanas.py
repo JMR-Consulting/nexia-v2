@@ -21,10 +21,12 @@ def test_cierra_la_semana_de_la_obra_con_asiento_y_neto_por_pagar(cliente, url_a
         {'contrato_id': k, 'numero_documento': '45678901', 'nombre': 'Juan Huamán', 'categoria': 'operario', 'pension': 'ONP', 'afp_nombre': None, 'dias': '6.0', 'jornal': '89.30',
          'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '58.05', 'movilidad': '51.60', 'afecta': '854.61', 'onp': '111.10', 'afp': '0.00',
          'conafovicer': '12.50', 'renta5': '0.00', 'neto': '782.61', 'essalud': '76.91', 'capacitacion': '2.41', 'cts': '80.37', 'vacaciones': '53.58',
-         'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00'}],
+         'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00', 'nocturno': '0.00', 'agua': '0.00',
+         'escolaridad': '0.00'}],
         'totales': {'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '58.05', 'movilidad': '51.60', 'afecta': '854.61', 'onp': '111.10',
                     'afp': '0.00', 'conafovicer': '12.50', 'renta5': '0.00', 'neto': '782.61', 'essalud': '76.91', 'capacitacion': '2.41', 'cts': '80.37',
-                    'vacaciones': '53.58', 'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00'}, 'asiento_id': x['asiento_id']})
+                    'vacaciones': '53.58', 'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00', 'nocturno': '0.00', 'agua': '0.00',
+         'escolaridad': '0.00'}, 'asiento_id': x['asiento_id']})
     # horas extra al 60 % (2) y al 100 % (1) sobre 89.30/8; gratificación 22.22 % del básico y el dominical, con su bonificación de 9 %
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621103', '854.61', '0.00', 'ADM'), ('621901', '51.60', '0.00', 'ADM'), ('627102', '76.91', '0.00', 'ADM'),
         ('627901', '2.41', '0.00', 'ADM'), ('621401', '151.40', '0.00', 'ADM'), ('629102', '80.37', '0.00', 'ADM'), ('621501', '53.58', '0.00', 'ADM'),
@@ -76,3 +78,34 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/planillas/construccion/semanas', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_semana_que_cierra_el_mes_paga_escolaridad_con_turno_nocturno_y_agua(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    # dos hijos en edad escolar; tasas por defecto: nocturno y agua 20 %, escolaridad 30 jornales al año fraccionada cada mes
+    ejecutar(url_admin_bd, 'UPDATE pla_contrato SET hijos_escolares = 2 WHERE empresa_id = %s AND id = %s RETURNING id', (e['id'], k))
+    # la semana del 30/11 al 6/12 contiene el último día de noviembre
+    cliente.put(f'/api/planillas/construccion/tareo/{obra}/2026-11-30', headers=cabecera(t),
+                json={'lineas': [{'contrato_id': k, 'dias': '6', 'dias_nocturno': '3', 'dias_agua': '2'}]})
+    r = cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': '2026-11-30'})
+    x = r.json()
+    linea = {'contrato_id': k, 'numero_documento': '45678901', 'nombre': 'Juan Huamán', 'categoria': 'operario', 'pension': 'ONP', 'afp_nombre': None, 'dias': '6.0',
+             'jornal': '89.30', 'basico': '535.80', 'dominical': '89.30', 'buc': '171.46', 'horas_extra': '0.00', 'movilidad': '51.60', 'afecta': '885.86',
+             'onp': '115.16', 'afp': '0.00', 'conafovicer': '12.50', 'renta5': '0.00', 'neto': '1256.30', 'essalud': '79.73', 'capacitacion': '2.41', 'cts': '80.37',
+             'vacaciones': '53.58', 'gratificacion': '138.90', 'bonificacion': '12.50', 'altura': '0.00', 'bae': '0.00', 'feriados': '0.00', 'asfalto': '0.00',
+             'nocturno': '53.58', 'agua': '35.72', 'escolaridad': '446.50'}
+    assert (r.status_code, x) == (201, {'id': x['id'], 'registro': 'PCC-1', 'obra': 'OB-01', 'semana': '2026-11-30', 'hasta': '2026-12-06', 'lineas': [linea],
+                                        'totales': {c: linea[c] for c in ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'nocturno', 'agua',
+                                                    'movilidad', 'escolaridad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud',
+                                                    'capacitacion', 'cts', 'vacaciones', 'gratificacion', 'bonificacion')}, 'asiento_id': x['asiento_id']})
+    # nocturno y agua van con las remuneraciones (621103); la escolaridad a 622102, sin aportes, y entra al neto por pagar
+    assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('621103', '885.86', '0.00', 'ADM'), ('621901', '51.60', '0.00', 'ADM'), ('627102', '79.73', '0.00', 'ADM'),
+        ('627901', '2.41', '0.00', 'ADM'), ('621401', '151.40', '0.00', 'ADM'), ('629102', '80.37', '0.00', 'ADM'), ('621501', '53.58', '0.00', 'ADM'),
+        ('411101', '0.00', '1256.30', None), ('403201', '0.00', '115.16', None), ('469902', '0.00', '12.50', None), ('403101', '0.00', '79.73', None),
+        ('469903', '0.00', '2.41', None), ('411401', '0.00', '151.40', None), ('415101', '0.00', '80.37', None), ('411501', '0.00', '53.58', None),
+        ('622102', '446.50', '0.00', 'ADM')]
+    assert ejecutar(url_admin_bd, 'SELECT nocturno::text, agua::text, escolaridad::text FROM pla_cc_linea WHERE empresa_id = %s', (e['id'],)) == [('53.58', '35.72', '446.50')]

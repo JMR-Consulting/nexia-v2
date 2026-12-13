@@ -60,3 +60,13 @@ def test_descanso_medico_en_suspensiones_jornada_y_subsidios_0916_y_0915():
     x = {**LINEA, 'basica': D('2200.00'), 'subsidio': D('400.00')}
     assert plame.conceptos(x, {}, {**n, 'dias_maternidad': 1}, D('1130')) == [('0121', D('2200.00'), D('2200.00')), ('0916', D('300.00'), D('300.00')),
                                                                             ('0915', D('100.00'), D('100.00'))]
+
+
+def test_construccion_nocturno_agua_y_escolaridad_en_la_tabla_22():
+    l = {'basico': D('535.80'), 'dominical': D('89.30'), 'feriados': D('0'), 'buc': D('171.46'), 'horas_extra': D('0'), 'horas_1': D('0'), 'horas_2': D('0'),
+         'altura': D('0'), 'bae': D('0'), 'nocturno': D('53.58'), 'agua': D('35.72'), 'escolaridad': D('446.50'), 'movilidad': D('51.60'), 'asfalto': D('0'),
+         'conafovicer': D('12.50'), 'renta5': D('0'), 'pension': 'ONP', 'afecta': D('885.86'), 'afp': D('0')}
+    c = plame.conceptos_cc(l, {'extra_1': D('0.60'), 'extra_2': D('1.00')}, {'afp_aporte': D('0.10')}, None)
+    # 0309 turno nocturno, 0310 contacto directo con agua y 0211 asignación por escolaridad (D-221)
+    assert [(k, v) for k, v, _ in c] == [('0121', D('535.80')), ('0115', D('89.30')), ('0311', D('171.46')), ('0309', D('53.58')), ('0310', D('35.72')),
+                                         ('0211', D('446.50')), ('0909', D('51.60')), ('0602', D('12.50'))]

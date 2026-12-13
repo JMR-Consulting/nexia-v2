@@ -9,8 +9,9 @@ from app.planillas.calculo import r2, retencion_5ta
 CERO = Decimal('0.00')
 
 
-def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta: dict | None = None) -> dict:
-    """quinta: {'mes', 'anterior', 'retenido', 'en_el_mes', 'retenido_mes'} para la renta de 5.ª del mes en que se paga la semana."""
+def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta: dict | None = None, cierra_mes: int | None = None) -> dict:
+    """quinta: {'mes', 'anterior', 'retenido', 'en_el_mes', 'retenido_mes'} para la renta de 5.ª del mes en que se paga la semana.
+    cierra_mes: el mes (1 a 12) cuyo último día cae en la semana; en esa semana se paga la asignación por escolaridad (D-221)."""
     jornal, dias = t['jornal'], Decimal(d['dias'])
     basico = r2(jornal * dias)
     dominical = r2(jornal * dias / 6)                                      # descanso semanal proporcional a los días laborados
@@ -24,7 +25,19 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
     bae = r2(jornal * dias * x.get(f"bae_{k['especialidad']}", CERO)) if k.get('especialidad') else CERO
     feriados = r2(jornal * Decimal(d.get('feriados', 0)))
     asfalto = r2(x.get('asfalto', CERO) * Decimal(d.get('dias_asfalto', 0)))
-    afecta = basico + dominical + buc + horas_extra + altura + bae + feriados
+    # D-221 (Tabla 22 de la PLAME, 0309 y 0310): turno nocturno y contacto directo con agua, % del jornal básico por día, remunerativos
+    nocturno = r2(jornal * Decimal(d.get('dias_nocturno', 0)) * x.get('nocturno', CERO))
+    agua = r2(jornal * Decimal(d.get('dias_agua', 0)) * x.get('agua', CERO))
+    # asignación por escolaridad (0211): 30 jornales básicos al año por hijo, fraccionada cada mes o completa en el mes elegido;
+    # no remunerativa para aportes, afecta a la renta de 5.ª
+    hijos, jornales = k.get('hijos_escolares', 0), CERO
+    if hijos and cierra_mes:
+        if x.get('escolaridad_pago', 'mensual') == 'mensual':
+            jornales = x.get('escolaridad_jornales', CERO) / 12
+        elif cierra_mes == x.get('escolaridad_mes'):
+            jornales = x.get('escolaridad_jornales', CERO)
+    escolaridad = r2(jornal * jornales * hijos)
+    afecta = basico + dominical + buc + horas_extra + altura + bae + feriados + nocturno + agua
     onp = r2(afecta * p['onp']) if k['pension'] == 'ONP' else CERO
     aporte = prima = comision = CERO
     if k['pension'] == 'AFP':
@@ -41,11 +54,14 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
         # ordinaria de una semana completa por 52/12 en los meses que faltan y las dos gratificaciones de 40 jornales con su bonificación;
         # en la semana se retiene lo que falta de la retención del mes
         mensual = (jornal * 7 + jornal * t['buc'] * 6) * 52 / 12
-        proyectada = quinta['anterior'] + quinta['en_el_mes'] + afecta + mensual * (12 - quinta['mes']) + 80 * jornal * (1 + p['essalud'])
+        if hijos and x.get('escolaridad_pago', 'mensual') == 'mensual':
+            mensual += jornal * x.get('escolaridad_jornales', CERO) / 12 * hijos
+        proyectada = (quinta['anterior'] + quinta['en_el_mes'] + afecta + escolaridad + mensual * (12 - quinta['mes'])
+                      + 80 * jornal * (1 + p['essalud']))
         renta5 = max(CERO, retencion_5ta(quinta['mes'], proyectada, p['uit'], quinta['retenido']) - quinta['retenido_mes'])
     return {'dias': dias, 'jornal': jornal, 'basico': basico, 'dominical': dominical, 'buc': buc, 'horas_extra': horas_extra, 'movilidad': movilidad,
             'afecta': afecta, 'onp': onp, 'afp': aporte + prima + comision, 'conafovicer': conafovicer,
-            'altura': altura, 'bae': bae, 'feriados': feriados, 'asfalto': asfalto,
-            'renta5': renta5, 'neto': afecta + movilidad + asfalto - onp - aporte - prima - comision - conafovicer - renta5,
+            'altura': altura, 'bae': bae, 'feriados': feriados, 'asfalto': asfalto, 'nocturno': nocturno, 'agua': agua, 'escolaridad': escolaridad,
+            'renta5': renta5, 'neto': afecta + movilidad + asfalto + escolaridad - onp - aporte - prima - comision - conafovicer - renta5,
             'essalud': r2(afecta * p['essalud']), 'capacitacion': r2(basico * x['capacitacion']), 'cts': r2(basico * x['cts']),
             'vacaciones': r2(basico * x['vacaciones']), 'gratificacion': gratificacion, 'bonificacion': bonificacion}

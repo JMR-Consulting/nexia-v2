@@ -1140,3 +1140,11 @@
 - Estudio contable: obligación RVIE/RCE con el Anexo II 2026 (verificado: día de semana y nunca después del Anexo I); prórroga por cliente con base legal.
 - «Exportar a Excel» en el componente de tabla: llega a todas las pantallas.
 - P-75 (construcción civil): fuentes 2026 confirman la asignación escolar de 30 jornales básicos al año por hijo (ampliada a estudios técnicos o superiores hasta 24 años); el turno de noche y el contacto con agua solo aparecen con porcentajes de convenios antiguos (noche 20 %). Queda para confirmación de Pablo.
+
+## 2026-12-13 · Activo fijo por sector y construcción civil (D-220, D-221)
+
+- Pablo confirmó las cuentas de aves (351111, 398111, 685111) y minería (344201, 396101, 686141): clases AVE y MIN de referencia con unidades de producción.
+- Construcción civil: turno nocturno 20 %, agua configurable y escolaridad (30 jornales al año por hijo) fraccionada cada mes o completa en un mes elegido. La Tabla 22 que Pablo entregó define nocturno y agua (0309, 0310) remunerativos y la escolaridad (0211) afecta solo a 5.ª: así se calculó.
+- Cuenta nueva 622102 para la escolaridad; pantalla de tabla y tasas del régimen (antes no había cómo cambiar las tasas desde la pantalla).
+- Migración 0095 (DDL v1.03).
+- Sigue: P-75 (3) feriado laborado y (5) proporcionalidad de la escolaridad; tasa tributaria de AVE y MIN por confirmar.

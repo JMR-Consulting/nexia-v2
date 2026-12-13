@@ -30,7 +30,7 @@ def test_codigo_repetido_409_e_incoherencias_422(cliente, url_admin_bd):
                                                                          'metodo': 'linea_recta'}):
         r = cliente.post(URL, json=cuerpo, headers=cabecera(t))
         assert (r.status_code, r.json()['codigo']) == (422, 'DATOS'), cuerpo
-    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM af_clase WHERE empresa_id = %s', (e['id'],)) == [(7,)]
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM af_clase WHERE empresa_id = %s', (e['id'],)) == [(9,)]
 
 
 def test_contador_sin_permiso_403_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
