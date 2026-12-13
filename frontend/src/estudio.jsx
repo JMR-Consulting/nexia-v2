@@ -55,6 +55,13 @@ export function PanelEstudio() {
         { campo: 'obligacion', titulo: 'Declaración', ver: (x) => OBLIGACION[x.obligacion] }, { campo: 'vence', titulo: 'Vence' }, { campo: 'estado', titulo: 'Estado', ver: (x) => <Estado e={x.estado} /> },
         { campo: 'presentada', titulo: 'Presentada' }, { campo: 'numero_orden', titulo: 'N.° de orden' }, { campo: 'responsable', titulo: 'Responsable' }]} />
       <p className="nota">Elija una declaración pendiente para registrar su presentación con el número de orden de la constancia de SUNAT.</p>
+      <h3>Cobranza de honorarios</h3>
+      <Tabla filas={d.datos?.cobranzas} columnas={[{ campo: 'cliente', titulo: 'Cliente' }, { campo: 'moneda', titulo: 'Moneda' },
+        { campo: 'comprobantes', titulo: 'Comprobantes', num: true }, { campo: 'facturado', titulo: 'Facturado', num: true }, { campo: 'notas_credito', titulo: 'Notas de crédito', num: true },
+        { campo: 'cobrado', titulo: 'Cobrado', num: true }, { campo: 'por_cobrar', titulo: 'Por cobrar', num: true },
+        { campo: 'vencido', titulo: 'Vencido', num: true, ver: (x) => <b style={{ color: Number(x.vencido) > 0 ? COLOR.vencida : undefined }}>{x.vencido}</b> },
+        { campo: 'detraccion_pendiente', titulo: 'Detracción por depositar', num: true }]} />
+      <p className="nota">Honorarios facturados en Ventas a los clientes del estudio y cobrados en Tesorería; el vencido es al día de hoy y neto de notas de crédito.</p>
     </>
   )
 }

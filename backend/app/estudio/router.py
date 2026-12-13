@@ -199,7 +199,8 @@ def _panel(conn, periodos: list[str], hoy: date) -> list[dict]:
 
 @router.get('/panel')
 def panel(periodo: str = Query(pattern=PERIODO_RE), al: date | None = None, token: str = Depends(token_actual)):
-    """Estado de las declaraciones del periodo de todos los clientes activos, con el resumen por estado y los honorarios del mes."""
+    """Estado de las declaraciones del periodo de todos los clientes activos, con el resumen por estado, los honorarios del mes y la cobranza
+    de los honorarios por cliente: facturado, cobrado, por cobrar, vencido al corte y detracción pendiente de depósito (D-218)."""
     hoy = al or date.today()
     with transaccion(token) as conn:
         _abrir(conn, None)
@@ -207,7 +208,8 @@ def panel(periodo: str = Query(pattern=PERIODO_RE), al: date | None = None, toke
         estados = ('vencida', 'por_vencer', 'pendiente', 'presentada_tarde', 'presentada', 'sin_cronograma')
         clientes = repo.clientes(conn, True)
         return {'periodo': periodo, 'al': hoy.isoformat(), 'resumen': {e: sum(1 for x in filas if x['estado'] == e) for e in estados},
-                'clientes': len(clientes), 'honorarios': sum((c['honorario'] for c in clientes if c['honorario']), Decimal('0.00')), 'declaraciones': filas}
+                'clientes': len(clientes), 'honorarios': sum((c['honorario'] for c in clientes if c['honorario']), Decimal('0.00')), 'declaraciones': filas,
+                'cobranzas': repo.cobranzas(conn, hoy.isoformat())}   # D-218: honorarios facturados en Ventas y cobrados en Tesorería
 
 
 @router.get('/calendario')

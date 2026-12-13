@@ -17,7 +17,7 @@ def test_traza_el_documento_por_sus_estados_eventos_kardex_costos_y_asientos(cli
         'transiciones': [{'estado_anterior': 'borrador', 'estado_nuevo': 'confirmado', 'ocurrido_en': y['transiciones'][0]['ocurrido_en'], 'usuario': 'Administrador',
                           'motivo': None}],
         'eventos': [{'id': ev, 'tipo': 'almacenes.salida', 'secuencia': 1, 'ocurrido_en': y['eventos'][0]['ocurrido_en'],
-                     'entregas': [{'suscriptor': s, 'estado': 'procesado'} for s in ('activo_fijo', 'almacenes', 'contabilidad', 'costos', 'tesoreria')]}],
+                     'entregas': [{'suscriptor': s, 'estado': 'procesado'} for s in ('activo_fijo', 'almacenes', 'contabilidad', 'costos', 'estudio', 'tesoreria')]}],
         'kardex': [{'fecha': '2026-11-10', 'tipo': 'consumo', 'lote': 'GENERAL', 'cantidad_base': '3.000000', 'costo_total': '36.00', 'evento_id': ev}],
         'costos': [{'tipo': 'acumulacion', 'clave': f"costo:{m['vale']['id']}:1", 'objeto': 'PRY-001', 'componente': 'material', 'importe': '36.00', 'evento_id': ev}],
         'asientos': [{'id': m['vale']['asiento_id'], 'fecha': '2026-11-10', 'estado': 'contabilizado', 'origen': 'automatico', 'glosa': 'Vale de salida a PRY-001',

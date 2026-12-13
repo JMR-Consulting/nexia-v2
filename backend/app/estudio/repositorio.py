@@ -108,3 +108,23 @@ def claves_sol(conn: Connection) -> dict:
 
 def guardar_clave_sol(conn: Connection, tercero_id: str, usuario: str, clave: str, llave: str) -> None:
     valor(conn, 'SELECT est_clave_sol_guardar(CAST(:t AS uuid), :u, :c, :k)', t=tercero_id, u=usuario, c=clave, k=llave)
+
+
+# ---- cobranza de honorarios (D-218) ----
+def cobranzas(conn: Connection, al: str) -> list[dict]:
+    """Por cliente y moneda: facturado, notas de crédito, cobrado, por cobrar, vencido al corte (neto de sus notas) y detracción pendiente."""
+    return filas(conn, """
+        WITH f AS (SELECT h.*, coalesce((SELECT sum(n.importe) FROM est_honorario n WHERE n.empresa_id = h.empresa_id AND n.referencia_id = h.documento_id), 0) AS notas
+                   FROM est_honorario h WHERE h.importe > 0)
+        SELECT c.tercero_id::text AS cliente_id, t.nombre AS cliente, t.numero_documento AS ruc, h.moneda,
+               count(*) FILTER (WHERE h.importe > 0) AS comprobantes,
+               coalesce(sum(h.importe) FILTER (WHERE h.importe > 0), 0)::numeric(14,2) AS facturado,
+               coalesce(-sum(h.importe) FILTER (WHERE h.importe < 0), 0)::numeric(14,2) AS notas_credito,
+               sum(h.cobrado)::numeric(14,2) AS cobrado,
+               (sum(h.importe) - sum(h.cobrado))::numeric(14,2) AS por_cobrar,
+               coalesce((SELECT sum(greatest(f.importe + f.notas - f.cobrado, 0)) FROM f WHERE f.tercero_id = c.tercero_id AND f.moneda = h.moneda
+                         AND f.vencimiento < CAST(:al AS date)), 0)::numeric(14,2) AS vencido,
+               sum(h.detraccion - h.detraccion_cobrada)::numeric(14,2) AS detraccion_pendiente
+        FROM est_honorario h JOIN est_cliente c ON c.empresa_id = h.empresa_id AND c.tercero_id = h.tercero_id
+        JOIN tercero t ON t.empresa_id = c.empresa_id AND t.id = c.tercero_id
+        GROUP BY c.tercero_id, t.nombre, t.numero_documento, h.moneda ORDER BY t.nombre, h.moneda""", al=al)

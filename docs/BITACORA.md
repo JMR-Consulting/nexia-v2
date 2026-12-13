@@ -1128,3 +1128,9 @@
 - Pablo: P-102 sí, las claves SOL se guardan en Railway; P-103 pregunta si WhatsApp se compra por cliente o uno para todos (recomendado: uno de NEX.IA para todos).
 - Hecho: claves SOL cifradas por cliente con permiso sensible propio; pantalla para registrarlas; función de descifrado lista para el lector del buzón. Migración 0092 (DDL v1.00).
 - Sigue: lector del buzón SOL (necesita la clave de un cliente real para probarlo) y alertas por WhatsApp cuando se abra la cuenta.
+
+## 2026-12-13 · Cobranzas y detracciones de los honorarios del estudio (D-218)
+
+- Nuevo suscriptor del módulo Estudio: honorarios facturados (Ventas) y cobros con detracción (Tesorería) por cliente; tabla de cobranza en el panel.
+- La prueba encontró un error de tipo en el importe con signo (texto por entero); corregido antes del commit.
+- Sigue: lector del buzón SOL (clave de un cliente real) y WhatsApp (P-103).

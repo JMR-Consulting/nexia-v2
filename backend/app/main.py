@@ -27,6 +27,7 @@ import app.textil.consumidor  # noqa: F401,E402  (Textil controla la factura del
 import app.manufactura.consumidor  # noqa: F401,E402  (Manufactura recibe lo que Comercial pide producir, D-167)
 import app.activo_fijo.consumidor  # noqa: F401,E402  (Activo fijo suma el recorrido de los viajes a la lectura en km, D-207)
 import app.transporte.consumidor  # noqa: F401,E402  (Transporte guarda el flete facturado de cada viaje, D-215)
+import app.estudio.consumidor  # noqa: F401,E402  (el estudio arma la cobranza de sus honorarios, D-218)
 from app.almacenes.router import router as almacenes
 from app.costos.router import router as costos
 from app.confeccion.router import router as confeccion
