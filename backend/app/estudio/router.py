@@ -23,7 +23,8 @@ router = APIRouter(prefix='/api/estudio', tags=['estudio'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 PERIODO_RE = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
 CARTERA, DECLARAR = 'estudio.cartera.administrar', 'estudio.declaracion.registrar'
-OBLIGACION = {'igv_renta': 'PDT 621 IGV-Renta mensual', 'plame': 'PLAME (PDT 601)'}
+OBLIGACION = {'igv_renta': 'PDT 621 IGV-Renta mensual', 'plame': 'PLAME (PDT 601)', 'registros': 'Registros electrónicos RVIE y RCE'}
+ANEXO = {'igv_renta': 'I', 'plame': 'I', 'registros': 'II'}   # R.S. 281-2022/SUNAT: Anexo I obligaciones mensuales; Anexo II registros electrónicos
 POR_VENCER = 3                                                             # días hábiles
 
 
@@ -63,18 +64,18 @@ def _responsable(conn, correo: str | None) -> str | None:
 
 
 @router.get('/cronograma')
-def cronograma(anio: int = Query(ge=2020, le=2100), token: str = Depends(token_actual)):
-    """Cronograma de obligaciones mensuales de SUNAT del ejercicio, por último dígito del RUC."""
+def cronograma(anio: int = Query(ge=2020, le=2100), anexo: Literal['I', 'II'] = 'I', token: str = Depends(token_actual)):
+    """Cronograma de SUNAT del ejercicio por último dígito del RUC: Anexo I (obligaciones mensuales) o Anexo II (registros electrónicos)."""
     with transaccion(token) as conn:
         _abrir(conn, None)
-        return repo.cronograma(conn, anio)
+        return repo.cronograma(conn, anio, anexo)
 
 
 # ---- clientes ----
 class Cliente(Estricto):
     regimen: Literal['general', 'mype', 'especial', 'nrus']
     buen_contribuyente: bool = False
-    obligaciones: list[Literal['igv_renta', 'plame']] = Field(min_length=1, max_length=2)
+    obligaciones: list[Literal['igv_renta', 'plame', 'registros']] = Field(min_length=1, max_length=3)
     responsable: str | None = Field(default=None, min_length=5, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
     honorario: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
 
@@ -84,6 +85,8 @@ class Cliente(Estricto):
             raise ValueError('una obligación se indica una sola vez')
         if self.regimen == 'nrus' and 'igv_renta' in self.obligaciones:
             raise ValueError('el Nuevo RUS paga su cuota: no presenta el PDT 621')
+        if self.regimen == 'nrus' and 'registros' in self.obligaciones:
+            raise ValueError('el Nuevo RUS no lleva registros electrónicos')
         return self
 
 
@@ -139,15 +142,16 @@ def cambiar_cliente(d: ClienteCambio, cliente_id: str = Path(pattern=UUID_RE), t
 
 # ---- declaraciones ----
 class Declaracion(Estricto):
-    obligacion: Literal['igv_renta', 'plame']
+    obligacion: Literal['igv_renta', 'plame', 'registros']
     periodo: str = Field(pattern=PERIODO_RE)
     presentada: date
     numero_orden: str = Field(pattern=r'^[0-9]{6,12}$')
     pagado: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
 
 
-def _vence(conn, c: dict, periodo: str):
-    v = repo.vencimientos(conn, [periodo]).get((periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
+def _vence(conn, c: dict, obligacion: str, periodo: str):
+    p = repo.prorrogas(conn, [periodo]).get((c['id'], obligacion, periodo))
+    v = p['vence'] if p else repo.vencimientos(conn, [periodo]).get((ANEXO[obligacion], periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
     return v.isoformat() if v else None
 
 
@@ -167,7 +171,7 @@ def declarar(d: Declaracion, cliente_id: str = Path(pattern=UUID_RE), token: str
         if ya:
             raise ErrorNegocio(409, 'EXISTE', f"{OBLIGACION[d.obligacion]} de {d.periodo} ya está presentada (orden {ya['numero_orden']} del {ya['presentada']})")
         repo.registrar_declaracion(conn, cliente_id, {**d.model_dump(), 'presentada': d.presentada.isoformat()})
-        vence = _vence(conn, c, d.periodo)
+        vence = _vence(conn, c, d.obligacion, d.periodo)
         return {'cliente_id': cliente_id, 'obligacion': d.obligacion, 'periodo': d.periodo, 'presentada': d.presentada.isoformat(),
                 'numero_orden': d.numero_orden, 'pagado': d.pagado, 'vence': vence,
                 'estado': 'presentada_tarde' if vence and d.presentada.isoformat() > vence else 'presentada'}
@@ -184,16 +188,17 @@ def _estado(vence: date | None, dec: dict | None, hoy: date) -> str:
 
 
 def _panel(conn, periodos: list[str], hoy: date) -> list[dict]:
-    venc, decl = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos)
+    venc, decl, pror = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos), repo.prorrogas(conn, periodos)
     r = []
     for c in repo.clientes(conn, True):
         g = _grupo(c['ruc'], c['buen_contribuyente'])
         for p in periodos:
             for o in c['obligaciones']:
-                v, x = venc.get((p, g)), decl.get((c['id'], o, p))
+                pr = pror.get((c['id'], o, p))
+                v, x = pr['vence'] if pr else venc.get((ANEXO[o], p, g)), decl.get((c['id'], o, p))
                 r.append({'cliente_id': c['id'], 'ruc': c['ruc'], 'cliente': c['nombre'], 'responsable': c['responsable'], 'obligacion': o, 'periodo': p,
                           'vence': v.isoformat() if v else None, 'presentada': x['presentada'].isoformat() if x else None,
-                          'numero_orden': x['numero_orden'] if x else None, 'estado': _estado(v, x, hoy)})
+                          'numero_orden': x['numero_orden'] if x else None, 'estado': _estado(v, x, hoy), 'prorroga': pr['base_legal'] if pr else None})
     return r
 
 
@@ -295,3 +300,30 @@ def guardar_clave_sol(d: ClaveSol, cliente_id: str = Path(pattern=UUID_RE), toke
         c = _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
         repo.guardar_clave_sol(conn, cliente_id, d.usuario_sol, d.clave_sol, configuracion().clave_cifrado)
         return _estado_clave(c, repo.claves_sol(conn).get(cliente_id))
+
+
+# ---- prórrogas (D-219) ----
+class Prorroga(Estricto):
+    obligacion: Literal['igv_renta', 'plame', 'registros']
+    periodo: str = Field(pattern=PERIODO_RE)
+    vence: date
+    base_legal: str = Field(min_length=5, max_length=200)
+
+
+@router.put('/clientes/{cliente_id}/prorroga')
+def prorrogar(d: Prorroga, cliente_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Vencimiento prorrogado del cliente para una obligación y periodo (zona de emergencia, facilidades por sector), con su base legal.
+    La nueva fecha debe ser posterior a la del cronograma; volver a registrarla la reemplaza."""
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        c = _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
+        if d.obligacion not in c['obligaciones']:
+            raise ErrorNegocio(422, 'DATOS', f"{c['nombre']} no tiene la obligación {OBLIGACION[d.obligacion]}")
+        normal = repo.vencimientos(conn, [d.periodo]).get((ANEXO[d.obligacion], d.periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
+        if normal is None:
+            raise ErrorNegocio(422, 'DATOS', f'el periodo {d.periodo} no tiene cronograma de SUNAT cargado')
+        if d.vence <= normal:
+            raise ErrorNegocio(422, 'DATOS', f'la prórroga debe vencer después del {normal.isoformat()}, el vencimiento del cronograma')
+        repo.prorrogar(conn, cliente_id, d.obligacion, d.periodo, d.vence.isoformat(), d.base_legal)
+        return {'cliente_id': cliente_id, 'obligacion': d.obligacion, 'periodo': d.periodo, 'vence_cronograma': normal.isoformat(), 'vence': d.vence.isoformat(),
+                'base_legal': d.base_legal}

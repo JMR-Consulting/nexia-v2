@@ -8,14 +8,26 @@ def exigir_permiso(conn: Connection, permiso: str) -> None:
     valor(conn, 'SELECT _exigir_permiso(:p)', p=permiso)
 
 
-def cronograma(conn: Connection, anio: int) -> list[dict]:
-    return filas(conn, """SELECT periodo, grupo, vence::text AS vence FROM cronograma_tributario WHERE left(periodo, 4) = :a
-                          ORDER BY periodo, array_position(ARRAY['0','1','2-3','4-5','6-7','8-9','buc'], grupo)""", a=str(anio))
+def cronograma(conn: Connection, anio: int, anexo: str) -> list[dict]:
+    return filas(conn, """SELECT periodo, grupo, vence::text AS vence FROM cronograma_tributario WHERE left(periodo, 4) = :a AND anexo = :x
+                          ORDER BY periodo, array_position(ARRAY['0','1','2-3','4-5','6-7','8-9','buc'], grupo)""", a=str(anio), x=anexo)
 
 
 def vencimientos(conn: Connection, periodos: list[str]) -> dict:
-    return {(x['periodo'], x['grupo']): x['vence'] for x in filas(conn, 'SELECT periodo, grupo, vence FROM cronograma_tributario WHERE periodo = ANY(CAST(:p AS text[]))',
-                                                                   p=periodos)}
+    return {(x['anexo'], x['periodo'], x['grupo']): x['vence'] for x in filas(conn, """SELECT anexo, periodo, grupo, vence FROM cronograma_tributario
+                                                                                      WHERE periodo = ANY(CAST(:p AS text[]))""", p=periodos)}
+
+
+def prorrogas(conn: Connection, periodos: list[str]) -> dict:
+    return {(x['tercero_id'], x['obligacion'], x['periodo']): x for x in filas(conn, """
+        SELECT tercero_id::text AS tercero_id, obligacion, periodo, vence, base_legal FROM est_prorroga WHERE periodo = ANY(CAST(:p AS text[]))""", p=periodos)}
+
+
+def prorrogar(conn: Connection, tercero_id: str, obligacion: str, periodo: str, vence: str, base_legal: str) -> None:
+    valor(conn, """INSERT INTO est_prorroga (empresa_id, tercero_id, obligacion, periodo, vence, base_legal, registrado_por)
+                   VALUES (app_empresa_id(), CAST(:t AS uuid), :o, :p, CAST(:v AS date), :b, app_usuario_id())
+                   ON CONFLICT (empresa_id, tercero_id, obligacion, periodo) DO UPDATE SET vence = EXCLUDED.vence, base_legal = EXCLUDED.base_legal,
+                     registrado_por = EXCLUDED.registrado_por RETURNING 1""", t=tercero_id, o=obligacion, p=periodo, v=vence, b=base_legal)
 
 
 def usuario(conn: Connection, correo: str) -> dict | None:

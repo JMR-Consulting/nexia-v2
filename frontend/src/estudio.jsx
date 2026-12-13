@@ -1,12 +1,12 @@
 // D-216: estudio contable · panel de declaraciones del mes, clientes, tareas y calendario de vencimientos de SUNAT
 import { useState } from 'react'
-import { api, descargarCsv, periodoActual, soles } from './api.js'
+import { api, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const ESTADO = { vencida: 'Vencida', por_vencer: 'Por vencer', pendiente: 'Pendiente', presentada_tarde: 'Presentada fuera de plazo', presentada: 'Presentada',
   sin_cronograma: 'Sin cronograma', hecha: 'Hecha' }
 const COLOR = { vencida: 'var(--rojo, #b42318)', por_vencer: 'var(--ambar, #b54708)', presentada_tarde: 'var(--ambar, #b54708)', presentada: 'var(--verde, #067647)', hecha: 'var(--verde, #067647)' }
-const OBLIGACION = { igv_renta: 'PDT 621 IGV-Renta', plame: 'PLAME' }
+const OBLIGACION = { igv_renta: 'PDT 621 IGV-Renta', plame: 'PLAME', registros: 'Registros electrónicos (RVIE y RCE)' }
 const REGIMEN = { general: 'General', mype: 'MYPE Tributario', especial: 'Especial', nrus: 'Nuevo RUS' }
 const Estado = ({ e }) => <b style={{ color: COLOR[e] }}>{ESTADO[e] || e}</b>
 const hoy = () => new Date().toISOString().slice(0, 10)
@@ -15,6 +15,11 @@ const mesAnterior = (p) => { const [a, m] = p.split('-').map(Number); return m =
 function Presentar({ x, alGuardar, alCancelar }) {
   const [f, setF] = useState({ presentada: hoy(), numero_orden: '', pagado: '0.00' })
   const [err, setErr] = useState(null)
+  const [p, setP] = useState({ vence: '', base_legal: '' })
+  const prorrogar = async () => {
+    setErr(null)
+    try { await api(`/estudio/clientes/${x.cliente_id}/prorroga`, { metodo: 'PUT', cuerpo: { obligacion: x.obligacion, periodo: x.periodo, ...p } }); alGuardar() } catch (ex) { setErr(ex) }
+  }
   const enviar = async (ev) => {
     ev.preventDefault(); setErr(null)
     try { await api(`/estudio/clientes/${x.cliente_id}/declaraciones`, { metodo: 'POST', cuerpo: { obligacion: x.obligacion, periodo: x.periodo, ...f } }); alGuardar() } catch (ex) { setErr(ex) }
@@ -29,6 +34,12 @@ function Presentar({ x, alGuardar, alCancelar }) {
         <label style={{ maxWidth: 160 }}>Pagado (S/)<input required type="number" step="0.01" min="0" value={f.pagado} onChange={(e) => setF({ ...f, pagado: e.target.value })} /></label>
         <button>Registrar</button><button type="button" className="secundario" onClick={alCancelar}>Cancelar</button>
       </div>
+      <div className="fila">
+        <label style={{ maxWidth: 170 }}>Prorrogada al<input type="date" value={p.vence} onChange={(e) => setP({ ...p, vence: e.target.value })} /></label>
+        <label>Base legal de la prórroga<input maxLength={200} placeholder="R.S. 051-2019/SUNAT, zona de emergencia" value={p.base_legal}
+          onChange={(e) => setP({ ...p, base_legal: e.target.value })} /></label>
+        <button type="button" className="secundario" disabled={!p.vence || p.base_legal.length < 5} onClick={prorrogar}>Registrar prórroga</button>
+      </div>
     </form>
   )
 }
@@ -40,9 +51,7 @@ export function PanelEstudio() {
   const r = d.datos?.resumen || {}
   return (
     <>
-      <Encabezado titulo="Panel del estudio" descripcion="Declaraciones del periodo de cada cliente contra el cronograma de SUNAT por último dígito del RUC.">
-        {d.datos && <button className="secundario" onClick={() => descargarCsv(`panel-${periodo}.csv`, d.datos.declaraciones.map((x) => ({ ...x, estado: ESTADO[x.estado] })))}>Exportar</button>}
-      </Encabezado>
+      <Encabezado titulo="Panel del estudio" descripcion="Declaraciones del periodo de cada cliente contra el cronograma de SUNAT por último dígito del RUC (prórrogas incluidas)." />
       <Error error={d.error} />
       <div className="fila"><label style={{ maxWidth: 180 }}>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
       {d.datos && <div className="grilla">
@@ -51,9 +60,10 @@ export function PanelEstudio() {
         <Indicador valor={d.datos.clientes} rotulo="Clientes activos" /><Indicador valor={soles(d.datos.honorarios)} rotulo="Honorarios del mes" />
       </div>}
       {sel && <Presentar x={sel} alCancelar={() => setSel(null)} alGuardar={() => { setSel(null); d.cargar() }} />}
-      <Tabla filas={d.datos?.declaraciones} alClic={(x) => !x.presentada && setSel(x)} columnas={[{ campo: 'cliente', titulo: 'Cliente' }, { campo: 'ruc', titulo: 'RUC' },
+      <Tabla nombre={`panel-${periodo}`} filas={d.datos?.declaraciones} alClic={(x) => !x.presentada && setSel(x)} columnas={[{ campo: 'cliente', titulo: 'Cliente' }, { campo: 'ruc', titulo: 'RUC' },
         { campo: 'obligacion', titulo: 'Declaración', ver: (x) => OBLIGACION[x.obligacion] }, { campo: 'vence', titulo: 'Vence' }, { campo: 'estado', titulo: 'Estado', ver: (x) => <Estado e={x.estado} /> },
-        { campo: 'presentada', titulo: 'Presentada' }, { campo: 'numero_orden', titulo: 'N.° de orden' }, { campo: 'responsable', titulo: 'Responsable' }]} />
+        { campo: 'presentada', titulo: 'Presentada' }, { campo: 'numero_orden', titulo: 'N.° de orden' }, { campo: 'responsable', titulo: 'Responsable' },
+        { campo: 'prorroga', titulo: 'Prórroga' }]} />
       <p className="nota">Elija una declaración pendiente para registrar su presentación con el número de orden de la constancia de SUNAT.</p>
       <h3>Cobranza de honorarios</h3>
       <Tabla filas={d.datos?.cobranzas} columnas={[{ campo: 'cliente', titulo: 'Cliente' }, { campo: 'moneda', titulo: 'Moneda' },

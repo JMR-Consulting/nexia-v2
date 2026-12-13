@@ -35,7 +35,7 @@ def test_reglas_ruc_invalido_sin_nombre_repetido_nrus_responsable_ajeno(cliente,
     assert cliente.post(URL, headers=cabecera(t), json=base).status_code == 201
     r = cliente.post(URL, headers=cabecera(t), json=base)
     assert (r.status_code, r.json()) == (409, {'codigo': 'EXISTE', 'mensaje': 'Alfa S.A.C. ya es cliente del estudio'})
-    for cambio in ({'regimen': 'nrus'}, {'obligaciones': []}, {'obligaciones': ['igv_renta', 'igv_renta']}, {'obligaciones': ['renta_anual']}, {'ruc': '2060000003'},
+    for cambio in ({'regimen': 'nrus'}, {'regimen': 'nrus', 'obligaciones': ['plame', 'registros']}, {'obligaciones': []}, {'obligaciones': ['igv_renta', 'igv_renta']}, {'obligaciones': ['renta_anual']}, {'ruc': '2060000003'},
                    {'ruc': '30600000030'}, {'honorario': '0'}, {'responsable': 'no-es-correo'}, {'regimen': 'otro'}, {'empresa_id': e['id']}):
         r = cliente.post(URL, headers=cabecera(t), json={**base, 'ruc': estudio.RUC[1], **cambio})
         assert (r.status_code, r.json()['codigo']) == (422, 'DATOS'), cambio

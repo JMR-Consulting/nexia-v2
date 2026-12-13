@@ -1134,3 +1134,9 @@
 - Nuevo suscriptor del módulo Estudio: honorarios facturados (Ventas) y cobros con detracción (Tesorería) por cliente; tabla de cobranza en el panel.
 - La prueba encontró un error de tipo en el importe con signo (texto por entero); corregido antes del commit.
 - Sigue: lector del buzón SOL (clave de un cliente real) y WhatsApp (P-103).
+
+## 2026-12-13 · Registros electrónicos, prórrogas y exportación (D-219)
+
+- Estudio contable: obligación RVIE/RCE con el Anexo II 2026 (verificado: día de semana y nunca después del Anexo I); prórroga por cliente con base legal.
+- «Exportar a Excel» en el componente de tabla: llega a todas las pantallas.
+- P-75 (construcción civil): fuentes 2026 confirman la asignación escolar de 30 jornales básicos al año por hijo (ampliada a estudios técnicos o superiores hasta 24 años); el turno de noche y el contacto con agua solo aparecen con porcentajes de convenios antiguos (noche 20 %). Queda para confirmación de Pablo.

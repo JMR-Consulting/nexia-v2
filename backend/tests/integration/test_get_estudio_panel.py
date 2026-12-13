@@ -4,7 +4,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 def _fila(c, obligacion, vence, estado, presentada=None, orden=None, responsable=None):
     return {'cliente_id': c['id'], 'ruc': c['ruc'], 'cliente': c['nombre'], 'responsable': responsable, 'obligacion': obligacion, 'periodo': '2026-10',
-            'vence': vence, 'presentada': presentada, 'numero_orden': orden, 'estado': estado}
+            'vence': vence, 'presentada': presentada, 'numero_orden': orden, 'estado': estado, 'prorroga': None}
 
 
 def test_estado_de_cada_declaracion_del_periodo_contra_el_cronograma_y_honorarios(cliente, url_admin_bd):

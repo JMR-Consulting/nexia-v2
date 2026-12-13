@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from './api.js'
+import { api, descargarCsv } from './api.js'
 
 // Carga datos de la API y expone estado de carga, error y recarga
 export function useDatos(ruta, params, deps = []) {
@@ -29,11 +29,26 @@ export function Error({ error }) {
   )
 }
 
-export function Tabla({ columnas, filas, alClic, total }) {
+// D-216: «Exporta» en todas las listas: lo que se ve (texto formateado) o, si la celda es un control, el dato
+function exportar(columnas, filas, nombre) {
+  const cols = columnas.filter((c) => c.titulo)
+  const celda = (c, f) => {
+    const v = c.ver ? c.ver(f) : f[c.campo]
+    if (typeof v === 'string' || typeof v === 'number') return v
+    const d = f[c.campo]
+    return typeof d === 'string' || typeof d === 'number' || typeof d === 'boolean' ? d : Array.isArray(d) ? d.join(', ') : ''
+  }
+  descargarCsv(`${nombre || 'nexia'}-${new Date().toISOString().slice(0, 10)}.csv`,
+    filas.map((f) => Object.fromEntries(cols.map((c) => [c.titulo, celda(c, f)]))))
+}
+
+export function Tabla({ columnas, filas, alClic, total, nombre }) {
   if (!filas) return null
   if (!filas.length) return <div className="vacio">Sin registros</div>
   return (
-    <div className="tabla"><table>
+    <div className="tabla">
+      <div style={{ textAlign: 'right' }}><button type="button" className="secundario" onClick={() => exportar(columnas, filas, nombre)}>Exportar a Excel</button></div>
+      <table>
       <thead><tr>{columnas.map((c) => <th key={c.campo} className={c.num ? 'n' : ''}>{c.titulo}</th>)}</tr></thead>
       <tbody>
         {filas.map((f, i) => (
