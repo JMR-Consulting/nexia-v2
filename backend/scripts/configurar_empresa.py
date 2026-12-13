@@ -25,7 +25,7 @@ ROLES = {
                       'nucleo.maestro.administrar', 'nucleo.sire.administrar', 'confeccion.maestro.administrar', 'comercial.pedido.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
                       'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
                       'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar', 'transporte.unidad.administrar', 'transporte.viaje.registrar',
-                      'estudio.cartera.administrar', 'estudio.declaracion.registrar'],
+                      'estudio.cartera.administrar', 'estudio.declaracion.registrar', 'estudio.clave_sol.administrar'],
     'contador': ['documentos.documento.confirmar', 'contabilidad.periodo.cerrar', 'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar',
                  'configuracion.periodo.administrar', 'costos.periodo.cerrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
                  'almacenes.movimiento.registrar', 'costos.objeto.administrar', 'confeccion.orden.registrar', 'confeccion.produccion.registrar',
@@ -439,7 +439,7 @@ def completar(conn, e):
                    ('administrador', 'agro.liquidacion.registrar'), ('contador', 'agro.liquidacion.registrar'), ('administrador', 'ventas.cpe.administrar'),
                    ('administrador', 'activo_fijo.activo.administrar'), ('administrador', 'activo_fijo.depreciacion.registrar'), ('contador', 'activo_fijo.depreciacion.registrar'),
                    ('administrador', 'transporte.unidad.administrar'), ('administrador', 'transporte.viaje.registrar'), ('contador', 'transporte.viaje.registrar'),
-                   ('administrador', 'estudio.cartera.administrar'), ('administrador', 'estudio.declaracion.registrar'),
+                   ('administrador', 'estudio.cartera.administrar'), ('administrador', 'estudio.declaracion.registrar'), ('administrador', 'estudio.clave_sol.administrar'),
                    ('contador', 'estudio.cartera.administrar'), ('contador', 'estudio.declaracion.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))

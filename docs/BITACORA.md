@@ -1122,3 +1122,9 @@
 - Hecho: módulo «estudio» en las ediciones Contable y Enterprise con clientes, cronograma de SUNAT 2026, panel de declaraciones, tareas, calendario y exportación CSV; 10 endpoints con su prueba; 4 pantallas en el menú «Estudio contable».
 - Cronograma 2026 cargado del portal de SUNAT y verificado contra la nota de prensa y medios (todas las fechas en día de semana y en el mes siguiente).
 - Pendiente: E.2 Buzón SOL y SUNAFIL (P-102), WhatsApp (P-103), cronograma 2027 (P-104); detracciones y cobranzas por cliente en el panel.
+
+## 2026-12-12 · Clave SOL de los clientes del estudio (D-217)
+
+- Pablo: P-102 sí, las claves SOL se guardan en Railway; P-103 pregunta si WhatsApp se compra por cliente o uno para todos (recomendado: uno de NEX.IA para todos).
+- Hecho: claves SOL cifradas por cliente con permiso sensible propio; pantalla para registrarlas; función de descifrado lista para el lector del buzón. Migración 0092 (DDL v1.00).
+- Sigue: lector del buzón SOL (necesita la clave de un cliente real para probarlo) y alertas por WhatsApp cuando se abra la cuenta.

@@ -61,8 +61,33 @@ export function PanelEstudio() {
 
 const CLIENTE = { ruc: '', nombre: '', regimen: 'general', buen_contribuyente: false, obligaciones: ['igv_renta', 'plame'], responsable: '', honorario: '' }
 
+function ClaveSol({ c, alGuardar, alCancelar }) {
+  const [f, setF] = useState({ usuario_sol: c.usuario_sol || '', clave_sol: '' })
+  const [err, setErr] = useState(null)
+  const enviar = async (ev) => {
+    ev.preventDefault(); setErr(null)
+    try { await api(`/estudio/clientes/${c.cliente_id}/clave-sol`, { metodo: 'PUT', cuerpo: f }); alGuardar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <form className="tarjeta" onSubmit={enviar} autoComplete="off">
+      <h3>Clave SOL de {c.cliente} · {c.ruc}</h3>
+      <Error error={err} />
+      <div className="fila">
+        <label style={{ maxWidth: 200 }}>Usuario SOL<input required pattern="[A-Za-z0-9]{3,20}" value={f.usuario_sol} onChange={(e) => setF({ ...f, usuario_sol: e.target.value })} /></label>
+        <label style={{ maxWidth: 220 }}>Clave SOL<input required type="password" autoComplete="new-password" minLength={4} maxLength={60} value={f.clave_sol}
+          onChange={(e) => setF({ ...f, clave_sol: e.target.value })} /></label>
+        <button>Guardar cifrada</button><button type="button" className="secundario" onClick={alCancelar}>Cancelar</button>
+      </div>
+      <p className="nota">Se guarda cifrada con la llave del servidor y no se vuelve a mostrar. Se usará para leer el buzón SOL y la casilla de SUNAFIL del cliente.</p>
+    </form>
+  )
+}
+
 export function ClientesEstudio() {
   const d = useDatos('/estudio/clientes', {}, [])
+  const claves = useDatos('/estudio/claves-sol', {}, [])
+  const [clave, setClave] = useState(null)
+  const conClave = Object.fromEntries((claves.datos || []).map((k) => [k.cliente_id, k]))
   const [f, setF] = useState(null)
   const [err, setErr] = useState(null)
   const marcar = (o) => setF({ ...f, obligaciones: f.obligaciones.includes(o) ? f.obligaciones.filter((x) => x !== o) : [...f.obligaciones, o] })
@@ -94,11 +119,14 @@ export function ClientesEstudio() {
         </div>
         <div className="fila"><button>Guardar</button><button type="button" className="secundario" onClick={() => setF(null)}>Cancelar</button></div>
       </form>}
+      {clave && <ClaveSol c={clave} alCancelar={() => setClave(null)} alGuardar={() => { setClave(null); claves.cargar() }} />}
       <Tabla filas={d.datos} alClic={(c) => setF({ id: c.id, regimen: c.regimen, buen_contribuyente: c.buen_contribuyente, obligaciones: c.obligaciones, responsable: c.responsable || '',
         honorario: c.honorario || '', activo: c.activo })} columnas={[{ campo: 'nombre', titulo: 'Cliente' }, { campo: 'ruc', titulo: 'RUC' },
         { campo: 'regimen', titulo: 'Régimen', ver: (c) => REGIMEN[c.regimen] + (c.buen_contribuyente ? ' · buen contribuyente' : '') },
         { campo: 'obligaciones', titulo: 'Declara', ver: (c) => c.obligaciones.map((o) => OBLIGACION[o]).join(', ') }, { campo: 'responsable_nombre', titulo: 'Responsable' },
-        { campo: 'honorario', titulo: 'Honorario', num: true, ver: (c) => c.honorario ? soles(c.honorario) : '' }, { campo: 'activo', titulo: 'Activo', ver: (c) => (c.activo ? 'Sí' : 'No') }]} />
+        { campo: 'honorario', titulo: 'Honorario', num: true, ver: (c) => c.honorario ? soles(c.honorario) : '' }, { campo: 'activo', titulo: 'Activo', ver: (c) => (c.activo ? 'Sí' : 'No') },
+        { campo: 'id', titulo: 'Clave SOL', ver: (c) => conClave[c.id] && <button className="secundario" onClick={(e) => { e.stopPropagation(); setClave(conClave[c.id]) }}>
+          {conClave[c.id].configurada ? `Registrada · ${conClave[c.id].usuario_sol}` : 'Registrar'}</button> }]} />
     </>
   )
 }

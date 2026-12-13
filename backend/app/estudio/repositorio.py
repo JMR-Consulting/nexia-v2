@@ -99,3 +99,12 @@ def crear_tarea(conn: Connection, d: dict) -> str:
 
 def completar_tarea(conn: Connection, tarea_id: str, fecha: str) -> None:
     valor(conn, "UPDATE est_tarea SET estado = 'hecha', hecha_en = CAST(:f AS date) WHERE id = CAST(:i AS uuid) RETURNING 1", i=tarea_id, f=fecha)
+
+
+# ---- clave SOL de los clientes (D-217): cifrada con la llave del servidor; la aplicación solo ve el estado ----
+def claves_sol(conn: Connection) -> dict:
+    return {x['tercero_id']: x for x in filas(conn, """SELECT tercero_id::text AS tercero_id, usuario_sol, actualizado_en FROM est_clave_sol_estado()""")}
+
+
+def guardar_clave_sol(conn: Connection, tercero_id: str, usuario: str, clave: str, llave: str) -> None:
+    valor(conn, 'SELECT est_clave_sol_guardar(CAST(:t AS uuid), :u, :c, :k)', t=tercero_id, u=usuario, c=clave, k=llave)

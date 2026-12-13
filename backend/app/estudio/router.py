@@ -14,6 +14,7 @@ from app.comun import calendario
 from app.comun.errores import ErrorNegocio
 from app.comun.ruc import ruc_valido
 from app.comun.sesion import token_actual
+from app.config import configuracion
 from app.db import transaccion
 from app.estudio import repositorio as repo
 from app.plataforma import eventos
@@ -262,3 +263,33 @@ def completar(tarea_id: str = Path(pattern=UUID_RE), token: str = Depends(token_
             raise ErrorNegocio(409, 'ESTADO', f"la tarea ya está hecha desde el {t['hecha_en']}")
         repo.completar_tarea(conn, tarea_id, date.today().isoformat())
         return repo.tarea(conn, tarea_id)
+
+
+# ---- clave SOL de los clientes (D-217, P-102) ----
+class ClaveSol(Estricto):
+    usuario_sol: str = Field(pattern=r'^[A-Za-z0-9]{3,20}$')
+    clave_sol: str = Field(min_length=4, max_length=60)
+
+
+def _estado_clave(c: dict, k: dict | None) -> dict:
+    return {'cliente_id': c['id'], 'ruc': c['ruc'], 'cliente': c['nombre'], 'configurada': k is not None,
+            'usuario_sol': k['usuario_sol'] if k else None, 'actualizado_en': k['actualizado_en'] if k else None}
+
+
+@router.get('/claves-sol')
+def claves_sol(token: str = Depends(token_actual)):
+    """Qué clientes activos tienen su clave SOL registrada (para leer su buzón SOL y su casilla de SUNAFIL); nunca devuelve la clave."""
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        k = repo.claves_sol(conn)
+        return [_estado_clave(c, k.get(c['id'])) for c in repo.clientes(conn, True)]
+
+
+@router.put('/clientes/{cliente_id}/clave-sol')
+def guardar_clave_sol(d: ClaveSol, cliente_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Se guarda cifrada con la llave del servidor (NEXIA_CLAVE_CIFRADO, solo en Railway); se registra por la pantalla, nunca por el chat."""
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        c = _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
+        repo.guardar_clave_sol(conn, cliente_id, d.usuario_sol, d.clave_sol, configuracion().clave_cifrado)
+        return _estado_clave(c, repo.claves_sol(conn).get(cliente_id))
