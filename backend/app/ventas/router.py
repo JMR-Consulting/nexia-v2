@@ -37,6 +37,7 @@ class Linea(Estricto):
     base: Decimal = IMPORTE
     centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_]{1,12}$')
     almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
+    objeto_id: str | None = Field(default=None, pattern=UUID_RE)   # D-215: servicio prestado para el objeto de costo (el viaje)
 
 
 class VentaNueva(Estricto):
@@ -94,6 +95,9 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
              'cartera': {'lado': 'cobrar', 'tercero_id': v['cliente_id'], 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'],
                          'vencimiento': v['fecha_vencimiento'], 'moneda': v['moneda'], 'total': format(v['total'], 'f'), 'signo': -1 if tipo == '07' else 1,
                          'detraccion': format(v['detraccion_importe'], 'f') if v['detraccion_importe'] else None, 'referencia_id': v['referencia_id']}}
+    servicios = calculo.servicios(lineas, v['tipo_cambio'], -1 if tipo == '07' else 1)
+    if servicios:                                       # D-215: Transporte mide el margen del viaje contra lo facturado
+        datos['servicio'] = {'comprobante_id': documento_id, 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'], 'objetos': servicios}
     exportada = repo.factura_exportada(conn, v['referencia_id']) if tipo in ('07', '08') else None
     if exportada:                                       # D-201: Comercial controla la rectificación de la DAM del embarque
         datos['exportacion'] = {**exportada, 'tipo': tipo, 'comprobante': f"{v['serie']}-{v['numero']}", 'fecha': v['fecha_emision'], 'motivo': v['motivo'],
@@ -127,6 +131,9 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
     sin_cc = sorted({x.centro_costo for x in d.lineas if x.centro_costo} - set(cc))
     if sin_cc:
         raise ErrorNegocio(404, 'NO_EXISTE', f'centro de costo inexistente: {sin_cc[0]}')
+    pedidos_objeto = sorted({x.objeto_id for x in d.lineas if x.objeto_id})
+    if set(pedidos_objeto) - set(repo.objetos(conn, pedidos_objeto)):
+        raise ErrorNegocio(404, 'NO_EXISTE', 'objeto de costo inexistente')
     if (d.tipo in ('01', '03') or (d.tipo == '08' and d.motivo == '02')) and eventos.habilitado(conn, 'contabilidad', (d.fecha_contable or d.fecha_emision).isoformat()):
         sin_cuenta = sorted({items[x.item_id]['rubro'] for x in d.lineas if not items[x.item_id]['cuenta_venta']})
         if sin_cuenta:
@@ -161,7 +168,7 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
     igv = repo.tasa(conn, 'igv', 'general', fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
                'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
-               'ubicacion_id': ub.get(x.almacen)}
+               'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id}
               for x in d.lineas]
     tot = calculo.totales(lineas, igv['tasa'])
     if tot['total'] <= 0:

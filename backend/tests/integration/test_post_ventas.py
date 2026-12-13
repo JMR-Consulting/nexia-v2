@@ -25,7 +25,7 @@ def test_factura_registra_la_venta_y_su_asiento_con_la_cuenta_de_venta_del_rubro
                  'base_exportacion': '0.00', 'igv': '180.00', 'total': '1180.00', 'detraccion_codigo': None, 'detraccion_importe': None,
                  'referencia_id': None, 'motivo': None, 'embarque_id': None, 'cliente_id': m['cliente'], 'cliente_documento': '20131312955', 'cliente_nombre': 'Cliente S.A.C.',
                  'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '100.000000',
-                             'afectacion': '10', 'base': '1000.00', 'igv': '180.00', 'centro_costo': None}],
+                             'afectacion': '10', 'base': '1000.00', 'igv': '180.00', 'centro_costo': None, 'objeto': None}],
                  'asiento_id': v['asiento_id'], 'avisos': []}
     assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '1180.00', '0.00', None), ('401111', '0.00', '180.00', None),
                                                              ('702111', '0.00', '1000.00', None)]
@@ -170,6 +170,14 @@ def test_cliente_e_item_de_otra_empresa_responden_404(cliente, url_admin_bd):
     assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'cliente inexistente'})
     r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(ma, lineas=[{'item_id': mb['polo'], 'cantidad': '1', 'base': '10.00'}]))
     assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': f"ítem inexistente: {mb['polo']}"})
+    # D-215: el objeto de costo del servicio prestado debe ser de la empresa
+    ob = ejecutar(url_admin_bd, """INSERT INTO objeto_costo (empresa_id, tipo_id, codigo, nombre) SELECT %s, id, 'PRY-B', 'Proyecto B' FROM tipo_objeto_costo
+                                  WHERE empresa_id IS NULL AND codigo = 'proyecto' RETURNING id::text""", (b['id'],))[0][0]
+    for o in (ob, str(uuid.uuid4())):
+        r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(ma, lineas=[{'item_id': ma['servicio'], 'cantidad': '1', 'base': '10.00', 'objeto_id': o}]))
+        assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'objeto de costo inexistente'})
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(ma, lineas=[{'item_id': ma['servicio'], 'cantidad': '1', 'base': '10.00', 'objeto_id': 'x'}]))
+    assert (r.status_code, r.json()['codigo']) == (422, 'DATOS')
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id IN (%s, %s)', (a['id'], b['id'])) == [(0,)]
 
 

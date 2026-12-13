@@ -51,3 +51,13 @@ def datos_evento(tipo: str, motivo: str | None, cab: dict, lineas: list[dict]) -
     else:
         d['base_interes' if motivo == '01' else 'base_otros'] = s(base)
     return d
+
+
+def servicios(lineas: list[dict], tipo_cambio, signo: int) -> list[dict]:
+    """D-215: base en soles por objeto de costo del servicio prestado (la nota de crédito resta)."""
+    por = {}
+    for x in lineas:
+        if x.get('objeto_id'):
+            por[x['objeto_id']] = por.get(x['objeto_id'], Decimal('0.00')) + x['base']
+    tc = Decimal(tipo_cambio) if tipo_cambio else Decimal('1')
+    return [{'objeto_id': o, 'importe': format((signo * b * tc).quantize(Decimal('0.01'), ROUND_HALF_UP), 'f')} for o, b in sorted(por.items()) if b]

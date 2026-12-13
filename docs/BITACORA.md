@@ -1108,3 +1108,10 @@
 - Hecho: insumo por DAM, serie y vale de almacén en la solicitud; expediente por solicitud con lo que falta; adjuntar, descargar y quitar archivos; la resolución exige el expediente completo. Migración 0089 (DDL v0.97), 4 endpoints nuevos con su prueba, pantalla de drawback actualizada.
 - El reconocedor de tipo de archivo pasó a app/comun.
 - Sigue: muestras de PO y packing list (P-80).
+
+## 2026-12-12 · Transporte: margen contra el flete facturado (D-215)
+
+- Ventas: objeto de costo opcional en la línea (selector «Viaje» con Transporte activo); el evento lleva la base en soles por objeto.
+- Transporte: nuevo suscriptor que guarda lo facturado por viaje y comprobante (neto de notas de crédito); viaje y liquidación con facturado y margen sobre lo facturado.
+- Migración 0090 (DDL v0.98).
+- Sigue: depreciación por sector (minería y aves) en Activo fijo, que necesita las cuentas de Pablo.

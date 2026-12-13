@@ -130,6 +130,7 @@ def _viaje(v: dict) -> dict:
     total = v['costo_directo'] + v['costo_unidad']
     km = v['km']
     return {**v, 'costo_total': total, 'margen': (v['flete'] - total).quantize(Decimal('0.01')),
+            'margen_facturado': (v['facturado'] - total).quantize(Decimal('0.01')) if v['facturado'] else None,   # D-215
             'costo_km': (total / km).quantize(Decimal('0.0001')) if km else None,
             'costo_tkm': (total / (km * v['toneladas'])).quantize(Decimal('0.0001')) if km and v['toneladas'] else None}
 
@@ -293,5 +294,7 @@ def ver_liquidacion(periodo: str = Path(pattern=PERIODO_RE), token: str = Depend
         li = _existe(repo.liquidacion(conn, periodo), f'liquidación de {periodo}')
         vs = [_viaje(v) for v in repo.viajes(conn, 'cerrado', periodo, None)]
         flete, costo = sum((v['flete'] for v in vs), Decimal('0.00')), sum((v['costo_total'] for v in vs), Decimal('0.00'))
-        return {**li, 'viajes': vs, 'flete': flete, 'costo': costo, 'margen': flete - costo,
+        facturado = sum((v['facturado'] for v in vs), Decimal('0.00'))
+        return {**li, 'viajes': vs, 'flete': flete, 'costo': costo, 'margen': flete - costo, 'facturado': facturado,
+                'margen_facturado': facturado - costo,
                 'km': sum((v['km'] for v in vs), Decimal('0.0')), 'no_absorbido': sum((u['no_absorbido'] for u in li['unidades']), Decimal('0.00'))}

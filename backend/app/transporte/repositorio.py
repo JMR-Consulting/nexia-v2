@@ -80,7 +80,9 @@ VIAJE = """SELECT v.documento_id::text AS id, d.serie || '-' || d.numero AS regi
                   coalesce((SELECT sum(m.importe) FROM movimiento_costo m JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
                             WHERE m.empresa_id = v.empresa_id AND m.objeto_costo_id = o.id AND op.tipo <> 'distribucion'), 0)::numeric(18,2) AS costo_directo,
                   coalesce((SELECT sum(m.importe) FROM movimiento_costo m JOIN operacion_costo op ON op.empresa_id = m.empresa_id AND op.id = m.operacion_id
-                            WHERE m.empresa_id = v.empresa_id AND m.objeto_costo_id = o.id AND op.tipo = 'distribucion'), 0)::numeric(18,2) AS costo_unidad
+                            WHERE m.empresa_id = v.empresa_id AND m.objeto_costo_id = o.id AND op.tipo = 'distribucion'), 0)::numeric(18,2) AS costo_unidad,
+                  coalesce((SELECT sum(f.importe) FROM trp_viaje_factura f WHERE f.empresa_id = v.empresa_id AND f.viaje_id = v.documento_id), 0)::numeric(14,2)
+                    AS facturado
            FROM trp_viaje v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id
            JOIN trp_unidad u ON u.empresa_id = v.empresa_id AND u.id = v.unidad_id
            JOIN objeto_costo o ON o.empresa_id = v.empresa_id AND o.id = v.objeto_costo_id

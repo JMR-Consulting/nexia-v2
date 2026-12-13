@@ -124,7 +124,9 @@ function Viaje({ v, alCambiar, alVolver }) {
         <Indicador valor={soles(v.flete)} rotulo="Flete" />
         <Indicador valor={soles(v.costo_directo)} rotulo="Costo directo" />
         <Indicador valor={soles(v.costo_unidad)} rotulo="Costo de la unidad (por km)" />
-        <Indicador valor={soles(v.margen)} rotulo="Margen" />
+        <Indicador valor={soles(v.margen)} rotulo="Margen sobre el flete pactado" />
+        <Indicador valor={soles(v.facturado)} rotulo="Facturado (neto de notas de crédito)" />
+        <Indicador valor={v.margen_facturado == null ? '—' : soles(v.margen_facturado)} rotulo="Margen sobre lo facturado" />
         <Indicador valor={tasa(v.costo_km)} rotulo="Costo por km" />
         <Indicador valor={tasa(v.costo_tkm)} rotulo="Costo por t-km" />
       </div>
@@ -194,7 +196,9 @@ export function CostoKilometro() {
           <Indicador valor={`${km(x.km)} km`} rotulo={`Recorrido · ${x.registro}`} />
           <Indicador valor={soles(x.flete)} rotulo="Flete de los viajes" />
           <Indicador valor={soles(x.costo)} rotulo="Costo de los viajes" />
-          <Indicador valor={soles(x.margen)} rotulo="Margen" />
+          <Indicador valor={soles(x.margen)} rotulo="Margen sobre el flete pactado" />
+          <Indicador valor={soles(x.facturado)} rotulo="Facturado" />
+          <Indicador valor={soles(x.margen_facturado)} rotulo="Margen sobre lo facturado" />
           <Indicador valor={soles(x.no_absorbido)} rotulo="CIF de unidades sin recorrido (gasto)" />
         </div>
         <h3>Por unidad</h3>

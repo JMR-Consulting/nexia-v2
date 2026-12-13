@@ -17,8 +17,8 @@ def test_el_viaje_sale_en_ruta_con_su_objeto_de_costo_y_su_cliente(cliente, url_
     assert (r.status_code, x) == (201, {'id': x['id'], 'registro': 'VTR-1', 'estado': 'en_ruta', 'unidad_id': u['id'], 'placa': 'ABC-123', 'cliente_documento': '20100055237',
                                         'cliente': 'Molinera Andina S.A.', 'conductor': 'Juan Pérez Rojas', 'origen': 'Lima', 'destino': 'Arequipa', 'carga': 'Harina de trigo',
                                         'toneladas': '28.00', 'flete': '6500.00', 'salida': '2026-03-02', 'odometro_salida': '120000.0', 'llegada': None, 'odometro_llegada': None,
-                                        'km': None, 'objeto_id': x['objeto_id'], 'objeto': 'VTR-1', 'costo_directo': '0.00', 'costo_unidad': '0.00', 'costo_total': '0.00',
-                                        'margen': '6500.00', 'costo_km': None, 'costo_tkm': None})
+                                        'km': None, 'objeto_id': x['objeto_id'], 'objeto': 'VTR-1', 'costo_directo': '0.00', 'costo_unidad': '0.00', 'facturado': '0.00',
+                                        'costo_total': '0.00', 'margen': '6500.00', 'margen_facturado': None, 'costo_km': None, 'costo_tkm': None})
     assert ejecutar(url_admin_bd, """SELECT t.codigo, o.codigo, o.estado, c.codigo, o.referencia_id::text FROM objeto_costo o JOIN tipo_objeto_costo t ON t.id = o.tipo_id
                                      JOIN centro_costo c ON c.id = o.centro_costo_id WHERE o.id = %s""", (x['objeto_id'],)) == [
         ('viaje_transporte', 'VTR-1', 'abierto', 'PRO', x['id'])]

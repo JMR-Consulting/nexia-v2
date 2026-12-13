@@ -5,7 +5,7 @@ import { activo, api, descargar, hoyLocal, periodoActual, soles } from './api.js
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
 
 const hoy = hoyLocal
-const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '', almacen: '' }
+const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '', almacen: '', objeto_id: '' }
 
 export function Ventas({ ir }) {
   const [periodo, setPeriodo] = useState(periodoActual())
@@ -141,6 +141,7 @@ export function VentaNueva({ ir, embarque }) {
   const terceros = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_cliente)
   const items = useDatos('/maestros/items', null, []).datos || []
   const centros = useDatos('/maestros/centros_costo', null, []).datos || []
+  const viajes = useDatos(activo('transporte') ? '/transporte/viajes' : null, null, []).datos || []   // D-215: flete facturado por viaje
   const almacenes = useDatos('/maestros/almacenes', null, []).datos || []
   const ventas = useDatos('/ventas', { periodo: periodoActual() }, []).datos || []
   const [f, setF] = useState({ tipo: '01', cliente_id: '', serie: '', numero: '', fecha_emision: hoy(), fecha_vencimiento: '', moneda: 'PEN', tipo_cambio: '',
@@ -224,6 +225,8 @@ export function VentaNueva({ ir, embarque }) {
           <label>Valor de venta<input required value={l.base} placeholder="0.00" onChange={setLinea(i, 'base')} /></label>
           <label>Centro de costo<select value={l.centro_costo} onChange={setLinea(i, 'centro_costo')}><option value="">—</option>
             {centros.map((c) => <option key={c.id} value={c.codigo}>{c.codigo} · {c.nombre}</option>)}</select></label>
+          {activo('transporte') && <label>Viaje<select value={l.objeto_id} onChange={setLinea(i, 'objeto_id')}><option value="">—</option>
+            {viajes.filter((v) => v.estado !== 'anulado').map((v) => <option key={v.id} value={v.objeto_id}>{v.registro} · {v.placa} · {v.origen} - {v.destino}</option>)}</select></label>}
           {activo('almacenes') && <label>Almacén<select value={l.almacen} onChange={setLinea(i, 'almacen')}><option value="">—</option>
             {almacenes.map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>}
           {lineas.length > 1 && <button type="button" className="secundario" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>Quitar</button>}

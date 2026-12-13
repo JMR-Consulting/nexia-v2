@@ -81,9 +81,10 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                            :detraccion_codigo, :detraccion_importe, CAST(:referencia_id AS uuid), :motivo, :origen, CAST(:embarque_id AS uuid))
                    RETURNING documento_id""", d=d, **cab)
     for n, x in enumerate(lineas, 1):
-        valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id)
+        valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id,
+                                                objeto_costo_id)
                        VALUES (app_empresa_id(), CAST(:d AS uuid), :n, CAST(:item_id AS uuid), :descripcion, :cantidad, :afectacion, :base, :igv,
-                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
+                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid), CAST(:objeto_costo_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
     return d
 
 
@@ -95,9 +96,10 @@ def venta(conn: Connection, documento_id: str) -> dict | None:
     v = fila(conn, VENTA + ' WHERE v.documento_id = CAST(:d AS uuid)', d=documento_id)
     if v:
         v['lineas'] = filas(conn, """SELECT l.linea, l.item_id::text AS item_id, i.codigo AS item, l.descripcion, l.cantidad, l.afectacion, l.base, l.igv,
-                                            cc.codigo AS centro_costo
+                                            cc.codigo AS centro_costo, o.codigo AS objeto
                                      FROM venta_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                                      LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
+                                     LEFT JOIN objeto_costo o ON o.empresa_id = l.empresa_id AND o.id = l.objeto_costo_id
                                      WHERE l.documento_id = CAST(:d AS uuid) ORDER BY l.linea""", d=documento_id)
     return v
 
@@ -108,7 +110,8 @@ def ventas(conn: Connection, periodo: str) -> list[dict]:
 
 
 def lineas_para_evento(conn: Connection, documento_id: str) -> list[dict]:
-    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc, r.afecta_almacen
+    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.base, i.rubro_id::text AS rubro_id, cc.codigo AS cc, r.afecta_almacen,
+                                 l.objeto_costo_id::text AS objeto_id
                           FROM venta_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                           JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id
@@ -174,3 +177,10 @@ def ubicaciones(conn: Connection, codigos: list[str]) -> dict[str, str]:
     return {r['codigo']: r['id'] for r in filas(conn, """SELECT a.codigo, u.id::text AS id FROM almacen a
                                                        JOIN ubicacion u ON u.empresa_id = a.empresa_id AND u.almacen_id = a.id AND u.codigo = 'GENERAL'
                                                        WHERE a.codigo = ANY(:c)""", c=codigos)}
+
+
+def objetos(conn: Connection, ids: list[str]) -> list[str]:
+    """D-215: objetos de costo vigentes (no cancelados); objeto_costo es de la plataforma."""
+    if not ids:
+        return []
+    return [x['id'] for x in filas(conn, "SELECT id::text AS id FROM objeto_costo WHERE id = ANY(CAST(:i AS uuid[])) AND estado <> 'cancelado'", i=ids)]
