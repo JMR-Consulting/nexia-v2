@@ -83,7 +83,7 @@ def _semanal(s: dict, x: dict) -> tuple:
              ('Sistema de pensiones', x['afp_nombre'] or 'ONP'), ('Días laborados', f"{x['dias']:g}")]
     ingresos = [('Jornal básico', x['basico']), ('Dominical', x['dominical']), ('BUC', x['buc']), ('Horas extra', x['horas_extra']),
                 ('Bonificación por altura', x.get('altura', 0)), ('Alta especialización (BAE)', x.get('bae', 0)), ('Feriados no laborados', x.get('feriados', 0)),
-                ('Turno nocturno', x.get('nocturno', 0)), ('Contacto directo con agua', x.get('agua', 0)),
+                ('Feriado laborado', x.get('feriado_laborado', 0)), ('Turno nocturno', x.get('nocturno', 0)), ('Contacto directo con agua', x.get('agua', 0)),
                 ('Movilidad (no remunerativa)', x['movilidad']), ('Asfalto caliente (no remun.)', x.get('asfalto', 0)),
                 ('Asignación por escolaridad', x.get('escolaridad', 0))]
     descuentos = [('ONP', x['onp']), ('AFP', x['afp']), ('Conafovicer', x['conafovicer']), ('Renta de 5.ª categoría', x.get('renta5', 0))]

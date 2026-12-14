@@ -15,7 +15,8 @@ def test_operario_onp_semana_completa_con_horas_extra():
                  'movilidad': D('51.60'), 'afecta': D('854.61'), 'onp': D('111.10'), 'afp': D('0.00'), 'conafovicer': D('12.50'), 'renta5': D('0.00'),
                  'neto': D('782.61'), 'essalud': D('76.91'), 'capacitacion': D('2.41'), 'cts': D('80.37'), 'vacaciones': D('53.58'), 'gratificacion': D('138.90'),
                  'bonificacion': D('12.50'), 'altura': D('0.00'), 'bae': D('0.00'), 'feriados': D('0.00'), 'asfalto': D('0.00'),
-                 'nocturno': D('0.00'), 'agua': D('0.00'), 'escolaridad': D('0.00')}
+                 'nocturno': D('0.00'), 'agua': D('0.00'), 'escolaridad': D('0.00'),
+                 'feriado_laborado': D('0.00')}
 
 
 def test_peon_afp_con_dias_parciales():
@@ -82,3 +83,15 @@ def test_escolaridad_es_renta_de_quinta():
     # diciembre en el tramo del 8 %: la escolaridad de 446.50 sube la retención en 35.72
     assert construccion.linea(TABLA, x, d, P, {**k, 'hijos_escolares': 0}, None, q, 12)['renta5'] == D('706.68')
     assert construccion.linea(TABLA, x, d, P, k, None, q, 12)['renta5'] == D('742.40')
+
+
+def test_feriado_laborado_paga_descanso_sobretasa_y_adicionales_de_buc_y_bae():
+    x = {**TASAS, 'bae_soldador_6g': D('0.25'), 'feriado_sobretasa': D('1.00'), 'feriado_buc': D('0.10'), 'feriado_bae': D('0.25')}
+    d = {'dias': D('6'), 'horas_1': D('0'), 'horas_2': D('0'), 'feriados_laborados': D('1')}
+    y = construccion.linea(TABLA, x, d, P, {'pension': 'ONP', 'comision': None, 'especialidad': 'soldador_6g'}, None)
+    # descanso del feriado: un jornal con los feriados (0115); sobretasa 100 % del jornal + 10 % de la BUC + 25 % de la BAE del día (0107):
+    # 89.30 + 89.30 × 32 % × 10 % + 89.30 × 25 % × 25 % = 97.74; todo remunerativo
+    assert (y['feriados'], y['feriado_laborado'], y['afecta'], y['onp'], y['essalud'], y['neto']) == (
+        D('89.30'), D('97.74'), D('1117.55'), D('145.28'), D('100.58'), D('1011.37'))
+    # sin especialidad no hay BAE: solo sobretasa y BUC
+    assert construccion.linea(TABLA, x, d, P, {'pension': 'ONP', 'comision': None, 'especialidad': None}, None)['feriado_laborado'] == D('92.16')

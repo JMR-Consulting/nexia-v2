@@ -65,6 +65,10 @@ class Tasas(Estricto):
     escolaridad_jornales: Decimal = Field(default=Decimal('30'), ge=0, le=365, max_digits=5, decimal_places=2)
     escolaridad_pago: Literal['mensual', 'anual'] = 'mensual'
     escolaridad_mes: int = Field(default=3, ge=1, le=12)
+    # D-222: feriado laborado — sobretasa sobre el jornal y adicionales sobre la BUC y la BAE del día
+    feriado_sobretasa: Decimal = Field(default=Decimal('1.00'), ge=0, le=3, max_digits=6, decimal_places=4)
+    feriado_buc: Decimal = Field(default=Decimal('0.10'), **TASA)
+    feriado_bae: Decimal = Field(default=Decimal('0.25'), **TASA)
 
 
 class Tabla(Estricto):
@@ -91,11 +95,12 @@ class Tareo(Estricto):
     # D-221: días en turno nocturno y en contacto directo con agua
     dias_nocturno: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
     dias_agua: Decimal = Field(default=Decimal('0'), ge=0, le=6, max_digits=3, decimal_places=1)
+    feriados_laborados: Decimal = Field(default=Decimal('0'), ge=0, le=2, max_digits=3, decimal_places=1)   # D-222
 
     @model_validator(mode='after')
     def dentro_de_los_dias(self):
-        if max(self.dias_altura, self.dias_asfalto, self.dias_nocturno, self.dias_agua) > self.dias:
-            raise ValueError('los días con altura, asfalto, turno nocturno o agua no pasan de los días laborados')
+        if max(self.dias_altura, self.dias_asfalto, self.dias_nocturno, self.dias_agua, self.feriados_laborados) > self.dias:
+            raise ValueError('los días con altura, asfalto, turno nocturno, agua o feriado laborado no pasan de los días laborados')
         return self
 
 
@@ -209,8 +214,9 @@ def guardar_tareo(d: Tareos, obra_id: str = Path(pattern=UUID_RE), semana: date 
 
 
 CERO = {'dias': Decimal('0'), 'horas_1': Decimal('0'), 'horas_2': Decimal('0'), 'dias_altura': Decimal('0'), 'dias_asfalto': Decimal('0'), 'feriados': Decimal('0'),
-        'dias_nocturno': Decimal('0'), 'dias_agua': Decimal('0')}
-TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'nocturno', 'agua', 'movilidad', 'escolaridad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
+        'dias_nocturno': Decimal('0'), 'dias_agua': Decimal('0'),
+        'feriados_laborados': Decimal('0')}
+TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriados', 'feriado_laborado', 'nocturno', 'agua', 'movilidad', 'escolaridad', 'asfalto', 'afecta', 'onp', 'afp', 'conafovicer', 'renta5', 'neto', 'essalud', 'capacitacion', 'cts',
            'vacaciones', 'gratificacion', 'bonificacion')
 
 

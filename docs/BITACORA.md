@@ -1148,3 +1148,10 @@
 - Cuenta nueva 622102 para la escolaridad; pantalla de tabla y tasas del régimen (antes no había cómo cambiar las tasas desde la pantalla).
 - Migración 0095 (DDL v1.03).
 - Sigue: P-75 (3) feriado laborado y (5) proporcionalidad de la escolaridad; tasa tributaria de AVE y MIN por confirmar.
+
+## 2026-12-14 · CI público, feriado laborado y guías sin comprobante (D-222, D-223)
+
+- El CI estaba detenido por facturación de GitHub; Pablo hizo público el repositorio y el CI volvió a verde (commit 22dde69). Desde ahora la bitácora, las decisiones y los pendientes no nombran empresas ni personas: se describen por sector.
+- D-222: feriado laborado de construcción civil (descanso + sobretasa 100 % + 10 % BUC + 25 % BAE), PLAME 0107. Migración 0096.
+- D-223: registro de guías de remisión emitidas y control de guías de venta sin comprobante, cruzado con el expediente de ventas. Migración 0097.
+- Para pasar el 80 % hace falta un piloto operando; falta la carga inicial masiva (terceros, plan propio, cartera pendiente al corte): sigue D-224.

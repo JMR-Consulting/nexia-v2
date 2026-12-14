@@ -313,7 +313,8 @@ def crear_obra(conn: Connection, d: dict) -> str:
 def tabla_cc(conn: Connection) -> dict:
     return {'jornales': filas(conn, 'SELECT desde, categoria, jornal, buc, movilidad FROM pla_cc_jornal ORDER BY desde, categoria'),
             'tasas': filas(conn, """SELECT desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2, altura, asfalto, bae_equipo_mediano,
-                                          bae_equipo_pesado, bae_electromecanico, bae_soldador_6g, bae_topografo, nocturno, agua, escolaridad_jornales, escolaridad_pago, escolaridad_mes
+                                          bae_equipo_pesado, bae_electromecanico, bae_soldador_6g, bae_topografo, nocturno, agua, escolaridad_jornales, escolaridad_pago, escolaridad_mes,
+                                    feriado_sobretasa, feriado_buc, feriado_bae
                                     FROM pla_cc_tasa ORDER BY desde""")}
 
 
@@ -323,10 +324,10 @@ def crear_tabla_cc(conn: Connection, desde: str, jornales: list[dict], tasas: di
                        :buc, :movilidad) RETURNING desde""", d=desde, **j)
     valor(conn, """INSERT INTO pla_cc_tasa (empresa_id, desde, cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2, altura, asfalto,
                                             bae_equipo_mediano, bae_equipo_pesado, bae_electromecanico, bae_soldador_6g, bae_topografo, nocturno, agua,
-                                            escolaridad_jornales, escolaridad_pago, escolaridad_mes)
+                                            escolaridad_jornales, escolaridad_pago, escolaridad_mes, feriado_sobretasa, feriado_buc, feriado_bae)
                    VALUES (app_empresa_id(), CAST(:d AS date), :cts, :vacaciones, :gratificacion, :conafovicer, :capacitacion, :extra_1, :extra_2, :altura, :asfalto,
                            :bae_equipo_mediano, :bae_equipo_pesado, :bae_electromecanico, :bae_soldador_6g, :bae_topografo, :nocturno, :agua,
-                           :escolaridad_jornales, :escolaridad_pago, :escolaridad_mes) RETURNING desde""",
+                           :escolaridad_jornales, :escolaridad_pago, :escolaridad_mes, :feriado_sobretasa, :feriado_buc, :feriado_bae) RETURNING desde""",
           d=desde, **tasas)
 
 
@@ -334,8 +335,8 @@ def tabla_vigente(conn: Connection, fecha: str) -> tuple[dict, dict | None]:
     j = {r['categoria']: r for r in filas(conn, """SELECT DISTINCT ON (categoria) categoria, jornal, buc, movilidad FROM pla_cc_jornal
                                                     WHERE desde <= CAST(:f AS date) ORDER BY categoria, desde DESC""", f=fecha)}
     t = fila(conn, """SELECT cts, vacaciones, gratificacion, conafovicer, capacitacion, extra_1, extra_2, altura, asfalto, bae_equipo_mediano, bae_equipo_pesado,
-                             bae_electromecanico, bae_soldador_6g, bae_topografo, nocturno, agua, escolaridad_jornales, escolaridad_pago, escolaridad_mes
-                      FROM pla_cc_tasa WHERE desde <= CAST(:f AS date)
+                             bae_electromecanico, bae_soldador_6g, bae_topografo, nocturno, agua, escolaridad_jornales, escolaridad_pago, escolaridad_mes,
+                             feriado_sobretasa, feriado_buc, feriado_bae FROM pla_cc_tasa WHERE desde <= CAST(:f AS date)
                       ORDER BY desde DESC LIMIT 1""", f=fecha)
     return j, t
 
@@ -347,7 +348,7 @@ def obreros_de_la_semana(conn: Connection, obra_id: str, desde: str, hasta: str)
 
 def tareo(conn: Connection, obra_id: str, semana: str) -> dict[str, dict]:
     return {r['contrato_id']: r for r in filas(conn, """SELECT contrato_id::text AS contrato_id, dias, horas_1, horas_2, dias_altura, dias_asfalto, feriados,
-                                                               dias_nocturno, dias_agua FROM pla_cc_tareo
+                                                               dias_nocturno, dias_agua, feriados_laborados FROM pla_cc_tareo
                                                         WHERE obra_id = CAST(:o AS uuid) AND semana = CAST(:s AS date)""", o=obra_id, s=semana)}
 
 
@@ -356,9 +357,9 @@ def guardar_tareo(conn: Connection, obra_id: str, semana: str, lineas: list[dict
           o=obra_id, s=semana)
     for x in lineas:
         valor(conn, """INSERT INTO pla_cc_tareo (empresa_id, obra_id, semana, contrato_id, dias, horas_1, horas_2, dias_altura, dias_asfalto, feriados,
-                                                   dias_nocturno, dias_agua)
+                                                   dias_nocturno, dias_agua, feriados_laborados)
                        VALUES (app_empresa_id(), CAST(:o AS uuid), CAST(:s AS date), CAST(:contrato_id AS uuid), :dias, :horas_1, :horas_2, :dias_altura,
-                               :dias_asfalto, :feriados, :dias_nocturno, :dias_agua) RETURNING dias""",
+                               :dias_asfalto, :feriados, :dias_nocturno, :dias_agua, :feriados_laborados) RETURNING dias""",
               o=obra_id, s=semana, **x)
 
 
@@ -368,7 +369,7 @@ def semana_cerrada(conn: Connection, obra_id: str, semana: str) -> str | None:
 
 CAMPOS_CC = ('dias', 'jornal', 'basico', 'dominical', 'buc', 'horas_extra', 'movilidad', 'afecta', 'onp', 'afp', 'conafovicer', 'neto', 'essalud', 'capacitacion',
              'cts', 'vacaciones', 'gratificacion', 'bonificacion', 'renta5', 'altura', 'bae', 'feriados', 'asfalto',
-             'nocturno', 'agua', 'escolaridad')
+             'nocturno', 'agua', 'escolaridad', 'feriado_laborado')
 
 
 def crear_semana(conn: Connection, obra_id: str, semana: str, fecha: str, lineas: list[dict]) -> str:

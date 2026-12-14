@@ -22,8 +22,14 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
     # D-142 (tabla CAPECO-FTCCP 2026): altura 8 % del jornal por día con riesgo de caída libre; BAE por especialidad del operario sobre
     # el jornal de los días laborados; jornal de los feriados no laborados; asfalto caliente por día, condición de trabajo
     altura = r2(jornal * Decimal(d.get('dias_altura', 0)) * x.get('altura', CERO))
-    bae = r2(jornal * dias * x.get(f"bae_{k['especialidad']}", CERO)) if k.get('especialidad') else CERO
-    feriados = r2(jornal * Decimal(d.get('feriados', 0)))
+    tasa_bae = x.get(f"bae_{k['especialidad']}", CERO) if k.get('especialidad') else CERO
+    bae = r2(jornal * dias * tasa_bae) if k.get('especialidad') else CERO
+    # D-222 (convenio CAPECO-FTCCP): feriado laborado = jornal del descanso (va con los feriados, 0115) + sobretasa del 100 % del jornal,
+    # 10 % de la BUC y 25 % de la BAE de ese día (0107); el día trabajado ya está en el básico
+    fl = Decimal(d.get('feriados_laborados', 0))
+    feriados = r2(jornal * (Decimal(d.get('feriados', 0)) + fl))
+    feriado_laborado = r2(jornal * fl * x.get('feriado_sobretasa', CERO) + jornal * t['buc'] * fl * x.get('feriado_buc', CERO)
+                          + jornal * tasa_bae * fl * x.get('feriado_bae', CERO))
     asfalto = r2(x.get('asfalto', CERO) * Decimal(d.get('dias_asfalto', 0)))
     # D-221 (Tabla 22 de la PLAME, 0309 y 0310): turno nocturno y contacto directo con agua, % del jornal básico por día, remunerativos
     nocturno = r2(jornal * Decimal(d.get('dias_nocturno', 0)) * x.get('nocturno', CERO))
@@ -37,7 +43,7 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
         elif cierra_mes == x.get('escolaridad_mes'):
             jornales = x.get('escolaridad_jornales', CERO)
     escolaridad = r2(jornal * jornales * hijos)
-    afecta = basico + dominical + buc + horas_extra + altura + bae + feriados + nocturno + agua
+    afecta = basico + dominical + buc + horas_extra + altura + bae + feriados + feriado_laborado + nocturno + agua
     onp = r2(afecta * p['onp']) if k['pension'] == 'ONP' else CERO
     aporte = prima = comision = CERO
     if k['pension'] == 'AFP':
@@ -62,6 +68,7 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
     return {'dias': dias, 'jornal': jornal, 'basico': basico, 'dominical': dominical, 'buc': buc, 'horas_extra': horas_extra, 'movilidad': movilidad,
             'afecta': afecta, 'onp': onp, 'afp': aporte + prima + comision, 'conafovicer': conafovicer,
             'altura': altura, 'bae': bae, 'feriados': feriados, 'asfalto': asfalto, 'nocturno': nocturno, 'agua': agua, 'escolaridad': escolaridad,
+            'feriado_laborado': feriado_laborado,
             'renta5': renta5, 'neto': afecta + movilidad + asfalto + escolaridad - onp - aporte - prima - comision - conafovicer - renta5,
             'essalud': r2(afecta * p['essalud']), 'capacitacion': r2(basico * x['capacitacion']), 'cts': r2(basico * x['cts']),
             'vacaciones': r2(basico * x['vacaciones']), 'gratificacion': gratificacion, 'bonificacion': bonificacion}

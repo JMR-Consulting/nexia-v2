@@ -322,16 +322,17 @@ export function ParametrosPlanilla() {
 const lunesDe = (f) => { const d = new Date(f + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
 const ESPECIALIDAD = { equipo_mediano: 'Operario de equipo mediano', equipo_pesado: 'Operario de equipo pesado', electromecanico: 'Electromecánico', soldador_6g: 'Soldador homologado 6G', topografo: 'Topógrafo' }
 const TAREO = [['dias', 'Días'], ['horas_1', 'H. extra (2 primeras)'], ['horas_2', 'H. extra (resto)'], ['dias_altura', 'Días en altura'], ['dias_asfalto', 'Días con asfalto'], ['feriados', 'Feriados no laborados'],
-  ['dias_nocturno', 'Días turno nocturno'], ['dias_agua', 'Días en contacto con agua']]
+  ['dias_nocturno', 'Días turno nocturno'], ['dias_agua', 'Días en contacto con agua'], ['feriados_laborados', 'Feriados laborados']]
 // D-221: tasas del régimen por vigencia, editables (nocturno y agua en % del jornal básico; escolaridad en jornales al año por hijo)
 const TASAS_CC = [['cts', 'CTS'], ['vacaciones', 'Vacaciones'], ['gratificacion', 'Gratificación'], ['conafovicer', 'Conafovicer'], ['capacitacion', 'Fondo de capacitación'],
   ['extra_1', 'H. extra 2 primeras'], ['extra_2', 'H. extra resto'], ['altura', 'Altura'], ['asfalto', 'Asfalto S/ por día'], ['bae_equipo_mediano', 'BAE equipo mediano'],
   ['bae_equipo_pesado', 'BAE equipo pesado'], ['bae_electromecanico', 'BAE electromecánico'], ['bae_soldador_6g', 'BAE soldador 6G'], ['bae_topografo', 'BAE topógrafo'],
-  ['nocturno', 'Turno nocturno'], ['agua', 'Contacto con agua'], ['escolaridad_jornales', 'Escolaridad (jornales/año por hijo)']]
+  ['nocturno', 'Turno nocturno'], ['agua', 'Contacto con agua'], ['escolaridad_jornales', 'Escolaridad (jornales/año por hijo)'],
+  ['feriado_sobretasa', 'Feriado laborado: sobretasa'], ['feriado_buc', 'Feriado laborado: % BUC'], ['feriado_bae', 'Feriado laborado: % BAE']]
 const COLS_CC = [{ campo: 'nombre', titulo: 'Obrero', ver: (x) => <b>{x.nombre}</b> }, { campo: 'categoria', titulo: 'Categoría', ver: (x) => CATEGORIA[x.categoria] },
   { campo: 'dias', titulo: 'Días', num: true }, { campo: 'basico', titulo: 'Básico', num: true, ver: (x) => soles(x.basico) }, { campo: 'dominical', titulo: 'Dominical', num: true, ver: (x) => soles(x.dominical) },
   { campo: 'buc', titulo: 'BUC', num: true, ver: (x) => soles(x.buc) }, { campo: 'horas_extra', titulo: 'H. extra', num: true, ver: (x) => soles(x.horas_extra) },
-  { campo: 'altura', titulo: 'Altura, BAE y feriados', num: true, ver: (x) => soles(Number(x.altura) + Number(x.bae) + Number(x.feriados)) },
+  { campo: 'altura', titulo: 'Altura, BAE y feriados', num: true, ver: (x) => soles(Number(x.altura) + Number(x.bae) + Number(x.feriados) + Number(x.feriado_laborado)) },
   { campo: 'nocturno', titulo: 'Nocturno y agua', num: true, ver: (x) => soles(Number(x.nocturno) + Number(x.agua)) }, { campo: 'escolaridad', titulo: 'Escolaridad', num: true, ver: (x) => soles(x.escolaridad) },
   { campo: 'movilidad', titulo: 'Movilidad y asfalto', num: true, ver: (x) => soles(Number(x.movilidad) + Number(x.asfalto)) }, { campo: 'onp', titulo: 'ONP / AFP', num: true, ver: (x) => soles(Number(x.onp) + Number(x.afp)) },
   { campo: 'conafovicer', titulo: 'Conafovicer', num: true, ver: (x) => soles(x.conafovicer) }, { campo: 'renta5', titulo: '5.ª cat.', num: true, ver: (x) => soles(x.renta5) }, { campo: 'neto', titulo: 'Neto', num: true, ver: (x) => <b>{soles(x.neto)}</b> },
@@ -353,7 +354,8 @@ export function ConstruccionCivil() {
   const fila = (x) => {
     const g = (guardado.datos || []).find((y) => y.contrato_id === x.contrato_id)
     return tareo[x.contrato_id] || { dias: x.dias, horas_1: g?.horas_1 || '0', horas_2: g?.horas_2 || '0', dias_altura: g?.dias_altura || '0', dias_asfalto: g?.dias_asfalto || '0', feriados: g?.feriados || '0',
-      dias_nocturno: g?.dias_nocturno || '0', dias_agua: g?.dias_agua || '0' }
+      dias_nocturno: g?.dias_nocturno || '0', dias_agua: g?.dias_agua || '0',
+      feriados_laborados: g?.feriados_laborados || '0' }
   }
   const guardarTareo = async () => {
     setErr(null)

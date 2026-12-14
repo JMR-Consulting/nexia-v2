@@ -137,3 +137,48 @@ export function NoHabidos() {
     </>
   )
 }
+
+// D-223: guías de remisión sin factura. Se pegan desde Excel (serie-número, fecha, motivo, RUC del destinatario, nombre) y se cruzan con las
+// guías del remitente adjuntas al expediente de las facturas y boletas de venta
+const ESTADO_GUIA = { sin_factura: '🔴 Sin comprobante', facturada: '✔ Con comprobante', no_requiere: '— No es venta' }
+const fechaIso = (s) => { const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : s }
+
+export function GuiasSinFactura() {
+  const [periodo, setPeriodo] = useState(periodoActual())
+  const [estado, setEstado] = useState('sin_factura')
+  const [pegado, setPegado] = useState(null)
+  const [err, setErr] = useState(null)
+  const [version, setVersion] = useState(0)
+  const valido = /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(periodo)
+  const d = useDatos(valido ? '/contabilidad/controles/guias-sin-factura' : null, { periodo, ...(estado ? { estado } : {}) }, [periodo, estado, version])
+  const x = d.error || !valido ? null : d.datos
+  const registrar = async (e) => {
+    e.preventDefault(); setErr(null)
+    const guias = pegado.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.trim())).filter((c) => c[0])
+      .map(([guia, fecha, motivo, destinatario, nombre]) => ({ guia: guia.toUpperCase(), fecha: fechaIso(fecha || ''), motivo: (motivo || '').padStart(2, '0'),
+        ...(destinatario ? { destinatario } : {}), ...(nombre ? { nombre } : {}) }))
+    try { await api('/contabilidad/guias', { metodo: 'POST', cuerpo: { guias } }); setPegado(null); setVersion(version + 1) } catch (ex) { setErr(ex) }
+  }
+  const quitar = async (g) => { setErr(null); try { await api(`/contabilidad/guias/${g.id}`, { metodo: 'DELETE' }); setVersion(version + 1) } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <Encabezado titulo="Guías sin comprobante" descripcion="Guías de remisión de venta (motivos 01, 03, 09, 14 y 18 del catálogo 20) que no figuran en el expediente de ninguna factura o boleta: para SUNAT son ventas no declaradas.">
+        <button className="secundario" onClick={() => setPegado('')}>+ Registrar guías</button>
+      </Encabezado>
+      {pegado !== null && <form className="tarjeta" onSubmit={registrar}>
+        <p className="nota">Pegue desde Excel una guía por fila: serie-número, fecha, motivo (catálogo 20), RUC del destinatario y nombre (los dos últimos opcionales). Si una ya estaba registrada no se registra ninguna.</p>
+        <textarea rows={8} required value={pegado} onChange={(e) => setPegado(e.target.value)} placeholder={'T001-55\t12/11/2026\t01\t20100047218\tCliente S.A.C.'} />
+        <div className="fila"><button>Registrar</button><button type="button" className="secundario" onClick={() => setPegado(null)}>Cancelar</button></div></form>}
+      <div className="fila"><label style={{ maxWidth: 160 }}>Periodo<input value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+        <label style={{ maxWidth: 220 }}>Estado<select value={estado} onChange={(e) => setEstado(e.target.value)}><option value="">Todas</option>
+          {Object.entries(ESTADO_GUIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
+      <Error error={err || d.error} />
+      {x && <div className="grilla"><Indicador titulo="Sin comprobante" valor={x.resumen.sin_factura} /><Indicador titulo="Con comprobante" valor={x.resumen.facturada} />
+        <Indicador titulo="No son venta" valor={x.resumen.no_requiere} /></div>}
+      {x && <Tabla nombre={`guias_${periodo}`} filas={x.guias} columnas={[{ campo: 'fecha', titulo: 'Emisión' }, { campo: 'guia', titulo: 'Guía' },
+        { campo: 'motivo_nombre', titulo: 'Motivo', ver: (g) => `${g.motivo} ${g.motivo_nombre}` }, { campo: 'destinatario', titulo: 'Destinatario', ver: (g) => [g.destinatario, g.nombre].filter(Boolean).join(' · ') },
+        { campo: 'dias', titulo: 'Días', num: true }, { campo: 'comprobantes', titulo: 'Comprobante', ver: (g) => g.comprobantes.join(', ') },
+        { campo: 'estado', titulo: 'Estado', ver: (g) => ESTADO_GUIA[g.estado] }, { campo: 'id', titulo: '', ver: (g) => <button className="secundario" onClick={() => quitar(g)}>Quitar</button> }]} />}
+    </>
+  )
+}
