@@ -49,9 +49,18 @@ def declarar_total(conn: Connection, documento: str, total) -> None:
                                                    'contabilidad.asiento_manual', CAST(:f AS uuid))""", d=documento, t=total, f=str(fuente))
 
 
-def registrar_asiento(conn: Connection, clave: str, documento: str, fecha: str, glosa: str, lineas: list[dict]) -> str:
-    return valor(conn, """SELECT asiento_registrar(:c, CAST(:d AS uuid), NULL, NULL, CAST(:f AS date), 'manual', :g, CAST(:l AS jsonb))::text""",
-                 c=clave, d=documento, f=fecha, g=glosa, l=json.dumps(lineas))
+def registrar_asiento(conn: Connection, clave: str, documento: str, fecha: str, glosa: str, lineas: list[dict], origen: str = 'manual') -> str:
+    return valor(conn, """SELECT asiento_registrar(:c, CAST(:d AS uuid), NULL, NULL, CAST(:f AS date), :o, :g, CAST(:l AS jsonb))::text""",
+                 c=clave, d=documento, f=fecha, o=origen, g=glosa, l=json.dumps(lineas))
+
+
+def apertura_vigente(conn: Connection) -> bool:
+    return bool(valor(conn, """SELECT 1 FROM asiento a WHERE a.origen = 'saldo_inicial' AND a.estado = 'contabilizado'
+                                 AND NOT EXISTS (SELECT 1 FROM asiento x WHERE x.empresa_id = a.empresa_id AND x.extorna_asiento_id = a.id) LIMIT 1"""))
+
+
+def terceros_por_documento(conn: Connection, documentos: list[str]) -> dict:
+    return {r['numero_documento']: r['id'] for r in filas(conn, 'SELECT numero_documento, id::text AS id FROM tercero WHERE numero_documento = ANY(:n)', n=documentos)}
 
 
 def confirmar_documento(conn: Connection, documento: str, serie: str) -> None:

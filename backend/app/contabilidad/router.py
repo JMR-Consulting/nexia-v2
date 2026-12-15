@@ -182,6 +182,59 @@ def registrar_asiento(datos: AsientoManual, token: str = Depends(token_actual), 
         return repo.asiento(conn, asiento_id)
 
 
+class LineaApertura(Estricto):
+    cuenta: str = Field(pattern=r'^[0-9]{6}$')
+    cargo: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
+    abono: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
+    documento: str | None = Field(default=None, pattern=r'^[0-9A-Z]{8,15}$')    # RUC o documento del tercero, para las cuentas con anexo
+    centro_costo: str | None = Field(default=None, max_length=20)
+
+    @model_validator(mode='after')
+    def un_lado(self):
+        if (self.cargo > 0) == (self.abono > 0):
+            raise ValueError(f'cuenta {self.cuenta}: cada línea lleva cargo o abono, no ambos ni ninguno')
+        return self
+
+
+class Apertura(Estricto):
+    fecha: date
+    glosa: str = Field(default='Asiento de apertura', min_length=3, max_length=300)
+    lineas: list[LineaApertura] = Field(min_length=2, max_length=5000)
+
+
+@router.post('/apertura', status_code=201)
+def registrar_apertura(datos: Apertura, token: str = Depends(token_actual)):
+    """D-225: asiento de apertura con los saldos al corte, pegado desde Excel; el anexo se indica con el RUC o el documento del tercero.
+    Origen saldo_inicial (el PLE lo marca como apertura). Uno vigente por empresa: para rehacerlo se extorna el anterior."""
+    cargos, abonos = sum(x.cargo for x in datos.lineas), sum(x.abono for x in datos.lineas)
+    if cargos != abonos:
+        raise ErrorNegocio(422, 'DATOS', f'la apertura no cuadra: cargos {cargos} y abonos {abonos}')
+    with transaccion(token) as conn:
+        if repo.apertura_vigente(conn):
+            raise ErrorNegocio(409, 'EXISTE', 'ya hay un asiento de apertura vigente: extórnelo para registrar otro')
+        docs = sorted({x.documento for x in datos.lineas if x.documento})
+        terceros = repo.terceros_por_documento(conn, docs)
+        faltan = [n for n in docs if n not in terceros]
+        if faltan:
+            raise ErrorNegocio(422, 'DATOS', f"terceros no registrados: {', '.join(faltan[:20])}")
+        lineas = []
+        for x in datos.lineas:
+            ln = {'cuenta': x.cuenta, 'cargo': str(x.cargo), 'abono': str(x.abono), 'moneda': 'PEN'}
+            if x.documento:
+                ln.update(anexo_tipo='tercero', anexo_id=terceros[x.documento])
+            if x.centro_costo:
+                ln['cc'] = x.centro_costo
+            lineas.append(ln)
+        fecha = datos.fecha.isoformat()
+        doc = repo.crear_documento_manual(conn, fecha, 'PEN', None)
+        if doc is None:
+            raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento AS (asiento manual) configurado')
+        asiento_id = repo.registrar_asiento(conn, f'apertura:{uuid.uuid4()}', doc, fecha, datos.glosa, lineas, 'saldo_inicial')
+        repo.declarar_total(conn, doc, cargos)
+        repo.confirmar_documento(conn, doc, 'MAN')
+        return repo.asiento(conn, asiento_id)
+
+
 @router.post('/asientos/{asiento_id}/extorno', status_code=201)
 def extornar(datos: Extorno, asiento_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:

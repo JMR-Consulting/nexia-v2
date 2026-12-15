@@ -1,5 +1,5 @@
 // D-224: carga inicial de la empresa que empieza en NEX.IA. Se pega desde Excel (una fila por registro, columnas separadas por tabulación),
-// todo o nada en cada paso. Orden: clientes y proveedores → plan de cuentas propio → asiento de apertura (Contabilidad › Asientos) →
+// todo o nada en cada paso. Orden: clientes y proveedores → plan de cuentas propio → asiento de apertura →
 // cartera pendiente al corte. La cartera inicial no genera asiento: el saldo de las cuentas 12 y 42 viene del asiento de apertura.
 import { useState } from 'react'
 import { api } from './api.js'
@@ -19,8 +19,13 @@ const PASOS = [
     ejemplo: '104199\tCuenta corriente Banco X\tdeudora', url: '/contabilidad/cuentas/importacion',
     cuerpo: (t) => ({ cuentas: filas(t).map(([codigo, nombre, naturaleza]) => ({ codigo, nombre, naturaleza: (naturaleza || '').toLowerCase() })) }),
     hecho: (r) => `${r.registradas} cuentas registradas` },
-  { clave: 'cartera', titulo: '4. Cartera pendiente al corte', columnas: 'lado (cobrar/pagar), RUC o DNI, tipo (01, 02, 03, 08), serie-número, emisión, vencimiento, moneda (PEN/USD), saldo, detracción pendiente',
-    ejemplo: 'cobrar\t20100047218\t01\tF001-930\t15/12/2026\t14/01/2027\tPEN\t1180.00', url: '/tesoreria/cartera-inicial', conCorte: true,
+  { clave: 'apertura', titulo: '3. Asiento de apertura', columnas: 'cuenta (6 dígitos), RUC o DNI del tercero si la cuenta pide anexo, cargo, abono, centro de costo (opcional); debe cuadrar',
+    ejemplo: '121201\t20100047218\t1180.00\t\t', url: '/contabilidad/apertura', fechaEtiqueta: 'Fecha de la apertura', fechaInicial: '2027-01-01',
+    cuerpo: (t, f) => ({ fecha: f, lineas: filas(t).map(([cuenta, documento, cargo, abono, cc]) => ({ cuenta, ...(documento ? { documento } : {}),
+      ...(numero(cargo) && Number(numero(cargo)) ? { cargo: numero(cargo) } : {}), ...(numero(abono) && Number(numero(abono)) ? { abono: numero(abono) } : {}), ...(cc ? { centro_costo: cc } : {}) })) }),
+    hecho: (r) => `apertura ${r.serie}-${r.numero} del ${r.fecha} por ${r.total}` },
+  { clave: 'cartera', titulo: '4. Cartera pendiente al corte', fechaEtiqueta: 'Corte', conTc: true, columnas: 'lado (cobrar/pagar), RUC o DNI, tipo (01, 02, 03, 08), serie-número, emisión, vencimiento, moneda (PEN/USD), saldo, detracción pendiente',
+    ejemplo: 'cobrar\t20100047218\t01\tF001-930\t15/12/2026\t14/01/2027\tPEN\t1180.00', url: '/tesoreria/cartera-inicial',
     cuerpo: (t, corte, tc) => ({ corte, ...(tc ? { tipo_cambio: tc } : {}), documentos: filas(t).map(([lado, documento, tipo, comprobante, emision, vence, moneda, saldo, det]) => ({
       lado: lado.toLowerCase(), documento, tipo: tipo.padStart(2, '0'), comprobante: comprobante.toUpperCase(), emision: fecha(emision),
       ...(vence ? { vencimiento: fecha(vence) } : {}), moneda: (moneda || 'PEN').toUpperCase(), saldo: numero(saldo), ...(det ? { detraccion: numero(det) } : {}) })) }),
@@ -29,7 +34,7 @@ const PASOS = [
 
 function Paso({ p }) {
   const [texto, setTexto] = useState('')
-  const [corte, setCorte] = useState('2026-12-31')
+  const [corte, setCorte] = useState(p.fechaInicial || '2026-12-31')
   const [tc, setTc] = useState('')
   const [err, setErr] = useState(null)
   const [ok, setOk] = useState(null)
@@ -41,8 +46,8 @@ function Paso({ p }) {
     <form className="tarjeta" onSubmit={enviar}>
       <h3>{p.titulo}</h3>
       <p className="nota">Columnas: {p.columnas}. Si una fila falla, no entra ninguna.</p>
-      {p.conCorte && <div className="fila"><label style={{ maxWidth: 180 }}>Corte<input type="date" required value={corte} onChange={(e) => setCorte(e.target.value)} /></label>
-        <label style={{ maxWidth: 220 }}>Tipo de cambio de cierre (si hay dólares)<input value={tc} onChange={(e) => setTc(e.target.value)} /></label></div>}
+      {p.fechaEtiqueta && <div className="fila"><label style={{ maxWidth: 200 }}>{p.fechaEtiqueta}<input type="date" required value={corte} onChange={(e) => setCorte(e.target.value)} /></label>
+        {p.conTc && <label style={{ maxWidth: 220 }}>Tipo de cambio de cierre (si hay dólares)<input value={tc} onChange={(e) => setTc(e.target.value)} /></label>}</div>}
       <textarea rows={6} required value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={p.ejemplo} />
       <Error error={err} />
       {ok && <p className="nota">✔ {ok}</p>}
@@ -54,11 +59,11 @@ function Paso({ p }) {
 export function CargaInicial() {
   return (
     <>
-      <Encabezado titulo="Carga inicial" descripcion="Datos de arranque de la empresa: péguelos desde Excel en este orden. El paso 3 es el asiento de apertura con los saldos al corte, en Contabilidad › Asientos; el inventario inicial va en Almacén › Inventario inicial." />
+      <Encabezado titulo="Carga inicial" descripcion="Datos de arranque de la empresa: péguelos desde Excel en este orden. El inventario inicial va en Almacén › Inventario inicial." />
       <Paso p={PASOS[0]} />
       <Paso p={PASOS[1]} />
-      <p className="nota">3. Asiento de apertura: regístrelo en Contabilidad › Asientos con fecha del primer día del periodo y los saldos del balance al corte (las cuentas 12 y 42 con su anexo).</p>
       <Paso p={PASOS[2]} />
+      <Paso p={PASOS[3]} />
     </>
   )
 }

@@ -1157,3 +1157,4 @@
 - Para pasar el 80 % hace falta un piloto operando; falta la carga inicial masiva (terceros, plan propio, cartera pendiente al corte): sigue D-224.
 - D-224: carga inicial del piloto (terceros, plan propio, cartera al corte sin asiento; la apertura con el asiento manual). Pantalla Maestros › Carga inicial.
 - Sigue: guía de puesta en marcha del piloto; Pablo: Railway, certificado digital y usuario SOL, y los datos de arranque de la empresa piloto.
+- D-225: asiento de apertura pegado desde Excel, con anexo por RUC y origen saldo inicial.
