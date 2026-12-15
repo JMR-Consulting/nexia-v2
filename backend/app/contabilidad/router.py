@@ -92,6 +92,33 @@ def crear_cuenta(datos: CuentaNueva, token: str = Depends(token_actual)):
         return repo.crear_cuenta(conn, d)
 
 
+class Cuentas(Estricto):
+    cuentas: list[CuentaNueva] = Field(min_length=1, max_length=3000)
+
+
+@router.post('/cuentas/importacion', status_code=201)
+def importar_cuentas(datos: Cuentas, token: str = Depends(token_actual)):
+    """D-224: plan de cuentas propio de la empresa, todo o nada. Cada cuenta cuelga de la más larga existente o de la carga que sea su
+    prefijo; si una ya existe, se repite o no tiene padre, no entra ninguna."""
+    codigos = [c.codigo for c in datos.cuentas]
+    repetidas = sorted({c for c in codigos if codigos.count(c) > 1})
+    if repetidas:
+        raise ErrorNegocio(422, 'DATOS', f"cuentas repetidas en la carga: {', '.join(repetidas)}")
+    with transaccion(token) as conn:
+        existentes = {c['codigo'] for c in repo.cuentas(conn)}
+        ya = sorted(set(codigos) & existentes)
+        if ya:
+            raise ErrorNegocio(409, 'EXISTE', f"cuentas ya registradas: {', '.join(ya[:20])}")
+        todas = existentes | set(codigos)
+        for c in sorted(datos.cuentas, key=lambda c: (len(c.codigo), c.codigo)):
+            d = c.model_dump()
+            d['padre'] = None if len(c.codigo) == 2 else next((c.codigo[:n] for n in range(len(c.codigo) - 1, 1, -1) if c.codigo[:n] in todas), None)
+            if len(c.codigo) > 2 and d['padre'] is None:
+                raise ErrorNegocio(422, 'DATOS', f'la cuenta {c.codigo} no tiene una cuenta padre registrada ni en la carga')
+            repo.crear_cuenta(conn, d)
+        return {'registradas': len(datos.cuentas)}
+
+
 @router.get('/periodos')
 def listar_periodos(token: str = Depends(token_actual)):
     with transaccion(token) as conn:

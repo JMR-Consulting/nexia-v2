@@ -1155,3 +1155,5 @@
 - D-222: feriado laborado de construcción civil (descanso + sobretasa 100 % + 10 % BUC + 25 % BAE), PLAME 0107. Migración 0096.
 - D-223: registro de guías de remisión emitidas y control de guías de venta sin comprobante, cruzado con el expediente de ventas. Migración 0097.
 - Para pasar el 80 % hace falta un piloto operando; falta la carga inicial masiva (terceros, plan propio, cartera pendiente al corte): sigue D-224.
+- D-224: carga inicial del piloto (terceros, plan propio, cartera al corte sin asiento; la apertura con el asiento manual). Pantalla Maestros › Carga inicial.
+- Sigue: guía de puesta en marcha del piloto; Pablo: Railway, certificado digital y usuario SOL, y los datos de arranque de la empresa piloto.

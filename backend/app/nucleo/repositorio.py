@@ -34,6 +34,12 @@ def crear_tercero(conn: Connection, d: dict) -> dict:
     return tercero(conn, nuevo['id'])
 
 
+def terceros_existentes(conn: Connection, tipos: list[str], numeros: list[str]) -> list[str]:
+    return [r['numero_documento'] for r in filas(conn, """SELECT numero_documento FROM tercero
+                                                         WHERE (tipo_documento, numero_documento) IN (SELECT * FROM unnest(CAST(:t AS text[]), CAST(:n AS text[])))
+                                                         ORDER BY numero_documento""", t=tipos, n=numeros)]
+
+
 def actualizar_tercero(conn: Connection, tercero_id: str, d: dict) -> dict | None:
     hecho = fila(conn, """UPDATE tercero SET nombre = :nombre, es_cliente = :es_cliente, es_proveedor = :es_proveedor,
                           es_trabajador = :es_trabajador, es_taller = :es_taller

@@ -247,7 +247,7 @@ PLANTILLAS_TESORERIA = {
                               _T('cargo', 'fija', 'interes', '673111'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,   # redondeo al pasar a soles
     'tesoreria.abono_banco': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'interes', '772201')],
 }
-TIPOS_TESORERIA = ('COB', 'PAG', 'MBA')   # D-203: MBA, cargo o abono del banco sin comprobante
+TIPOS_TESORERIA = ('COB', 'PAG', 'MBA', 'CIN')   # D-203: MBA, cargo o abono del banco sin comprobante; D-224: CIN, cartera inicial al corte
 
 
 # D-128 (contrato de Planillas v0.1 §4): asiento de la planilla mensual por trabajador (línea con su centro y su anexo).

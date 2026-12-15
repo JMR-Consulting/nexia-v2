@@ -56,6 +56,34 @@ def crear_tercero(datos: TerceroNuevo, token: str = Depends(token_actual)):
         return repo.crear_tercero(conn, datos.model_dump())
 
 
+class Terceros(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    terceros: list[TerceroNuevo] = Field(min_length=1, max_length=5000)
+
+
+@router.post('/terceros/importacion', status_code=201)
+def importar_terceros(datos: Terceros, token: str = Depends(token_actual)):
+    """D-224: carga inicial de clientes, proveedores y talleres, todo o nada. Si un documento se repite en la carga o ya está
+    registrado, no entra ninguno."""
+    vistos, repetidos = set(), set()
+    for d in datos.terceros:
+        try:
+            _validar_documento(d)
+        except ErrorNegocio as ex:
+            raise ErrorNegocio(422, 'DATOS', f'{d.numero_documento}: {ex.mensaje}') from None
+        k = (d.tipo_documento, d.numero_documento)
+        (repetidos if k in vistos else vistos).add(k)
+    if repetidos:
+        raise ErrorNegocio(422, 'DATOS', f"documentos repetidos en la carga: {', '.join(sorted(n for _, n in repetidos))}")
+    with transaccion(token) as conn:
+        ya = repo.terceros_existentes(conn, [t for t, _ in vistos], [n for _, n in vistos])
+        if ya:
+            raise ErrorNegocio(409, 'EXISTE', f"ya registrados: {', '.join(ya[:20])}")
+        for d in datos.terceros:
+            repo.crear_tercero(conn, d.model_dump())
+        return {'registrados': len(datos.terceros)}
+
+
 @router.get('/terceros/{tercero_id}')
 def ver_tercero(tercero_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:

@@ -19,6 +19,7 @@ import { CostoKilometro, MantenimientoTransporte, TarifasTransporte, UnidadesTra
 import { Pedidos, RectificacionesDam, TableroComercial, ToleranciasEmbarque } from './comercial.jsx'
 import { Drawback } from './drawback.jsx'
 import { Expedientes } from './expedientes.jsx'
+import { CargaInicial } from './carga_inicial.jsx'
 import { GuiasSinFactura, NoHabidos, Requerimientos } from './requerimientos.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
 import { DescuentosTaller, OrdenesServicioTaller } from './talleres.jsx'
@@ -53,7 +54,7 @@ const MENU = [
   { grupo: 'Activo fijo', icono: 'activo', modulo: 'activo_fijo', items: [['activos-fijos', 'Registro de activos'], ['depreciacion-activos', 'Depreciación del periodo'], ['cuadro-depreciacion', 'Cuadro de depreciación'], ['clases-activo', 'Clases de activo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['requerimientos-sunat', 'Requerimientos de SUNAT'], ['no-habidos', 'Proveedores no habidos'], ['guias-sin-factura', 'Guías sin comprobante'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
-  { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
+  { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['carga-inicial', 'Carga inicial'], ['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
   { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
   { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['datos-empresa', 'Datos de la empresa'], ['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['licencias', 'Módulos contratados'], ['sire-credenciales', 'Credenciales SIRE']] },
 ]
@@ -90,6 +91,7 @@ function Pagina({ ruta, ir, sesion }) {
   switch (base) {
     case 'tablero': return <Tablero sesion={sesion} />
     case 'terceros': return <Terceros />
+    case 'carga-inicial': return <CargaInicial />
     case 'roles': return <Roles />
     case 'usuarios': return <Usuarios />
     case 'items': return <Items />
