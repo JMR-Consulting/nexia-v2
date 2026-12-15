@@ -59,11 +59,22 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 02
 M.append({
-    'codigo': 'MAN-NX-02', 'archivo': '02_Maestros', 'titulo': 'Maestros', 'modulo': 'Núcleo (siempre activo)',
+    'codigo': 'MAN-NX-02', 'archivo': '02_Maestros', 'titulo': 'Maestros', 'modulo': 'Núcleo (siempre activo)', 'version': '1.1', 'fecha': '15 de diciembre de 2026',
     'para_que': 'Mantener los datos que usan todos los módulos: clientes y proveedores, productos y servicios, rubros con sus cuentas, almacenes, centros de costo y unidades de medida.',
     'quien': 'Administrador y contador. Los cambios de maestros piden el permiso de administrar maestros.',
-    'antes': ['Plan de cuentas cargado (Contabilidad › Plan de cuentas): las cuentas de los rubros y centros de costo deben existir y ser imputables (6 dígitos).'],
+    'antes': ['Plan de cuentas cargado (Contabilidad › Plan de cuentas): las cuentas de los rubros y centros de costo deben existir y ser imputables (6 dígitos).',
+              'Para el arranque de la empresa: la plantilla NEXIA_Plantilla_carga_inicial.xlsx llena con los datos al corte.'],
     'secciones': [
+        {'titulo': 'Carga inicial de la empresa', 'img': 'carga-inicial', 'recorte': 0.75,
+         'intro': 'Datos de arranque pegados desde Excel, en cuatro pasos y en este orden. Cada paso es todo o nada: si una fila tiene un error, no entra ninguna y el sistema dice cuál falló.',
+         'pasos': ['Paso 1, clientes y proveedores: tipo de documento (6 RUC, 1 DNI), número, nombre, cliente (sí/no) y proveedor (sí/no). El RUC se valida con su dígito verificador.',
+                   'Paso 2, plan de cuentas propio: solo las cuentas que la empresa agrega al plan PCGE (por ejemplo, la cuenta corriente de su banco). Cada cuenta cuelga de su padre.',
+                   'Paso 3, asiento de apertura: fecha y líneas con cuenta, RUC del tercero si la cuenta pide anexo, cargo, abono y centro de costo. Debe cuadrar; queda con origen saldo inicial.',
+                   'Paso 4, cartera pendiente al corte: cada factura o recibo por cobrar o por pagar con su saldo. Si hay dólares, indique el tipo de cambio de cierre.',
+                   'Copie las filas de cada hoja de la plantilla (sin el encabezado), péguelas en el recuadro del paso y pulse «Cargar».'],
+         'notas': ['La cartera inicial no genera asiento: el saldo de las cuentas 12 y 42 ya entró con la apertura. Luego se cobra o se paga como cualquier comprobante.',
+                   'Solo hay una apertura vigente; para rehacerla, extórnela en Contabilidad › Asientos.',
+                   'El inventario inicial va en Almacén › Inventario inicial, con el mismo valor de la cuenta 20 de la apertura.']},
         {'titulo': 'Clientes y proveedores', 'img': 'terceros',
          'pasos': ['Maestros › Clientes y proveedores › «Nuevo tercero».',
                    'Elija el tipo de documento (6 = RUC, 1 = DNI…), escriba el número y el nombre o razón social, y marque si es cliente, proveedor o ambos.',
@@ -88,7 +99,10 @@ M.append({
     'reglas': [['Cuentas válidas', 'Toda cuenta de un rubro o centro debe existir en el plan y ser imputable.'],
                ['Datos fijos', 'Lo que afecta el kárdex (unidad, tipo y rubro del ítem; valuación del rubro) no se cambia después de crear.'],
                ['Sin duplicados', 'Un código o documento repetido se rechaza (DUPLICADO).']],
-    'mensajes': COMUN_MSG + [['«DUPLICADO»', 'Ya existe un registro con ese código o número. Búsquelo y edítelo.']],
+    'mensajes': COMUN_MSG + [['«DUPLICADO»', 'Ya existe un registro con ese código o número. Búsquelo y edítelo.'],
+                             ['«ya registrados: …» en la carga inicial', 'Esos terceros o cuentas ya existen: quítelos de la carga y vuelva a pegar.'],
+                             ['«la apertura no cuadra»', 'El total del cargo difiere del abono: revise la hoja 3_Apertura (la celda «Estado» debe decir «Cuadra»).'],
+                             ['«terceros no registrados: …»', 'Cargue primero esos RUC en el paso 1.']],
 })
 
 # ------------------------------------------------------------------------------------------------ 03
@@ -222,8 +236,8 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 07
 M.append({
-    'codigo': 'MAN-NX-07', 'archivo': '07_Contabilidad', 'titulo': 'Contabilidad', 'modulo': 'Contabilidad',
-    'para_que': 'Llevar asientos (automáticos y manuales), libros diario y mayor, balance de comprobación, plan de cuentas, plantillas, periodos y diferencia de cambio al cierre.',
+    'codigo': 'MAN-NX-07', 'archivo': '07_Contabilidad', 'titulo': 'Contabilidad', 'modulo': 'Contabilidad', 'version': '1.1', 'fecha': '15 de diciembre de 2026',
+    'para_que': 'Llevar asientos (automáticos y manuales), libros diario y mayor, balance de comprobación, plan de cuentas, plantillas, periodos y diferencia de cambio al cierre; y los controles tributarios: expediente, requerimientos de SUNAT, proveedores no habidos y guías sin comprobante.',
     'quien': 'Contador (permisos registrar asientos y administrar periodos).',
     'antes': ['Plan de cuentas a 6 dígitos.', 'Periodos creados.'],
     'secciones': [
@@ -236,6 +250,26 @@ M.append({
         {'titulo': 'Nuevo asiento manual', 'img': 'asiento-nuevo', 'recorte': 0.45,
          'pasos': ['«Nuevo asiento manual»: fecha y glosa.', 'Agregue líneas con cuenta, cargo o abono, centro de costo y anexo si la cuenta lo pide.',
                    '«Registrar y contabilizar» se habilita solo cuando el total del cargo es igual al del abono.']},
+        {'titulo': 'Expediente tributario', 'img': 'expedientes', 'recorte': 0.62,
+         'intro': 'Cada comprobante de compra y de venta con su sustento: orden de compra, guías de remisión, contrato, conformidad, correos, XML y constancias de pago y de detracción. Es lo que SUNAT pide en una fiscalización.',
+         'pasos': ['Elija periodo y lado (compra o venta). La columna «Falta» dice qué sustento exigido no tiene cada comprobante.',
+                   'Abra un comprobante y adjunte cada archivo con su clase, número y fecha.',
+                   'Cuando SUNAT lo pida, descargue el «Paquete del periodo (ZIP)» o el «Paquete por lista de SUNAT»: una carpeta por comprobante y un índice en Excel.'],
+         'notas': ['En rubros de servicio la guía de remisión no se exige; su falta es solo una alerta.']},
+        {'titulo': 'Requerimientos de SUNAT', 'img': 'requerimientos-sunat', 'recorte': 0.45,
+         'pasos': ['«Nuevo requerimiento»: tipo (requerimiento, carta inductiva, esquela, resolución), número, fecha de notificación y el vencimiento o el plazo en días hábiles.',
+                   'Agregue la lista de comprobantes que pide SUNAT: el sistema la cruza con el expediente y dice cuáles están registrados y con su sustento completo.',
+                   'El semáforo marca lo vencido y lo que vence en 3 días hábiles. Registre la prórroga y, al presentar, la fecha y el escrito.']},
+        {'titulo': 'Proveedores no habidos', 'img': 'no-habidos', 'recorte': 0.4,
+         'pasos': ['Elija el periodo: aparecen las compras cuyo proveedor figura en el padrón de SUNAT como no habido, no hallado o con RUC no activo.',
+                   'Revise el crédito fiscal y el medio de pago de esas compras.'],
+         'notas': ['El control necesita el padrón reducido de RUC de SUNAT cargado en el servidor.']},
+        {'titulo': 'Guías sin comprobante', 'img': 'guias-sin-factura', 'recorte': 0.55,
+         'intro': 'Las guías de remisión de venta (motivos 01, 03, 09, 14 y 18 del catálogo 20 de SUNAT) deben ampararse en una factura o boleta. Un traslado de venta sin comprobante es, para SUNAT, una venta no declarada.',
+         'pasos': ['«Registrar guías»: pegue desde Excel una guía por fila: serie-número, fecha, motivo, RUC y nombre del destinatario.',
+                   'Elija periodo y estado. «Sin comprobante» lista las guías de venta que no figuran en el expediente de ninguna factura o boleta, con los días transcurridos.',
+                   'Para resolverla, adjunte la guía como «guía del remitente» en el expediente del comprobante que la ampara; si la guía se registró por error, use «Quitar».'],
+         'notas': ['El número se compara por serie y número sin ceros a la izquierda: T001-00000055 es la misma guía que T001-55.']},
         {'titulo': 'Asiento por plantilla', 'img': 'documento-contable', 'recorte': 0.45,
          'intro': 'Para operaciones contables frecuentes: se elige el evento, se registran los importes y el motor arma el asiento con la plantilla vigente.',
          'pasos': ['Elija evento, fecha, tercero, moneda y glosa; complete los importes y pulse «Registrar y confirmar».']},
@@ -380,6 +414,71 @@ M.append({
     'mensajes': COMUN_MSG + [['«registre primero el costo minuto…»', 'Complete Parámetros del taller.'],
                              ['«la talla X no es del modelo»', 'Use las tallas del modelo o corrija el modelo.'],
                              ['«la orden aún no tiene paquetes recibidos»', 'Registre la guía del cliente antes de imprimir tickets.']],
+})
+
+# ------------------------------------------------------------------------------------------------ 10
+M.append({
+    'codigo': 'MAN-NX-10', 'archivo': '10_Tesoreria', 'titulo': 'Tesorería', 'modulo': 'Tesorería', 'version': '1.0', 'fecha': '15 de diciembre de 2026',
+    'para_que': 'Controlar lo que se cobra y se paga, el saldo de caja y bancos, la conciliación con el extracto del banco, la cartera contra la contabilidad y la bancarización.',
+    'quien': 'Tesorero o asistente contable (permiso registrar movimientos de tesorería); contador para la conciliación y los controles.',
+    'antes': ['Cuentas de caja y bancos creadas con su cuenta contable (Caja y bancos › «Nueva cuenta»).',
+              'Cartera al corte cargada en Maestros › Carga inicial, si la empresa empieza con saldos pendientes.'],
+    'secciones': [
+        {'titulo': 'Por cobrar y por pagar', 'img': 'por-cobrar', 'recorte': 0.55,
+         'intro': 'La cartera nace sola de Ventas y Compras: cada comprobante con saldo, ya descontadas sus notas de crédito.',
+         'pasos': ['Tesorería › Por cobrar (o Por pagar). Arriba, el número de comprobantes con saldo, el total en soles y lo vencido.',
+                   'Pulse un comprobante para cobrarlo o pagarlo: cuenta de caja o banco, fecha, importe y número de operación.',
+                   'Al cobrar indique lo que entró al banco, la detracción que el cliente depositó en su cuenta del Banco de la Nación y la retención del IGV si la hubo.'],
+         'notas': ['Cada cobro o pago genera su asiento contra la 12 o la 42 con el anexo del tercero.']},
+        {'titulo': 'Caja y bancos', 'img': 'caja-bancos', 'recorte': 0.6,
+         'pasos': ['Cada cuenta muestra su saldo según los cobros y pagos registrados.',
+                   'En «Movimientos» elija mes y cuenta para ver cada entrada y salida con su comprobante y tercero; exporte a Excel con el botón de la tabla.']},
+        {'titulo': 'Conciliación bancaria', 'img': 'conciliacion-bancaria', 'recorte': 0.3,
+         'pasos': ['Elija la cuenta y cargue el extracto del banco (CSV o Excel de la banca por internet) con sus saldos.',
+                   'NEX.IA concilia lo que coincide por número de operación o por importe y fecha; el resto se concilia a mano.',
+                   'Las comisiones, el ITF y los intereses del extracto se registran desde la conciliación con su asiento. Si el banco da factura por la comisión, regístrela en Compras.']},
+        {'titulo': 'Cartera contra contabilidad', 'img': 'control-cartera', 'recorte': 0.35,
+         'intro': 'A la fecha de corte, el saldo de la cartera por tercero y moneda debe ser el saldo de la 12 (por cobrar) y de la 42 (por pagar) con su anexo.',
+         'pasos': ['Elija la fecha de corte; con «Solo diferencias» verá únicamente los terceros que no cuadran.'],
+         'notas': ['Una diferencia suele ser un asiento manual sin cartera, un comprobante que no llegó a Tesorería o un cobro registrado solo en uno de los dos.']},
+        {'titulo': 'Bancarización', 'img': 'bancarizacion', 'recorte': 0.3,
+         'pasos': ['Elija periodo y lado: lista los comprobantes desde S/ 2,000 o US$ 500 cancelados con efectivo de caja.'],
+         'notas': ['El monto se mide sobre el total de la obligación, no por cuota. Pagar sin medio de pago no permite deducir el gasto o costo ni usar el crédito fiscal.']},
+    ],
+    'reglas': [['Cartera automática', 'La cartera nace de los comprobantes de Ventas y Compras; no se digita aparte.'],
+               ['Cobro con asiento', 'Todo cobro o pago contabiliza contra la 12 o la 42 con el anexo del tercero.'],
+               ['Cartera inicial', 'Lo pendiente al corte entra sin asiento: su saldo contable viene de la apertura.']],
+    'mensajes': COMUN_MSG + [['«el saldo de F001-… es PEN …»', 'El importe supera lo pendiente del comprobante; revise cobros previos o notas de crédito.'],
+                             ['«la cuenta … no tiene sobregiro»', 'El pago dejaría la cuenta en negativo; revise el saldo o use otra cuenta.'],
+                             ['«el saldo inicial … no el saldo final …»', 'El extracto cargado no cuadra con sus propios saldos: revise el archivo del banco.']],
+})
+
+# ------------------------------------------------------------------------------------------------ 11
+M.append({
+    'codigo': 'MAN-NX-11', 'archivo': '11_Estudio_contable', 'titulo': 'Estudio contable', 'modulo': 'Estudio contable', 'version': '1.0', 'fecha': '15 de diciembre de 2026',
+    'para_que': 'Llevar la cartera de clientes del estudio: sus declaraciones del mes contra el cronograma de SUNAT, el calendario de vencimientos, las tareas del equipo, sus claves SOL cifradas y la cobranza de honorarios.',
+    'quien': 'Contador y asistentes del estudio; el administrador para las claves SOL.',
+    'antes': ['Cada cliente del estudio registrado con su RUC (el último dígito define su vencimiento).'],
+    'secciones': [
+        {'titulo': 'Clientes del estudio', 'img': 'clientes-estudio', 'recorte': 0.4,
+         'pasos': ['«Nuevo cliente»: RUC, régimen (general, MYPE tributario, especial o NRUS), si es buen contribuyente, obligaciones que declara, responsable y honorario mensual.',
+                   'Obligaciones: PDT 621 IGV-Renta, PLAME y registros electrónicos (RVIE y RCE; no aplica al NRUS).',
+                   '«Registrar» en la columna Clave SOL guarda el usuario y la clave SOL del cliente cifrados en el servidor; nadie puede leerlos desde la pantalla.']},
+        {'titulo': 'Panel de declaraciones', 'img': 'panel-estudio', 'recorte': 0.6,
+         'intro': 'Cada declaración del periodo de cada cliente contra el cronograma de SUNAT por último dígito del RUC, con las prórrogas incluidas.',
+         'pasos': ['Elija el periodo. Los indicadores cuentan las vencidas, las por vencer (3 días hábiles o menos), las pendientes, las presentadas y los honorarios del mes.',
+                   'Pulse una declaración no presentada para registrar la presentación: fecha, número de orden y lo pagado. Si se presentó después del vencimiento queda como «presentada fuera de plazo».',
+                   'Más abajo, la cobranza por cliente: facturado, cobrado, por cobrar, vencido y detracción pendiente de los honorarios.'],
+         'notas': ['El cronograma de 2026 y 2027 está cargado; si SUNAT prorroga un vencimiento para un cliente (por ejemplo, por zona de emergencia), regístrelo como prórroga del cliente.']},
+        {'titulo': 'Calendario', 'img': 'calendario-estudio', 'recorte': 0.55,
+         'pasos': ['Elija el mes: lista día por día los vencimientos de cada cliente y las tareas del equipo, con su estado. Exporte a Excel con el botón de la tabla.']},
+        {'titulo': 'Tareas', 'img': 'tareas-estudio', 'recorte': 0.35,
+         'pasos': ['«Nueva tarea»: título, cliente, responsable y fecha.', 'Marque «hecha» al terminar; el filtro muestra pendientes, hechas o todas.']},
+    ],
+    'reglas': [['Cronograma', 'Vencimientos según la R. S. 281-2022/SUNAT: del 11.° al 17.° día hábil del mes siguiente (registros: del 10.° al 16.°).'],
+               ['Claves SOL', 'Se guardan cifradas en el servidor; solo el administrador las registra y nunca se muestran.'],
+               ['Honorarios', 'Se facturan en Ventas al cliente del estudio y su cobranza aparece sola en el panel.']],
+    'mensajes': COMUN_MSG + [['«sin cronograma»', 'El periodo no tiene cronograma cargado: avise al equipo de NEX.IA.']],
 })
 
 json.dump(M, open('/tmp/man/contenido.json', 'w'), ensure_ascii=False, indent=1)

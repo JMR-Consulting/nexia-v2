@@ -1162,3 +1162,4 @@
 ## 2026-12-15 · Cronograma 2027 (D-226)
 
 - La R. S. 281-2022 fija los vencimientos en días hábiles para 2023 y siguientes: cronograma 2027 calculado y validado contra 2026 (167 de 168; agosto difiere por un feriado extraordinario declarado después). Migración 0098.
+- Manuales de la edición Contable regenerados con un entorno de prueba (empresa ficticia): MAN-NX-02 con la carga inicial, MAN-NX-07 con expediente, requerimientos, no habidos y guías; nuevos MAN-NX-10 Tesorería y MAN-NX-11 Estudio contable. Al tomar los pantallazos se corrigió el rótulo de los indicadores de Guías sin comprobante. La carga inicial de prueba cuadró: cartera contra contabilidad sin diferencias.

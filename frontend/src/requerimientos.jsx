@@ -173,8 +173,8 @@ export function GuiasSinFactura() {
         <label style={{ maxWidth: 220 }}>Estado<select value={estado} onChange={(e) => setEstado(e.target.value)}><option value="">Todas</option>
           {Object.entries(ESTADO_GUIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
       <Error error={err || d.error} />
-      {x && <div className="grilla"><Indicador titulo="Sin comprobante" valor={x.resumen.sin_factura} /><Indicador titulo="Con comprobante" valor={x.resumen.facturada} />
-        <Indicador titulo="No son venta" valor={x.resumen.no_requiere} /></div>}
+      {x && <div className="grilla"><Indicador rotulo="Sin comprobante" valor={x.resumen.sin_factura} /><Indicador rotulo="Con comprobante" valor={x.resumen.facturada} />
+        <Indicador rotulo="No son venta" valor={x.resumen.no_requiere} /></div>}
       {x && <Tabla nombre={`guias_${periodo}`} filas={x.guias} columnas={[{ campo: 'fecha', titulo: 'Emisión' }, { campo: 'guia', titulo: 'Guía' },
         { campo: 'motivo_nombre', titulo: 'Motivo', ver: (g) => `${g.motivo} ${g.motivo_nombre}` }, { campo: 'destinatario', titulo: 'Destinatario', ver: (g) => [g.destinatario, g.nombre].filter(Boolean).join(' · ') },
         { campo: 'dias', titulo: 'Días', num: true }, { campo: 'comprobantes', titulo: 'Comprobante', ver: (g) => g.comprobantes.join(', ') },

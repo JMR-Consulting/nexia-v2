@@ -54,9 +54,9 @@ function manual(m) {
   hijos.push(filete())
   hijos.push(p([t('Código: ', { bold: true }), t(m.codigo)]))
   hijos.push(p([t('Módulo: ', { bold: true }), t(m.modulo)]))
-  hijos.push(p([t('Versión: ', { bold: true }), t(`1.0 · ${FECHA}`)]))
+  hijos.push(p([t('Versión: ', { bold: true }), t(`${m.version || '1.0'} · ${m.fecha || FECHA}`)]))
   hijos.push(p([t('Elaborado por: ', { bold: true }), t('JMR Consulting')]))
-  hijos.push(new Paragraph({ spacing: { before: 2400 }, children: [t('ERP modular · textil y confección', { italics: true, color: GRIS })] }))
+  hijos.push(new Paragraph({ spacing: { before: 2400 }, children: [t(m.lema || 'ERP modular para pymes peruanas', { italics: true, color: GRIS })] }))
   hijos.push(new Paragraph({ children: [new PageBreak()] }))
   // 1. Resumen
   hijos.push(h1('1. Para qué sirve'))
@@ -101,7 +101,8 @@ function manual(m) {
 }
 
 async function main() {
-  for (const m of M) {
+  const solo = process.argv.slice(2)
+  for (const m of M.filter((x) => !solo.length || solo.includes(x.codigo))) {
     numeracionesPasos.length = 0
     const hijos = manual(m)
     const doc = new Document({
