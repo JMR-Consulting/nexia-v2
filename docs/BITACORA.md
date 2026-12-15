@@ -1158,3 +1158,7 @@
 - D-224: carga inicial del piloto (terceros, plan propio, cartera al corte sin asiento; la apertura con el asiento manual). Pantalla Maestros › Carga inicial.
 - Sigue: guía de puesta en marcha del piloto; Pablo: Railway, certificado digital y usuario SOL, y los datos de arranque de la empresa piloto.
 - D-225: asiento de apertura pegado desde Excel, con anexo por RUC y origen saldo inicial.
+
+## 2026-12-15 · Cronograma 2027 (D-226)
+
+- La R. S. 281-2022 fija los vencimientos en días hábiles para 2023 y siguientes: cronograma 2027 calculado y validado contra 2026 (167 de 168; agosto difiere por un feriado extraordinario declarado después). Migración 0098.
