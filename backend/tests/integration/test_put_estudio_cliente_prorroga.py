@@ -33,8 +33,8 @@ def test_reglas_obligacion_ajena_fecha_no_posterior_sin_cronograma_datos_invalid
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'Alfa S.A.C. no tiene la obligación Registros electrónicos RVIE y RCE'})
     r = cliente.put(url, headers=cabecera(t), json={**PRORROGA, 'vence': '2026-11-16'})
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la prórroga debe vencer después del 2026-11-16, el vencimiento del cronograma'})
-    r = cliente.put(url, headers=cabecera(t), json={**PRORROGA, 'periodo': '2027-03', 'vence': '2027-05-30'})
-    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el periodo 2027-03 no tiene cronograma de SUNAT cargado'})
+    r = cliente.put(url, headers=cabecera(t), json={**PRORROGA, 'periodo': '2028-03', 'vence': '2028-05-30'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el periodo 2028-03 no tiene cronograma de SUNAT cargado'})
     for cambio in ({'base_legal': 'R.S.'}, {'vence': '2026-11-31'}, {'periodo': '2026-00'}, {'obligacion': 'renta'}, {'x': 1}):
         assert cliente.put(url, headers=cabecera(t), json={**PRORROGA, **cambio}).status_code == 422, cambio
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM est_prorroga WHERE empresa_id = %s', (e['id'],)) == [(0,)]

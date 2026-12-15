@@ -31,7 +31,7 @@ def test_estado_de_cada_declaracion_del_periodo_contra_el_cronograma_y_honorario
     assert estados('2026-11-11') == ['presentada', 'por_vencer', 'pendiente', 'pendiente', 'presentada_tarde']
     assert estados('2026-11-10')[1] == 'pendiente'
     # un periodo sin cronograma publicado
-    assert {x['estado'] for x in cliente.get('/api/estudio/panel', params={'periodo': '2027-03'}, headers=cabecera(t)).json()['declaraciones']} == {'sin_cronograma'}
+    assert {x['estado'] for x in cliente.get('/api/estudio/panel', params={'periodo': '2028-03'}, headers=cabecera(t)).json()['declaraciones']} == {'sin_cronograma'}
 
 
 def test_cobranza_de_honorarios_por_cliente_neta_de_notas_de_credito_con_vencido_y_detraccion(cliente, url_admin_bd):
