@@ -109,14 +109,18 @@ def crear_app() -> FastAPI:
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):
-        app.mount('/assets', StaticFiles(directory=os.path.join(dist, 'assets')), name='assets')
+        raiz = os.path.realpath(dist)
+        app.mount('/assets', StaticFiles(directory=os.path.join(raiz, 'assets')), name='assets')
 
         @app.get('/{ruta:path}', include_in_schema=False)
         def spa(ruta: str):
-            archivo = os.path.join(dist, ruta)
-            if ruta and os.path.isfile(archivo) and not ruta.startswith('api'):
+            # D-228: solo archivos dentro de la carpeta de la interfaz; «//etc/passwd» o «..» nunca salen de ella
+            if ruta == 'api' or ruta.startswith('api/'):
+                return JSONResponse(status_code=404, content={'codigo': 'RUTA', 'mensaje': 'ruta inexistente'})
+            archivo = os.path.realpath(os.path.join(raiz, ruta))
+            if ruta and os.path.commonpath([raiz, archivo]) == raiz and os.path.isfile(archivo):
                 return FileResponse(archivo)
-            return FileResponse(os.path.join(dist, 'index.html'))
+            return FileResponse(os.path.join(raiz, 'index.html'))
     return app
 
 

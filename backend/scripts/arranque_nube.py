@@ -127,7 +127,7 @@ def main():
             threading.Thread(target=padron_diario, args=(dueno, parar), daemon=True).start()
     log(f'NEX.IA en el puerto {puerto}')
     api = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', puerto,
-                            '--proxy-headers', '--forwarded-allow-ips', '*'], cwd=BACKEND, env=entorno)
+                            '--proxy-headers', '--forwarded-allow-ips', '*', '--no-server-header'], cwd=BACKEND, env=entorno)
 
     def detener(*_):
         parar.set()

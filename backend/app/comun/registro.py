@@ -13,7 +13,10 @@ import uuid
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
+from fastapi.responses import JSONResponse
+
 peticion_id: ContextVar[str] = ContextVar('peticion_id', default='-')
+MAX_CUERPO = 25 * 1024 * 1024   # D-228: el archivo más grande que se sube es la propuesta SIRE (20 MB)
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
@@ -60,7 +63,11 @@ def middleware(produccion: bool):
         inicio = time.perf_counter()
         estado = 500
         try:
-            respuesta = await siguiente(request)
+            largo = request.headers.get('content-length', '')
+            if largo.isdigit() and int(largo) > MAX_CUERPO:
+                respuesta = JSONResponse(status_code=413, content={'codigo': 'TAMANO', 'mensaje': 'la petición supera 25 MB'})
+            else:
+                respuesta = await siguiente(request)
             estado = respuesta.status_code
         except Exception:
             logging.getLogger('nexia').exception('error no previsto')

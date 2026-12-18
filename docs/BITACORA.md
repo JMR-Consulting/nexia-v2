@@ -1170,3 +1170,9 @@
 - Falló: una de cada cuatro facturas en dólares con varias líneas se rechazaba por asiento descuadrado en un céntimo (redondeo de cada línea al convertir). Corregido en el motor (D-227, migración 0099, DDL v1.07): el céntimo va a la línea de ingreso o gasto mayor y, si tiene centro de costo, también a su destino. Una prueba nueva en ventas y otra en compras.
 - Resultado: integridad completa (cargos = abonos; cartera contra contabilidad sin diferencias). Reportes de pantalla en menos de 0.25 s y pantallas en menos de 1.5 s. A vigilar: libro diario en PDF, 5.7 s por mes.
 - Sigue: revisión de seguridad antes de salir a internet (opción 4).
+
+## 2026-12-18 · Revisión de seguridad (D-228)
+
+- Hecho: barrido de las 435 operaciones de la API con tres identidades hostiles, más revisión del código, las dependencias (0 vulnerabilidades conocidas) y el frontend. Sin fugas entre empresas ni escrituras sin permiso. Informe en `fase-2/REVISION_SEGURIDAD.md`.
+- Falló y se corrigió: la ruta de la interfaz servía cualquier archivo del servidor (crítico); el tope de intentos de clave se esquivaba falseando la IP; inyección de fórmulas en los Excel exportados; el tiempo del ingreso revelaba qué correos existen (migración 0100, DDL v1.08); sin tope del tamaño de la petición.
+- Sigue: decisiones de Pablo en P-105 (permiso para consultar) y P-106 (cambio de clave); luego empresa de demostración y manuales del resto de módulos.

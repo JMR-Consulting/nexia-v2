@@ -69,3 +69,18 @@ def test_login_limita_intentos_por_minuto(cliente, url_admin_bd):
     assert estados == [401, 401, 401, 401, 401]
     assert r.status_code == 429
     assert r.json() == {'codigo': 'LIMITE', 'mensaje': 'demasiados intentos; espere un minuto'}
+
+
+def test_login_limita_intentos_del_mismo_correo_aunque_cambie_la_ip(cliente, url_admin_bd):
+    # D-228: rotar la IP (o la cabecera X-Forwarded-For) no da intentos ilimitados contra una cuenta
+    from fastapi.testclient import TestClient
+    from app.main import app
+    e = empresa(url_admin_bd)
+    estados = [TestClient(app, client=(f'10.0.0.{i}', 50000)).post('/api/auth/login', json={'correo': e['admin'], 'clave': 'otra-clave-123'}).status_code
+               for i in range(10)]
+    r = TestClient(app, client=('10.0.0.99', 50000)).post('/api/auth/login', json={'correo': e['admin'], 'clave': e['clave']})
+    assert estados == [401] * 10
+    assert r.status_code == 429
+    assert r.json() == {'codigo': 'LIMITE', 'mensaje': 'demasiados intentos; espere un minuto'}
+    r = TestClient(app, client=('10.0.0.99', 50000)).post('/api/auth/login', json={'correo': e['supervisor'], 'clave': e['clave']})
+    assert r.status_code == 200

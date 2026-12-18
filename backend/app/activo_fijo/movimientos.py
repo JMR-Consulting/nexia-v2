@@ -157,7 +157,7 @@ def _valor(campo: str, v):
 
 @router.post('/activos/importacion', status_code=201)
 async def importar(archivo: UploadFile = File(), token: str = Depends(token_actual)):
-    contenido = await archivo.read()
+    contenido = await archivo.read(5_000_001)
     if len(contenido) > 5_000_000:
         raise ErrorNegocio(422, 'DATOS', 'el archivo pasa de 5 MB')
     with transaccion(token) as conn:

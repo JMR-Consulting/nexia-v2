@@ -15,6 +15,8 @@ router = APIRouter(prefix='/api/auth', tags=['autenticación'])
 def login(datos: Login, request: Request):
     cfg = configuracion()
     registrar_intento(f'{request.client.host if request.client else "-"}:{datos.correo.lower()}', cfg.intentos_login_por_minuto)
+    # D-228: la IP la informa el proxy y se puede falsear; el correo tiene además su propio tope, sea cual sea la IP
+    registrar_intento(f'correo:{datos.correo.lower()}', cfg.intentos_login_por_minuto * 2)
     with transaccion() as conn:
         token = repo.abrir_sesion(conn, datos.correo, datos.clave, cfg.horas_sesion)
     with transaccion() as conn:

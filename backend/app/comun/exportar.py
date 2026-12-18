@@ -70,6 +70,10 @@ def xlsx(r: Reporte) -> bytes:
     for n in r.notas:
         hoja.append([]); hoja.append([n])
     hoja.freeze_panes = hoja.cell(row=fila_titulos + 1, column=1)
+    for fila in hoja.iter_rows():            # D-228: un texto que empieza con «=» (glosa, razón social) es texto, nunca una fórmula
+        for c in fila:
+            if c.data_type == 'f':
+                c.data_type = 's'
     salida = io.BytesIO()
     libro.save(salida)
     return salida.getvalue()
