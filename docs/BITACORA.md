@@ -1163,3 +1163,10 @@
 
 - La R. S. 281-2022 fija los vencimientos en días hábiles para 2023 y siguientes: cronograma 2027 calculado y validado contra 2026 (167 de 168; agosto difiere por un feriado extraordinario declarado después). Migración 0098.
 - Manuales de la edición Contable regenerados con un entorno de prueba (empresa ficticia): MAN-NX-02 con la carga inicial, MAN-NX-07 con expediente, requerimientos, no habidos y guías; nuevos MAN-NX-10 Tesorería y MAN-NX-11 Estudio contable. Al tomar los pantallazos se corrigió el rótulo de los indicadores de Guías sin comprobante. La carga inicial de prueba cuadró: cartera contra contabilidad sin diferencias.
+
+## 2026-12-17 · Prueba de volumen y redondeo en moneda extranjera (D-227)
+
+- Hecho: un año de una empresa mediana cargado por los servicios del sistema en una base local: 12,000 ventas, 9,000 compras, 6,000 cobros, 3,000 pagos; 30,000 asientos. Informe en `fase-2/PRUEBA_VOLUMEN.md`; guiones en `fase-2/prueba_volumen/`.
+- Falló: una de cada cuatro facturas en dólares con varias líneas se rechazaba por asiento descuadrado en un céntimo (redondeo de cada línea al convertir). Corregido en el motor (D-227, migración 0099, DDL v1.07): el céntimo va a la línea de ingreso o gasto mayor y, si tiene centro de costo, también a su destino. Una prueba nueva en ventas y otra en compras.
+- Resultado: integridad completa (cargos = abonos; cartera contra contabilidad sin diferencias). Reportes de pantalla en menos de 0.25 s y pantallas en menos de 1.5 s. A vigilar: libro diario en PDF, 5.7 s por mes.
+- Sigue: revisión de seguridad antes de salir a internet (opción 4).

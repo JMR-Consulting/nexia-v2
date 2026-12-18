@@ -31,6 +31,21 @@ def test_factura_de_servicio_registra_la_compra_y_su_asiento_con_destino(cliente
     assert ejecutar(url_admin_bd, 'SELECT documento_id::text FROM asiento WHERE id = %s', (c['asiento_id'],)) == [(c['id'],)]
 
 
+def test_en_dolares_el_centimo_de_redondeo_lo_absorbe_el_gasto_mayor_y_su_destino(cliente, url_admin_bd):
+    # D-227: convertidas por separado, las líneas suman 4,867.62 de cargo contra 4,867.61 de abono (hallado en la prueba de volumen)
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/compras', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, moneda='USD', tipo_cambio='3.750', lineas=[
+        {'item_id': m['servicio'], 'cantidad': '1', 'base': '1000.02', 'centro_costo': 'ADM'},
+        {'item_id': m['asesoria'], 'cantidad': '1', 'base': '100.01', 'centro_costo': 'ADM'}]))
+    c = r.json()
+    assert r.status_code == 201
+    assert (c['base_gravada'], c['igv'], c['total']) == ('1100.03', '198.00', '1298.03')
+    assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('639101', '3750.07', '0.00', 'ADM'), ('632101', '375.04', '0.00', 'ADM'),
+                                                             ('401111', '742.50', '0.00', None), ('421201', '0.00', '4867.61', None),
+                                                             ('941101', '4125.11', '0.00', None), ('791101', '0.00', '4125.11', None)]
+
+
 def test_factura_de_bien_con_almacen_lleva_existencia_y_variacion(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)

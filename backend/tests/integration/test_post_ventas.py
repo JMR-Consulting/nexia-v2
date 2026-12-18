@@ -46,6 +46,23 @@ def test_exportacion_de_bienes_y_servicio_gravado_en_dolares(cliente, url_admin_
                                                              ('702111', '0.00', '7500.00', None), ('703201', '0.00', '375.00', None)]
 
 
+def test_en_dolares_el_centimo_de_redondeo_lo_absorbe_el_ingreso_de_mayor_importe(cliente, url_admin_bd):
+    # D-227: convertidas por separado, las líneas suman 4,867.62 de abono contra 4,867.61 de cargo (hallado en la prueba de volumen)
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m, moneda='USD', tipo_cambio='3.750', lineas=[
+        {'item_id': m['polo'], 'cantidad': '10', 'base': '1000.02'},
+        {'item_id': m['servicio'], 'cantidad': '1', 'base': '100.01'}]))
+    v = r.json()
+    assert r.status_code == 201
+    assert (v['base_gravada'], v['igv'], v['total']) == ('1100.03', '198.00', '1298.03')
+    assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '4867.61', '0.00', None), ('401111', '0.00', '742.50', None),
+                                                             ('702111', '0.00', '3750.07', None), ('703201', '0.00', '375.04', None)]
+    assert ejecutar(url_admin_bd, """SELECT c.codigo, l.importe_me::text, l.tipo_cambio::text FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
+                                     WHERE l.asiento_id = %s ORDER BY c.codigo""", (v['asiento_id'],)) == [
+        ('121201', '1298.03', '3.750000'), ('401111', '198.00', '3.750000'), ('702111', '1000.02', '3.750000'), ('703201', '100.01', '3.750000')]
+
+
 def test_detraccion_informativa_sobre_el_minimo(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)

@@ -23,7 +23,7 @@ Rama `fase2-culminacion` desde `main` (fusión 25cd964, R4 cerrada). DDL v0.12 =
 | Caso integral v0.10 | 26 pasos; los 21 asientos los genera el motor; 0 diferencias con el oráculo contable; conciliación y oráculo de cifras sin diferencias |
 | Caso integral v0.9 (regresión) | 26 pasos, sin diferencias, igual al oráculo |
 | Interfaz (prueba funcional) | 24 pantallas sin error; alta de rol, rechazo de permiso sensible, documento por plantilla con su asiento, diferencia de cambio y alta de tercero con el padrón de SUNAT |
-| Backend | 2025 de 2025 en el CI (14/12, D-224) |
+| Backend | 2031 de 2031 en el CI (17/12, D-227) |
 | Endpoints con prueba de integración | 37 de 49 |
 
 ## Errores pendientes
