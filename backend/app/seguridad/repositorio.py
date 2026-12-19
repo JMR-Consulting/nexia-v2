@@ -41,3 +41,7 @@ def permisos(conn: Connection) -> list[str]:
                                                  JOIN rol_permiso r ON r.empresa_id = u.empresa_id AND r.rol_id = u.rol_id
                                                  WHERE u.empresa_id = app_empresa_id() AND u.usuario_id = app_usuario_id()
                                                  ORDER BY 1""")]
+
+
+def cambiar_clave(conn: Connection, actual: str, nueva: str) -> None:
+    valor(conn, 'SELECT usuario_cambiar_clave(:a, :n)', a=actual, n=nueva)

@@ -10,7 +10,7 @@ import { api, fijarToken, sesionActual, soles, tokenActual } from './api.js'
 import { Login, SelectorEmpresa } from './acceso.jsx'
 import { Error } from './comunes.jsx'
 import { DiferenciaCambio, DocumentoPlantilla, PlantillaDetalle, Plantillas } from './motor.jsx'
-import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, Terceros, Trazabilidad } from './paginas.jsx'
+import { AsientoDetalle, AsientoNuevo, Asientos, Balance, Consulta, Diario, Documentos, Items, Maestro, Mayor, Periodos, PlanCuentas, Roles, Tablero, Usuarios, MiClave, Terceros, Trazabilidad } from './paginas.jsx'
 import { Bancarizacion, CajaBancos, Cartera, ConciliacionBancaria, ControlCartera } from './tesoreria.jsx'
 import { Beneficios, Liquidaciones, ConstruccionCivil, DescansosMedicos, ParametrosPlanilla, PerfilLaboral, PlanillaMes, TRegistro, Trabajadores, VencimientosContratos } from './planillas.jsx'
 import { DatosEmpresa } from './empresa.jsx'
@@ -34,6 +34,10 @@ import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
+// D-229: consultas que exigen permiso de lectura; sin él no aparecen en el menú
+const PERMISO_GRUPO = { Planillas: 'planillas.planilla.consultar' }
+const PERMISO_ITEM = { auditoria: 'nucleo.auditoria.consultar', usuarios: 'seguridad.rol.administrar', roles: 'seguridad.rol.administrar' }
+
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Estudio contable', icono: 'contabilidad', modulo: 'estudio', items: [['panel-estudio', 'Panel de declaraciones'], ['calendario-estudio', 'Calendario'], ['tareas-estudio', 'Tareas'], ['clientes-estudio', 'Clientes del estudio']] },
@@ -248,7 +252,9 @@ function App() {
   const habilitado = (m) => sesion.modulos.find((x) => x.codigo === m)?.habilitado
   const base = ruta.split('/')[0]
   const actual = PADRE[base] || base
-  const menu = MENU.filter((g) => habilitado(g.modulo))
+  const puede = (p) => (sesion.permisos || []).includes(p)
+  const menu = MENU.filter((g) => habilitado(g.modulo) && (!PERMISO_GRUPO[g.grupo] || puede(PERMISO_GRUPO[g.grupo])))
+    .map((g) => ({ ...g, items: g.items.filter(([r]) => !PERMISO_ITEM[r] || puede(PERMISO_ITEM[r])) }))
   const grupo = menu.find((g) => g.items.some(([r]) => r === actual))
   const pagina = grupo?.items.find(([r]) => r === actual)?.[1]
   const iniciales = sesion.usuario.nombre.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
@@ -268,11 +274,12 @@ function App() {
           <div className="sesion">
             <div className="empresa-chip"><b>{sesion.empresa.razon_social}</b><small>RUC {sesion.empresa.ruc}</small></div>
             <button className="enlace" onClick={async () => { try { setEmpresas(await api('/auth/empresas')); setSesion(null); setEstado('empresa') } catch (ex) { setError(ex) } }}>Cambiar empresa</button>
+            <a className="enlace" href="#/mi-clave">Cambiar clave</a>
             <span className="avatar" title={sesion.usuario.nombre}>{iniciales}</span>
             <button className="secundario" onClick={salir}>Salir</button>
           </div>
         </header>
-        <section className="contenido"><Pagina ruta={ruta} ir={ir} sesion={sesion} /></section>
+        <section className="contenido">{actual === 'mi-clave' ? <MiClave alCambiar={salirLocal} /> : <Pagina ruta={ruta} ir={ir} sesion={sesion} />}</section>
       </main>
     </div>
   )

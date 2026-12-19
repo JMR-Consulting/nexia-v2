@@ -1176,3 +1176,9 @@
 - Hecho: barrido de las 435 operaciones de la API con tres identidades hostiles, más revisión del código, las dependencias (0 vulnerabilidades conocidas) y el frontend. Sin fugas entre empresas ni escrituras sin permiso. Informe en `fase-2/REVISION_SEGURIDAD.md`.
 - Falló y se corrigió: la ruta de la interfaz servía cualquier archivo del servidor (crítico); el tope de intentos de clave se esquivaba falseando la IP; inyección de fórmulas en los Excel exportados; el tiempo del ingreso revelaba qué correos existen (migración 0100, DDL v1.08); sin tope del tamaño de la petición.
 - Sigue: decisiones de Pablo en P-105 (permiso para consultar) y P-106 (cambio de clave); luego empresa de demostración y manuales del resto de módulos.
+
+## 2026-12-18 · Permiso para consultar y cambio de clave (D-229)
+
+- Hecho: Planillas exige planillas.planilla.consultar; auditoría, nucleo.auditoria.consultar; usuarios y roles, seguridad.rol.administrar. El menú oculta lo que no se puede ver. «Cambiar clave» para cada usuario y «Restablecer clave» en Usuarios; ambos cierran las sesiones y quedan en la auditoría. Migración 0101, DDL v1.09.
+- Falló: la primera versión del restablecimiento no veía, por RLS, que el usuario también entra a otra empresa; la prueba lo detectó y la verificación pasó al rol de seguridad. Tres pruebas antiguas que daban lectura de planillas al rol de consulta se ajustaron a la regla nueva.
+- Sigue: empresa de demostración permanente y manuales del resto de módulos.

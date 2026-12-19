@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import boletas, construccion
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
-router = APIRouter(prefix='/api/planillas/construccion', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas/construccion', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 TASA = dict(ge=0, lt=1, max_digits=6, decimal_places=4)
 CATEGORIA = Literal['operario', 'oficial', 'peon']

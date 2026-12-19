@@ -1,13 +1,13 @@
 """Seguridad: catálogo de permisos, roles con sus permisos y usuarios con sus roles (etapa 2.2)."""
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.seguridad import roles_repositorio as repo
 
-router = APIRouter(prefix='/api/seguridad', tags=['seguridad'])
+router = APIRouter(prefix='/api/seguridad', dependencies=[Depends(lectura('seguridad.rol.administrar'))], tags=['seguridad'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
 
@@ -136,3 +136,15 @@ def sumar_usuario(datos: UsuarioExistente, token: str = Depends(token_actual)):
         if repo.rol(conn, datos.rol_id) is None:
             raise ErrorNegocio(404, 'NX013', 'rol inexistente')
         return repo.usuario(conn, repo.sumar_usuario(conn, datos.correo, datos.rol_id, datos.aprobacion_id))
+
+
+class ClaveRestablecida(Estricto):
+    nueva: str = Field(min_length=10, max_length=72)
+
+
+@router.post('/usuarios/{usuario_id}/clave', status_code=204)
+def restablecer_clave(datos: ClaveRestablecida, usuario_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    """D-229 (P-106): el administrador restablece la clave de un usuario de su empresa y le cierra todas las sesiones."""
+    with transaccion(token) as conn:
+        repo.restablecer_clave(conn, usuario_id, datos.nueva)
+    return Response(status_code=204)

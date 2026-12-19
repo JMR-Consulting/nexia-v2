@@ -16,13 +16,13 @@ from fastapi.responses import Response
 from pydantic import Field, model_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import repositorio as repo
 from app.planillas.plame import TIPO_DOCUMENTO, texto
 from app.planillas.router import UUID_RE, Estricto, _modulo
 
-router = APIRouter(prefix='/api/planillas', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 REGIMEN_LABORAL = {'general': '01', 'pequena': '17', 'micro': '16', 'construccion': '21', 'agrario': '26'}             # tabla 33
 CONTRATO = {'indeterminado': '1', 'inicio_actividad': '3', 'necesidad_mercado': '4', 'reconversion': '5', 'ocasional': '6', 'suplencia': '7',
             'emergencia': '8', 'especifico': '9', 'intermitente': '99', 'temporada': '99', 'exportacion': '12'}            # tabla 12

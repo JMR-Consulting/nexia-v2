@@ -10,13 +10,13 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import avisos, boletas, calculo, contratos, modalidades, subsidios
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
-router = APIRouter(prefix='/api/planillas', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 PERIODO = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
 TASA = dict(gt=0, lt=1, max_digits=6, decimal_places=4)

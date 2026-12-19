@@ -438,6 +438,7 @@ def completar(conn, e):
                    ('jefe_taller', 'confeccion.produccion.registrar'), ('digitador', 'confeccion.produccion.registrar'), ('contador', 'confeccion.planilla.cerrar'),
                    ('contador', 'tesoreria.movimiento.registrar'), ('contador', 'tesoreria.cuenta.administrar'),
                    ('contador', 'planillas.planilla.cerrar'), ('contador', 'planillas.trabajador.administrar'),
+                   ('contador', 'planillas.planilla.consultar'), ('administrador', 'nucleo.auditoria.consultar'), ('supervisor', 'nucleo.auditoria.consultar'),  # D-229
                    ('administrador', 'comercial.pedido.registrar'), ('contador', 'comercial.pedido.registrar'),
                    ('contador', 'contabilidad.expediente.registrar'), ('administrador', 'textil.partida.registrar'), ('contador', 'textil.partida.registrar'), ('administrador', 'textil.rollo.auditar'), ('contador', 'textil.rollo.auditar'), ('administrador', 'manufactura.op.registrar'), ('contador', 'manufactura.op.registrar'),
                    ('administrador', 'agro.maestro.administrar'), ('administrador', 'agro.recepcion.registrar'), ('administrador', 'agro.calidad.registrar'),

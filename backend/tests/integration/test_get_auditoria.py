@@ -1,5 +1,5 @@
 from tests.integration.utils import plataforma
-from tests.integration.utils.datos import cabecera, empresa, token
+from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_rol
 
 
 def test_lista_la_bitacora_de_auditoria_de_la_empresa_de_lo_mas_reciente(cliente, url_admin_bd):
@@ -23,3 +23,11 @@ def test_limite_invalido_422_y_sin_token_401(cliente, url_admin_bd):
     for limite in (0, 501, 'todo'):
         assert (cliente.get('/api/auditoria', params={'limite': limite}, headers=cabecera(t)).status_code, limite) == (422, limite)
     assert cliente.get('/api/auditoria').status_code == 401
+
+
+def test_usuario_sin_permiso_de_consulta_responde_403(cliente, url_admin_bd):
+    # D-229 (P-105): la consulta exige permiso; un usuario de la misma empresa sin él no la ve
+    e = empresa(url_admin_bd)
+    r = cliente.get('/api/auditoria', headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id']))))
+    assert r.status_code == 403
+    assert r.json() == {'codigo': 'NX011', 'mensaje': 'se requiere el permiso nucleo.auditoria.consultar (367)'}

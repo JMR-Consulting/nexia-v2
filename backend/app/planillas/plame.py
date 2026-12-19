@@ -16,13 +16,13 @@ from fastapi import APIRouter, Depends, Path
 from fastapi.responses import Response
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import repositorio as repo
 from app.planillas import subsidios
 from app.planillas.router import _limites, _modulo, descansos_del_mes
 
-router = APIRouter(prefix='/api/planillas/plame', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas/plame', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 C = Decimal('0.01')
 TIPO_DOCUMENTO = {'1': '01', '4': '04', '7': '07', 'A': '22'}         # catálogo 06 de SUNAT → Tabla 3 de la Planilla Electrónica
 FALTA, VACACIONES = '07', '23'                                # Tabla 21

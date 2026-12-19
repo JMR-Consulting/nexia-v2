@@ -7,12 +7,12 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from pydantic import Field, StringConstraints, model_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import repositorio as repo
 from app.planillas.router import UUID_RE, Estricto, _modulo
 
-router = APIRouter(prefix='/api/planillas/descansos', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas/descansos', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 MATERNIDAD_MAXIMO = 128                       # 98 días, más 30 por parto múltiple o nacimiento con discapacidad (Ley 29992)
 
 

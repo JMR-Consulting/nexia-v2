@@ -68,3 +68,7 @@ def crear_usuario(conn: Connection, correo: str, nombre: str, clave: str, rol_id
 
 def sumar_usuario(conn: Connection, correo: str, rol_id: str, aprobacion: str | None) -> str:
     return str(valor(conn, 'SELECT usuario_sumar(:c, CAST(:r AS uuid), CAST(:a AS uuid))', c=correo, r=rol_id, a=aprobacion))
+
+
+def restablecer_clave(conn: Connection, usuario_id: str, nueva: str) -> None:
+    valor(conn, 'SELECT usuario_restablecer_clave(CAST(:u AS uuid), :n)', u=usuario_id, n=nueva)

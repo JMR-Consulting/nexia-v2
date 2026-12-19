@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.planillas import beneficios as calc
 from app.planillas import repositorio as repo
 from app.plataforma import eventos
 
-router = APIRouter(prefix='/api/planillas/liquidaciones', tags=['planillas'])
+router = APIRouter(prefix='/api/planillas/liquidaciones', dependencies=[Depends(lectura('planillas.planilla.consultar'))], tags=['planillas'])
 CERO = Decimal('0.00')
 UUID_RE = r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 

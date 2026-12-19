@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.comun.errores import ErrorNegocio
-from app.comun.sesion import token_actual
+from app.comun.sesion import lectura, token_actual
 from app.db import transaccion
 from app.plataforma import repositorio as repo
 
@@ -44,7 +44,7 @@ def conciliacion(periodo: str = Query(pattern=PERIODO_RE), token: str = Depends(
         return repo.conciliacion(conn, periodo)
 
 
-@router.get('/auditoria')
+@router.get('/auditoria', dependencies=[Depends(lectura('nucleo.auditoria.consultar'))])
 def auditoria(limite: int = Query(default=100, ge=1, le=500), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return repo.auditoria(conn, limite)

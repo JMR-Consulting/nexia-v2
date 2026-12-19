@@ -28,7 +28,7 @@ API local sobre la base de la prueba de volumen, en modo producción y en modo p
 | Frontend | Sin `innerHTML` ni `eval`; el token vive en la pestaña y se borra al cerrarla |
 | Dependencias | pip-audit y npm audit: 0 vulnerabilidades conocidas |
 
-## Decisiones pendientes (P-105, P-106)
+## Decisiones (P-105 y P-106, cerradas el 18/12 en D-229)
 
 - **Lectura sin permiso (P-105).** Por diseño (D-146 y siguientes), cualquier usuario de la empresa puede consultar sin permiso explícito: 54 consultas, entre ellas planillas y remuneraciones, usuarios y roles, auditoría, asientos, PLE y terceros. Para un piloto con pocos usuarios de confianza es aceptable. Con personal de almacén o de planta, conviene exigir permiso de lectura al menos en planillas, seguridad y auditoría. Es un cambio de roles: lo decide la dirección.
 - **Cambio de clave (P-106).** El usuario no puede cambiar su propia clave ni el administrador restablecerla; hoy se hace en la base. Hace falta antes de entregar cuentas a terceros.
@@ -37,3 +37,5 @@ API local sobre la base de la prueba de volumen, en modo producción y en modo p
 
 - La cabecera `X-Forwarded-For` se acepta de cualquier origen (`--forwarded-allow-ips '*'`): la IP que se registra puede ser falsa. El tope por correo ya no depende de ella. Al contratar Railway, conviene fijar el rango de su proxy.
 - Un error de datos de la base devuelve parte del mensaje de PostgreSQL (nombre de la restricción). No expone datos, solo la estructura.
+
+**Resuelto en D-229:** planillas y auditoría exigen su permiso de consulta; usuarios y roles, el de seguridad. Cada usuario cambia su clave y el administrador la restablece, salvo a quien también entra a otra empresa.

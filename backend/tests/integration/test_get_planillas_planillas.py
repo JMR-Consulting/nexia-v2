@@ -1,5 +1,5 @@
 from tests.integration.utils import planillas
-from tests.integration.utils.datos import cabecera, empresa, token
+from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_rol
 
 
 def test_lista_las_planillas_cerradas_con_sus_totales(cliente, url_admin_bd):
@@ -16,3 +16,11 @@ def test_lista_las_planillas_cerradas_con_sus_totales(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.get('/api/planillas/planillas')
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_usuario_sin_permiso_de_consulta_responde_403(cliente, url_admin_bd):
+    # D-229 (P-105): la consulta exige permiso; un usuario de la misma empresa sin él no la ve
+    e = empresa(url_admin_bd)
+    r = cliente.get('/api/planillas/planillas', headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id']))))
+    assert r.status_code == 403
+    assert r.json() == {'codigo': 'NX011', 'mensaje': 'se requiere el permiso planillas.planilla.consultar (367)'}

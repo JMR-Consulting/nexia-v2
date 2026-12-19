@@ -12,3 +12,8 @@ class Login(Estricto):
 
 class CambioEmpresa(Estricto):
     ruc: str = Field(pattern=r'^(10|15|17|20)[0-9]{9}$')
+
+
+class CambioClave(Estricto):
+    actual: str = Field(min_length=8, max_length=128)
+    nueva: str = Field(min_length=10, max_length=72)

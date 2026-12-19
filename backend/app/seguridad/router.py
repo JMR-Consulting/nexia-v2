@@ -6,7 +6,7 @@ from app.comun.sesion import token_actual
 from app.config import configuracion
 from app.db import transaccion
 from app.seguridad import repositorio as repo
-from app.seguridad.esquemas import CambioEmpresa, Login
+from app.seguridad.esquemas import CambioClave, CambioEmpresa, Login
 
 router = APIRouter(prefix='/api/auth', tags=['autenticación'])
 
@@ -51,3 +51,11 @@ def sesion(token: str = Depends(token_actual)):
     with transaccion(token) as conn:
         return {'usuario': repo.usuario_actual(conn), 'empresa': repo.empresa_actual(conn),
                 'modulos': repo.modulos(conn), 'permisos': repo.permisos(conn)}
+
+
+@router.post('/clave', status_code=204)
+def cambiar_clave(datos: CambioClave, token: str = Depends(token_actual)):
+    """D-229 (P-106): el usuario cambia su clave con la actual; se cierran todas sus sesiones, también esta."""
+    with transaccion(token) as conn:
+        repo.cambiar_clave(conn, datos.actual, datos.nueva)
+    return Response(status_code=204)

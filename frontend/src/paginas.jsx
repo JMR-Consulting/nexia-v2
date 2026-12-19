@@ -500,9 +500,11 @@ export function Usuarios() {
   const vacio = { correo: '', nombre: '', clave: '', rol_id: '' }
   const [alta, setAlta] = useState(vacio)
   const [existente, setExistente] = useState({ correo: '', rol_id: '', aprobacion_id: '' })
+  const [clave, setClave] = useState({ usuario: '', nueva: '' })
+  const [aviso, setAviso] = useState(null)
   const [err, setErr] = useState(null)
   const idRol = (codigo) => roles.find((r) => r.codigo === codigo)?.id
-  const accion = async (f) => { setErr(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
+  const accion = async (f) => { setErr(null); setAviso(null); try { await f(); cargar() } catch (ex) { setErr(ex) } }
   return (
     <>
       <h2>Usuarios</h2>
@@ -526,6 +528,15 @@ export function Usuarios() {
           onClick={() => accion(async () => { await api('/seguridad/usuarios/asignacion', { metodo: 'POST', cuerpo: { correo: existente.correo, rol_id: existente.rol_id,
             ...(existente.aprobacion_id ? { aprobacion_id: existente.aprobacion_id } : {}) } }); setExistente({ correo: '', rol_id: '', aprobacion_id: '' }) })}>Sumar a la empresa</button>
       </div>
+      <h3>Restablecer clave</h3>
+      <p className="nota">Para quien olvidó su clave. Se le cierran todas las sesiones. No aplica a quien también entra a otra empresa: esa clave la cambia él mismo.</p>
+      <div className="fila">
+        <label>Usuario<select value={clave.usuario} onChange={(e) => setClave({ ...clave, usuario: e.target.value })}><option value="">—</option>{(datos || []).map((u) => <option key={u.id} value={u.id}>{u.correo}</option>)}</select></label>
+        <label>Clave nueva<input type="password" autoComplete="new-password" value={clave.nueva} placeholder="10 caracteres o más" onChange={(e) => setClave({ ...clave, nueva: e.target.value })} /></label>
+        <button disabled={!clave.usuario || clave.nueva.length < 10}
+          onClick={() => accion(async () => { await api(`/seguridad/usuarios/${clave.usuario}/clave`, { metodo: 'POST', cuerpo: { nueva: clave.nueva } }); setClave({ usuario: '', nueva: '' }); setAviso('Clave restablecida; el usuario debe volver a ingresar.') })}>Restablecer clave</button>
+      </div>
+      {aviso && <p className="nota">{aviso}</p>}
       <h3>Asignar rol</h3>
       <div className="fila">
         <label>Usuario<select value={asignar.usuario} onChange={(e) => setAsignar({ ...asignar, usuario: e.target.value })}><option value="">—</option>{(datos || []).map((u) => <option key={u.id} value={u.id}>{u.correo}</option>)}</select></label>
@@ -553,4 +564,28 @@ export function Items() {
         opciones: [['servicio', 'Servicio'], ['suministro', 'Suministro'], ['hilo', 'Hilo'], ['tela', 'Tela'], ['avio', 'Avío'], ['prenda', 'Prenda'], ['agricola', 'Producto agrícola'], ['otro', 'Otro']] },
       { campo: 'unidad_base', titulo: 'Unidad', tipo: 'opciones', alta: true, requerido: true, opciones: unidades.map((u) => [u.codigo, `${u.codigo} · ${u.nombre}`]) },
       { campo: 'rubro_id', titulo: 'Rubro', tipo: 'opciones', alta: true, requerido: true, opciones: rubros.map((r) => [r.id, `${r.codigo} · ${r.nombre}`]) }]} />
+}
+
+export function MiClave({ alCambiar }) {
+  const [f, setF] = useState({ actual: '', nueva: '', repetir: '' })
+  const [err, setErr] = useState(null)
+  const valida = f.actual && f.nueva.length >= 10 && f.nueva === f.repetir && f.nueva !== f.actual
+  const cambiar = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await api('/auth/clave', { metodo: 'POST', cuerpo: { actual: f.actual, nueva: f.nueva } }); alCambiar() } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <h2>Cambiar mi clave</h2>
+      <p className="nota">Al cambiarla se cierran todas sus sesiones, también esta: vuelva a ingresar con la clave nueva.</p>
+      <form className="fila" onSubmit={cambiar}>
+        <label>Clave actual<input type="password" autoComplete="current-password" value={f.actual} onChange={(e) => setF({ ...f, actual: e.target.value })} /></label>
+        <label>Clave nueva<input type="password" autoComplete="new-password" value={f.nueva} placeholder="10 caracteres o más" onChange={(e) => setF({ ...f, nueva: e.target.value })} /></label>
+        <label>Repetir la nueva<input type="password" autoComplete="new-password" value={f.repetir} onChange={(e) => setF({ ...f, repetir: e.target.value })} /></label>
+        <button disabled={!valida}>Cambiar clave</button>
+      </form>
+      {f.repetir && f.nueva !== f.repetir && <p className="nota">Las claves nuevas no coinciden.</p>}
+      <Error error={err} />
+    </>
+  )
 }
