@@ -274,7 +274,7 @@ function App() {
           <div className="sesion">
             <div className="empresa-chip"><b>{sesion.empresa.razon_social}</b><small>RUC {sesion.empresa.ruc}</small></div>
             <button className="enlace" onClick={async () => { try { setEmpresas(await api('/auth/empresas')); setSesion(null); setEstado('empresa') } catch (ex) { setError(ex) } }}>Cambiar empresa</button>
-            <a className="enlace" href="#/mi-clave">Cambiar clave</a>
+            <button className="enlace" onClick={() => ir('mi-clave')}>Cambiar clave</button>
             <span className="avatar" title={sesion.usuario.nombre}>{iniciales}</span>
             <button className="secundario" onClick={salir}>Salir</button>
           </div>
