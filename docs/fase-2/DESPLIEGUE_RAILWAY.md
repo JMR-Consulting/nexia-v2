@@ -29,7 +29,7 @@ NEXIA_ADMIN_CLAVE=<clave de 10+ caracteres>
 NEXIA_ENTORNO=produccion
 ```
 
-Opcionales: `NEXIA_SUPERVISOR_CORREO`, `NEXIA_SUPERVISOR_CLAVE`, `NEXIA_EDICION` (contable), `NEXIA_PADRON_SUNAT=no` para no cargar el padrón.
+Opcionales: `NEXIA_SUPERVISOR_CORREO`, `NEXIA_SUPERVISOR_CLAVE`, `NEXIA_EDICION` (contable), `NEXIA_ES_ESTUDIO=si` si la empresa es un estudio contable (activa Estudio contable; D-230), `NEXIA_PADRON_SUNAT=no` para no cargar el padrón.
 
 ## 3. Publicar y verificar
 

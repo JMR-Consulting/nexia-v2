@@ -8,7 +8,7 @@ def _fila(c, obligacion, vence, estado, presentada=None, orden=None, responsable
 
 
 def test_estado_de_cada_declaracion_del_periodo_contra_el_cronograma_y_honorarios(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', honorario='800.00', responsable=e['admin'])
     b = estudio.cliente(cliente, t, estudio.RUC[1], 'Beta S.A.C.', regimen='mype', obligaciones=['igv_renta'], honorario='500.00')
@@ -35,7 +35,7 @@ def test_estado_de_cada_declaracion_del_periodo_contra_el_cronograma_y_honorario
 
 
 def test_cobranza_de_honorarios_por_cliente_neta_de_notas_de_credito_con_vencido_y_detraccion(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     m = ventas.maestros(url_admin_bd, e, estudio.RUC[0])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'no se usa: el tercero ya existe')
@@ -62,7 +62,7 @@ def test_cobranza_de_honorarios_por_cliente_neta_de_notas_de_credito_con_vencido
 
 
 def test_periodo_invalido_422_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     for p in ({'periodo': '2026-13'}, {}, {'periodo': '2026-10', 'al': 'ayer'}):
         assert cliente.get('/api/estudio/panel', params=p, headers=cabecera(t)).status_code == 422, p

@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 
 def test_cambia_regimen_obligaciones_responsable_honorario_y_lo_desactiva(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', honorario='800.00')
     b = estudio.cliente(cliente, t, estudio.RUC[1], 'Beta S.A.C.')
@@ -20,7 +20,7 @@ def test_cambia_regimen_obligaciones_responsable_honorario_y_lo_desactiva(client
 
 
 def test_inexistente_o_ajeno_404_datos_invalidos_422_consulta_403_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     ajeno = estudio.cliente(cliente, token(cliente, f['admin']), estudio.RUC[1], 'Beta S.A.C.')

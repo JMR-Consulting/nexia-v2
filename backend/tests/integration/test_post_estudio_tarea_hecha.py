@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 
 def test_marca_la_tarea_como_hecha_hoy_y_no_dos_veces(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = cliente.post('/api/estudio/tareas', headers=cabecera(t), json={'titulo': 'Conciliar bancos', 'responsable': e['admin'], 'vence': '2026-11-10'}).json()
     b = cliente.post('/api/estudio/tareas', headers=cabecera(t), json={'titulo': 'Declarar PLAME', 'responsable': e['admin'], 'vence': '2026-11-18'}).json()
@@ -18,7 +18,7 @@ def test_marca_la_tarea_como_hecha_hoy_y_no_dos_veces(cliente, url_admin_bd):
 
 
 def test_inexistente_o_ajena_404_id_invalido_422_consulta_403_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = cliente.post('/api/estudio/tareas', headers=cabecera(t), json={'titulo': 'Conciliar bancos', 'responsable': e['admin'], 'vence': '2026-11-10'}).json()
     ajena = cliente.post('/api/estudio/tareas', headers=cabecera(token(cliente, f['admin'])), json={'titulo': 'Ajena', 'responsable': f['admin'], 'vence': '2026-11-10'}).json()

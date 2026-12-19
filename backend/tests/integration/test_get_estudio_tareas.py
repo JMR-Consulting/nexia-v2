@@ -2,7 +2,7 @@ from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_
 
 
 def test_lista_por_vencimiento_y_filtra_por_estado_y_responsable(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     resp = usuario_con_rol(url_admin_bd, e['id'], 'contador')
     tarea = lambda tk, titulo, quien, vence: cliente.post('/api/estudio/tareas', headers=cabecera(tk), json={'titulo': titulo, 'responsable': quien, 'vence': vence}).json()
@@ -18,7 +18,7 @@ def test_lista_por_vencimiento_y_filtra_por_estado_y_responsable(cliente, url_ad
 
 
 def test_filtro_invalido_422_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     assert cliente.get('/api/estudio/tareas', params={'estado': 'todas'}, headers=cabecera(token(cliente, e['admin']))).status_code == 422
     c = empresa(url_admin_bd, edicion='confeccion')
     assert cliente.get('/api/estudio/tareas', headers=cabecera(token(cliente, c['admin']))).status_code == 403

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.comun import calendario
+from app.comun.cronograma import ANEXO, OBLIGACION, POR_VENCER, grupo
 from app.comun.errores import ErrorNegocio
 from app.comun.ruc import ruc_valido
 from app.comun.sesion import token_actual
@@ -23,9 +24,6 @@ router = APIRouter(prefix='/api/estudio', tags=['estudio'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 PERIODO_RE = r'^[0-9]{4}-(0[1-9]|1[0-2])$'
 CARTERA, DECLARAR = 'estudio.cartera.administrar', 'estudio.declaracion.registrar'
-OBLIGACION = {'igv_renta': 'PDT 621 IGV-Renta mensual', 'plame': 'PLAME (PDT 601)', 'registros': 'Registros electrónicos RVIE y RCE'}
-ANEXO = {'igv_renta': 'I', 'plame': 'I', 'registros': 'II'}   # R.S. 281-2022/SUNAT: Anexo I obligaciones mensuales; Anexo II registros electrónicos
-POR_VENCER = 3                                                             # días hábiles
 
 
 class Estricto(BaseModel):
@@ -43,13 +41,6 @@ def _existe(x, que: str):
     if x is None:
         raise ErrorNegocio(404, 'NO_EXISTE', f'{que} inexistente')
     return x
-
-
-def _grupo(ruc: str, buen_contribuyente: bool) -> str:
-    if buen_contribuyente:
-        return 'buc'
-    d = int(ruc[-1])
-    return str(d) if d < 2 else f'{d - d % 2}-{d - d % 2 + 1}'
 
 
 def _periodo_siguiente(p: str, n: int = 1) -> str:
@@ -151,7 +142,7 @@ class Declaracion(Estricto):
 
 def _vence(conn, c: dict, obligacion: str, periodo: str):
     p = repo.prorrogas(conn, [periodo]).get((c['id'], obligacion, periodo))
-    v = p['vence'] if p else repo.vencimientos(conn, [periodo]).get((ANEXO[obligacion], periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
+    v = p['vence'] if p else repo.vencimientos(conn, [periodo]).get((ANEXO[obligacion], periodo, grupo(c['ruc'], c['buen_contribuyente'])))
     return v.isoformat() if v else None
 
 
@@ -191,7 +182,7 @@ def _panel(conn, periodos: list[str], hoy: date) -> list[dict]:
     venc, decl, pror = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos), repo.prorrogas(conn, periodos)
     r = []
     for c in repo.clientes(conn, True):
-        g = _grupo(c['ruc'], c['buen_contribuyente'])
+        g = grupo(c['ruc'], c['buen_contribuyente'])
         for p in periodos:
             for o in c['obligaciones']:
                 pr = pror.get((c['id'], o, p))
@@ -319,7 +310,7 @@ def prorrogar(d: Prorroga, cliente_id: str = Path(pattern=UUID_RE), token: str =
         c = _existe(repo.cliente(conn, cliente_id), 'cliente del estudio')
         if d.obligacion not in c['obligaciones']:
             raise ErrorNegocio(422, 'DATOS', f"{c['nombre']} no tiene la obligación {OBLIGACION[d.obligacion]}")
-        normal = repo.vencimientos(conn, [d.periodo]).get((ANEXO[d.obligacion], d.periodo, _grupo(c['ruc'], c['buen_contribuyente'])))
+        normal = repo.vencimientos(conn, [d.periodo]).get((ANEXO[d.obligacion], d.periodo, grupo(c['ruc'], c['buen_contribuyente'])))
         if normal is None:
             raise ErrorNegocio(422, 'DATOS', f'el periodo {d.periodo} no tiene cronograma de SUNAT cargado')
         if d.vence <= normal:

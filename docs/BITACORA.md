@@ -1182,3 +1182,9 @@
 - Hecho: Planillas exige planillas.planilla.consultar; auditoría, nucleo.auditoria.consultar; usuarios y roles, seguridad.rol.administrar. El menú oculta lo que no se puede ver. «Cambiar clave» para cada usuario y «Restablecer clave» en Usuarios; ambos cierran las sesiones y quedan en la auditoría. Migración 0101, DDL v1.09.
 - Falló: la primera versión del restablecimiento no veía, por RLS, que el usuario también entra a otra empresa; la prueba lo detectó y la verificación pasó al rol de seguridad. Tres pruebas antiguas que daban lectura de planillas al rol de consulta se ajustaron a la regla nueva.
 - Sigue: empresa de demostración permanente y manuales del resto de módulos.
+
+## 2026-12-19 · Contabilidad y Estudio contable (D-230)
+
+- Hecho: se mantienen como módulos separados. La edición Contable activa Estudio contable solo si la empresa es un estudio (se puede activar después sin costo). Nueva pantalla «Mis vencimientos» en Contabilidad con el cronograma de SUNAT aplicado al RUC propio. La regla del cronograma pasó a un archivo común que usan ambos módulos.
+- Falló: nada nuevo; las pruebas de Estudio ahora crean la empresa como estudio, y las de la sesión reflejan que la edición Contable ya no muestra Estudio por defecto.
+- Sigue: empresa de demostración permanente; el enlace automático declaración-panel del estudio, con el piloto.

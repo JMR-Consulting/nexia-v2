@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, empresa, token
 
 
 def test_cronograma_2026_de_sunat_por_ultimo_digito_del_ruc(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     r = cliente.get('/api/estudio/cronograma', params={'anio': 2026}, headers=cabecera(token(cliente, e['admin'])))
     x = r.json()
     # 12 periodos × 7 grupos (0, 1, 2-3, 4-5, 6-7, 8-9 y buenos contribuyentes)
@@ -29,7 +29,7 @@ def test_cronograma_2026_de_sunat_por_ultimo_digito_del_ruc(cliente, url_admin_b
 
 
 def test_cronograma_2027_por_la_regla_de_dias_habiles_de_la_rs_281_2022(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     r = cliente.get('/api/estudio/cronograma', params={'anio': 2027}, headers=cabecera(t))
     x = r.json()
@@ -52,7 +52,7 @@ def test_sin_modulo_403_anio_invalido_422_sin_token_401(cliente, url_admin_bd):
     e = empresa(url_admin_bd, edicion='confeccion')
     r = cliente.get('/api/estudio/cronograma', params={'anio': 2026}, headers=cabecera(token(cliente, e['admin'])))
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Estudio contable'})
-    f = empresa(url_admin_bd)
+    f = empresa(url_admin_bd, es_estudio=True)
     for anio in ('x', '1999', "2026' OR '1'='1"):
         assert cliente.get('/api/estudio/cronograma', params={'anio': anio}, headers=cabecera(token(cliente, f['admin']))).status_code == 422
     assert cliente.get('/api/estudio/cronograma', params={'anio': 2026}).status_code == 401

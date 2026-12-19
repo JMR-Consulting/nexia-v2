@@ -77,6 +77,7 @@ from app.manufactura.paquetes import router as manufactura_paquetes
 from app.contabilidad.expedientes import router as expedientes
 from app.contabilidad.requerimientos import router as requerimientos_sunat
 from app.contabilidad.guias import router as guias_remision
+from app.contabilidad.vencimientos import router as vencimientos_propios
 from app.tesoreria.controles import router as bancarizacion
 from app.seguridad.router import router as seguridad
 from app.tesoreria.router import router as tesoreria
@@ -105,7 +106,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

@@ -38,3 +38,14 @@ def test_el_administrador_sin_el_permiso_403_datos_invalidos_422_sin_token_401(c
     assert cliente.post('/api/licencias/Agro/activar', json={'desde': '2026-12-01', 'edicion': 'enterprise'}, headers=cabecera(t)).status_code == 422
     assert cliente.post('/api/licencias/agro/activar', json={'desde': '2026-12-01', 'edicion': 'enterprise'}).status_code == 401
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'agro'", (e['id'],)) == [(0,)]
+
+
+def test_una_empresa_de_la_edicion_contable_activa_estudio_contable_despues(cliente, url_admin_bd):
+    # D-230: Estudio contable viene incluido en la edición Contable pero apagado si la empresa no se configuró como estudio
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['supervisor'], e['clave'])
+    r = cliente.post('/api/licencias/estudio/activar', json={'desde': '2026-12-01', 'edicion': 'contable'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (200, {'codigo': 'estudio', 'nombre': 'Estudio contable', 'padre': None, 'estado': 'activo', 'edicion': 'contable', 'desde': '2026-12-01',
+                                               'ediciones': ['agro', 'comercial', 'confeccion', 'contable', 'enterprise', 'manufactura', 'textil'], 'requiere': []})
+    s = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
+    assert [m['habilitado'] for m in s.json()['modulos'] if m['codigo'] == 'estudio'] == [True]

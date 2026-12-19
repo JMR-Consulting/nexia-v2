@@ -8,7 +8,7 @@ CLAVE = {'usuario_sol': 'alfa2026', 'clave_sol': 'claveSOL-Alfa#1'}
 
 
 def test_guarda_cifrada_con_la_llave_del_servidor_y_no_la_devuelve(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     r = cliente.put(f"/api/estudio/clientes/{a['id']}/clave-sol", headers=cabecera(t), json=CLAVE)
@@ -25,7 +25,7 @@ def test_guarda_cifrada_con_la_llave_del_servidor_y_no_la_devuelve(cliente, url_
 
 
 def test_solo_con_el_permiso_sensible_cliente_ajeno_404_datos_invalidos_422_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     ajeno = estudio.cliente(cliente, token(cliente, f['admin']), estudio.RUC[1], 'Beta S.A.C.')

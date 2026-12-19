@@ -3,7 +3,7 @@ from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_
 
 
 def test_dice_que_clientes_activos_tienen_clave_sin_devolverla(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     b = estudio.cliente(cliente, t, estudio.RUC[1], 'Beta S.A.C.')

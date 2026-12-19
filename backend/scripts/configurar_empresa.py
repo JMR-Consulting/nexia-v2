@@ -42,7 +42,9 @@ ROLES = {
 
 
 def configurar(conn, ruc, razon, admin, clave_admin, nombre_admin='Administrador', supervisor=None, clave_supervisor=None,
-               edicion='contable', anio=None):
+               edicion='contable', anio=None, es_estudio=False):
+    """es_estudio (D-230): la edición Contable trae Estudio contable incluido, pero solo se activa si la empresa es un estudio; cualquier otra
+    empresa lo puede activar luego en «Módulos contratados» sin costo adicional."""
     anio = anio or date.today().year
     k = conn.cursor()
     k.execute("INSERT INTO empresa (ruc, razon_social) VALUES (%s,%s) RETURNING id", (ruc, razon)); e = k.fetchone()[0]
@@ -63,6 +65,8 @@ def configurar(conn, ruc, razon, admin, clave_admin, nombre_admin='Administrador
         usuario(supervisor, clave_supervisor, 'Supervisor', ['supervisor'])
     k.execute("SELECT modulo FROM edicion_modulo WHERE edicion = %s AND incluido", (edicion,))
     for (m,) in k.fetchall():
+        if m == 'estudio' and edicion == 'contable' and not es_estudio:
+            continue
         # D-123: la edición Confección trae Ventas solo para registrar sus comprobantes (factura del servicio con detracción)
         alcance = 'registro' if (edicion, m) in ALCANCE_REGISTRO else 'completo'
         k.execute("""INSERT INTO modulo_empresa (empresa_id, modulo, edicion, estado, fecha_corte, vigencia, alcance)
@@ -495,12 +499,13 @@ def main():
     a.add_argument('--admin', required=True); a.add_argument('--clave-admin', required=True); a.add_argument('--nombre-admin', default='Administrador')
     a.add_argument('--supervisor'); a.add_argument('--clave-supervisor')
     a.add_argument('--edicion', default='contable'); a.add_argument('--anio', type=int)
+    a.add_argument('--estudio', action='store_true', help='la empresa es un estudio contable: activa Estudio contable (D-230)')
     x = a.parse_args()
     url = os.environ.get('NEXIA_MIGRACION_URL', '').replace('postgresql+psycopg2://', 'postgresql://')
     if not url:
         sys.exit('Defina NEXIA_MIGRACION_URL')
     conn = psycopg2.connect(url)
-    e = configurar(conn, x.ruc, x.razon, x.admin, x.clave_admin, x.nombre_admin, x.supervisor, x.clave_supervisor, x.edicion, x.anio)
+    e = configurar(conn, x.ruc, x.razon, x.admin, x.clave_admin, x.nombre_admin, x.supervisor, x.clave_supervisor, x.edicion, x.anio, x.estudio)
     conn.commit(); conn.close()
     print(f'empresa {x.ruc} configurada ({e})')
 

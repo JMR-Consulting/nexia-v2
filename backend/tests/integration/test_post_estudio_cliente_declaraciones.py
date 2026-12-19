@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 
 def test_registra_la_presentacion_y_la_marca_fuera_de_plazo_si_es_posterior_al_vencimiento(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     url = f"/api/estudio/clientes/{a['id']}/declaraciones"
@@ -22,7 +22,7 @@ def test_registra_la_presentacion_y_la_marca_fuera_de_plazo_si_es_posterior_al_v
 
 
 def test_reglas_obligacion_ajena_presentada_antes_del_mes_siguiente_futura_y_repetida(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     b = estudio.cliente(cliente, t, estudio.RUC[1], 'Beta S.A.C.', regimen='nrus', obligaciones=['plame'])
     url = f"/api/estudio/clientes/{b['id']}/declaraciones"
@@ -43,7 +43,7 @@ def test_reglas_obligacion_ajena_presentada_antes_del_mes_siguiente_futura_y_rep
 
 
 def test_cliente_inexistente_o_ajeno_404_consulta_403_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     ajeno = estudio.cliente(cliente, token(cliente, f['admin']), estudio.RUC[0], 'Alfa S.A.C.')

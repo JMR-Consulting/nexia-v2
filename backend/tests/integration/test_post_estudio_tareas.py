@@ -5,7 +5,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, us
 
 
 def test_crea_la_tarea_con_responsable_y_cliente_y_sin_cliente(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     resp = usuario_con_rol(url_admin_bd, e['id'], 'contador')
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
@@ -22,7 +22,7 @@ def test_crea_la_tarea_con_responsable_y_cliente_y_sin_cliente(cliente, url_admi
 
 
 def test_responsable_o_cliente_ajeno_404_datos_invalidos_422_consulta_403_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     ajeno = estudio.cliente(cliente, token(cliente, f['admin']), estudio.RUC[0], 'Alfa S.A.C.')
     base = {'titulo': 'Conciliar bancos', 'responsable': e['admin'], 'vence': '2026-11-20'}

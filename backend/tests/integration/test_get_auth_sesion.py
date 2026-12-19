@@ -27,7 +27,7 @@ def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
                         'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
-                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('activo_fijo', 'compras', 'contabilidad', 'estudio', 'tesoreria', 'ventas'),
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas'),
                                      'padre': 'manufactura' if c in ('confeccion', 'corte', 'acabado', 'calidad') else None, 'familia': c == 'manufactura'} for c, n, k in MODULOS],
                         'permisos': PERMISOS_ADMIN}
 
@@ -38,7 +38,7 @@ def test_sesion_menu_refleja_modulo_suspendido(cliente, url_admin_bd):
     r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
     assert r.status_code == 200
     # D-103: Compras y Ventas (alcance registro) vienen con Contabilidad
-    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['activo_fijo', 'compras', 'contabilidad', 'estudio', 'ventas']
+    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['activo_fijo', 'compras', 'contabilidad', 'ventas']
 
 
 def test_sesion_sin_token_responde_401(cliente):
@@ -60,3 +60,14 @@ def test_sesion_de_usuario_que_perdio_el_acceso_responde_401(cliente, url_admin_
     r = cliente.get('/api/auth/sesion', headers=cabecera(t))
     assert r.status_code == 401
     assert r.json() == {'codigo': 'NX006', 'mensaje': 'el usuario ya no tiene acceso a la empresa'}
+
+
+def test_la_edicion_contable_activa_estudio_contable_solo_si_la_empresa_es_un_estudio(cliente, url_admin_bd):
+    # D-230: una empresa con la edición Contable no ve Estudio contable; un estudio sí, sin costo adicional
+    e, est = empresa(url_admin_bd), empresa(url_admin_bd, es_estudio=True)
+    modulos = lambda x: [m['codigo'] for m in cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, x['admin']))).json()['modulos']
+                         if m['habilitado'] and m['capa'] == 'modulo']
+    assert modulos(e) == ['activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas']
+    assert modulos(est) == ['activo_fijo', 'compras', 'contabilidad', 'estudio', 'tesoreria', 'ventas']
+    assert ejecutar(url_admin_bd, "SELECT edicion, estado FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'estudio'", (est['id'],)) == [('contable', 'activo')]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'estudio'", (e['id'],)) == [(0,)]

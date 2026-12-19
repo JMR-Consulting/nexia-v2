@@ -82,7 +82,8 @@ def preparar(url: str, clave_app: str):
         if len(e['NEXIA_ADMIN_CLAVE']) < 10:
             sys.exit('[arranque] NEXIA_ADMIN_CLAVE debe tener al menos 10 caracteres')
         configurar(c, e['NEXIA_EMPRESA_RUC'], e['NEXIA_EMPRESA_RAZON'], e['NEXIA_ADMIN_CORREO'], e['NEXIA_ADMIN_CLAVE'], 'Administrador',
-                   e.get('NEXIA_SUPERVISOR_CORREO') or None, e.get('NEXIA_SUPERVISOR_CLAVE') or None, e.get('NEXIA_EDICION', 'contable'))
+                   e.get('NEXIA_SUPERVISOR_CORREO') or None, e.get('NEXIA_SUPERVISOR_CLAVE') or None, e.get('NEXIA_EDICION', 'contable'),
+                   es_estudio=e.get('NEXIA_ES_ESTUDIO', '').lower() in ('1', 'si', 'sí', 'true'))
         log(f'empresa {e["NEXIA_EMPRESA_RUC"]} creada; ya puede borrar NEXIA_ADMIN_CLAVE y NEXIA_SUPERVISOR_CLAVE del panel')
     k.execute('SELECT id FROM empresa')
     for (eid,) in k.fetchall():

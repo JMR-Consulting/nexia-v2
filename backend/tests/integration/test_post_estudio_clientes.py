@@ -5,7 +5,7 @@ URL = '/api/estudio/clientes'
 
 
 def test_registra_el_cliente_con_su_tercero_regimen_obligaciones_responsable_y_honorario(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     resp = usuario_con_rol(url_admin_bd, e['id'], 'contador')
     r = cliente.post(URL, headers=cabecera(t), json={'ruc': estudio.RUC[0], 'nombre': 'Alfa <b>S.A.C.</b>', 'regimen': 'mype', 'buen_contribuyente': False,
@@ -23,7 +23,7 @@ def test_registra_el_cliente_con_su_tercero_regimen_obligaciones_responsable_y_h
 
 
 def test_reglas_ruc_invalido_sin_nombre_repetido_nrus_responsable_ajeno(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     base = {'ruc': estudio.RUC[0], 'nombre': 'Alfa S.A.C.', 'regimen': 'general', 'obligaciones': ['igv_renta']}
     r = cliente.post(URL, headers=cabecera(t), json={**base, 'ruc': '20600000031'})
@@ -43,7 +43,7 @@ def test_reglas_ruc_invalido_sin_nombre_repetido_nrus_responsable_ajeno(cliente,
 
 
 def test_consulta_403_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     base = {'ruc': estudio.RUC[0], 'nombre': 'Alfa S.A.C.', 'regimen': 'general', 'obligaciones': ['igv_renta']}
     assert cliente.post(URL, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))), json=base).status_code == 403
     c = empresa(url_admin_bd, edicion='confeccion')

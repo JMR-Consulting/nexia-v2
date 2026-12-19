@@ -7,7 +7,7 @@ PRORROGA = {'obligacion': 'plame', 'periodo': '2026-10', 'vence': '2026-11-30', 
 
 
 def test_prorroga_el_vencimiento_del_cliente_y_el_panel_la_usa(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', obligaciones=['plame', 'registros'])
     r = cliente.put(f"/api/estudio/clientes/{a['id']}/prorroga", headers=cabecera(t), json=PRORROGA)
@@ -25,7 +25,7 @@ def test_prorroga_el_vencimiento_del_cliente_y_el_panel_la_usa(cliente, url_admi
 
 
 def test_reglas_obligacion_ajena_fecha_no_posterior_sin_cronograma_datos_invalidos(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', obligaciones=['plame'])
     url = f"/api/estudio/clientes/{a['id']}/prorroga"
@@ -41,7 +41,7 @@ def test_reglas_obligacion_ajena_fecha_no_posterior_sin_cronograma_datos_invalid
 
 
 def test_cliente_inexistente_o_ajeno_404_consulta_403_sin_token_401(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.')
     ajeno = estudio.cliente(cliente, token(cliente, f['admin']), estudio.RUC[0], 'Alfa S.A.C.')

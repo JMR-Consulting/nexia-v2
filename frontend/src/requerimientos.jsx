@@ -182,3 +182,34 @@ export function GuiasSinFactura() {
     </>
   )
 }
+
+const PLAZO = { vencido: '🔴 Vencido', por_vencer: '🟠 Por vencer', en_plazo: '🟢 En plazo', sin_cronograma: '⚪ Sin cronograma' }
+const OBLIGACIONES = [['igv_renta', 'PDT 621 IGV-Renta'], ['plame', 'PLAME'], ['registros', 'Registros electrónicos (RVIE y RCE)']]
+
+export function MisVencimientos() {
+  const [anio, setAnio] = useState(String(new Date().getFullYear()))
+  const [buc, setBuc] = useState(false)
+  const [oblig, setOblig] = useState(['igv_renta', 'plame', 'registros'])
+  const valido = /^[0-9]{4}$/.test(anio) && oblig.length > 0
+  const q = new URLSearchParams([['anio', anio], ['buen_contribuyente', String(buc)], ...oblig.map((o) => ['obligacion', o])]).toString()
+  const d = useDatos(valido ? `/contabilidad/vencimientos?${q}` : null, {}, [q])
+  const x = d.error || !valido ? null : d.datos
+  const marcar = (o) => setOblig(oblig.includes(o) ? oblig.filter((y) => y !== o) : [...oblig, o])
+  const cuenta = (p) => (x ? x.vencimientos.filter((v) => v.plazo === p).length : 0)
+  return (
+    <>
+      <Encabezado titulo="Mis vencimientos" descripcion="Fechas de las declaraciones mensuales de la empresa según el cronograma de SUNAT por el último dígito del RUC (R.S. 281-2022/SUNAT). Marca el plazo, no si ya se presentó." />
+      <div className="fila"><label style={{ maxWidth: 120 }}>Ejercicio<input value={anio} onChange={(e) => setAnio(e.target.value)} /></label>
+        {OBLIGACIONES.map(([o, t]) => <label key={o} className="check"><input type="checkbox" checked={oblig.includes(o)} onChange={() => marcar(o)} /> {t}</label>)}
+        <label className="check"><input type="checkbox" checked={buc} onChange={(e) => setBuc(e.target.checked)} /> Buen contribuyente</label></div>
+      <Error error={d.error} />
+      {x && <>
+        <p className="nota">RUC {x.ruc} · columna del cronograma: {x.grupo === 'buc' ? 'buenos contribuyentes' : `último dígito ${x.grupo}`}</p>
+        <div className="grilla"><Indicador rotulo="Por vencer" valor={cuenta('por_vencer')} /><Indicador rotulo="En plazo" valor={cuenta('en_plazo')} /><Indicador rotulo="Vencidos" valor={cuenta('vencido')} /></div>
+        <Tabla nombre={`vencimientos_${anio}`} filas={x.vencimientos} columnas={[{ campo: 'periodo', titulo: 'Periodo' }, { campo: 'nombre', titulo: 'Obligación' },
+          { campo: 'anexo', titulo: 'Anexo' }, { campo: 'vence', titulo: 'Vence', ver: (v) => (v.vence ? v.vence.split('-').reverse().join('/') : '—') },
+          { campo: 'plazo', titulo: 'Plazo', ver: (v) => PLAZO[v.plazo] }]} />
+      </>}
+    </>
+  )
+}

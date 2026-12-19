@@ -20,7 +20,7 @@ import { Pedidos, RectificacionesDam, TableroComercial, ToleranciasEmbarque } fr
 import { Drawback } from './drawback.jsx'
 import { Expedientes } from './expedientes.jsx'
 import { CargaInicial } from './carga_inicial.jsx'
-import { GuiasSinFactura, NoHabidos, Requerimientos } from './requerimientos.jsx'
+import { GuiasSinFactura, NoHabidos, Requerimientos, MisVencimientos } from './requerimientos.jsx'
 import { EtapasProduccion, OrdenesProduccion } from './manufactura.jsx'
 import { DescuentosTaller, OrdenesServicioTaller } from './talleres.jsx'
 import { OrdenesCorte } from './corte.jsx'
@@ -56,7 +56,7 @@ const MENU = [
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Transporte', icono: 'transporte', modulo: 'transporte', items: [['viajes-transporte', 'Viajes'], ['costo-kilometro', 'Costo por kilómetro'], ['tarifas-transporte', 'Tarifas por ruta'], ['mantenimiento-transporte', 'Mantenimiento preventivo'], ['unidades-transporte', 'Unidades de la flota']] },
   { grupo: 'Activo fijo', icono: 'activo', modulo: 'activo_fijo', items: [['activos-fijos', 'Registro de activos'], ['depreciacion-activos', 'Depreciación del periodo'], ['cuadro-depreciacion', 'Cuadro de depreciación'], ['clases-activo', 'Clases de activo']] },
-  { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['requerimientos-sunat', 'Requerimientos de SUNAT'], ['no-habidos', 'Proveedores no habidos'], ['guias-sin-factura', 'Guías sin comprobante'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
+  { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['requerimientos-sunat', 'Requerimientos de SUNAT'], ['no-habidos', 'Proveedores no habidos'], ['guias-sin-factura', 'Guías sin comprobante'], ['mis-vencimientos', 'Mis vencimientos'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
     ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['carga-inicial', 'Carga inicial'], ['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
   { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
@@ -218,6 +218,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'requerimientos-sunat': return <Requerimientos />
     case 'no-habidos': return <NoHabidos />
     case 'guias-sin-factura': return <GuiasSinFactura />
+    case 'mis-vencimientos': return <MisVencimientos />
     case 'perfil-laboral': return <PerfilLaboral />
     case 'parametros-planilla': return <ParametrosPlanilla />
     case 'planilla': return <PlanillaDetalle id={id} ir={ir} />

@@ -35,11 +35,11 @@ def admin(url):
     return psycopg2.connect(url)
 
 
-def empresa(url, clave='Clave-prueba-123', supervisor=True, edicion='contable', anio=2026) -> dict:
-    """Empresa con administrador-contador y supervisor; devuelve sus datos de acceso."""
+def empresa(url, clave='Clave-prueba-123', supervisor=True, edicion='contable', anio=2026, es_estudio=False) -> dict:
+    """Empresa con administrador-contador y supervisor; devuelve sus datos de acceso. es_estudio activa Estudio contable (D-230)."""
     ruc, a, s = ruc_nuevo(), correo_nuevo('admin'), correo_nuevo('super')
     c = admin(url)
-    eid = configurar(c, ruc, f'Empresa {ruc} S.A.C.', a, clave, 'Administrador', s if supervisor else None, clave if supervisor else None, edicion, anio)
+    eid = configurar(c, ruc, f'Empresa {ruc} S.A.C.', a, clave, 'Administrador', s if supervisor else None, clave if supervisor else None, edicion, anio, es_estudio)
     c.commit(); c.close()
     return {'id': str(eid), 'ruc': ruc, 'admin': a, 'supervisor': s, 'clave': clave, 'razon_social': f'Empresa {ruc} S.A.C.'}
 

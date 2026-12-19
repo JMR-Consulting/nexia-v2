@@ -3,7 +3,7 @@ from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_
 
 
 def test_vencimientos_y_tareas_del_mes_por_fecha(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     resp = usuario_con_rol(url_admin_bd, e['id'], 'contador')
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', responsable=resp)
@@ -30,7 +30,7 @@ def test_vencimientos_y_tareas_del_mes_por_fecha(cliente, url_admin_bd):
 
 
 def test_mes_invalido_422_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     for p in ({'mes': '2026-1'}, {}, {'mes': "2026-11' OR 1=1"}):
         assert cliente.get('/api/estudio/calendario', params=p, headers=cabecera(token(cliente, e['admin']))).status_code == 422, p
     c = empresa(url_admin_bd, edicion='confeccion')

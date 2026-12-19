@@ -3,7 +3,7 @@ from tests.integration.utils.datos import cabecera, empresa, token, usuario_con_
 
 
 def test_lista_los_clientes_por_nombre_y_filtra_los_activos(cliente, url_admin_bd):
-    e, f = empresa(url_admin_bd), empresa(url_admin_bd)
+    e, f = empresa(url_admin_bd, es_estudio=True), empresa(url_admin_bd, es_estudio=True)
     t = token(cliente, e['admin'])
     b = estudio.cliente(cliente, t, estudio.RUC[1], 'Beta S.A.C.')
     a = estudio.cliente(cliente, t, estudio.RUC[0], 'Alfa S.A.C.', honorario='800.00')
@@ -17,7 +17,7 @@ def test_lista_los_clientes_por_nombre_y_filtra_los_activos(cliente, url_admin_b
 
 
 def test_filtro_invalido_422_sin_modulo_403_sin_token_401(cliente, url_admin_bd):
-    e = empresa(url_admin_bd)
+    e = empresa(url_admin_bd, es_estudio=True)
     assert cliente.get('/api/estudio/clientes', params={'activo': 'quizas'}, headers=cabecera(token(cliente, e['admin']))).status_code == 422
     c = empresa(url_admin_bd, edicion='confeccion')
     assert cliente.get('/api/estudio/clientes', headers=cabecera(token(cliente, c['admin']))).status_code == 403
