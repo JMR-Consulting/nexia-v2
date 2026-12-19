@@ -114,7 +114,19 @@ No lleva variables nuevas: usa `NEXIA_CLAVE_CIFRADO`. Se configura por empresa e
 
 El XML se valida contra los esquemas UBL 2.1 de OASIS antes de firmarse. Un comprobante aceptado u observado ya no se regenera; uno rechazado se corrige en la venta (con una nota o una venta nueva, según el caso) y se vuelve a generar.
 
-## 11. Lista para salir en línea
+## 11. Empresa de demostración (D-231)
+
+Para mostrar NEX.IA a un prospecto sin datos de clientes: «Demostración Contable S.A.C.» (RUC inventado 20999990003) con la edición
+Contable y Estudio contable, y los últimos tres meses de operación cargados por la API (ventas, compras, cobros, pagos, activos fijos,
+guías, un requerimiento de SUNAT y la cartera del estudio). Vive en la misma base que los clientes, aislada por la seguridad por empresa.
+
+| Paso | Acción |
+|---|---|
+| 1 | En Railway, consola del servicio NEX.IA (`railway ssh`) |
+| 2 | `NEXIA_DEMO_CLAVE='<clave de 10+ caracteres>' python backend/scripts/demo_empresa.py` (la clave la escribe Pablo; no va al chat ni al repositorio) |
+| 3 | Ingresar con `demo@nexia.pe` y esa clave. El guion no carga dos veces la misma empresa; los movimientos quedan con las fechas del día de la carga |
+
+## 12. Lista para salir en línea
 
 | Control | Cómo se verifica | Estado |
 |---|---|---|

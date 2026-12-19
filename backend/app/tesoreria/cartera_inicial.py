@@ -94,7 +94,8 @@ def cargar(d: Carga, token: str = Depends(token_actual)):
             cartera = {'lado': x.lado, 'tercero_id': terceros[x.documento], 'comprobante': x.comprobante, 'fecha': x.emision.isoformat(),
                        'vencimiento': x.vencimiento.isoformat() if x.vencimiento else None, 'moneda': x.moneda, 'total': str(x.saldo), 'signo': 1,
                        'detraccion': str(x.detraccion) if x.detraccion else None, 'honorarios': x.tipo == '02'}
-            eventos.publicar(conn, 'tesoreria.cartera_inicial', doc, {'cartera': cartera, 'glosa': f'Cartera inicial {x.comprobante}'}, fecha)
+            # D-231: solo para Tesorería; Contabilidad no lleva asiento de la cartera inicial (lo pone la apertura) y su entrega quedaba pendiente para siempre
+            eventos.publicar(conn, 'tesoreria.cartera_inicial', doc, {'cartera': cartera, 'glosa': f'Cartera inicial {x.comprobante}'}, fecha, solo=('tesoreria',))
             k = (x.lado, x.moneda)
             totales[k] = totales.get(k, Decimal('0.00')) + x.saldo
         return {'registrados': len(d.documentos), 'corte': fecha,

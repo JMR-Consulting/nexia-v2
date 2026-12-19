@@ -1188,3 +1188,9 @@
 - Hecho: se mantienen como módulos separados. La edición Contable activa Estudio contable solo si la empresa es un estudio (se puede activar después sin costo). Nueva pantalla «Mis vencimientos» en Contabilidad con el cronograma de SUNAT aplicado al RUC propio. La regla del cronograma pasó a un archivo común que usan ambos módulos.
 - Falló: nada nuevo; las pruebas de Estudio ahora crean la empresa como estudio, y las de la sesión reflejan que la edición Contable ya no muestra Estudio por defecto.
 - Sigue: empresa de demostración permanente; el enlace automático declaración-panel del estudio, con el piloto.
+
+## 2026-12-19 · Empresa de demostración (D-231)
+
+- Hecho: guion permanente que carga «Demostración Contable S.A.C.» por la API con tres meses de operación; documentado para Railway. Verificado: cargos = abonos, cartera contra contabilidad sin diferencias, cero eventos pendientes, panel del estudio con 6 declaraciones presentadas y 1 vencida de ejemplo.
+- Falló: la cartera inicial dejaba su entrega a Contabilidad pendiente para siempre; corregido (solo va a Tesorería) con su prueba.
+- Sigue: manuales del resto de módulos.

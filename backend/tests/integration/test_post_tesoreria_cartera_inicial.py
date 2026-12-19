@@ -24,6 +24,9 @@ def test_carga_la_cartera_pendiente_al_corte_sin_asiento_y_se_cobra_como_cualqui
     # el saldo contable viene del asiento de apertura: la cartera inicial no genera asiento
     assert ejecutar(url_admin_bd, """SELECT count(*) FROM asiento a JOIN documento d ON d.empresa_id = a.empresa_id AND d.id = a.documento_id
                                      JOIN tipo_documento x ON x.id = d.tipo_documento_id WHERE a.empresa_id = %s AND x.codigo = 'CIN'""", (e['id'],)) == [(0,)]
+    # y el evento va solo a Tesorería, que lo procesa: no queda ninguna entrega pendiente (D-231)
+    assert ejecutar(url_admin_bd, """SELECT x.suscriptor, x.estado, count(*) FROM evento_entrega x JOIN evento v ON v.id = x.evento_id
+                                     WHERE x.empresa_id = %s AND v.tipo = 'tesoreria.cartera_inicial' GROUP BY 1, 2""", (e['id'],)) == [('tesoreria', 'procesado', 3)]
     c = cliente.get('/api/tesoreria/cartera', params={'lado': 'cobrar'}, headers=cabecera(t)).json()
     assert [(x['comprobante'], x['tercero_id'], x['tipo_evento'], x['fecha'], x['vencimiento'], x['moneda'], x['total'], x['saldo']) for x in c] == [
         ('F001-931', k['20100047218'], 'tesoreria.cartera_inicial', '2026-12-20', None, 'USD', '500.00', '500.00'),
