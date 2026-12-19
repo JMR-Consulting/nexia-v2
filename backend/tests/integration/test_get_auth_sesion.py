@@ -16,7 +16,8 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'planillas.trabajador.administrar', 'comercial.pedido.registrar', 'contabilidad.expediente.registrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'manufactura.op.registrar',
                          'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
                          'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar', 'transporte.unidad.administrar', 'transporte.viaje.registrar',
-                         'estudio.cartera.administrar', 'estudio.declaracion.registrar', 'estudio.clave_sol.administrar'})
+                         'estudio.cartera.administrar', 'estudio.declaracion.registrar', 'estudio.clave_sol.administrar',
+                         'planillas.planilla.consultar', 'nucleo.auditoria.consultar'})  # D-229
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
