@@ -273,3 +273,59 @@ export function Bancarizacion() {
     </>
   )
 }
+
+// D-232: pago del PDT 621, la PLAME o una boleta 1662 con su salida del banco y su asiento (plantilla tesoreria.pago_tributo)
+const FORMULARIOS = { 621: ['PDT 621 IGV-Renta', ['igv', 'renta_tercera']], 601: ['PLAME (PDT 601)', ['essalud', 'onp', 'renta_quinta', 'renta_cuarta']],
+  1662: ['Boleta de pago 1662', ['igv', 'renta_tercera', 'renta_cuarta', 'renta_quinta', 'essalud', 'onp']] }
+const CONCEPTOS = { igv: 'IGV', renta_tercera: 'Renta de tercera (pago a cuenta)', renta_cuarta: 'Retenciones de cuarta', renta_quinta: 'Renta de quinta', essalud: 'EsSalud', onp: 'ONP' }
+
+export function PagoTributos() {
+  const hoy = hoyLocal()
+  const vacio = { cuenta_id: '', fecha: hoy, formulario: '621', periodo: hoy.slice(0, 7), numero_orden: '', operacion: '', conceptos: {} }
+  const [f, setF] = useState(vacio)
+  const [periodo, setPeriodo] = useState('')
+  const [err, setErr] = useState(null)
+  const [hecho, setHecho] = useState(null)
+  const cuentas = useDatos('/tesoreria/cuentas', null, [])
+  const lista = useDatos(`/tesoreria/tributos${periodo ? `?periodo=${periodo}` : ''}`, null, [periodo])
+  const soles_ = (cuentas.datos || []).filter((c) => c.moneda === 'PEN' && c.activa !== false)
+  const total = Object.values(f.conceptos).reduce((a, v) => a + (Number(v) || 0), 0)
+  const pagar = async (e) => {
+    e.preventDefault(); setErr(null); setHecho(null)
+    const conceptos = Object.fromEntries(Object.entries(f.conceptos).filter(([, v]) => Number(v) > 0))
+    try {
+      const r = await api('/tesoreria/tributos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, fecha: f.fecha, formulario: f.formulario, periodo: f.periodo, conceptos,
+        ...(f.numero_orden ? { numero_orden: f.numero_orden } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
+      setHecho(`Pago registrado: ${FORMULARIOS[r.formulario][0]} ${r.periodo} por S/ ${soles(r.total)}, con su asiento.`); setF({ ...vacio, cuenta_id: f.cuenta_id }); lista.cargar(); cuentas.cargar()
+    } catch (ex) { setErr(ex) }
+  }
+  return (
+    <>
+      <Encabezado titulo="Pago de tributos" descripcion="Pago del PDT 621, la PLAME o una boleta 1662 desde una cuenta en soles. Cada concepto carga su tributo por pagar y el total sale del banco; las cuentas se cambian en las plantillas de asiento." />
+      <form onSubmit={pagar}>
+        <div className="fila">
+          <label>Cuenta<select required value={f.cuenta_id} onChange={(e) => setF({ ...f, cuenta_id: e.target.value })}><option value="">—</option>
+            {soles_.map((c) => <option key={c.id} value={c.id}>{c.codigo} · {c.nombre} (S/ {soles(c.saldo)})</option>)}</select></label>
+          <label style={{ maxWidth: 170 }}>Fecha de pago<input type="date" required value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
+          <label>Formulario<select value={f.formulario} onChange={(e) => setF({ ...f, formulario: e.target.value, conceptos: {} })}>
+            {Object.entries(FORMULARIOS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select></label>
+          <label style={{ maxWidth: 150 }}>Periodo<input type="month" required value={f.periodo} onChange={(e) => setF({ ...f, periodo: e.target.value })} /></label>
+          <label style={{ maxWidth: 170 }}>N.° de orden<input value={f.numero_orden} inputMode="numeric" onChange={(e) => setF({ ...f, numero_orden: e.target.value.replace(/\D/g, '') })} /></label>
+        </div>
+        <div className="fila">
+          {FORMULARIOS[f.formulario][1].map((c) => <label key={c} style={{ maxWidth: 200 }}>{CONCEPTOS[c]}<input inputMode="decimal" value={f.conceptos[c] || ''} placeholder="0.00"
+            onChange={(e) => setF({ ...f, conceptos: { ...f.conceptos, [c]: e.target.value } })} /></label>)}
+          <button disabled={!f.cuenta_id || total <= 0}>Pagar S/ {soles(total.toFixed(2))}</button>
+        </div>
+      </form>
+      {hecho && <p className="nota">{hecho}</p>}
+      <Error error={err || cuentas.error || lista.error} />
+      <h3>Pagos registrados</h3>
+      <div className="fila"><label style={{ maxWidth: 170 }}>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
+      <Tabla nombre="pagos_de_tributos" filas={lista.datos || []} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'formulario', titulo: 'Formulario', ver: (x) => FORMULARIOS[x.formulario][0] },
+        { campo: 'periodo', titulo: 'Periodo' }, { campo: 'numero_orden', titulo: 'N.° de orden' },
+        { campo: 'conceptos', titulo: 'Conceptos', ver: (x) => Object.entries(x.conceptos).map(([k, v]) => `${CONCEPTOS[k]} ${soles(v)}`).join(' · ') },
+        { campo: 'total', titulo: 'Total', ver: (x) => soles(x.total), num: true }, { campo: 'cuenta', titulo: 'Cuenta' }]} />
+    </>
+  )
+}

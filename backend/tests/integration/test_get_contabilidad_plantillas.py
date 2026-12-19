@@ -35,7 +35,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
-                ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2),
+                ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2), ('tesoreria.pago_tributo', ['banco', 'essalud', 'igv', 'onp', 'renta_cuarta', 'renta_quinta', 'renta_tercera'], 7),
                 ('textil.ingreso_tela', [], 2), ('transporte.liquidacion', [], 4), ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
                 ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 6),
                 ('ventas.nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5)]
@@ -50,7 +50,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 54 and len(ids_b) == 54 and not ids_a & ids_b
+    assert len(ids_a) == 55 and len(ids_b) == 55 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

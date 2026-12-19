@@ -18,7 +18,7 @@ def test_carga_tres_meses_cuadrados_sin_eventos_pendientes_y_no_se_carga_dos_vec
     api = Api(cliente, correo, clave)
     api.correo = correo
     assert cargar(api, date(2026, 12, 19)) == {'ventas': 36, 'compras': 18, 'desde': '2026-10-01', 'hasta': '2026-12-19'}
-    assert ejecutar(url_admin_bd, 'SELECT sum(cargo) = sum(abono), count(DISTINCT asiento_id) FROM asiento_linea WHERE empresa_id = %s', (e,)) == [(True, 91)]   # 36 ventas, 18 compras, 20 cobros, 14 pagos, 2 depreciaciones y la apertura
+    assert ejecutar(url_admin_bd, 'SELECT sum(cargo) = sum(abono), count(DISTINCT asiento_id) FROM asiento_linea WHERE empresa_id = %s', (e,)) == [(True, 92)]   # 36 ventas, 18 compras, 20 cobros, 14 pagos, 1 PDT 621, 2 depreciaciones y la apertura
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM evento_entrega WHERE empresa_id = %s AND estado <> 'procesado'", (e,)) == [(0,)]
     h = cabecera(api.h['Authorization'].split()[1])
     assert cliente.get('/api/controles/cartera', params={'fecha': '2026-12-19', 'solo_diferencias': 'true'}, headers=h).json()['diferencias'] == 0

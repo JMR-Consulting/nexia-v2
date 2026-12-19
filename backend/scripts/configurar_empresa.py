@@ -250,8 +250,12 @@ PLANTILLAS_TESORERIA = {
     'tesoreria.cargo_banco': [_T('cargo', 'fija', 'comision', '639102'), _T('cargo', 'fija', 'itf', '641201'),
                               _T('cargo', 'fija', 'interes', '673111'), _T('abono', 'cuenta_dato', 'banco')] + _DIFERENCIA,   # redondeo al pasar a soles
     'tesoreria.abono_banco': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'interes', '772201')],
+    # D-232 (cuentas por confirmar, P-107): pago de tributos; cada concepto carga su tributo por pagar y el total sale del banco
+    'tesoreria.pago_tributo': [_T('cargo', 'fija', 'igv', '401111'), _T('cargo', 'fija', 'renta_tercera', '401711'),
+                               _T('cargo', 'fija', 'renta_cuarta', '401721'), _T('cargo', 'fija', 'renta_quinta', '401731'),
+                               _T('cargo', 'fija', 'essalud', '403101'), _T('cargo', 'fija', 'onp', '403201'), _T('abono', 'cuenta_dato', 'banco')],
 }
-TIPOS_TESORERIA = ('COB', 'PAG', 'MBA', 'CIN')   # D-203: MBA, cargo o abono del banco sin comprobante; D-224: CIN, cartera inicial al corte
+TIPOS_TESORERIA = ('COB', 'PAG', 'MBA', 'CIN', 'TRI')   # D-203: MBA, cargo o abono del banco sin comprobante; D-224: CIN, cartera inicial al corte; D-232: TRI, pago de tributos
 
 
 # D-128 (contrato de Planillas v0.1 §4): asiento de la planilla mensual por trabajador (línea con su centro y su anexo).

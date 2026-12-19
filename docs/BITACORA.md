@@ -1194,3 +1194,9 @@
 - Hecho: guion permanente que carga «Demostración Contable S.A.C.» por la API con tres meses de operación; documentado para Railway. Verificado: cargos = abonos, cartera contra contabilidad sin diferencias, cero eventos pendientes, panel del estudio con 6 declaraciones presentadas y 1 vencida de ejemplo.
 - Falló: la cartera inicial dejaba su entrega a Contabilidad pendiente para siempre; corregido (solo va a Tesorería) con su prueba.
 - Sigue: manuales del resto de módulos.
+
+## 2026-12-19 · Pago de tributos (D-232)
+
+- Hecho: «Pago de tributos» en Tesorería (PDT 621, PLAME, boleta 1662) con su salida del banco y su asiento por plantilla configurable. La demo paga el PDT 621 de cada mes cerrado el día de su vencimiento. Migración 0102, DDL v1.10.
+- Falló: no había forma de pagar tributos; se detectó al pedir el pago del IGV en la demo. En la demo, las ventas de servicios iban a la 704101 «Subproductos»; pasan a la 703201.
+- Sigue: Pablo confirma las cuentas (P-107); manuales del resto de módulos.
