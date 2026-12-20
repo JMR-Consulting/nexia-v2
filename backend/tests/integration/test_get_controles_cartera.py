@@ -66,3 +66,17 @@ def test_fecha_invalida_422_sin_token_401(cliente, url_admin_bd):
         assert (cliente.get('/api/controles/cartera', params=params, headers=cabecera(t)).status_code, params) == (422, params)
     r = cliente.get('/api/controles/cartera', params={'fecha': '2026-11-30'})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_la_421101_de_una_recepcion_sin_factura_no_es_diferencia_de_cartera(cliente, url_admin_bd):
+    # D-237: la recepción contra la orden abona la 4211 (no emitidas); aún no hay comprobante en la cartera de Tesorería
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='60')
+    r = cliente.get('/api/controles/cartera', params={'fecha': '2026-11-30'}, headers=cabecera(t))
+    assert (r.status_code, r.json()) == (200, {'fecha': '2026-11-30', 'diferencias': 0, 'lineas': []})
+    assert ejecutar(url_admin_bd, """SELECT sum(l.abono - l.cargo)::text FROM asiento_linea l JOIN cuenta k ON k.id = l.cuenta_id
+                                     WHERE l.empresa_id = %s AND k.codigo = '421101'""", (e['id'],)) == [('1530.00',)]

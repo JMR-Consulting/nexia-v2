@@ -19,7 +19,7 @@ export function Login({ alEntrar }) {
     <div className="acceso">
       <form className="tarjeta" onSubmit={entrar}>
         <h1 className="marca">NEX<b>.</b>IA <small style={{ fontWeight: 400, fontSize: 14, color: '#66708a' }}>v2</small></h1>
-        <p style={{ color: '#66708a', marginTop: 0 }}>ERP modular - textil y confección</p>
+        <p style={{ color: '#66708a', marginTop: 0 }}>ERP multisectorial para empresas peruanas</p>
         <Error error={error} />
         <div style={{ display: 'grid', gap: 12 }}>
           <label>Correo<input type="email" autoComplete="username" value={correo} onChange={(e) => setCorreo(e.target.value)} required /></label>

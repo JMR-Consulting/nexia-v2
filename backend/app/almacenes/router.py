@@ -84,7 +84,8 @@ def saldo_inicial(d: SaldoInicial, token: str = Depends(token_actual)):
         doc = repo.documento(conn, 'SII', fecha)
         kardex = [{'linea': n, 'tipo': 'ingreso', 'item_id': x.item_id, 'ubicacion_id': ub, 'cantidad': str(x.cantidad), 'costo': str(x.costo_total)}
                   for n, x in enumerate(d.lineas, 1)]
-        _, r = eventos.publicar(conn, 'almacenes.saldo_inicial', doc, {'kardex': kardex, 'glosa': f'Inventario inicial {d.almacen}'}, fecha)
+        _, r = eventos.publicar(conn, 'almacenes.saldo_inicial', doc, {'kardex': kardex, 'glosa': f'Inventario inicial {d.almacen}'}, fecha,
+                                solo=('almacenes',))   # sin asiento: el saldo contable viene de la apertura
         return {'id': doc, 'registro': repo.registro(conn, doc), 'movimientos': len(r['almacenes']['movimientos'])}
 
 
@@ -136,7 +137,7 @@ def transferir(d: Transferencia, token: str = Depends(token_actual)):
         kardex = [{'linea': n, 'tipo': 'transferencia', 'item_id': x.item_id, 'ubicacion_id': origen, 'destino_id': destino, 'cantidad': str(x.cantidad)}
                   for n, x in enumerate(d.lineas, 1)]
         glosa = f'Transferencia {d.origen} → {d.destino}' + (f' · guía {d.guia}' if d.guia else '')
-        _, r = eventos.publicar(conn, 'almacenes.transferencia', doc, {'kardex': kardex, 'glosa': glosa}, fecha)
+        _, r = eventos.publicar(conn, 'almacenes.transferencia', doc, {'kardex': kardex, 'glosa': glosa}, fecha, solo=('almacenes',))   # sin asiento
         movs = r['almacenes']['movimientos']
         total = sum((m['costo_total'] for m in movs), Decimal('0.00'))
         return {'id': doc, 'registro': repo.registro(conn, doc), 'origen': d.origen, 'destino': d.destino, 'guia': d.guia,

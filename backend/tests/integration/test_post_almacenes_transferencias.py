@@ -24,6 +24,8 @@ def test_traslada_al_costo_promedio_del_origen_sin_asiento(cliente, url_admin_bd
     ex = cliente.get('/api/almacenes/existencias', headers=cabecera(t)).json()
     assert [(y['almacen'], y['item'], y['cantidad'], y['costo_total']) for y in ex] == [('PRINCIPAL', 'MOC-01', '16.000000', '880.00'), ('TIENDA', 'MOC-01', '4.000000', '220.00')]
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE documento_id = %s', (x['id'],)) == [(0,)]
+    assert ejecutar(url_admin_bd, """SELECT en.suscriptor, en.estado FROM evento_entrega en JOIN evento ev ON ev.id = en.evento_id
+                                     WHERE ev.documento_id = %s""", (x['id'],)) == [('almacenes', 'procesado')]
 
 
 def test_no_traslada_mas_de_lo_que_hay_ni_al_mismo_almacen(cliente, url_admin_bd):

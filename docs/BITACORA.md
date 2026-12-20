@@ -1236,3 +1236,9 @@
 - Hecho: revisión de la factura contra la orden con NIC 2, NIC 21, LIR (art. 20 y 61), Ley del IGV y PCGE 2019. La prueba en dólares mostró dos defectos de D-235: la 421101 quedaba con saldo en soles por la diferencia de cambio y la diferencia de precio no llegaba al inventario ni al kárdex. Migración 0104: movimientos de kárdex solo de valor (ajuste de precio y su parte a costo de ventas), función inv_ajustar_precio del motor, conciliación con el ajuste y referencia de la 421101 a la orden; plantilla compras.factura_orden con valor en libros, 20/61, 69/61 y diferencia de cambio. 6 pruebas nuevas o ampliadas.
 - Falló: la plantilla de la factura contra la orden cambia de 11 a 21 líneas; como ninguna empresa en producción la tenía publicada, se redefine en la configuración inicial.
 - Sigue: P-110 (nota de crédito por descuento con el mismo ajuste), manuales de Compras y Almacén, demo para prospectos. Certificado y piloto, en espera por decisión de Pablo.
+
+## 2026-12-20 · Manuales de Compras y Almacén v1.1 y demostración para distribuidoras (D-238)
+
+- Hecho: MAN-NX-03 Compras v1.1 (orden de compra, recepción, factura contra la orden con su tratamiento NIIF y tributario) y MAN-NX-05 Almacén v1.1 (transferencia, ajuste de precio en el kárdex), con pantallazos de un escenario nuevo (sectores/esc_compras.py). Demostración Enterprise de una distribuidora con su prueba de módulo (kárdex = 201111, cartera sin diferencias, 0 eventos pendientes) y guion de demostración.
+- Falló: la demo dejó eventos pendientes (transferencia e inventario inicial) y una diferencia de cartera por la 421101: corregidos (D-238).
+- Sigue: P-110; certificado y piloto cuando Pablo lo indique; cargar la demo en Railway cuando se despliegue.

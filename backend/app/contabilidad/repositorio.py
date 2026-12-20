@@ -250,7 +250,8 @@ def exigir_permiso_asiento(conn: Connection) -> None:
 
 def saldos_por_tercero(conn: Connection, fecha: str) -> list[dict]:
     """Saldo a la fecha de corte de las cuentas por cobrar comerciales (12) y por pagar comerciales (42) por tercero y moneda (D-187):
-    en soles el cargo menos el abono; en otra moneda su importe en esa moneda. Las 12 en positivo y las 42 como saldo acreedor."""
+    en soles el cargo menos el abono; en otra moneda su importe en esa moneda. Las 12 en positivo y las 42 como saldo acreedor. Sin las
+    divisionarias 1211 y 4211 (no emitidas): la recepción contra la orden aún no tiene comprobante en la cartera de Tesorería."""
     return filas(conn, """
         SELECT l.anexo_id::text AS tercero_id, CASE WHEN c.codigo LIKE '12%' THEN 'cobrar' ELSE 'pagar' END AS lado, l.moneda,
                CAST(sum((CASE WHEN c.codigo LIKE '12%' THEN 1 ELSE -1 END)
@@ -260,6 +261,7 @@ def saldos_por_tercero(conn: Connection, fecha: str) -> list[dict]:
         JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id JOIN empresa e ON e.id = l.empresa_id
         WHERE a.estado IN ('contabilizado','extornado') AND a.fecha <= CAST(:f AS date) AND l.anexo_tipo = 'tercero'
           AND (c.codigo LIKE '12%' OR c.codigo LIKE '42%') AND (l.moneda = e.moneda_funcional OR l.importe_me IS NOT NULL)
+          AND c.codigo NOT LIKE '1211%' AND c.codigo NOT LIKE '4211%'   -- D-237: las no emitidas no tienen comprobante en la cartera
         GROUP BY 1, 2, 3""", f=fecha)
 
 
