@@ -307,3 +307,95 @@ def test_nota_de_credito_por_devolucion_saca_el_bien_al_costo_con_que_entro(clie
     assert ejecutar(url_admin_bd, """SELECT m.tipo, m.cantidad_base::text, m.costo_total::text FROM movimiento_inventario m
                                      WHERE m.compensa_movimiento_id IS NOT NULL AND m.empresa_id = %s""", (e['id'],)) == [('compensacion', '2.000000', '100.00')]
     assert ejecutar(url_admin_bd, 'SELECT cantidad_base::text, costo_total::text FROM item_promedio WHERE item_id = %s', (m['mochila'],)) == [('18.000000', '1200.00')]
+
+
+def test_factura_contra_la_orden_salda_la_421101_de_lo_recibido_sin_volver_a_entrar_al_kardex(cliente, url_admin_bd):
+    # D-235: control de tres vías; la diferencia de precio con la orden va a la compra del rubro y se avisa
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='60')
+    r = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '60', 'base': '1560.00', 'orden_linea': 1},
+                                             {'item_id': m['servicio'], 'cantidad': '1', 'base': '400.00', 'centro_costo': 'ADM', 'orden_linea': 2}])
+    c = r.json()
+    assert (r.status_code, c['origen'], c['total']) == (201, 'operacion', '2312.80')
+    assert c['avisos'] == ['la línea 1 vale 1560.00 y a precio de la orden 1530.00: la diferencia va a la cuenta de compra']
+    assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('601111', '30.00', '0.00', None), ('639101', '400.00', '0.00', 'ADM'), ('401111', '352.80', '0.00', None),
+                                                             ('421201', '0.00', '2312.80', None), ('421101', '1530.00', '0.00', None), ('941101', '400.00', '0.00', None),
+                                                             ('791101', '0.00', '400.00', None)]
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM movimiento_inventario WHERE documento_id = %s', (c['id'],)) == [(0,)]
+    assert ejecutar(url_admin_bd, 'SELECT orden_id::text, orden_linea, recibido::text FROM compra_linea WHERE documento_id = %s ORDER BY linea',
+                    (c['id'],)) == [(o['id'], 1, '1530.00'), (o['id'], 2, None)]
+    assert ejecutar(url_admin_bd, """SELECT sum(l.abono - l.cargo)::text FROM asiento_linea l JOIN cuenta k ON k.id = l.cuenta_id
+                                     WHERE l.empresa_id = %s AND k.codigo = '421101'""", (e['id'],)) == [('0.00',)]
+    v = cliente.get(f"/api/compras/ordenes/{o['id']}", headers=cabecera(t)).json()
+    assert [(x['facturado'], x['por_facturar']) for x in v['lineas']] == [('60.000000', '0.000000'), ('1.000000', '0.000000')]
+
+
+def test_factura_mas_barata_que_la_orden_abona_la_diferencia_a_la_compra(cliente, url_admin_bd):
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='10')
+    c = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '10', 'base': '250.00', 'orden_linea': 1}]).json()
+    assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('401111', '45.00', '0.00', None), ('421201', '0.00', '295.00', None),
+                                                             ('421101', '255.00', '0.00', None), ('601111', '0.00', '5.00', None)]
+
+
+def test_facturas_parciales_dejan_la_421101_de_la_linea_en_cero(cliente, url_admin_bd):
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m, lineas=[{'item_id': m['mochila'], 'cantidad': '3', 'precio': '10.335'}])
+    assert oc.recibir(cliente, t, o['id'], cantidad='3')['lineas'][0]['valor'] == '31.01'
+    a = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '1', 'base': '10.34', 'orden_linea': 1}]).json()
+    b = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '2', 'base': '20.67', 'orden_linea': 1}], numero='802').json()
+    assert (a['avisos'], b['avisos']) == ([], [])
+    assert ejecutar(url_admin_bd, 'SELECT recibido::text FROM compra_linea WHERE documento_id IN (%s, %s) ORDER BY recibido', (a['id'], b['id'])) == [('10.34',), ('20.67',)]
+    assert ejecutar(url_admin_bd, """SELECT sum(l.abono - l.cargo)::text FROM asiento_linea l JOIN cuenta k ON k.id = l.cuenta_id
+                                     WHERE l.empresa_id = %s AND k.codigo = '421101'""", (e['id'],)) == [('0.00',)]
+
+
+def test_no_factura_mas_de_lo_recibido_ni_del_servicio_pedido_ni_fuera_de_la_orden(cliente, url_admin_bd):
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='60')
+    bien = lambda cant, **c: [{'item_id': m['mochila'], 'cantidad': cant, 'base': '100.00', 'orden_linea': 1, **c}]
+    r = oc.facturar(cliente, t, m, o['id'], bien('61'))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la línea 1 factura 61 y la orden tiene 60 recibidas por facturar'})
+    r = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['servicio'], 'cantidad': '2', 'base': '800.00', 'centro_costo': 'ADM', 'orden_linea': 2}])
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la línea 1 factura 2 y la orden tiene 1 por facturar'})
+    r = oc.facturar(cliente, t, m, o['id'], bien('1', item_id=m['papel']))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la línea 1 factura otro ítem que la línea 1 de la orden'})
+    r = oc.facturar(cliente, t, m, o['id'], bien('1', almacen='PRINCIPAL'))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la línea 1 ya entró al almacén con la recepción: no lleva almacén'})
+    r = oc.facturar(cliente, t, m, o['id'], bien('1'), moneda='USD', tipo_cambio='3.750')
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura debe ser del proveedor y en la moneda de la orden de compra'})
+    r = oc.facturar(cliente, t, m, o['id'], bien('1', orden_linea=7))
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'la orden no tiene la línea 7'})
+    r = oc.facturar(cliente, t, m, '00000000-0000-4000-8000-000000000000', bien('1'))
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'orden de compra inexistente'})
+    assert oc.facturar(cliente, t, m, o['id'], bien('1'), tipo='03').status_code == 422
+    assert oc.facturar(cliente, t, m, None, bien('1')).status_code == 422
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM compra WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_la_devolucion_de_lo_recibido_con_orden_no_va_por_nota_de_credito(cliente, url_admin_bd):
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='10')
+    f = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '10', 'base': '255.00', 'orden_linea': 1}]).json()
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '5', 'fecha_emision': '2026-11-09',
+                                                               'referencia_id': f['id'], 'motivo': '07', 'lineas': [{'item_id': m['mochila'], 'cantidad': '1', 'base': '25.50'}]})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura liquidó bienes recibidos con orden de compra: la devolución sale del almacén con su vale y la nota de crédito va por descuento'})

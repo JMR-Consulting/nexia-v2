@@ -1,6 +1,7 @@
-"""Compras con alcance registro (D-103): registro de comprobantes recibidos con su asiento automático (D-100, D-102)."""
+"""Compras (D-103, D-234): registro de comprobantes recibidos con su asiento automático (D-100, D-102). Con el módulo completo, la factura
+se liga a la orden de compra y a lo recibido (D-235)."""
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.compras import calculo
 from app.compras import repositorio as repo
+from app.compras import repositorio_ordenes as repo_ordenes
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
 from app.db import transaccion
@@ -37,6 +39,7 @@ class Linea(Estricto):
     centro_costo: str | None = Field(default=None, pattern=r'^[A-Z0-9_]{1,12}$')
     almacen: str | None = Field(default=None, pattern=r'^[A-Z0-9_-]{1,20}$')
     objeto_id: str | None = Field(default=None, pattern=UUID_RE)
+    orden_linea: int | None = Field(default=None, ge=1, le=9999)          # D-235: línea de la orden de compra que factura
 
 
 class CompraNueva(Estricto):
@@ -55,6 +58,7 @@ class CompraNueva(Estricto):
     suspension_cuarta: bool = False
     referencia_id: str | None = Field(default=None, pattern=UUID_RE)
     motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
+    orden_id: str | None = Field(default=None, pattern=UUID_RE)
     borrador: bool = False
 
     @model_validator(mode='after')
@@ -71,6 +75,10 @@ class CompraNueva(Estricto):
             raise ValueError('la suspensión de cuarta categoría solo va en un recibo por honorarios')
         if self.fecha_vencimiento and self.fecha_vencimiento < self.fecha_emision:
             raise ValueError('el vencimiento no puede ser anterior a la emisión')
+        if self.orden_id and self.tipo != '01':
+            raise ValueError('la orden de compra se liga a una factura')
+        if any(x.orden_linea for x in self.lineas) != bool(self.orden_id):
+            raise ValueError('orden_id y orden_linea van juntos: la factura de la orden liga al menos una línea')
         return self
 
 
@@ -98,7 +106,8 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
                          'vencimiento': c['fecha_vencimiento'], 'moneda': c['moneda'], 'total': format(c['total'] - (c['retencion_cuarta'] or 0), 'f'),
                          'signo': -1 if tipo == '07' else 1, 'honorarios': tipo == '02',
                          'detraccion': format(c['detraccion_importe'], 'f') if c['detraccion_importe'] else None, 'referencia_id': c['referencia_id']}}
-    _, resultado = eventos.publicar(conn, EVENTOS[tipo], documento_id, datos, c['fecha_contable'])
+    evento = 'compras.factura_orden' if any(x['recibido'] is not None for x in lineas) else EVENTOS[tipo]   # D-235
+    _, resultado = eventos.publicar(conn, evento, documento_id, datos, c['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:
         raise ErrorNegocio(409, 'SIN_ASIENTO', 'la compra no genera asiento con la plantilla vigente')
@@ -124,13 +133,14 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
     sin_cc = sorted({x.centro_costo for x in d.lineas if x.centro_costo} - set(cc))
     if sin_cc:
         raise ErrorNegocio(404, 'NO_EXISTE', f'centro de costo inexistente: {sin_cc[0]}')
+    _, ligadas, avisos = _contra_orden(conn, d, items) if d.orden_id else (None, {}, [])
     ub = {}
     con_almacen = eventos.habilitado(conn, 'almacenes', (d.fecha_contable or d.fecha_emision).isoformat())
     pedidos = sorted({x.almacen for x in d.lineas if x.almacen})
     if pedidos and not con_almacen:
         raise ErrorNegocio(422, 'DATOS', 'el módulo Almacenes no está activo: la línea no lleva almacén')
     if con_almacen and d.tipo in ('01', '03'):
-        sin = [x for x in d.lineas if items[x.item_id]['afecta_almacen'] and not x.almacen]
+        sin = [x for x in d.lineas if items[x.item_id]['afecta_almacen'] and not x.almacen and not x.orden_linea]   # lo recibido ya entró
         if sin:
             raise ErrorNegocio(422, 'DATOS', f'indique el almacén de la línea {d.lineas.index(sin[0]) + 1}: es un bien que ingresa al kárdex')
         ub = repo.ubicaciones(conn, pedidos)
@@ -146,7 +156,8 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
     igv = repo.tasa(conn, 'igv', 'general', fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
                'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
-               'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id}
+               'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id, 'orden_id': d.orden_id if x.orden_linea else None,
+               'orden_linea': x.orden_linea, 'recibido': ligadas[x.orden_linea]['recibido'] if x.orden_linea else None}
               for x in d.lineas]
     tot = calculo.totales(d.tipo, lineas, igv['tasa'])
     if tot['total'] <= 0:
@@ -177,10 +188,59 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
             raise ErrorNegocio(422, 'DATOS', 'la referencia debe ser una factura o boleta confirmada del mismo proveedor')
         if d.tipo == '07' and tot['total'] > ref['total']:
             raise ErrorNegocio(422, 'DATOS', 'la nota de crédito no puede superar el total del comprobante que modifica')
+        if d.tipo == '07' and d.motivo in DEVOLUCION and repo.recibida_con_orden(conn, d.referencia_id):
+            raise ErrorNegocio(422, 'DATOS', 'la factura liquidó bienes recibidos con orden de compra: la devolución sale del almacén con su vale '
+                                             'y la nota de crédito va por descuento')
     documento_id = repo.crear(conn, TIPOS[d.tipo], cab, lineas)
     if d.borrador:
-        return {**repo.compra(conn, documento_id), 'asiento_id': None, 'avisos': avisos_tercero(conn, d.proveedor_id)}
-    return _confirmar(conn, documento_id, d.tipo)
+        return {**repo.compra(conn, documento_id), 'asiento_id': None, 'avisos': avisos_tercero(conn, d.proveedor_id) + avisos}
+    r = _confirmar(conn, documento_id, d.tipo)
+    return {**r, 'avisos': r['avisos'] + avisos}
+
+
+def _contra_orden(conn, d: CompraNueva, items: dict) -> tuple[dict, dict, list[str]]:
+    """D-235: control de tres vías. Los bienes se facturan hasta lo recibido y aún no facturado; los servicios, hasta lo pedido. Lo
+    recibido sale de la 421101 al valor con que entró (en la moneda de la orden); la diferencia de precio va a la compra del rubro."""
+    o = repo_ordenes.orden(conn, d.orden_id)
+    if o is None:
+        raise ErrorNegocio(404, 'NO_EXISTE', 'orden de compra inexistente')
+    if o['estado'] == 'anulada':
+        raise ErrorNegocio(409, 'ESTADO', 'la orden de compra está anulada')
+    if o['proveedor_id'] != d.proveedor_id or o['moneda'] != d.moneda:
+        raise ErrorNegocio(422, 'DATOS', 'la factura debe ser del proveedor y en la moneda de la orden de compra')
+    if len({x.orden_linea for x in d.lineas if x.orden_linea}) != len([x for x in d.lineas if x.orden_linea]):
+        raise ErrorNegocio(422, 'DATOS', 'cada línea de la orden va una sola vez en la factura')
+    ls = {x['linea']: x for x in o['lineas']}
+    ligadas, avisos = {}, []
+    for n, x in enumerate(d.lineas, 1):
+        if not x.orden_linea:
+            continue
+        ol = ls.get(x.orden_linea)
+        if ol is None:
+            raise ErrorNegocio(404, 'NO_EXISTE', f'la orden no tiene la línea {x.orden_linea}')
+        if ol['item_id'] != x.item_id:
+            raise ErrorNegocio(422, 'DATOS', f'la línea {n} factura otro ítem que la línea {x.orden_linea} de la orden')
+        if ol['afecta_almacen']:
+            if x.almacen:
+                raise ErrorNegocio(422, 'DATOS', f'la línea {n} ya entró al almacén con la recepción: no lleva almacén')
+            disponible = ol['recibido'] - ol['facturado']
+            if x.cantidad > disponible:
+                raise ErrorNegocio(422, 'DATOS', f'la línea {n} factura {x.cantidad.normalize():f} y la orden tiene {disponible.normalize():f} recibidas por facturar')
+            # la última factura de lo recibido se lleva el saldo exacto de la 421101 de esa línea
+            recibido = (ol['valor_recibido'] - ol['valor_facturado'] if x.cantidad == disponible
+                        else (ol['valor_recibido'] / ol['recibido'] * x.cantidad).quantize(Decimal('0.01'), ROUND_HALF_UP))
+        else:
+            if o['estado'] == 'cerrada':
+                raise ErrorNegocio(409, 'ESTADO', 'la orden de compra está cerrada: el servicio pendiente ya no se factura')
+            disponible = ol['cantidad'] - ol['facturado']
+            if x.cantidad > disponible:
+                raise ErrorNegocio(422, 'DATOS', f'la línea {n} factura {x.cantidad.normalize():f} y la orden tiene {disponible.normalize():f} por facturar')
+            recibido = None
+        pactado = (x.cantidad * ol['precio']).quantize(Decimal('0.01'), ROUND_HALF_UP)
+        if abs(x.base - pactado) > Decimal('0.01'):
+            avisos.append(f"la línea {n} vale {x.base:f} y a precio de la orden {pactado:f}: la diferencia va a la cuenta de compra")
+        ligadas[x.orden_linea] = {'recibido': recibido}
+    return o, ligadas, avisos
 
 
 @router.post('/{compra_id}/confirmar')

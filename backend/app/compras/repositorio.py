@@ -69,10 +69,17 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                            :percepcion_importe, :retencion_cuarta, CAST(:referencia_id AS uuid), :motivo, :origen)
                    RETURNING documento_id""", d=d, **cab)
     for n, x in enumerate(lineas, 1):
-        valor(conn, """INSERT INTO compra_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id, objeto_costo_id)
+        valor(conn, """INSERT INTO compra_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id,
+                                                 objeto_costo_id, orden_id, orden_linea, recibido)
                        VALUES (app_empresa_id(), CAST(:d AS uuid), :n, CAST(:item_id AS uuid), :descripcion, :cantidad, :afectacion, :base, :igv,
-                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid), CAST(:objeto_costo_id AS uuid)) RETURNING linea""", d=d, n=n, **x)
+                               CAST(:centro_costo_id AS uuid), CAST(:ubicacion_id AS uuid), CAST(:objeto_costo_id AS uuid), CAST(:orden_id AS uuid), :orden_linea,
+                               :recibido) RETURNING linea""", d=d, n=n, **{'orden_id': None, 'orden_linea': None, 'recibido': None, **x})
     return d
+
+
+def recibida_con_orden(conn: Connection, documento_id: str) -> bool:
+    """D-235: la factura liquidó bienes recibidos con orden de compra (su kárdex es el de la recepción)."""
+    return valor(conn, 'SELECT 1 FROM compra_linea WHERE documento_id = CAST(:d AS uuid) AND recibido IS NOT NULL LIMIT 1', d=documento_id) is not None
 
 
 def confirmar(conn: Connection, documento_id: str, serie_interna: str) -> None:
@@ -96,7 +103,7 @@ def compras(conn: Connection, periodo: str) -> list[dict]:
 
 
 def lineas_para_evento(conn: Connection, documento_id: str) -> list[dict]:
-    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.objeto_costo_id::text AS objeto_costo_id, l.base, l.igv, i.rubro_id::text AS rubro_id, r.afecta_almacen, cc.codigo AS cc, cc.cuenta_destino
+    return filas(conn, """SELECT l.linea, l.item_id::text AS item_id, l.cantidad, l.ubicacion_id::text AS ubicacion_id, l.objeto_costo_id::text AS objeto_costo_id, l.base, l.igv, i.rubro_id::text AS rubro_id, r.afecta_almacen, cc.codigo AS cc, cc.cuenta_destino, l.recibido
                           FROM compra_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
                           JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
                           LEFT JOIN centro_costo cc ON cc.empresa_id = l.empresa_id AND cc.id = l.centro_costo_id

@@ -4,7 +4,7 @@ import { activo, api, hoyLocal, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
 
 const hoy = hoyLocal
-const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '', almacen: '', objeto_id: '' }
+const lineaVacia = { item_id: '', cantidad: '1', afectacion: '10', base: '', centro_costo: '', almacen: '', objeto_id: '', orden_linea: '' }
 
 export function Compras({ ir }) {
   const [periodo, setPeriodo] = useState(periodoActual())
@@ -33,7 +33,7 @@ export function Compras({ ir }) {
   )
 }
 
-export function CompraNueva({ ir }) {
+export function CompraNueva({ ir, orden }) {
   const cat = useDatos('/compras/catalogos', null, []).datos
   const terceros = (useDatos('/terceros', { limite: 200 }, []).datos || []).filter((t) => t.es_proveedor)
   const items = useDatos('/maestros/items', null, []).datos || []
@@ -46,6 +46,15 @@ export function CompraNueva({ ir }) {
   const [lineas, setLineas] = useState([{ ...lineaVacia }])
   const [err, setErr] = useState(null)
   const [hecha, setHecha] = useState(null)
+  // D-235: factura contra la orden de compra: trae el proveedor, la moneda y lo que falta facturar de cada línea
+  const oc = useDatos(orden ? `/compras/ordenes/${orden}` : null, null, [orden]).datos
+  const [ocCargada, setOcCargada] = useState(false)
+  if (oc && !ocCargada) {
+    setOcCargada(true)
+    setF((x) => ({ ...x, proveedor_id: oc.proveedor_id, moneda: oc.moneda }))
+    setLineas(oc.lineas.filter((l) => Number(l.por_facturar) > 0).map((l) => ({ ...lineaVacia, item_id: l.item_id, cantidad: String(Number(l.por_facturar)), afectacion: l.afectacion,
+      base: (Number(l.por_facturar) * Number(l.precio)).toFixed(2), centro_costo: l.centro_costo || '', orden_linea: String(l.linea) })))
+  }
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const setLinea = (i, k) => (e) => setLineas(lineas.map((l, j) => (j === i ? { ...l, [k]: e.target.value } : l)))
   const nota = f.tipo === '07' || f.tipo === '08'
@@ -57,7 +66,8 @@ export function CompraNueva({ ir }) {
     const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null))
     const cuerpo = limpio({ ...f, percepcion: f.tipo === '01' ? f.percepcion : '', suspension_cuarta: f.tipo === '02' ? f.suspension_cuarta : '',
       referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
-    cuerpo.lineas = lineas.map(limpio)
+    cuerpo.lineas = lineas.map((l) => ({ ...limpio(l), ...(l.orden_linea ? { orden_linea: Number(l.orden_linea) } : {}) }))
+    if (orden && lineas.some((l) => l.orden_linea)) cuerpo.orden_id = orden
     try { setHecha(await api('/compras', { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) }
   }
   if (hecha) {
@@ -76,6 +86,7 @@ export function CompraNueva({ ir }) {
     <form onSubmit={enviar}>
       <Encabezado titulo="Registrar compra" descripcion="Comprobante recibido del proveedor: el IGV, la detracción y las retenciones se calculan con las tasas vigentes y el asiento se genera al registrar." />
       <Error error={err} />
+      {oc && <div className="aviso">Factura de la orden {oc.numero} de {oc.proveedor}: cada línea factura lo recibido (bienes) o lo pedido (servicios) que falta facturar. Los bienes ya entraron al almacén con la recepción.</div>}
       <div className="tarjeta">
       <h3 className="titulo-bloque">Comprobante</h3>
       <div className="fila">
@@ -110,14 +121,14 @@ export function CompraNueva({ ir }) {
       <h3 className="titulo-bloque">Detalle</h3>
       {lineas.map((l, i) => (
         <div className="fila" key={i}>
-          <label style={{ flex: 2 }}>Producto o servicio<select required value={l.item_id} onChange={setLinea(i, 'item_id')}><option value="" disabled>— elegir —</option>
+          <label style={{ flex: 3, minWidth: 240 }}>{l.orden_linea ? `Línea ${l.orden_linea} de ${oc?.numero}` : 'Producto o servicio'}<select required value={l.item_id} onChange={setLinea(i, 'item_id')}><option value="" disabled>— elegir —</option>
             {items.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.descripcion}</option>)}</select></label>
           <label>Cantidad<input required value={l.cantidad} onChange={setLinea(i, 'cantidad')} /></label>
           <label>Afectación<select value={l.afectacion} onChange={setLinea(i, 'afectacion')}>{(cat?.afectaciones || []).map((a) => <option key={a.codigo} value={a.codigo}>{a.codigo} · {a.descripcion}</option>)}</select></label>
           <label>Valor de venta<input required value={l.base} placeholder="0.00" onChange={setLinea(i, 'base')} /></label>
           <label>Centro de costo<select value={l.centro_costo} onChange={setLinea(i, 'centro_costo')}><option value="">—</option>
             {centros.map((c) => <option key={c.id} value={c.codigo}>{c.codigo} · {c.nombre}</option>)}</select></label>
-          {activo('almacenes') && <label>Almacén<select value={l.almacen} onChange={setLinea(i, 'almacen')}><option value="">—</option>
+          {activo('almacenes') && !l.orden_linea && <label>Almacén<select value={l.almacen} onChange={setLinea(i, 'almacen')}><option value="">—</option>
             {almacenes.map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>}
           {ordenes.length > 0 && <label>Orden o proyecto<select value={l.objeto_id} onChange={setLinea(i, 'objeto_id')}><option value="">—</option>
             {ordenes.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select></label>}

@@ -46,15 +46,23 @@ def datos_evento(tipo: str, cab: dict, lineas: list[dict]) -> dict:
     el IGV no es crédito fiscal y va al gasto)."""
     s = lambda v: format(v, 'f')
     salida = []
+    recibido = Decimal(0)
     for x in lineas:
         total_linea = x['base'] + x['igv']
+        if x.get('recibido') is not None:
+            # D-235: lo recibido con orden de compra sale de la 421101 y ya está en el kárdex; la diferencia con la factura va a la compra
+            recibido += x['recibido']
+            dif = x['base'] - x['recibido']
+            salida.append({k: v for k, v in {'rubro_id': x['rubro_id'], 'cc': x['cc'], 'base': s(dif) if dif > 0 else None,
+                                             'base_menor': s(-dif) if dif < 0 else None, 'total_linea': s(total_linea)}.items() if v is not None})
+            continue
         imputado = total_linea if tipo == '03' else x['base']
         salida.append({k: v for k, v in {
             'rubro_id': x['rubro_id'], 'cc': x['cc'], 'base': s(x['base']), 'total_linea': s(total_linea),
             'base_bien': s(imputado) if x['afecta_almacen'] else None,
             'base_destino': s(imputado) if not x['afecta_almacen'] and x['cuenta_destino'] else None}.items() if v is not None})
     neto = cab['total'] - (cab['retencion_cuarta'] or 0)
-    d = {'lineas': salida, 'igv': s(cab['igv']), 'total': s(cab['total']), 'neto': s(neto)}
+    d = {'lineas': salida, 'igv': s(cab['igv']), 'total': s(cab['total']), 'neto': s(neto), **({'recibido': s(recibido)} if recibido else {})}
     for k in ('percepcion_importe', 'retencion_cuarta'):
         if cab.get(k):
             d['percepcion' if k == 'percepcion_importe' else k] = s(cab[k])

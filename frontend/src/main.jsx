@@ -1,4 +1,5 @@
 import { CompraNueva, Compras } from './compras.jsx'
+import { OrdenesCompra } from './ordenes_compra.jsx'
 import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { EmisionElectronica, VentaNueva, Ventas } from './ventas.jsx'
 import { Existencias, InventarioFisico, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
@@ -49,7 +50,7 @@ const MENU = [
   { grupo: 'Agroexportación', icono: 'agro', modulo: 'agro', items: [['tablero-agro', 'Tablero de agroexportación'], ['recepcion-balanza', 'Recepción en balanza'], ['liquidacion-productor', 'Liquidación al productor'], ['proceso-packing', 'Proceso y empaque'], ['pallets-despacho', 'Pallets y despacho'], ['fundos', 'Fundos, lotes y campañas'], ['campo-cosecha', 'Campo y cosecha propia'], ['ficha-producto', 'Ficha, precios y defectos'], ['presentaciones', 'Presentaciones de caja']] },
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque'], ['rectificaciones-dam', 'Rectificación de la DAM'], ['drawback', 'Drawback']] },
   { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE'], ['emision-electronica', 'Emisión electrónica']] },
-  { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
+  { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['ordenes-compra', 'Órdenes de compra'], ['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['conciliacion-bancaria', 'Conciliación bancaria'], ['pago-tributos', 'Pago de tributos'], ['control-cartera', 'Cartera contra contabilidad'], ['bancarizacion', 'Bancarización']] },
   { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
   { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial'], ['inventario-fisico', 'Inventario físico']] },
@@ -127,7 +128,8 @@ function Pagina({ ruta, ir, sesion }) {
     case 'plantilla': return <PlantillaDetalle id={id} ir={ir} />
     case 'documento-contable': return <DocumentoPlantilla ir={ir} />
     case 'compras': return <Compras ir={ir} />
-    case 'compra-nueva': return <CompraNueva ir={ir} />
+    case 'compra-nueva': return <CompraNueva key={id || 'nueva'} ir={ir} orden={id} />
+    case 'ordenes-compra': return <OrdenesCompra ir={ir} />
     case 'sire-compras': return <SireConciliacion ir={ir} libro="compras" />
     case 'ventas': return <Ventas ir={ir} />
     case 'venta-nueva': return <VentaNueva key={id || 'nueva'} ir={ir} embarque={id} />

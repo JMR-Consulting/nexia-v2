@@ -9,7 +9,7 @@ MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plata
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
                          'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
-                         'nucleo.maestro.administrar', 'compras.comprobante.registrar', 'ventas.comprobante.registrar',
+                         'nucleo.maestro.administrar', 'compras.comprobante.registrar', 'compras.orden.registrar', 'compras.recepcion.registrar', 'ventas.comprobante.registrar',
                          'nucleo.sire.administrar', 'almacenes.movimiento.registrar', 'costos.objeto.administrar',
                          'confeccion.maestro.administrar', 'confeccion.orden.registrar', 'confeccion.planilla.cerrar', 'confeccion.produccion.registrar',
                          'tesoreria.cuenta.administrar', 'tesoreria.movimiento.registrar', 'planillas.planilla.cerrar',

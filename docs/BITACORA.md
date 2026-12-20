@@ -1218,3 +1218,9 @@
 - Hecho: Pablo aceptó la recomendación de P-108. Con el módulo completo de Compras o Ventas la pantalla registra el comprobante con origen «operación», con su asiento y cartera; en la edición Contable sigue con origen «registro». La base conserva la regla por origen. Las ediciones Enterprise y Comercial y Export ya registran compras, ventas y la factura de exportación.
 - Falló: nada.
 - Sigue: el flujo operativo propio (orden de compra → recepción → factura) cuando un piloto lo pida.
+
+## 2026-12-20 · Compras operativo: orden de compra, recepción y factura contra la orden (D-235)
+
+- Hecho: orden de compra (OCP) con su detalle de lo pedido, recibido, facturado y pendiente; recepción en el almacén (RCP) contra la orden, que entra al kárdex al precio de la orden y reconoce la deuda en 421101; factura ligada a la orden con control de tres vías, que salda la 421101 de lo recibido y lleva la diferencia de precio a la compra del rubro (plantilla compras.factura_orden). Cierre y anulación de la orden. Pantalla Compras › Órdenes de compra y factura de la orden desde Registrar compra. Migración 0103, DDL v1.11, 6 archivos de prueba nuevos y 5 casos en test_post_compras.
+- Falló: agregar líneas a la plantilla compras.factura de las empresas existentes no es posible (versión publicada inmutable y sin versionado con cierre de vigencia): se usa una plantilla propia, compras.factura_orden, que completar() instala sola.
+- Sigue: P-109 (cuentas), manual de Compras y la demo de la edición Enterprise.
