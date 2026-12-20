@@ -32,8 +32,9 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
             movimientos += _por_lotes(conn, e, evento_id, k, item)
             continue
         lote = repo.lote(conn, k['item_id'], k['lote'], e['fecha']) if 'lote' in k else repo.lote_general(conn, k['item_id'], e['fecha'])
+        destino = k['destino_id'] if k['tipo'] == 'transferencia' else k['ubicacion_id'] if entra else None   # D-236: de almacén a almacén
         m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea']}", e['documento'], evento_id, k['tipo'], lote,
-                           None if entra else k['ubicacion_id'], k['ubicacion_id'] if entra else None, k.get('objeto_id'),
+                           None if entra else k['ubicacion_id'], destino, k.get('objeto_id'),
                            Decimal(k['cantidad']), item['unidad_base'], Decimal(k['costo']) if entra else None, e['fecha'])
         if k['tipo'] == 'consumo' and m['costo_total'] > 0:          # 171: el consumo valorizado entra al libro de costos por el mismo importe
             repo.acumular(conn, f"costo:{e['documento']}:{k['linea']}", e['documento'], evento_id, e['fecha'][:7], 'consumo', m['id'],
@@ -53,7 +54,8 @@ def _por_lotes(conn: Connection, e: dict, evento_id: str, k: dict, item: dict) -
         if falta <= 0:
             break
         parte = min(falta, x['cantidad_base'])
-        m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, k['tipo'], x['id'], k['ubicacion_id'], None,
+        m = repo.registrar(conn, f"kardex:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, k['tipo'], x['id'], k['ubicacion_id'],
+                           k.get('destino_id') if k['tipo'] == 'transferencia' else None,
                            k.get('objeto_id') or x['objeto'], parte, item['unidad_base'], None, e['fecha'])
         if k['tipo'] == 'consumo' and m['costo_total'] > 0:
             repo.acumular(conn, f"costo:{e['documento']}:{k['linea'] * 1000 + n}", e['documento'], evento_id, e['fecha'][:7], 'consumo', m['id'],

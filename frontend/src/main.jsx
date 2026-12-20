@@ -2,7 +2,7 @@ import { CompraNueva, Compras } from './compras.jsx'
 import { OrdenesCompra } from './ordenes_compra.jsx'
 import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { EmisionElectronica, VentaNueva, Ventas } from './ventas.jsx'
-import { Existencias, InventarioFisico, InventarioInicial, KardexValorizado, ValeSalida } from './almacen.jsx'
+import { Existencias, InventarioFisico, InventarioInicial, KardexValorizado, TransferenciaAlmacen, ValeSalida } from './almacen.jsx'
 import { ManoObraCif, OrdenDetalle, Ordenes } from './costos.jsx'
 import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad, PlanillaDestajo, PlanillaDetalle, RiesgoLaboral, TableroTaller, RequerimientosComercial } from './confeccion.jsx'
 import { StrictMode, useEffect, useState } from 'react'
@@ -53,7 +53,7 @@ const MENU = [
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['ordenes-compra', 'Órdenes de compra'], ['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['conciliacion-bancaria', 'Conciliación bancaria'], ['pago-tributos', 'Pago de tributos'], ['control-cartera', 'Cartera contra contabilidad'], ['bancarizacion', 'Bancarización']] },
   { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
-  { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['inventario-inicial', 'Inventario inicial'], ['inventario-fisico', 'Inventario físico']] },
+  { grupo: 'Almacén', icono: 'almacen', modulo: 'almacenes', items: [['existencias', 'Existencias'], ['kardex-valorizado', 'Kárdex valorizado'], ['vale-salida', 'Vale de salida'], ['transferencia-almacen', 'Transferencia entre almacenes'], ['inventario-inicial', 'Inventario inicial'], ['inventario-fisico', 'Inventario físico']] },
   { grupo: 'Costos', icono: 'costos', modulo: 'costos', items: [['ordenes', 'Órdenes y proyectos'], ['mano-obra-cif', 'Mano de obra y CIF'], ['costos', 'Resumen de costos del periodo']] },
   { grupo: 'Transporte', icono: 'transporte', modulo: 'transporte', items: [['viajes-transporte', 'Viajes'], ['costo-kilometro', 'Costo por kilómetro'], ['tarifas-transporte', 'Tarifas por ruta'], ['mantenimiento-transporte', 'Mantenimiento preventivo'], ['unidades-transporte', 'Unidades de la flota']] },
   { grupo: 'Activo fijo', icono: 'activo', modulo: 'activo_fijo', items: [['activos-fijos', 'Registro de activos'], ['depreciacion-activos', 'Depreciación del periodo'], ['cuadro-depreciacion', 'Cuadro de depreciación'], ['clases-activo', 'Clases de activo']] },
@@ -140,6 +140,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'existencias': return <Existencias ir={ir} />
     case 'kardex-valorizado': return <KardexValorizado id={id} ir={ir} />
     case 'vale-salida': return <ValeSalida ir={ir} />
+    case 'transferencia-almacen': return <TransferenciaAlmacen ir={ir} />
     case 'inventario-inicial': return <InventarioInicial ir={ir} />
     case 'inventario-fisico': return <InventarioFisico />
     case 'ordenes': return <Ordenes ir={ir} />

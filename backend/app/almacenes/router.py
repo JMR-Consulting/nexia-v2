@@ -1,4 +1,5 @@
-"""Almacenes (D-108): saldo inicial del kárdex, salidas a órdenes y proyectos de costo, existencias y kárdex valorizado."""
+"""Almacenes (D-108): saldo inicial del kárdex, salidas a órdenes y proyectos de costo, transferencias entre almacenes (D-236), existencias y
+kárdex valorizado."""
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -45,6 +46,14 @@ class Salida(Estricto):
     fecha: date
     almacen: str = CODIGO
     objeto_id: str = Field(pattern=UUID_RE)
+    lineas: list[LineaSalida] = Field(min_length=1, max_length=200)
+
+
+class Transferencia(Estricto):
+    fecha: date
+    origen: str = CODIGO
+    destino: str = CODIGO
+    guia: str | None = Field(default=None, pattern=r'^[A-Z0-9]{1,4}-[0-9]{1,8}$')   # guía de remisión del traslado, si sale del local
     lineas: list[LineaSalida] = Field(min_length=1, max_length=200)
 
 
@@ -106,6 +115,31 @@ def salida(d: Salida, token: str = Depends(token_actual)):
                 'lineas': [{'item': items[x.item_id]['codigo'], 'cantidad': m['cantidad_base'], 'costo_total': m['costo_total']} for x, m in zip(d.lineas, movs)],
                 'costo_total': sum((m['costo_total'] for m in movs), Decimal('0.00')),
                 'asiento_id': r.get('contabilidad', {}).get('asiento_id')}
+
+
+@router.post('/transferencias', status_code=201)
+def transferir(d: Transferencia, token: str = Depends(token_actual)):
+    """D-236: traslado de bienes de un almacén a otro. Sale del origen al costo con que está valorizado y entra al destino al mismo costo:
+    el valor del inventario no cambia y no hay asiento (la cuenta de existencia es la del rubro). Los ítems por identificación
+    específica se trasladan por lotes, del más antiguo al más reciente."""
+    with transaccion(token) as conn:
+        repo.exigir_permiso(conn)
+        if d.origen == d.destino:
+            raise ErrorNegocio(422, 'DATOS', 'el almacén de destino debe ser distinto del de origen')
+        if len({x.item_id for x in d.lineas}) < len(d.lineas):
+            raise ErrorNegocio(422, 'DATOS', 'cada ítem va una sola vez en la transferencia')
+        origen, items = _validar(conn, d.origen, [x.item_id for x in d.lineas])
+        destino, _ = _validar(conn, d.destino, [])
+        fecha = d.fecha.isoformat()
+        doc = repo.documento(conn, 'TAL', fecha)
+        kardex = [{'linea': n, 'tipo': 'transferencia', 'item_id': x.item_id, 'ubicacion_id': origen, 'destino_id': destino, 'cantidad': str(x.cantidad)}
+                  for n, x in enumerate(d.lineas, 1)]
+        glosa = f'Transferencia {d.origen} → {d.destino}' + (f' · guía {d.guia}' if d.guia else '')
+        _, r = eventos.publicar(conn, 'almacenes.transferencia', doc, {'kardex': kardex, 'glosa': glosa}, fecha)
+        movs = r['almacenes']['movimientos']
+        total = sum((m['costo_total'] for m in movs), Decimal('0.00'))
+        return {'id': doc, 'registro': repo.registro(conn, doc), 'origen': d.origen, 'destino': d.destino, 'guia': d.guia,
+                        'lineas': [{'item': items[x.item_id]['codigo'], 'cantidad': x.cantidad} for x in d.lineas], 'costo_total': total}
 
 
 @router.get('/existencias')

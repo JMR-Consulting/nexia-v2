@@ -1224,3 +1224,9 @@
 - Hecho: orden de compra (OCP) con su detalle de lo pedido, recibido, facturado y pendiente; recepción en el almacén (RCP) contra la orden, que entra al kárdex al precio de la orden y reconoce la deuda en 421101; factura ligada a la orden con control de tres vías, que salda la 421101 de lo recibido y lleva la diferencia de precio a la compra del rubro (plantilla compras.factura_orden). Cierre y anulación de la orden. Pantalla Compras › Órdenes de compra y factura de la orden desde Registrar compra. Migración 0103, DDL v1.11, 6 archivos de prueba nuevos y 5 casos en test_post_compras.
 - Falló: agregar líneas a la plantilla compras.factura de las empresas existentes no es posible (versión publicada inmutable y sin versionado con cierre de vigencia): se usa una plantilla propia, compras.factura_orden, que completar() instala sola.
 - Sigue: P-109 (cuentas), manual de Compras y la demo de la edición Enterprise.
+
+## 2026-12-20 · Transferencia entre almacenes (D-236)
+
+- Hecho: documento TAL y endpoint POST /api/almacenes/transferencias; el consumidor del kárdex registra el movimiento de transferencia con almacén de origen y de destino al costo del origen; pantalla en Almacén; 3 pruebas de integración (traslado al promedio sin asiento y existencias por almacén, existencia insuficiente y validaciones, permisos y datos).
+- Falló: nada.
+- Sigue: manual de Almacén con la transferencia; demo de la edición Enterprise.

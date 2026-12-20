@@ -1,4 +1,5 @@
-// Almacén (D-108): existencias valorizadas, kárdex valorizado (formato 13.1), inventario inicial y vale de salida a una orden o proyecto.
+// Almacén (D-108): existencias valorizadas, kárdex valorizado (formato 13.1), inventario inicial, vale de salida a una orden o proyecto y
+// transferencia entre almacenes (D-236).
 import { useState } from 'react'
 import { api, descargar, hoyLocal, soles } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
@@ -77,25 +78,27 @@ export function KardexValorizado({ id }) {
   )
 }
 
-function Movimiento({ titulo, descripcion, ruta, conObjeto, conCosto, ir }) {
+function Movimiento({ titulo, descripcion, ruta, conObjeto, conCosto, conDestino, ir }) {
   const items = (useDatos('/maestros/items', null, []).datos || [])
   const almacenes = alm()
   const ordenes = useDatos(conObjeto ? '/costos/objetos' : null, { estado: 'abierto' }, []).datos || []
-  const [f, setF] = useState({ fecha: hoyLocal(), almacen: '', objeto_id: '' })
+  const [f, setF] = useState({ fecha: hoyLocal(), almacen: '', destino: '', guia: '', objeto_id: '' })
   const [lineas, setLineas] = useState([{ item_id: '', cantidad: '', costo_total: '' }])
   const [err, setErr] = useState(null)
   const [hecho, setHecho] = useState(null)
   const setL = (i, k) => (e) => setLineas(lineas.map((l, j) => (j === i ? { ...l, [k]: e.target.value } : l)))
   const enviar = async (e) => {
     e.preventDefault(); setErr(null)
-    const cuerpo = { fecha: f.fecha, almacen: f.almacen, ...(conObjeto ? { objeto_id: f.objeto_id } : {}),
+    const cuerpo = { fecha: f.fecha, ...(conDestino ? { origen: f.almacen, destino: f.destino, ...(f.guia ? { guia: f.guia.toUpperCase() } : {}) } : { almacen: f.almacen }),
+      ...(conObjeto ? { objeto_id: f.objeto_id } : {}),
       lineas: lineas.map((l) => ({ item_id: l.item_id, cantidad: l.cantidad, ...(conCosto ? { costo_total: l.costo_total } : {}) })) }
     try { setHecho(await api(ruta, { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) }
   }
   if (hecho) return (
     <div className="tarjeta exito">
       <h2>{titulo} registrado: {hecho.registro}</h2>
-      {hecho.costo_total !== undefined && <p>Costo cargado a {hecho.objeto}: <b>S/ {soles(hecho.costo_total)}</b>{hecho.asiento_id && ' · asiento generado'}</p>}
+      {conDestino && <p>{hecho.origen} → {hecho.destino}{hecho.guia && ` · guía ${hecho.guia}`}: valor trasladado <b>S/ {soles(hecho.costo_total)}</b>, sin asiento (el inventario no cambia de valor).</p>}
+      {!conDestino && hecho.costo_total !== undefined && <p>Costo cargado a {hecho.objeto}: <b>S/ {soles(hecho.costo_total)}</b>{hecho.asiento_id && ' · asiento generado'}</p>}
       {hecho.movimientos !== undefined && <p>{hecho.movimientos} productos ingresaron al kárdex.</p>}
       <div className="acciones"><button onClick={() => ir('existencias')}>Ver existencias</button>
         {hecho.asiento_id && <button className="secundario" onClick={() => ir(`asiento/${hecho.asiento_id}`)}>Ver asiento</button>}
@@ -109,8 +112,11 @@ function Movimiento({ titulo, descripcion, ruta, conObjeto, conCosto, ir }) {
       <div className="tarjeta">
         <div className="fila">
           <label>Fecha<input type="date" required value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></label>
-          <label>Almacén<select required value={f.almacen} onChange={(e) => setF({ ...f, almacen: e.target.value })}><option value="" disabled>— elegir —</option>
+          <label>{conDestino ? 'Almacén de origen' : 'Almacén'}<select required value={f.almacen} onChange={(e) => setF({ ...f, almacen: e.target.value })}><option value="" disabled>— elegir —</option>
             {almacenes.map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>
+          {conDestino && <label>Almacén de destino<select required value={f.destino} onChange={(e) => setF({ ...f, destino: e.target.value })}><option value="" disabled>— elegir —</option>
+            {almacenes.filter((a) => a.codigo !== f.almacen).map((a) => <option key={a.id} value={a.codigo}>{a.codigo} · {a.nombre}</option>)}</select></label>}
+          {conDestino && <label>Guía de remisión (si sale del local)<input value={f.guia} placeholder="T001-123" onChange={(e) => setF({ ...f, guia: e.target.value })} /></label>}
           {conObjeto && <label style={{ flex: 1 }}>Orden o proyecto<select required value={f.objeto_id} onChange={(e) => setF({ ...f, objeto_id: e.target.value })}>
             <option value="" disabled>— elegir —</option>{ordenes.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nombre}</option>)}</select></label>}
         </div>
@@ -133,6 +139,8 @@ function Movimiento({ titulo, descripcion, ruta, conObjeto, conCosto, ir }) {
 
 export const InventarioInicial = ({ ir }) => <Movimiento ir={ir} titulo="Inventario inicial" ruta="/almacenes/saldo-inicial" conCosto
   descripcion="Cantidades y valores con que empieza el kárdex de cada almacén. No genera asiento: el saldo contable viene del asiento de apertura." />
+export const TransferenciaAlmacen = ({ ir }) => <Movimiento ir={ir} titulo="Transferencia entre almacenes" ruta="/almacenes/transferencias" conDestino
+  descripcion="Traslado de bienes de un almacén a otro: sale del origen al costo con que está valorizado y entra al destino al mismo costo. No genera asiento." />
 export const ValeSalida = ({ ir }) => <Movimiento ir={ir} titulo="Vale de salida" ruta="/almacenes/salidas" conObjeto
   descripcion="Entrega de materiales a una orden o proyecto: descarga el almacén al costo promedio, carga el costo a la orden y genera el asiento de consumo." />
 
