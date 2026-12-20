@@ -161,6 +161,8 @@ CUENTAS_PLANILLA = [
     ('659901', 'Otros gastos de gestión - faltantes de inventario', 'deudora', None, False),
     ('759902', 'Otros ingresos de gestión - sobrantes de inventario', 'acreedora', None, False),
     ('759903', 'Otros ingresos de gestión - restitución de derechos arancelarios (drawback)', 'acreedora', None, False),   # D-208
+    ('659902', 'Otros gastos de gestión - redondeo de tributos', 'deudora', None, False),   # D-233
+    ('759904', 'Otros ingresos de gestión - redondeo de tributos', 'acreedora', None, False),   # D-233
     # D-205: activo fijo, bajo el árbol de Pablo (33 activo, 3951x depreciación acumulada, 6831x gasto)
     ('331101', 'Terrenos', 'deudora', None, False),
     ('332101', 'Edificaciones', 'deudora', None, False),

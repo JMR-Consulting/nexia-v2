@@ -289,7 +289,10 @@ export function PagoTributos() {
   const cuentas = useDatos('/tesoreria/cuentas', null, [])
   const lista = useDatos(`/tesoreria/tributos${periodo ? `?periodo=${periodo}` : ''}`, null, [periodo])
   const soles_ = (cuentas.datos || []).filter((c) => c.moneda === 'PEN' && c.activa !== false)
-  const total = Object.values(f.conceptos).reduce((a, v) => a + (Number(v) || 0), 0)
+  // D-233: SUNAT cobra cada tributo en soles enteros; la diferencia con el libro va a 659902 o 759904
+  const libro = Object.values(f.conceptos).reduce((a, v) => a + (Number(v) || 0), 0)
+  const total = Object.values(f.conceptos).reduce((a, v) => a + Math.round(Number(v) || 0), 0)
+  const redondeo = total - libro
   const pagar = async (e) => {
     e.preventDefault(); setErr(null); setHecho(null)
     const conceptos = Object.fromEntries(Object.entries(f.conceptos).filter(([, v]) => Number(v) > 0))
@@ -301,7 +304,7 @@ export function PagoTributos() {
   }
   return (
     <>
-      <Encabezado titulo="Pago de tributos" descripcion="Pago del PDT 621, la PLAME o una boleta 1662 desde una cuenta en soles. Cada concepto carga su tributo por pagar y el total sale del banco; las cuentas se cambian en las plantillas de asiento." />
+      <Encabezado titulo="Pago de tributos" descripcion="Pago del PDT 621, la PLAME o una boleta 1662 desde una cuenta en soles. Registre cada concepto con el importe del libro: SUNAT cobra soles enteros y el redondeo va a 659902 o 759904. Las cuentas se cambian en las plantillas de asiento." />
       <form onSubmit={pagar}>
         <div className="fila">
           <label>Cuenta<select required value={f.cuenta_id} onChange={(e) => setF({ ...f, cuenta_id: e.target.value })}><option value="">—</option>
@@ -316,6 +319,7 @@ export function PagoTributos() {
           {FORMULARIOS[f.formulario][1].map((c) => <label key={c} style={{ maxWidth: 200 }}>{CONCEPTOS[c]}<input inputMode="decimal" value={f.conceptos[c] || ''} placeholder="0.00"
             onChange={(e) => setF({ ...f, conceptos: { ...f.conceptos, [c]: e.target.value } })} /></label>)}
           <button disabled={!f.cuenta_id || total <= 0}>Pagar S/ {soles(total.toFixed(2))}</button>
+          {Math.abs(redondeo) >= 0.005 && <span className="nota">Redondeo SUNAT: {redondeo > 0 ? '+' : '−'}{soles(Math.abs(redondeo).toFixed(2))} ({redondeo > 0 ? '659902' : '759904'})</span>}
         </div>
       </form>
       {hecho && <p className="nota">{hecho}</p>}
@@ -325,7 +329,7 @@ export function PagoTributos() {
       <Tabla nombre="pagos_de_tributos" filas={lista.datos || []} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'formulario', titulo: 'Formulario', ver: (x) => FORMULARIOS[x.formulario][0] },
         { campo: 'periodo', titulo: 'Periodo' }, { campo: 'numero_orden', titulo: 'N.° de orden' },
         { campo: 'conceptos', titulo: 'Conceptos', ver: (x) => Object.entries(x.conceptos).map(([k, v]) => `${CONCEPTOS[k]} ${soles(v)}`).join(' · ') },
-        { campo: 'total', titulo: 'Total', ver: (x) => soles(x.total), num: true }, { campo: 'cuenta', titulo: 'Cuenta' }]} />
+        { campo: 'total', titulo: 'Pagado', ver: (x) => soles(x.total), num: true }, { campo: 'redondeo', titulo: 'Redondeo', ver: (x) => soles(x.redondeo), num: true }, { campo: 'cuenta', titulo: 'Cuenta' }]} />
     </>
   )
 }

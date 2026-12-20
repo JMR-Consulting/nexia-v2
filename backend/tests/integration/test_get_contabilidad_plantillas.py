@@ -35,7 +35,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('tesoreria.pago', ['banco', 'cancelado', 'retencion'], 5), ('tesoreria.pago_cts', ['banco', 'cancelado'], 2), ('tesoreria.pago_destajo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
-                ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2), ('tesoreria.pago_tributo', ['banco', 'essalud', 'igv', 'onp', 'renta_cuarta', 'renta_quinta', 'renta_tercera'], 7),
+                ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2), ('tesoreria.pago_tributo', ['banco', 'essalud', 'igv', 'onp', 'redondeo_gasto', 'redondeo_ingreso', 'renta_cuarta', 'renta_quinta', 'renta_tercera'], 9),
                 ('textil.ingreso_tela', [], 2), ('transporte.liquidacion', [], 4), ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
                 ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 6),
                 ('ventas.nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5)]

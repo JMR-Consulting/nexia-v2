@@ -140,7 +140,7 @@ def cargar(api: Api, hasta: date) -> dict:
                     json={'cuenta_id': banco_me if usd else banco, 'documento_id': x['id'], 'fecha': f'{fecha:%Y-%m-%d}', 'importe': x['saldo'],
                           **({'tipo_cambio': '3.760'} if usd else {})})
 
-    # PDT 621 de cada mes cerrado, pagado el día de su vencimiento: IGV neto del mes y pago a cuenta del 1.5 % de los ingresos (D-232)
+    # PDT 621 de cada mes cerrado, pagado el día de su vencimiento: IGV neto del mes y pago a cuenta del 1.5 % de los ingresos (D-232), redondeados por SUNAT a soles enteros (D-233)
     venc = {}
     for anio in sorted({m.year for m in ms}):
         venc.update({v['periodo']: v['vence'] for v in api('GET', '/contabilidad/vencimientos', params={'anio': anio, 'obligacion': 'igv_renta'})['vencimientos']})
@@ -149,9 +149,9 @@ def cargar(api: Api, hasta: date) -> dict:
         if not venc.get(p) or date.fromisoformat(venc[p]) > hasta:
             continue
         neto = lambda cuenta: sum(Decimal(x['abono']) - Decimal(x['cargo']) for x in api('GET', '/contabilidad/mayor', params={'cuenta': cuenta, 'periodo': p})['movimientos'])
-        conceptos = {'renta_tercera': str((neto('703201') * Decimal('0.015')).quantize(Decimal('1')))}
+        conceptos = {'renta_tercera': str((neto('703201') * Decimal('0.015')).quantize(Decimal('0.01')))}   # importes del libro; SUNAT redondea (D-233)
         if neto('401111') > 0:
-            conceptos['igv'] = str(neto('401111').quantize(Decimal('1')))
+            conceptos['igv'] = str(neto('401111'))
         api('POST', '/tesoreria/tributos', json={'cuenta_id': banco, 'fecha': venc[p], 'formulario': '621', 'periodo': p,
                                                  'numero_orden': f'7500{m:%Y%m}', 'conceptos': conceptos})
 

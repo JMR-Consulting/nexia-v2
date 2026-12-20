@@ -13,7 +13,7 @@ def test_lista_los_pagos_del_periodo_con_su_asiento(cliente, url_admin_bd):
     r = cliente.get('/api/tesoreria/tributos?periodo=2026-10', headers=cabecera(t))
     assert r.status_code == 200
     assert [{k: v for k, v in x.items() if k not in ('id', 'asiento_id')} for x in r.json()] == [
-        {'formulario': '621', 'periodo': '2026-10', 'numero_orden': None, 'conceptos': {'igv': '100.00'}, 'fecha': '2026-11-18', 'total': '100.00', 'cuenta': 'BCP'}]
+        {'formulario': '621', 'periodo': '2026-10', 'numero_orden': None, 'conceptos': {'igv': '100.00'}, 'fecha': '2026-11-18', 'total': '100.00', 'redondeo': '0.00', 'cuenta': 'BCP'}]
     assert all(x['asiento_id'] for x in r.json())
     assert [x['periodo'] for x in cliente.get('/api/tesoreria/tributos', headers=cabecera(t)).json()] == ['2026-09', '2026-10']
 

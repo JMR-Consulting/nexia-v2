@@ -1200,3 +1200,9 @@
 - Hecho: «Pago de tributos» en Tesorería (PDT 621, PLAME, boleta 1662) con su salida del banco y su asiento por plantilla configurable. La demo paga el PDT 621 de cada mes cerrado el día de su vencimiento. Migración 0102, DDL v1.10.
 - Falló: no había forma de pagar tributos; se detectó al pedir el pago del IGV en la demo. En la demo, las ventas de servicios iban a la 704101 «Subproductos»; pasan a la 703201.
 - Sigue: Pablo confirma las cuentas (P-107); manuales del resto de módulos.
+
+## 2026-12-19 · Redondeo del pago de tributos (D-233)
+
+- Hecho: Pablo confirmó las cuentas del pago de tributos (P-107 cerrado). El pago se registra con los importes del libro y el sistema paga en soles enteros como SUNAT; la diferencia va a 659902 o 759904, subcuentas nuevas del plan. La demo paga octubre con IGV 7,797.38 y renta 779.23: S/ 8,576 pagados y S/ 0.61 a la 759904.
+- Falló: nada.
+- Sigue: manuales del resto de módulos.

@@ -22,8 +22,11 @@ def registrar(conn: Connection, cuenta_id: str, d: dict) -> str:
 
 
 def tributos(conn: Connection, periodo: str | None) -> list[dict]:
+    """El redondeo (D-233) es lo pagado menos la suma de los conceptos del libro: positivo si se pagó más."""
     return filas(conn, """SELECT t.documento_id::text AS id, t.formulario, t.periodo, t.numero_orden, t.conceptos, m.fecha::text AS fecha,
-                                 m.importe::text AS total, c.codigo AS cuenta, a.id::text AS asiento_id
+                                 m.importe::text AS total,
+                                 (m.importe - (SELECT sum(CAST(v AS numeric)) FROM jsonb_each_text(t.conceptos) AS x(k, v)))::text AS redondeo,
+                                 c.codigo AS cuenta, a.id::text AS asiento_id
                           FROM tes_tributo t JOIN tes_movimiento m ON m.empresa_id = t.empresa_id AND m.documento_id = t.documento_id
                           JOIN tes_cuenta c ON c.empresa_id = m.empresa_id AND c.id = m.cuenta_id
                           LEFT JOIN asiento a ON a.empresa_id = t.empresa_id AND a.documento_id = t.documento_id AND a.estado = 'contabilizado'

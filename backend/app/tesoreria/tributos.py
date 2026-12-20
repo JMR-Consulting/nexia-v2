@@ -1,7 +1,9 @@
 """Pago de tributos (D-232): el pago del PDT 621 (IGV y pago a cuenta de la renta de tercera), de la PLAME (EsSalud, ONP, renta de quinta)
 o de una boleta 1662 (retenciones de cuarta, entre otros) sale del banco con su asiento: cargo al tributo por pagar de cada concepto y abono
-al banco, según la plantilla tesoreria.pago_tributo, configurable (D-213). SUNAT cobra en soles: la cuenta debe ser en soles."""
-from decimal import Decimal
+al banco, según la plantilla tesoreria.pago_tributo, configurable (D-213). SUNAT cobra en soles: la cuenta debe ser en soles.
+D-233: cada concepto se registra con el importe del libro (con céntimos); SUNAT cobra cada tributo en soles enteros (redondeo al entero más
+cercano, medio sol hacia arriba) y la diferencia va a 659902 si se pagó más o a 759904 si se pagó menos."""
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -66,13 +68,18 @@ def pagar(d: PagoTributo, token: str = Depends(token_actual)):
         if eventos.habilitado(conn, 'contabilidad', d.fecha) and not c['cuenta_contable']:
             raise ErrorNegocio(422, 'DATOS', f"la cuenta {c['codigo']} no tiene su cuenta contable: asígnela para que el pago tenga asiento")
         conceptos = {k: format(v, 'f') for k, v in d.conceptos.model_dump().items() if v is not None}
-        total = sum((Decimal(v) for v in conceptos.values()), Decimal('0.00'))
+        libro = sum((Decimal(v) for v in conceptos.values()), Decimal('0.00'))
+        total = sum((Decimal(v).quantize(Decimal('1'), ROUND_HALF_UP) for v in conceptos.values()), Decimal('0')).quantize(Decimal('0.00'))
+        redondeo = total - libro
+        if total <= 0:
+            raise ErrorNegocio(422, 'DATOS', 'redondeado a soles enteros, el pago queda en cero')
         i = trib.registrar(conn, d.cuenta_id, {'fecha': d.fecha, 'total': total, 'operacion': d.operacion, 'formulario': d.formulario,
                                                 'periodo': d.periodo, 'numero_orden': d.numero_orden, 'conceptos': conceptos})
         if i is None:
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento TRI (pago de tributos) configurado')
         nombre = {'621': 'PDT 621', '601': 'PLAME', '1662': 'Boleta 1662'}[d.formulario]
-        _, r = eventos.publicar(conn, 'tesoreria.pago_tributo', i, {**conceptos, 'banco': format(total, 'f'), 'cuenta_banco': c['cuenta_contable'],
+        ajuste = {'redondeo_gasto': format(redondeo, 'f')} if redondeo > 0 else {'redondeo_ingreso': format(-redondeo, 'f')} if redondeo < 0 else {}
+        _, r = eventos.publicar(conn, 'tesoreria.pago_tributo', i, {**conceptos, **ajuste, 'banco': format(total, 'f'), 'cuenta_banco': c['cuenta_contable'],
                                                                      'glosa': f'{nombre} {d.periodo} · {c["codigo"]}'}, d.fecha)
         if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
             raise ErrorNegocio(409, 'SIN_ASIENTO', 'el pago de tributos no genera asiento con la plantilla vigente')

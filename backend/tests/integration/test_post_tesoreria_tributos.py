@@ -16,7 +16,7 @@ def test_paga_el_pdt_621_y_la_plame_con_su_asiento_y_su_salida_del_banco(cliente
     assert r.status_code == 201
     assert {k: v for k, v in p.items() if k not in ('id', 'asiento_id')} == {'formulario': '621', 'periodo': '2026-10', 'numero_orden': '750012345',
                                                                            'conceptos': {'igv': '6120.00', 'renta_tercera': '465.00'}, 'fecha': '2026-11-18',
-                                                                           'total': '6585.00', 'cuenta': 'BCP'}
+                                                                           'total': '6585.00', 'redondeo': '0.00', 'cuenta': 'BCP'}
     assert lineas_asiento(url_admin_bd, p['asiento_id']) == [('401111', '6120.00', '0.00', None), ('401711', '465.00', '0.00', None), ('104101', '0.00', '6585.00', None)]
     r = cliente.post(URL, headers=cabecera(t), json={'cuenta_id': bcp, 'fecha': '2026-11-18', 'formulario': '601', 'periodo': '2026-10',
                                                      'conceptos': {'essalud': '900.00', 'onp': '520.00', 'renta_quinta': '310.00'}})
@@ -26,6 +26,27 @@ def test_paga_el_pdt_621_y_la_plame_con_su_asiento_y_su_salida_del_banco(cliente
     assert ejecutar(url_admin_bd, "SELECT tipo, concepto, importe::text FROM tes_movimiento WHERE empresa_id = %s ORDER BY importe", (e['id'],)) == [
         ('pago', 'tributo', '1730.00'), ('pago', 'tributo', '6585.00')]
     assert [c['saldo'] for c in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json()] == ['11685.00']
+
+
+def test_sunat_cobra_soles_enteros_y_el_redondeo_va_a_659902_o_759904(cliente, url_admin_bd):
+    # D-233: cada tributo se redondea al sol entero más cercano; el libro queda con sus céntimos saldados
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e, saldo_inicial='20000.00')
+    r = cliente.post(URL, headers=cabecera(t), json={'cuenta_id': bcp, 'fecha': '2026-11-18', 'formulario': '621', 'periodo': '2026-10',
+                                                     'conceptos': {'igv': '7797.40', 'renta_tercera': '465.30'}})
+    assert r.status_code == 201
+    assert (r.json()['total'], r.json()['redondeo']) == ('8262.00', '-0.70')
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('401111', '7797.40', '0.00', None), ('401711', '465.30', '0.00', None),
+                                                                    ('759904', '0.00', '0.70', None), ('104101', '0.00', '8262.00', None)]
+    r = cliente.post(URL, headers=cabecera(t), json={'cuenta_id': bcp, 'fecha': '2026-11-18', 'formulario': '601', 'periodo': '2026-10',
+                                                     'conceptos': {'essalud': '900.50', 'onp': '519.60'}})
+    assert (r.status_code, r.json()['total'], r.json()['redondeo']) == (201, '1421.00', '0.90')
+    assert lineas_asiento(url_admin_bd, r.json()['asiento_id']) == [('403101', '900.50', '0.00', None), ('403201', '519.60', '0.00', None),
+                                                                    ('659902', '0.90', '0.00', None), ('104101', '0.00', '1421.00', None)]
+    r = cliente.post(URL, headers=cabecera(t), json={'cuenta_id': bcp, 'fecha': '2026-11-18', 'formulario': '621', 'periodo': '2026-11', 'conceptos': {'igv': '0.40'}})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'redondeado a soles enteros, el pago queda en cero'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_tributo WHERE empresa_id = %s', (e['id'],)) == [(2,)]
 
 
 def test_cuenta_en_dolares_o_sin_cuenta_contable_o_inexistente(cliente, url_admin_bd):
