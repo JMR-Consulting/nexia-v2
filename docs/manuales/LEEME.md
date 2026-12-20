@@ -1,12 +1,14 @@
-# Manuales de usuario por módulo (v1.0, 28/11/2026; edición Contable actualizada el 15/12/2026)
+# Manuales de usuario por módulo (v1.0, 28/11/2026; edición Contable actualizada el 15/12/2026; sectores el 20/12/2026)
 
-Once manuales .docx (MAN-NX-01 a MAN-NX-11; el 10 Tesorería y el 11 Estudio contable desde el 15/12/2026), uno por grupo del menú, con la identidad de JMR Consulting y pantallazos reales.
+Dieciocho manuales .docx (MAN-NX-01 a MAN-NX-18), uno por grupo del menú, con la identidad de JMR Consulting y pantallazos reales: el 10 Tesorería y el 11 Estudio contable desde el 15/12/2026; desde el 20/12/2026 el 12 Planillas, 13 Activo fijo, 14 Transporte, 15 Manufactura (con Corte, Calidad y Acabado), 16 Textil, 17 Comercial y exportación y 18 Agroexportación, y el 10 en su versión 1.1 con el pago de tributos.
 
 | Archivo | Uso |
 |---|---|
 | contenido.py | Texto de cada manual (pasos, tablas, reglas, mensajes). Se edita aquí y se regenera |
 | capturas.py | Toma los pantallazos del entorno de prueba (servidor local, puerto 8765). Lee el usuario y la clave de las variables NEXIA_MANUAL_CORREO y NEXIA_MANUAL_CLAVE |
-| procesar.py | Quita el menú lateral y recorta cada pantallazo según «recorte»; deja /tmp/man/proc y contenido_proc.json |
+| procesar.py | Quita el menú lateral y recorta cada pantallazo entre «desde» y «recorte» (fracciones de la altura); deja /tmp/man/proc y contenido_proc.json |
+| sectores/cargar.py y sectores/esc_*.py | Bases de demostración de los manuales 12 a 18, una por escenario, cargadas por la API con los ayudantes de las pruebas; nombres y RUC ficticios. Claves por variables de entorno |
+| sectores/capturas_sectores.py | Pantallazos de los manuales 12 a 18 (página completa, con clics a los detalles) desde un servidor local por base |
 | construir.js | Arma los .docx (docx-js, A4, Calibri, azul marino y dorado). Con códigos como argumento arma solo esos (node construir.js MAN-NX-10 MAN-NX-11) |
 
 Los pantallazos y los .docx no se versionan (las capturas no van al repositorio). Al cambiar una pantalla, se vuelve a tomar la

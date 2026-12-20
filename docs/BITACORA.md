@@ -1206,3 +1206,9 @@
 - Hecho: Pablo confirmó las cuentas del pago de tributos (P-107 cerrado). El pago se registra con los importes del libro y el sistema paga en soles enteros como SUNAT; la diferencia va a 659902 o 759904, subcuentas nuevas del plan. La demo paga octubre con IGV 7,797.38 y renta 779.23: S/ 8,576 pagados y S/ 0.61 a la 759904.
 - Falló: nada.
 - Sigue: manuales del resto de módulos.
+
+## 2026-12-20 · Manuales de los módulos por sector
+
+- Hecho: siete manuales nuevos con pantallazos reales: MAN-NX-12 Planillas, 13 Activo fijo, 14 Transporte, 15 Manufactura (con Corte, Calidad y Acabado), 16 Textil, 17 Comercial y exportación y 18 Agroexportación; MAN-NX-10 Tesorería pasa a la versión 1.1 con el pago de tributos y su redondeo (D-232, D-233). Los datos de los pantallazos salen de cinco bases de demostración cargadas por la API con los ayudantes de las pruebas, con nombres y RUC ficticios (docs/manuales/sectores). procesar.py recorta ahora también desde arriba («desde») para mostrar el detalle de pantallas largas.
+- Falló: con el alcance «completo» de Compras y Ventas (Enterprise, Comercial y Export) no se puede registrar una compra ni una venta: el registro está desactivado y el flujo operativo no existe. Las bases de los manuales usan el alcance «registro». Queda en P-108 para Pablo.
+- Sigue: decisión de Pablo sobre P-108.

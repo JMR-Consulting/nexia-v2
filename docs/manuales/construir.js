@@ -37,7 +37,7 @@ function imagen(s) {
   let a = ancho
   if (alto > 560) { a = Math.round(a * 560 / alto); alto = 560 }
   return [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, after: 40 }, keepNext: true,
-      children: [new ImageRun({ type: 'png', data: fs.readFileSync(`/tmp/man/proc/${s.img}.png`), transformation: { width: a, height: alto },
+      children: [new ImageRun({ type: 'png', data: fs.readFileSync(`/tmp/man/proc/${s.img_proc || s.img}.png`), transformation: { width: a, height: alto },
         altText: { title: s.titulo, description: `Pantalla: ${s.titulo}`, name: s.img } })] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [t(`Pantalla: ${s.titulo}`, { italics: true, size: 18, color: GRIS })] })]
 }
@@ -66,7 +66,7 @@ function manual(m) {
   hijos.push(h2('Contenido'))
   const sec = ['1. Para qué sirve']
   let n = 2
-  if (m.flujo) sec.push(`${n++}. Recorrido de una orden`)
+  if (m.flujo) sec.push(`${n++}. ${m.flujo_titulo || 'Recorrido de una orden'}`)
   const nSec = n
   sec.push(`${nSec}. Uso paso a paso`)
   m.secciones.forEach((s, i) => sec.push(`${nSec}.${i + 1} ${s.titulo}`))
@@ -76,8 +76,8 @@ function manual(m) {
   // Flujo
   let k = 2
   if (m.flujo) {
-    hijos.push(h1(`${k}. Recorrido de una orden`)); k++
-    hijos.push(tabla(['#', 'Paso', 'Qué se hace', 'Estado de la orden'], m.flujo, [5, 20, 52, 23]))
+    hijos.push(h1(`${k}. ${m.flujo_titulo || 'Recorrido de una orden'}`)); k++
+    hijos.push(tabla(['#', 'Paso', 'Qué se hace', m.flujo_estado || 'Estado'], m.flujo, [5, 20, 52, 23]))
   }
   hijos.push(h1(`${k}. Uso paso a paso`))
   m.secciones.forEach((s, i) => {

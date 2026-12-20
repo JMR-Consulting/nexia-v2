@@ -1,4 +1,4 @@
-"""Prepara las imágenes de los manuales: quita el menú lateral y recorta la altura según «recorte» (fracción superior que se conserva).
+"""Prepara las imágenes de los manuales: quita el menú lateral y recorta la altura entre «desde» y «recorte» (fracciones de la altura; por defecto 0 y 1).
 Lee /tmp/man/contenido.json y /tmp/man/img; escribe /tmp/man/proc y /tmp/man/contenido_proc.json para construir.js."""
 import json
 import os
@@ -17,9 +17,11 @@ for m in M:
             raise SystemExit(f"falta el pantallazo {origen}")
         im = Image.open(origen)
         x0 = int(im.width * 0.185) if s['img'] != 'login' else 0
-        alto = int(im.height * s.get('recorte', 1))
-        im = im.crop((x0, 0, im.width, alto))
-        im.save(f"/tmp/man/proc/{s['img']}.png")
+        y0, alto = int(im.height * s.get('desde', 0)), int(im.height * s.get('recorte', 1))
+        im = im.crop((x0, y0, im.width, alto))
+        nombre = s['img'] + (f"_{int(s['desde'] * 100)}" if s.get('desde') else '')
+        im.save(f'/tmp/man/proc/{nombre}.png')
+        s['img_proc'] = nombre
         s['img_w'], s['img_h'] = im.size
 json.dump(M, open('/tmp/man/contenido_proc.json', 'w'), ensure_ascii=False)
 print('imágenes listas')
