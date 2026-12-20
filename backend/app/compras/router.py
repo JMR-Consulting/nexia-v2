@@ -95,12 +95,20 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
     if tipo == '07' and c['motivo'] in DEVOLUCION and eventos.habilitado(conn, 'almacenes', c['fecha_contable']):
         kardex += [{'linea': x['linea'], 'tipo': 'devolucion_compra', 'item_id': x['item_id'], 'cantidad': str(x['cantidad']), 'referencia_id': c['referencia_id']}
                    for x in lineas if x['afecta_almacen']]
+    # D-237: la diferencia de precio contra la orden ajusta el valor del inventario (NIC 2 párr. 10-11; LIR art. 20); lo recibido se
+    # cancela de la 421101 a su valor en libros (NIC 21 párr. 23 y 28; LIR art. 61)
+    ligada = next((x['orden_id'] for x in lineas if x['recibido'] is not None), None)
+    if ligada and eventos.habilitado(conn, 'almacenes', c['fecha_contable']):
+        oc, docs = repo_ordenes.orden(conn, ligada), repo_ordenes.recepciones_ids(conn, ligada)
+        kardex += [{'linea': x['linea'], 'tipo': 'precio', 'item_id': x['item_id'], 'almacen': oc['almacen'], 'cantidad': str(x['cantidad']),
+                    'importe': str(calculo.redondear((x['base'] - x['recibido']) * tc)), 'documentos': docs}
+                   for x in lineas if x['recibido'] is not None and x['base'] != x['recibido']]
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
                'cantidad': str(x['cantidad']),                                    # D-135: Confección controla las prendas facturadas por el taller
                'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc)),
                'original': str(calculo.redondear(x['base'] + (x['igv'] if tipo == '03' else 0)))}   # D-181: Manufactura controla la factura del taller en su moneda
               for x in lineas if x['objeto_costo_id'] and tipo in ('01', '02', '03')]
-    datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200],
+    datos = {**calculo.datos_evento(tipo, c, lineas), **({'kardex': kardex} if kardex else {}), **({'documento_cancelado': ligada} if ligada else {}), **({'costos': costos} if costos else {}), 'glosa': f"{c['tipo_nombre']} {c['serie']}-{c['numero']} · {c['proveedor_nombre']}"[:200],
              # D-127: lo que Tesorería necesita para la cartera por pagar; del recibo por honorarios se paga el neto de la retención
              'cartera': {'lado': 'pagar', 'tercero_id': c['proveedor_id'], 'comprobante': f"{c['serie']}-{c['numero']}", 'fecha': c['fecha_emision'],
                          'vencimiento': c['fecha_vencimiento'], 'moneda': c['moneda'], 'total': format(c['total'] - (c['retencion_cuarta'] or 0), 'f'),
@@ -200,7 +208,8 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
 
 def _contra_orden(conn, d: CompraNueva, items: dict) -> tuple[dict, dict, list[str]]:
     """D-235: control de tres vías. Los bienes se facturan hasta lo recibido y aún no facturado; los servicios, hasta lo pedido. Lo
-    recibido sale de la 421101 al valor con que entró (en la moneda de la orden); la diferencia de precio va a la compra del rubro."""
+    recibido sale de la 421101 al valor con que entró (en la moneda de la orden); la diferencia de precio ajusta el costo del inventario
+    por lo que sigue en el almacén y el costo de ventas por lo que ya salió (D-237)."""
     o = repo_ordenes.orden(conn, d.orden_id)
     if o is None:
         raise ErrorNegocio(404, 'NO_EXISTE', 'orden de compra inexistente')
@@ -238,7 +247,8 @@ def _contra_orden(conn, d: CompraNueva, items: dict) -> tuple[dict, dict, list[s
             recibido = None
         pactado = (x.cantidad * ol['precio']).quantize(Decimal('0.01'), ROUND_HALF_UP)
         if abs(x.base - pactado) > Decimal('0.01'):
-            avisos.append(f"la línea {n} vale {x.base:f} y a precio de la orden {pactado:f}: la diferencia va a la cuenta de compra")
+            avisos.append(f"la línea {n} vale {x.base:f} y a precio de la orden {pactado:f}: la diferencia "
+                          + ("ajusta el costo del inventario recibido" if ol['afecta_almacen'] else "va a la cuenta del servicio"))
         ligadas[x.orden_linea] = {'recibido': recibido}
     return o, ligadas, avisos
 

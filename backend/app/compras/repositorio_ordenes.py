@@ -160,3 +160,9 @@ def cerrar(conn: Connection, orden_id: str, fecha: str, motivo: str) -> None:
 
 def anular(conn: Connection, orden_id: str, motivo: str) -> None:
     valor(conn, "SELECT documento_transicionar(CAST(:o AS uuid), 'anulado', p_motivo => :m)", o=orden_id, m=motivo)
+
+
+def recepciones_ids(conn: Connection, orden_id: str) -> list[str]:
+    """D-237: documentos de recepción de la orden (el almacén ubica con ellos los lotes que entraron)."""
+    return [x['id'] for x in filas(conn, "SELECT documento_id::text AS id FROM recepcion_compra WHERE orden_id = CAST(:o AS uuid) ORDER BY documento_id",
+                                    o=orden_id)]

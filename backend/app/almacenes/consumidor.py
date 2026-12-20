@@ -16,6 +16,11 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
                       FROM evento e JOIN documento d ON d.empresa_id = e.empresa_id AND d.id = e.documento_id WHERE e.id = CAST(:e AS uuid)""", e=evento_id)
     movimientos = []
     for k in e['kardex'] or []:
+        if k['tipo'] == 'precio':                                     # D-237: diferencia de precio de la factura contra la orden
+            ubicacion = repo.ubicaciones(conn, [k['almacen']]).get(k['almacen'])
+            repo.ajustar_precio(conn, int(k['linea']), e['documento'], evento_id, k['item_id'], ubicacion,
+                                Decimal(k['importe']), Decimal(k['cantidad']), k['documentos'], repo.tiene_costo_venta(conn, k['item_id']), e['fecha'])
+            continue
         if k['tipo'].startswith('devolucion_'):
             d = _devolucion(conn, e, evento_id, k)
             movimientos += d if isinstance(d, list) else [d]

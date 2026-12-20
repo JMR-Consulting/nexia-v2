@@ -113,11 +113,6 @@ _DESTINOS = [_L('cargo', 'rubro_existencia', 'base_bien'), _L('abono', 'rubro_va
 PLANTILLAS_COMPRAS = {
     'compras.factura': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total'),
                         _D('cargo', '401131', 'percepcion'), _D('abono', '421201', 'percepcion')] + _DESTINOS,
-    # D-235: factura contra la orden de compra: lo recibido sale de la 421101 (ya está en el kárdex) y la diferencia de precio con la
-    # orden va a la compra del rubro (cargo si la factura es mayor, abono si es menor)
-    'compras.factura_orden': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total'),
-                              _D('cargo', '401131', 'percepcion'), _D('abono', '421201', 'percepcion'),
-                              _D('cargo', '421101', 'recibido'), _L('abono', 'rubro_compra', 'base_menor', 'linea')] + _DESTINOS,
     # D-235: recepción contra la orden de compra: compra del rubro contra facturas no emitidas, y existencia contra variación
     'compras.recepcion': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('abono', '421101', 'total')] + _DESTINOS[:2],
     'compras.nota_debito': [_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total')] + _DESTINOS,
@@ -237,6 +232,17 @@ def _T(lado, regla, dato, fija=None, importe='dato', hecho='dato'):
 
 
 _DIFERENCIA = [_T('cargo', 'fija', None, '676101', 'diferencia', 'calculo'), _T('abono', 'fija', None, '776101', 'diferencia', 'calculo')]
+# D-235, D-237 (P-109): factura contra la orden de compra. Lo recibido sale de la 421101 a su valor en libros, al tipo de cambio de la
+# recepción (NIC 21 párr. 23; LIR art. 61), y la diferencia de cambio va a 676101 / 776101. La diferencia de precio con la orden pasa
+# por la compra del rubro y ajusta el inventario por lo que sigue en el almacén (20 / 61) y el costo de ventas por lo que ya salió
+# (69 / 61), según los ajustes de precio que registra el kárdex (NIC 2 párr. 10-11 y 34; LIR art. 20)
+PLANTILLAS_COMPRAS['compras.factura_orden'] = ([_L('cargo', 'rubro_compra', 'base', 'linea'), _D('cargo', '401111', 'igv'), _D('abono', '421201', 'total'),
+                                             _D('cargo', '401131', 'percepcion'), _D('abono', '421201', 'percepcion'),
+                                             _T('cargo', 'fija', 'recibido', '421101', 'valor_libros'), _L('abono', 'rubro_compra', 'base_menor', 'linea')] + _DESTINOS
+                                            + [_K('cargo', 'rubro_existencia', 'precio_mas'), _K('abono', 'rubro_variacion', 'precio_mas'),
+                                               _K('cargo', 'rubro_variacion', 'precio_menos'), _K('abono', 'rubro_existencia', 'precio_menos'),
+                                               _K('cargo', 'rubro_costo_venta', 'precio_costo'), _K('abono', 'rubro_variacion', 'precio_costo'),
+                                               _K('cargo', 'rubro_variacion', 'precio_costo_menos'), _K('abono', 'rubro_costo_venta', 'precio_costo_menos')] + _DIFERENCIA)
 PLANTILLAS_TESORERIA = {
     'tesoreria.cobro': [_T('cargo', 'cuenta_dato', 'banco'), _T('cargo', 'cuenta_dato', 'detraccion'), _T('cargo', 'fija', 'retencion', '401141'),
                         _T('abono', 'fija', 'cancelado', '121201', 'valor_libros')] + _DIFERENCIA,

@@ -50,3 +50,24 @@ def test_rango_invertido_responde_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.get('/api/almacenes/kardex', params={'item_id': str(uuid.uuid4()), 'almacen': 'P', 'desde': '2026-11-01', 'hasta': '2026-11-30'})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_el_ajuste_de_precio_de_la_factura_contra_la_orden_entra_al_kardex_sin_cantidad(cliente, url_admin_bd):
+    # D-237: el kárdex muestra el ajuste de precio de lo que sigue en el almacén; lo que ya se vendió va a costo de ventas y no aparece
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m, lineas=[{'item_id': m['mochila'], 'cantidad': '60', 'precio': '25.50'}])
+    oc.recibir(cliente, t, o['id'], cantidad='60')
+    cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-06',
+                 'lineas': [{'item_id': m['mochila'], 'cantidad': '20', 'base': '900.00', 'almacen': 'PRINCIPAL'}]})
+    oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '60', 'base': '1590.00', 'orden_linea': 1}])
+    r = cliente.get('/api/almacenes/kardex', headers=cabecera(t), params={'item_id': m['mochila'], 'almacen': 'PRINCIPAL', 'desde': '2026-11-01', 'hasta': '2026-11-30'})
+    x = r.json()
+    assert r.status_code == 200
+    assert [(y['documento'], y['operacion'], y['entrada_cantidad'], y['entrada_costo'], y['salida_costo'], y['saldo_cantidad'], y['saldo_costo'], y['costo_unitario'])
+            for y in x['movimientos']] == [('RCP-1', 'Ingreso', '60.000000', '1530.00', '0', '60.000000', '1530.00', '25.500000'),
+                                           ('FV-1', 'Venta', '0', '0', '510.00', '40.000000', '1020.00', '25.500000'),
+                                           ('FC-1', 'Ajuste de precio (+)', '0.000000', '40.00', '0', '40.000000', '1060.00', '26.500000')]
+    assert x['saldo_final'] == {'cantidad': '40.000000', 'costo': '1060.00'}

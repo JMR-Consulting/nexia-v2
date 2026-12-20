@@ -58,6 +58,19 @@ def registrar(conn: Connection, clave: str, documento: str, evento: str, tipo: s
     return fila(conn, 'SELECT id::text AS id, costo_total, cantidad_base FROM movimiento_inventario WHERE id = CAST(:m AS uuid)', m=m)
 
 
+def ajustar_precio(conn: Connection, linea: int, documento: str, evento: str, item: str, ubicacion: str, importe, cantidad, documentos: list[str],
+                   con_costo: bool, fecha: str) -> int:
+    """D-237: diferencia de precio de lo comprado. Ajusta el valor de lo que sigue en el almacén y lleva a costo de ventas lo que ya salió."""
+    return valor(conn, """SELECT inv_ajustar_precio(:k, CAST(:d AS uuid), CAST(:e AS uuid), CAST(:i AS uuid), CAST(:u AS uuid), :imp, :c,
+                                                   CAST(:docs AS uuid[]), :cc, CAST(:f AS date))""",
+                 k=linea, d=documento, e=evento, i=item, u=ubicacion, imp=importe, c=cantidad, docs=documentos, cc=con_costo, f=fecha)
+
+
+def tiene_costo_venta(conn: Connection, item_id: str) -> bool:
+    return bool(valor(conn, """SELECT rc.cuenta_costo_venta IS NOT NULL FROM item i JOIN rubro_cuenta rc ON rc.empresa_id = i.empresa_id AND rc.rubro_id = i.rubro_id
+                              WHERE i.id = CAST(:i AS uuid)""", i=item_id))
+
+
 def componente(conn: Connection, codigo: str) -> str | None:
     return valor(conn, 'SELECT id::text FROM componente_costo WHERE codigo = :c', c=codigo)
 
@@ -132,6 +145,7 @@ def kardex(conn: Connection, item_id: str, almacen: str, hasta: str) -> list[dic
                           LEFT JOIN ubicacion uo ON uo.empresa_id = m.empresa_id AND uo.id = m.ubicacion_origen_id
                           LEFT JOIN ubicacion ud ON ud.empresa_id = m.empresa_id AND ud.id = m.ubicacion_destino_id
                           WHERE l.item_id = CAST(:i AS uuid) AND (uo.almacen_id = a.id OR ud.almacen_id = a.id) AND m.fecha <= CAST(:h AS date)
+                            AND m.tipo NOT IN ('precio_costo', 'precio_costo_menos')
                           ORDER BY m.fecha, m.registrado_en""", i=item_id, a=almacen, h=hasta)
 
 
@@ -183,6 +197,7 @@ def saldos_a_fecha(conn: Connection, ubicacion_id: str, fecha: str, item_id: str
                                  sum(CASE WHEN m.ubicacion_destino_id = CAST(:u AS uuid) THEN m.costo_total ELSE -m.costo_total END) AS costo
                           FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
                           WHERE m.fecha <= CAST(:f AS date) AND (m.ubicacion_destino_id = CAST(:u AS uuid) OR m.ubicacion_origen_id = CAST(:u AS uuid))
+                            AND m.tipo NOT IN ('precio_costo', 'precio_costo_menos')   -- D-237: van a costo de ventas, no salen del almacén
                             AND (CAST(:i AS uuid) IS NULL OR l.item_id = CAST(:i AS uuid))
                           GROUP BY l.item_id""", u=ubicacion_id, f=fecha, i=item_id)
 

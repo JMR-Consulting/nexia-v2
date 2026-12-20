@@ -188,7 +188,7 @@ def recibir(d: Recepcion, orden_id: str = Path(pattern=UUID_RE), token: str = De
         rid = repo.recepcion_crear(conn, o, d.fecha.isoformat(), d.guia, d.tipo_cambio, _ubicacion(conn, o['almacen']), lineas)
         if rid is None:
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene configurado el tipo de documento RCP (recepción de compra)')
-        _, resultado = eventos.publicar(conn, 'compras.recepcion', rid, {'lineas': datos, 'total': str(total), 'kardex': kardex,
+        _, resultado = eventos.publicar(conn, 'compras.recepcion', rid, {'lineas': datos, 'total': str(total), 'kardex': kardex, 'documento_referencia': o['id'],
                                                                          'glosa': f"Recepción guía {d.guia} · OC {o['numero']} · {o['proveedor']}"[:200]},
                                         d.fecha.isoformat())
         asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None

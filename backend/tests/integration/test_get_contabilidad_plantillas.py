@@ -15,7 +15,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('almacenes.inventario', [], 4), ('almacenes.salida', [], 4),
                 ('comercial.drawback', ['restitucion'], 2), ('comercial.drawback_ajuste', ['menor'], 2), ('compras.boleta', ['base_bien', 'base_destino', 'total', 'total_linea'], 6),
                 ('compras.factura', ['base', 'base_bien', 'base_destino', 'igv', 'percepcion', 'total'], 9),
-                ('compras.factura_orden', ['base', 'base_bien', 'base_destino', 'base_menor', 'igv', 'percepcion', 'recibido', 'total'], 11),
+                ('compras.factura_orden', ['base', 'base_bien', 'base_destino', 'base_menor', 'igv', 'percepcion', 'recibido', 'total'], 21),
                 ('compras.honorarios', ['base', 'base_destino', 'neto', 'retencion_cuarta'], 5),
                 ('compras.nota_credito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
                 ('compras.nota_debito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7), ('compras.recepcion', ['base', 'base_bien', 'total'], 4),

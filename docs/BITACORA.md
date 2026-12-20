@@ -1230,3 +1230,9 @@
 - Hecho: documento TAL y endpoint POST /api/almacenes/transferencias; el consumidor del kárdex registra el movimiento de transferencia con almacén de origen y de destino al costo del origen; pantalla en Almacén; 3 pruebas de integración (traslado al promedio sin asiento y existencias por almacén, existencia insuficiente y validaciones, permisos y datos).
 - Falló: nada.
 - Sigue: manual de Almacén con la transferencia; demo de la edición Enterprise.
+
+## 2026-12-20 · P-109 verificado contra NIIF y normas tributarias (D-237)
+
+- Hecho: revisión de la factura contra la orden con NIC 2, NIC 21, LIR (art. 20 y 61), Ley del IGV y PCGE 2019. La prueba en dólares mostró dos defectos de D-235: la 421101 quedaba con saldo en soles por la diferencia de cambio y la diferencia de precio no llegaba al inventario ni al kárdex. Migración 0104: movimientos de kárdex solo de valor (ajuste de precio y su parte a costo de ventas), función inv_ajustar_precio del motor, conciliación con el ajuste y referencia de la 421101 a la orden; plantilla compras.factura_orden con valor en libros, 20/61, 69/61 y diferencia de cambio. 6 pruebas nuevas o ampliadas.
+- Falló: la plantilla de la factura contra la orden cambia de 11 a 21 líneas; como ninguna empresa en producción la tenía publicada, se redefine en la configuración inicial.
+- Sigue: P-110 (nota de crédito por descuento con el mismo ajuste), manuales de Compras y Almacén, demo para prospectos. Certificado y piloto, en espera por decisión de Pablo.
