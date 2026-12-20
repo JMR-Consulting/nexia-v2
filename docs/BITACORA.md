@@ -1212,3 +1212,9 @@
 - Hecho: siete manuales nuevos con pantallazos reales: MAN-NX-12 Planillas, 13 Activo fijo, 14 Transporte, 15 Manufactura (con Corte, Calidad y Acabado), 16 Textil, 17 Comercial y exportación y 18 Agroexportación; MAN-NX-10 Tesorería pasa a la versión 1.1 con el pago de tributos y su redondeo (D-232, D-233). Los datos de los pantallazos salen de cinco bases de demostración cargadas por la API con los ayudantes de las pruebas, con nombres y RUC ficticios (docs/manuales/sectores). procesar.py recorta ahora también desde arriba («desde») para mostrar el detalle de pantallas largas.
 - Falló: con el alcance «completo» de Compras y Ventas (Enterprise, Comercial y Export) no se puede registrar una compra ni una venta: el registro está desactivado y el flujo operativo no existe. Las bases de los manuales usan el alcance «registro». Queda en P-108 para Pablo.
 - Sigue: decisión de Pablo sobre P-108.
+
+## 2026-12-20 · Compras y ventas con el módulo completo (D-234)
+
+- Hecho: Pablo aceptó la recomendación de P-108. Con el módulo completo de Compras o Ventas la pantalla registra el comprobante con origen «operación», con su asiento y cartera; en la edición Contable sigue con origen «registro». La base conserva la regla por origen. Las ediciones Enterprise y Comercial y Export ya registran compras, ventas y la factura de exportación.
+- Falló: nada.
+- Sigue: el flujo operativo propio (orden de compra → recepción → factura) cuando un piloto lo pida.

@@ -23,6 +23,11 @@ def exigir_permiso(conn: Connection) -> None:
     valor(conn, "SELECT _exigir_permiso('compras.comprobante.registrar')")
 
 
+def origen_pantalla(conn: Connection) -> str:
+    """D-234: lo que se registra desde la pantalla es «operación» si la empresa tiene el módulo completo y «registro» si solo el registro contable."""
+    return 'operacion' if valor(conn, "SELECT modulo_alcance('compras')") == 'completo' else 'registro'
+
+
 def tasa(conn: Connection, concepto: str, codigo: str, fecha: str) -> dict | None:
     return fila(conn, """SELECT tasa, monto_minimo FROM tasa_tributaria WHERE concepto = :c AND codigo = :k AND vigencia @> CAST(:f AS date)""",
                 c=concepto, k=codigo, f=fecha)

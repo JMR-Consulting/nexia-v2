@@ -108,7 +108,7 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
 @router.post('', status_code=201)
 def registrar(d: CompraNueva, token: str = Depends(token_actual)):
     with transaccion(token) as conn:
-        return _registrar(conn, d, 'registro')
+        return _registrar(conn, d, repo.origen_pantalla(conn))
 
 
 def _registrar(conn, d: CompraNueva, origen: str) -> dict:

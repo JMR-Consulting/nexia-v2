@@ -1,4 +1,4 @@
-// Ventas con alcance registro (D-103, D-107): lista por periodo, registro de comprobantes emitidos y confirmación de borradores.
+// Ventas (D-103, D-107, D-234): lista por periodo, registro de comprobantes emitidos y confirmación de borradores; con el módulo completo se registran como operación.
 // Emisión electrónica (D-194): XML UBL 2.1 firmado y envío a SUNAT o a la OSE. Factura de exportación desde el embarque (D-195).
 import { useEffect, useState } from 'react'
 import { activo, api, descargar, hoyLocal, periodoActual, soles } from './api.js'

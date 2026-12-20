@@ -133,13 +133,24 @@ def test_cliente_no_habido_se_registra_con_aviso(cliente, url_admin_bd):
     assert (r.status_code, r.json()['avisos']) == (201, [f'RUC {ruc} con domicilio NO HABIDO {FIN}'])
 
 
-def test_con_el_modulo_completo_el_registro_manual_esta_desactivado(cliente, url_admin_bd):
+def test_con_el_modulo_completo_la_pantalla_registra_la_venta_como_operacion(cliente, url_admin_bd):
+    # D-234 (P-108): sin flujo operativo propio, la pantalla registra con origen «operación» cuando el módulo es completo
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)
     ejecutar(url_admin_bd, "UPDATE modulo_empresa SET alcance = 'completo' WHERE empresa_id = %s AND modulo = 'ventas'", (e['id'],))
     r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m))
-    assert (r.status_code, r.json()) == (409, {'codigo': 'NX147', 'mensaje': 'el registro contable de ventas está desactivado: la empresa tiene el módulo completo de Ventas'})
-    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+    assert (r.status_code, r.json()['origen']) == (201, 'operacion')
+    assert r.json()['asiento_id'] is not None
+    assert ejecutar(url_admin_bd, 'SELECT origen FROM venta WHERE empresa_id = %s', (e['id'],)) == [('operacion',)]
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM asiento WHERE empresa_id = %s', (e['id'],)) == [(1,)]
+
+
+def test_con_el_registro_contable_la_venta_queda_con_origen_registro(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    r = cliente.post('/api/ventas', headers=cabecera(token(cliente, e['admin'])), json=_factura(m))
+    assert (r.status_code, r.json()['origen']) == (201, 'registro')
+    assert ejecutar(url_admin_bd, 'SELECT origen FROM venta WHERE empresa_id = %s', (e['id'],)) == [('registro',)]
 
 
 def test_sin_contabilidad_la_venta_se_registra_sin_asiento(cliente, url_admin_bd):

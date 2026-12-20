@@ -1,4 +1,4 @@
-// Compras con alcance registro (D-103): lista por periodo, registro de comprobantes recibidos y confirmación de borradores.
+// Compras (D-103, D-234): lista por periodo, registro de comprobantes recibidos y confirmación de borradores; con el módulo completo se registran como operación.
 import { useState } from 'react'
 import { activo, api, hoyLocal, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
