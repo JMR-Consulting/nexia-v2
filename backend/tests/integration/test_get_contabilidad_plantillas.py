@@ -18,6 +18,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('compras.factura_orden', ['base', 'base_bien', 'base_destino', 'base_menor', 'igv', 'percepcion', 'recibido', 'total'], 21),
                 ('compras.honorarios', ['base', 'base_destino', 'neto', 'retencion_cuarta'], 5),
                 ('compras.nota_credito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7),
+                ('compras.nota_credito_precio', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 11),
                 ('compras.nota_debito', ['base', 'base_bien', 'base_destino', 'igv', 'total'], 7), ('compras.recepcion', ['base', 'base_bien', 'total'], 4),
                 ('confeccion.destajo', ['aplicado', 'por_pagar', 'servicio'], 3),
                 ('confeccion.honorarios', ['aplicado', 'por_pagar', 'retencion', 'servicio'], 4),
@@ -51,7 +52,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 57 and len(ids_b) == 57 and not ids_a & ids_b
+    assert len(ids_a) == 58 and len(ids_b) == 58 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

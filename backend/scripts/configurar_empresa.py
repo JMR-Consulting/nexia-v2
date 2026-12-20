@@ -243,6 +243,11 @@ PLANTILLAS_COMPRAS['compras.factura_orden'] = ([_L('cargo', 'rubro_compra', 'bas
                                                _K('cargo', 'rubro_variacion', 'precio_menos'), _K('abono', 'rubro_existencia', 'precio_menos'),
                                                _K('cargo', 'rubro_costo_venta', 'precio_costo'), _K('abono', 'rubro_variacion', 'precio_costo'),
                                                _K('cargo', 'rubro_variacion', 'precio_costo_menos'), _K('abono', 'rubro_costo_venta', 'precio_costo_menos')] + _DIFERENCIA)
+# D-239 (P-110): nota de crédito por descuento o rebaja de un bien que entró al almacén: la 20 baja según el kárdex (lo que sigue en el
+# almacén) y el costo de ventas por lo que ya salió (NIC 2 párr. 11 y 34; LIR art. 20)
+PLANTILLAS_COMPRAS['compras.nota_credito_precio'] = (PLANTILLAS_COMPRAS['compras.nota_credito']
+                                                      + [_K('cargo', 'rubro_variacion', 'precio_menos'), _K('abono', 'rubro_existencia', 'precio_menos'),
+                                                         _K('cargo', 'rubro_variacion', 'precio_costo_menos'), _K('abono', 'rubro_costo_venta', 'precio_costo_menos')])
 PLANTILLAS_TESORERIA = {
     'tesoreria.cobro': [_T('cargo', 'cuenta_dato', 'banco'), _T('cargo', 'cuenta_dato', 'detraccion'), _T('cargo', 'fija', 'retencion', '401141'),
                         _T('abono', 'fija', 'cancelado', '121201', 'valor_libros')] + _DIFERENCIA,

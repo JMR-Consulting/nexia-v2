@@ -17,7 +17,7 @@ def registrar(conn: Connection, evento_id: str, tipo: str) -> dict:
     movimientos = []
     for k in e['kardex'] or []:
         if k['tipo'] == 'precio':                                     # D-237: diferencia de precio de la factura contra la orden
-            ubicacion = repo.ubicaciones(conn, [k['almacen']]).get(k['almacen'])
+            ubicacion = k.get('ubicacion_id') or repo.ubicaciones(conn, [k['almacen']]).get(k['almacen'])
             repo.ajustar_precio(conn, int(k['linea']), e['documento'], evento_id, k['item_id'], ubicacion,
                                 Decimal(k['importe']), Decimal(k['cantidad']), k['documentos'], repo.tiene_costo_venta(conn, k['item_id']), e['fecha'])
             continue

@@ -309,6 +309,63 @@ def test_nota_de_credito_por_devolucion_saca_el_bien_al_costo_con_que_entro(clie
     assert ejecutar(url_admin_bd, 'SELECT cantidad_base::text, costo_total::text FROM item_promedio WHERE item_id = %s', (m['mochila'],)) == [('18.000000', '1200.00')]
 
 
+def test_nota_de_credito_por_descuento_rebaja_el_costo_del_kardex_y_el_de_lo_ya_vendido(cliente, url_admin_bd):
+    # D-239 (P-110): el descuento reduce el costo de adquisición (NIC 2 párr. 11); de 10 compradas quedan 6: 6/10 rebaja el inventario y
+    # 4/10 el costo de ventas (NIC 2 párr. 34)
+    from tests.integration.utils import almacenes, ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    c = almacenes.comprar(cliente, t, m, '10', '500.00', '1', '2026-11-02')
+    v = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '1', 'fecha_emision': '2026-11-03',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '4', 'base': '300.00', 'almacen': 'PRINCIPAL'}]})
+    assert v.status_code == 201
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '9', 'fecha_emision': '2026-11-04',
+                     'referencia_id': c['id'], 'motivo': '05', 'lineas': [{'item_id': m['mochila'], 'cantidad': '10', 'base': '60.00'}]})
+    n = r.json()
+    assert r.status_code == 201
+    assert lineas_asiento(url_admin_bd, n['asiento_id']) == [('421201', '70.80', '0.00', None), ('601111', '0.00', '60.00', None), ('401111', '0.00', '10.80', None),
+                                                             ('611111', '36.00', '0.00', None), ('201111', '0.00', '36.00', None),
+                                                             ('611111', '24.00', '0.00', None), ('691111', '0.00', '24.00', None)]
+    assert ejecutar(url_admin_bd, 'SELECT tipo, cantidad_base::text, costo_total::text FROM movimiento_inventario WHERE documento_id = %s ORDER BY clave_idempotente',
+                    (n['id'],)) == [('precio_menos', '0.000000', '36.00'), ('precio_costo_menos', '0.000000', '24.00')]
+    assert ejecutar(url_admin_bd, 'SELECT cantidad_base::text, costo_total::text FROM item_promedio WHERE item_id = %s', (m['mochila'],)) == [('6.000000', '264.00')]
+
+
+def test_nota_de_credito_por_descuento_de_una_factura_contra_la_orden_rebaja_lo_recibido(cliente, url_admin_bd):
+    # D-239: el bien entró por la recepción de la orden; la rebaja va al almacén de la orden
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    o = oc.emitir(cliente, t, m)
+    oc.recibir(cliente, t, o['id'], cantidad='60')
+    f = oc.facturar(cliente, t, m, o['id'], [{'item_id': m['mochila'], 'cantidad': '60', 'base': '1530.00', 'orden_linea': 1}]).json()
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '6', 'fecha_emision': '2026-11-09',
+                                                               'referencia_id': f['id'], 'motivo': '05', 'lineas': [{'item_id': m['mochila'], 'cantidad': '60', 'base': '30.00'}]})
+    n = r.json()
+    assert r.status_code == 201
+    assert lineas_asiento(url_admin_bd, n['asiento_id']) == [('421201', '35.40', '0.00', None), ('601111', '0.00', '30.00', None), ('401111', '0.00', '5.40', None),
+                                                             ('611111', '30.00', '0.00', None), ('201111', '0.00', '30.00', None)]
+    assert ejecutar(url_admin_bd, 'SELECT cantidad_base::text, costo_total::text FROM item_promedio WHERE item_id = %s', (m['mochila'],)) == [('60.000000', '1500.00')]
+
+
+def test_nota_de_credito_por_descuento_de_un_servicio_no_toca_el_kardex(cliente, url_admin_bd):
+    # D-239: solo los bienes que entraron al almacén se ajustan; el servicio rebaja su cuenta y su destino
+    from tests.integration.utils import ordenes_compra as oc
+    e = empresa(url_admin_bd)
+    m = oc.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    f = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '01', 'proveedor_id': m['proveedor'], 'serie': 'F001', 'numero': '77', 'fecha_emision': '2026-11-02',
+                     'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '400.00', 'centro_costo': 'ADM'}]}).json()
+    r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '7', 'fecha_emision': '2026-11-04',
+                     'referencia_id': f['id'], 'motivo': '05', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '40.00', 'centro_costo': 'ADM'}]})
+    n = r.json()
+    assert r.status_code == 201
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM movimiento_inventario WHERE documento_id = %s', (n['id'],)) == [(0,)]
+    assert ejecutar(url_admin_bd, "SELECT e.tipo FROM evento e WHERE e.documento_id = %s", (n['id'],)) == [('compras.nota_credito',)]
+
+
 def test_factura_contra_la_orden_salda_la_421101_y_ajusta_el_inventario_por_la_diferencia_de_precio(cliente, url_admin_bd):
     # D-235: control de tres vías; D-237: la diferencia de precio con la orden ajusta el costo de lo que sigue en el almacén (NIC 2 párr. 11)
     from tests.integration.utils import ordenes_compra as oc

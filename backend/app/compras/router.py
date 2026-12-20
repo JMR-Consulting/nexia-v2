@@ -103,6 +103,21 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
         kardex += [{'linea': x['linea'], 'tipo': 'precio', 'item_id': x['item_id'], 'almacen': oc['almacen'], 'cantidad': str(x['cantidad']),
                     'importe': str(calculo.redondear((x['base'] - x['recibido']) * tc)), 'documentos': docs}
                    for x in lineas if x['recibido'] is not None and x['base'] != x['recibido']]
+    # D-239 (P-110): la nota de crédito por descuento o rebaja (no devolución) de un bien reduce su costo de adquisición (NIC 2 párr. 11;
+    # LIR art. 20): rebaja el valor de lo que sigue en el almacén donde entró y el costo de ventas de lo que ya salió, como D-237
+    if tipo == '07' and c['motivo'] not in DEVOLUCION and eventos.habilitado(conn, 'almacenes', c['fecha_contable']):
+        origen = {}
+        for o in repo.lineas_para_evento(conn, c['referencia_id']):
+            if o['afecta_almacen'] and o['item_id'] not in origen:
+                if o['orden_id']:
+                    origen[o['item_id']] = {'almacen': repo_ordenes.orden(conn, o['orden_id'])['almacen'], 'documentos': repo_ordenes.recepciones_ids(conn, o['orden_id'])}
+                elif o['ubicacion_id']:
+                    origen[o['item_id']] = {'ubicacion_id': o['ubicacion_id'], 'documentos': [c['referencia_id']]}
+        for x in lineas:
+            if x['afecta_almacen'] and x['item_id'] in origen:
+                x['ajuste_kardex'] = True
+                kardex.append({'linea': x['linea'], 'tipo': 'precio', 'item_id': x['item_id'], **origen[x['item_id']], 'cantidad': str(x['cantidad']),
+                               'importe': str(-calculo.redondear(x['base'] * tc))})
     costos = [{'linea': x['linea'], 'objeto_id': x['objeto_costo_id'], 'fuente': 'compra', 'componente': 'material' if x['afecta_almacen'] else 'servicio',
                'cantidad': str(x['cantidad']),                                    # D-135: Confección controla las prendas facturadas por el taller
                'importe': str(calculo.redondear((x['base'] + (x['igv'] if tipo == '03' else 0)) * tc)),
@@ -114,7 +129,8 @@ def _confirmar(conn, documento_id: str, tipo: str) -> dict:
                          'vencimiento': c['fecha_vencimiento'], 'moneda': c['moneda'], 'total': format(c['total'] - (c['retencion_cuarta'] or 0), 'f'),
                          'signo': -1 if tipo == '07' else 1, 'honorarios': tipo == '02',
                          'detraccion': format(c['detraccion_importe'], 'f') if c['detraccion_importe'] else None, 'referencia_id': c['referencia_id']}}
-    evento = 'compras.factura_orden' if any(x['recibido'] is not None for x in lineas) else EVENTOS[tipo]   # D-235
+    evento = ('compras.factura_orden' if any(x['recibido'] is not None for x in lineas)                     # D-235
+              else 'compras.nota_credito_precio' if any(x.get('ajuste_kardex') for x in lineas) else EVENTOS[tipo])   # D-239
     _, resultado = eventos.publicar(conn, evento, documento_id, datos, c['fecha_contable'])
     asiento = resultado.get('contabilidad', {}).get('asiento_id') if 'contabilidad' in resultado else None
     if 'contabilidad' in resultado and asiento is None:

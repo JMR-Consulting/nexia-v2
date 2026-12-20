@@ -59,7 +59,7 @@ def datos_evento(tipo: str, cab: dict, lineas: list[dict]) -> dict:
         imputado = total_linea if tipo == '03' else x['base']
         salida.append({k: v for k, v in {
             'rubro_id': x['rubro_id'], 'cc': x['cc'], 'base': s(x['base']), 'total_linea': s(total_linea),
-            'base_bien': s(imputado) if x['afecta_almacen'] else None,
+            'base_bien': s(imputado) if x['afecta_almacen'] and not x.get('ajuste_kardex') else None,   # D-239: el kárdex da la 20 / 61
             'base_destino': s(imputado) if not x['afecta_almacen'] and x['cuenta_destino'] else None}.items() if v is not None})
     neto = cab['total'] - (cab['retencion_cuarta'] or 0)
     d = {'lineas': salida, 'igv': s(cab['igv']), 'total': s(cab['total']), 'neto': s(neto), **({'recibido': s(recibido)} if recibido else {})}

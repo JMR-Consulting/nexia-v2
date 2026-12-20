@@ -1242,3 +1242,9 @@
 - Hecho: MAN-NX-03 Compras v1.1 (orden de compra, recepción, factura contra la orden con su tratamiento NIIF y tributario) y MAN-NX-05 Almacén v1.1 (transferencia, ajuste de precio en el kárdex), con pantallazos de un escenario nuevo (sectores/esc_compras.py). Demostración Enterprise de una distribuidora con su prueba de módulo (kárdex = 201111, cartera sin diferencias, 0 eventos pendientes) y guion de demostración.
 - Falló: la demo dejó eventos pendientes (transferencia e inventario inicial) y una diferencia de cartera por la 421101: corregidos (D-238).
 - Sigue: P-110; certificado y piloto cuando Pablo lo indique; cargar la demo en Railway cuando se despliegue.
+
+## 2026-12-20 · Nota de crédito por descuento con ajuste de kárdex (D-239)
+
+- Hecho: P-110 cerrado. La nota de crédito por descuento de un bien rebaja el valor del kárdex por lo que sigue en el almacén y el costo de ventas por lo ya vendido, ubicando el almacén por la factura que modifica o por la orden de compra; plantilla compras.nota_credito_precio; 3 pruebas nuevas (venta parcial, factura contra la orden, servicio sin kárdex).
+- Falló: nada.
+- Sigue: certificado y piloto cuando Pablo lo indique.

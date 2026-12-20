@@ -161,6 +161,7 @@ M.append({
          'pasos': ['Elija tipo 07 u 08: aparecen «Comprobante que modifica» (facturas o boletas confirmadas del mismo proveedor) y «Motivo».',
                    'Registre las líneas con los importes de la nota.'],
          'notas': ['Una nota de crédito por anulación o devolución (motivos 01, 06 y 07), con Almacén activo, saca el bien del kárdex a su costo de ingreso.',
+                   'Una nota de crédito por descuento o rebaja (por ejemplo, motivos 04 y 05) de un bien que entró al almacén rebaja su costo: lo que sigue en el almacén baja su valor en el kárdex («Ajuste de precio (−)») y lo ya vendido baja el costo de ventas (NIC 2 párr. 11).',
                    'En la nota de débito por pago fuera de fecha, los intereses van a gasto financiero.']},
         {'titulo': 'Comprobantes de compra', 'img': 'compras',
          'pasos': ['Compras › Comprobantes de compra; elija el periodo.', 'Los borradores muestran «Confirmar»: al confirmarlos se genera el asiento.',
