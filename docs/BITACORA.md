@@ -1254,3 +1254,9 @@
 - Hecho: tasas de AVE 25 % y MIN 10 %; escolaridad de construcción civil a 622102 y proporcional a los días laborados en el mes (código y 1 prueba nueva; la prueba de la semana de cierre ahora trabaja el mes completo y conserva sus importes); criterio de la OSE y número único de WhatsApp registrados.
 - Falló: nada.
 - Sigue: contratar la OSE y abrir la cuenta de WhatsApp en Meta (Pablo); validar las demás cuentas de P-75.
+
+## 2026-12-20 · Demos por sector y conciliación sin falsos positivos (D-241)
+
+- Hecho: scripts/demo_sectores.py con cinco empresas (confección, textil, manufactura, comercial y exportación, agro); escenarios movidos a backend/scripts/demos, nuevo escenario del taller de confección; apertura del inventario inicial; httpx en producción; migración 0105 con el control de conciliación corregido; 2 pruebas de conciliación y 2 de módulo.
+- Falló: el tablero de cuatro demos mostraba diferencias de conciliación que no eran errores (costos por naturaleza, OP antes del cierre, campaña NIC 41, rubros que comparten cuenta) y el destajo en modalidad planilla sin Planillas dejaba un evento pendiente (P-111).
+- Sigue: P-111; cargar las demos en Railway cuando se despliegue.

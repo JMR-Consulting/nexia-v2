@@ -12,3 +12,4 @@ python-docx>=1.1
 python-multipart>=0.0.9
 lxml>=5.2
 cryptography>=42
+httpx>=0.27            # TestClient de las cargas de demostración (D-231, D-238, D-241)

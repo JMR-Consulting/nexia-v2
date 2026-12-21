@@ -1,7 +1,7 @@
 """Bases de demostración para los pantallazos de los manuales por sector (MAN-NX-12 a 18).
 
 Uso, desde docs/manuales/sectores:  NEXIA_PRUEBAS_ADMIN_URL=postgresql://postgres:…@127.0.0.1/postgres  NEXIA_APP_CLAVE=…  python cargar.py <base> <escenario>
-Crea la base, la migra y carga el escenario (esc_*.py) por la API con los ayudantes de las pruebas de integración, como un usuario. Cambia los RUC
+Crea la base, la migra y carga el escenario (backend/scripts/demos/esc_*.py, D-241) por la API con los ayudantes de las pruebas de integración, como un usuario. Cambia los RUC
 de los terceros por RUC ficticios del rango 2099999… y deja el correo y la clave del administrador en /tmp/man_<base>.json. Solo para un entorno local.
 """
 import os, sys, subprocess, json
@@ -9,7 +9,6 @@ db, esc = sys.argv[1], sys.argv[2]
 A = os.environ['NEXIA_PRUEBAS_ADMIN_URL'].rsplit('/', 1)[0]
 url = f'{A}/{db}'
 B = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'backend'))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.chdir(B); sys.path.insert(0, B)
 if '--sin-crear' not in sys.argv:
     subprocess.run(['psql', f'{A}/postgres', '-qc', f'DROP DATABASE IF EXISTS {db}', '-qc', f'CREATE DATABASE {db}'], check=True)
@@ -22,14 +21,12 @@ cliente = TestClient(app)
 from tests.integration.utils.datos import empresa, token, cabecera, ejecutar
 e = empresa(url)
 import importlib
-mod = importlib.import_module(esc)
+mod = importlib.import_module(f'scripts.demos.{esc}')
 mod.cargar(cliente, url, e, token, cabecera, ejecutar)
 # rotular la empresa y reemplazar los RUC de las pruebas por RUC ficticios (rango 2099999…)
 from scripts.demo_empresa import ruc
-ejecutar(url, "UPDATE empresa SET razon_social = %s, ruc = %s WHERE id = %s RETURNING 1", (mod.RAZON, ruc(mod.N), e['id']))
-filas = ejecutar(url, "SELECT id::text FROM tercero WHERE empresa_id = %s AND tipo_documento = '6' AND numero_documento NOT LIKE '2099999%%' ORDER BY nombre", (e['id'],))
-for i, (tid,) in enumerate(filas):
-    ejecutar(url, "UPDATE tercero SET numero_documento = %s WHERE id = %s RETURNING 1", (ruc(200 + mod.N * 20 + i), tid))
+from scripts.demos import rotular
+rotular(url, e, mod.RAZON, ruc(mod.N), 200 + mod.N * 20, ejecutar)
 ejecutar(url, "UPDATE usuario SET nombre = 'Jefe de operaciones' WHERE correo = %s RETURNING 1", (e['admin'],))
 json.dump({'correo': e['admin'], 'clave': 'Clave-prueba-123', 'db': db}, open(f'/tmp/man_{db}.json', 'w'))
 print('listo', db, e['admin'])

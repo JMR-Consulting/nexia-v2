@@ -14,5 +14,5 @@ def cargar(c, url, e, token, cabecera, ejecutar):
     rr = tx.recepcion(c, t, p2, [{'numero': 'R-11', 'kilos': '247.100'}, {'numero': 'R-12', 'kilos': '244.800'}], fecha='2026-12-09', guia='R001-31')
     rol = rr['rollos'][1]['id']
     r = c.put(f"/api/textil/rollos/{rol}/auditoria", json={'dictamen': 'observado', 'defectos': [{'codigo': 'HUE', 'cantidad': 3}, {'codigo': 'BAR', 'cantidad': 1}]}, headers=cabecera(t))
-    print('auditoria', r.status_code, r.text[:200])
+    assert r.status_code == 200, r.text
     c.put(f"/api/textil/rollos/{rr['rollos'][0]['id']}/auditoria", json={'dictamen': 'conforme'}, headers=cabecera(t))
