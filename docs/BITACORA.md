@@ -1248,3 +1248,9 @@
 - Hecho: P-110 cerrado. La nota de crédito por descuento de un bien rebaja el valor del kárdex por lo que sigue en el almacén y el costo de ventas por lo ya vendido, ubicando el almacén por la factura que modifica o por la orden de compra; plantilla compras.nota_credito_precio; 3 pruebas nuevas (venta parcial, factura contra la orden, servicio sin kárdex).
 - Falló: nada.
 - Sigue: certificado y piloto cuando Pablo lo indique.
+
+## 2026-12-20 · Confirmaciones de Pablo (D-240)
+
+- Hecho: tasas de AVE 25 % y MIN 10 %; escolaridad de construcción civil a 622102 y proporcional a los días laborados en el mes (código y 1 prueba nueva; la prueba de la semana de cierre ahora trabaja el mes completo y conserva sus importes); criterio de la OSE y número único de WhatsApp registrados.
+- Falló: nada.
+- Sigue: contratar la OSE y abrir la cuenta de WhatsApp en Meta (Pablo); validar las demás cuentas de P-75.

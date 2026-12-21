@@ -88,6 +88,9 @@ def test_semana_que_cierra_el_mes_paga_escolaridad_con_turno_nocturno_y_agua(cli
     k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
     # dos hijos en edad escolar; tasas por defecto: nocturno y agua 20 %, escolaridad 30 jornales al año fraccionada cada mes
     ejecutar(url_admin_bd, 'UPDATE pla_contrato SET hijos_escolares = 2 WHERE empresa_id = %s AND id = %s RETURNING id', (e['id'], k))
+    # trabajó las cinco semanas de noviembre (D-240: la escolaridad mensual va en proporción a los días del mes; aquí completa)
+    for lunes in ('2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'):
+        cliente.put(f'/api/planillas/construccion/tareo/{obra}/{lunes}', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '6'}]})
     # la semana del 30/11 al 6/12 contiene el último día de noviembre
     cliente.put(f'/api/planillas/construccion/tareo/{obra}/2026-11-30', headers=cabecera(t),
                 json={'lineas': [{'contrato_id': k, 'dias': '6', 'dias_nocturno': '3', 'dias_agua': '2'}]})
@@ -109,6 +112,22 @@ def test_semana_que_cierra_el_mes_paga_escolaridad_con_turno_nocturno_y_agua(cli
         ('469903', '0.00', '2.41', None), ('411401', '0.00', '151.40', None), ('415101', '0.00', '80.37', None), ('411501', '0.00', '53.58', None),
         ('622102', '446.50', '0.00', 'ADM')]
     assert ejecutar(url_admin_bd, 'SELECT nocturno::text, agua::text, escolaridad::text FROM pla_cc_linea WHERE empresa_id = %s', (e['id'],)) == [('53.58', '35.72', '446.50')]
+
+
+def test_la_escolaridad_mensual_se_paga_en_proporcion_a_los_dias_laborados_en_el_mes(cliente, url_admin_bd):
+    # P-75 (D-240): noviembre 2026 tiene 5 semanas de planilla (30 días posibles); el obrero entró la última y trabajó 6: recibe 6/30 de los
+    # 2.5 jornales del mes por hijo
+    e = empresa(url_admin_bd)
+    planillas.activar(url_admin_bd, e)
+    obra = planillas.construccion(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    k = planillas.obrero(url_admin_bd, e, obra, '45678901', 'Juan Huamán')
+    ejecutar(url_admin_bd, 'UPDATE pla_contrato SET hijos_escolares = 2 WHERE empresa_id = %s AND id = %s RETURNING id', (e['id'], k))
+    cliente.put(f'/api/planillas/construccion/tareo/{obra}/2026-11-30', headers=cabecera(t), json={'lineas': [{'contrato_id': k, 'dias': '6'}]})
+    r = cliente.post('/api/planillas/construccion/semanas', headers=cabecera(t), json={'obra_id': obra, 'semana': '2026-11-30'})
+    assert r.status_code == 201
+    assert [(y['escolaridad'], y['neto']) for y in r.json()['lineas']] == [('89.30', '821.41')]
+    assert ejecutar(url_admin_bd, 'SELECT escolaridad::text FROM pla_cc_linea WHERE empresa_id = %s', (e['id'],)) == [('89.30',)]
 
 
 def test_feriado_laborado_del_soldador_con_descanso_sobretasa_y_adicionales(cliente, url_admin_bd):

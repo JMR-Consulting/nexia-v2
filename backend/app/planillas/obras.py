@@ -220,6 +220,15 @@ TOTALES = ('basico', 'dominical', 'buc', 'horas_extra', 'altura', 'bae', 'feriad
            'vacaciones', 'gratificacion', 'bonificacion')
 
 
+def _lunes_del_mes(d: date) -> int:
+    """Semanas de planilla que empiezan en el mes de d (sus lunes)."""
+    x, n = d.replace(day=1), 0
+    while x.month == d.month:
+        n += x.weekday() == 0
+        x += timedelta(days=1)
+    return n
+
+
 def _calcular(conn, obra_id: str, semana: date) -> list[dict]:
     hasta = semana + timedelta(days=6)
     p = repo.parametro_vigente(conn, hasta.isoformat())
@@ -233,7 +242,9 @@ def _calcular(conn, obra_id: str, semana: date) -> list[dict]:
         if k['pension'] == 'AFP' and afp is None:
             raise ErrorNegocio(409, 'SIN_PARAMETROS', f"no hay tasas de {k['afp']} vigentes")
         q = repo.quinta_construccion(conn, k['trabajador_id'], hasta.isoformat())
-        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp, q, cierre)
+        # P-75 (D-240): la escolaridad mensual se paga en proporción a los días laborados en las semanas del mes (6 días por semana)
+        mes = (repo.dias_mes_construccion(conn, k['trabajador_id'], semana.strftime('%Y-%m')), 6 * _lunes_del_mes(semana)) if cierre else None
+        x = construccion.linea(tabla[k['categoria']], tasas, tareo.get(k['id'], CERO), p, k, afp, q, cierre, mes)
         lineas.append({'contrato_id': k['id'], 'trabajador_id': k['trabajador_id'], 'numero_documento': k['numero_documento'], 'nombre': k['nombre'],
                        'categoria': k['categoria'], 'pension': k['pension'], 'afp_nombre': k['afp'], **x})
     return lineas

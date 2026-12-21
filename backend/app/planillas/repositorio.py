@@ -1,4 +1,6 @@
 """Planillas (D-128): SQL de parámetros, contratos, novedades y planillas. Solo tablas del módulo, documentos y el núcleo (terceros, centros)."""
+from decimal import Decimal
+
 from sqlalchemy.engine import Connection
 
 from app.db import fila, filas, valor
@@ -344,6 +346,12 @@ def tabla_vigente(conn: Connection, fecha: str) -> tuple[dict, dict | None]:
 def obreros_de_la_semana(conn: Connection, obra_id: str, desde: str, hasta: str) -> list[dict]:
     return filas(conn, CONTRATO + """ WHERE k.obra_id = CAST(:o AS uuid) AND k.ingreso <= CAST(:h AS date) AND (k.cese IS NULL OR k.cese >= CAST(:d AS date))
                                       ORDER BY t.nombre""", o=obra_id, d=desde, h=hasta)
+
+
+def dias_mes_construccion(conn: Connection, trabajador_id: str, mes: str) -> Decimal:
+    """P-75 (D-240): días laborados por el obrero en las semanas del mes (las que empiezan en él), en todas sus obras."""
+    return valor(conn, """SELECT coalesce(sum(x.dias), 0) FROM pla_cc_tareo x JOIN pla_contrato k ON k.empresa_id = x.empresa_id AND k.id = x.contrato_id
+                          WHERE k.trabajador_id = CAST(:t AS uuid) AND to_char(x.semana, 'YYYY-MM') = :m""", t=trabajador_id, m=mes)
 
 
 def tareo(conn: Connection, obra_id: str, semana: str) -> dict[str, dict]:

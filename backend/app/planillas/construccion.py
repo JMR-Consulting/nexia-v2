@@ -9,9 +9,11 @@ from app.planillas.calculo import r2, retencion_5ta
 CERO = Decimal('0.00')
 
 
-def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta: dict | None = None, cierra_mes: int | None = None) -> dict:
+def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta: dict | None = None, cierra_mes: int | None = None,
+          mes: tuple | None = None) -> dict:
     """quinta: {'mes', 'anterior', 'retenido', 'en_el_mes', 'retenido_mes'} para la renta de 5.ª del mes en que se paga la semana.
-    cierra_mes: el mes (1 a 12) cuyo último día cae en la semana; en esa semana se paga la asignación por escolaridad (D-221)."""
+    cierra_mes: el mes (1 a 12) cuyo último día cae en la semana; en esa semana se paga la asignación por escolaridad (D-221).
+    mes: (días laborados en las semanas del mes, días posibles = 6 por semana): la escolaridad mensual se paga en esa proporción (D-240)."""
     jornal, dias = t['jornal'], Decimal(d['dias'])
     basico = r2(jornal * dias)
     dominical = r2(jornal * dias / 6)                                      # descanso semanal proporcional a los días laborados
@@ -40,6 +42,8 @@ def linea(t: dict, x: dict, d: dict, p: dict, k: dict, afp: dict | None, quinta:
     if hijos and cierra_mes:
         if x.get('escolaridad_pago', 'mensual') == 'mensual':
             jornales = x.get('escolaridad_jornales', CERO) / 12
+            if mes and mes[1]:
+                jornales = jornales * min(Decimal(1), Decimal(mes[0]) / mes[1])   # P-75 (D-240): en proporción a los días del mes
         elif cierra_mes == x.get('escolaridad_mes'):
             jornales = x.get('escolaridad_jornales', CERO)
     escolaridad = r2(jornal * jornales * hijos)
