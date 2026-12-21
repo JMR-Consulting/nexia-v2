@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEX.IA · Demostración</title>
+<style>
+/* VOICE   product demo for a prospect, confident and sober
+   IDEA    a lobby: choose your company and walk into the real system
+   PICTURE a navy band with the product name, then one card per business type
+   COLOUR  NEX.IA navy #1b2c55, gold #d9a21b for the call to action, white paper
+   TYPE    system sans, bold headings
+   LAYOUT  header, grid of cards, short footer; cards stack on phones */
+:root{--navy:#1b2c55;--gold:#d9a21b;--ink:#121826;--soft:#5a6475;--rule:#e3e6ec;--paper:#f6f7fa}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}
+header{background:var(--navy);color:#fff;padding:clamp(28px,5vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.marca{font-weight:800;font-size:22px;letter-spacing:.02em}.marca b{color:var(--gold)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1;margin:14px 0 10px;max-width:22ch}
+header p{margin:0;max-width:62ch;color:#cfd7e8}
+main{padding:clamp(24px,4vw,44px) max(5vw,16px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--rule);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.sector{font-size:13px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.06em}
+.card h2{margin:0;font-size:20px;line-height:1.2}
+.ed{font-size:13px;color:var(--soft)}
+.card p{margin:0;color:var(--soft)}
+.card ul{margin:0;padding-left:18px;font-size:15px}
+.card a{margin-top:auto;align-self:flex-start;background:var(--gold);color:#1a1405;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:6px}
+.card a:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.nota{margin-top:26px;font-size:14px;color:var(--soft);max-width:80ch}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="marca">NEX<b>.</b>IA</div>
+  <h1>Elija una empresa y recorra NEX.IA por dentro</h1>
+  <p>ERP multisectorial para empresas peruanas: la contabilidad nace de la operación. Cada demostración es el sistema real con una empresa ficticia y tres meses de datos; puede navegar todos sus menús.</p>
+</div></header>
+<main><div class="wrap">
+  <div class="grid" id="demos"></div>
+  <p class="nota">Demostración de solo lectura: los nombres y RUC son ficticios y nada de lo que se intente registrar se guarda. Para usar NEX.IA con su propia empresa, contacte a JMR Consulting.</p>
+</div></main>
+<script src="demos.js"></script>
+<script>
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+document.getElementById('demos').innerHTML = window.NEXIA_DEMOS.map(function (d) {
+  return '<article class="card"><div class="sector">' + esc(d.sector) + '</div><h2>' + esc(d.empresa) + '</h2><div class="ed">Edición ' + esc(d.edicion) + '</div>' +
+    '<p>' + esc(d.resumen) + '</p><ul>' + d.ver.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>' +
+    '<a href="app.html?demo=' + encodeURIComponent(d.clave) + '#/tablero">Entrar a la demo</a></article>';
+}).join('');
+</script>
+</body>
+</html>

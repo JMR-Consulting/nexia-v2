@@ -1260,3 +1260,9 @@
 - Hecho: scripts/demo_sectores.py con cinco empresas (confección, textil, manufactura, comercial y exportación, agro); escenarios movidos a backend/scripts/demos, nuevo escenario del taller de confección; apertura del inventario inicial; httpx en producción; migración 0105 con el control de conciliación corregido; 2 pruebas de conciliación y 2 de módulo.
 - Falló: el tablero de cuatro demos mostraba diferencias de conciliación que no eran errores (costos por naturaleza, OP antes del cierre, campaña NIC 41, rubros que comparten cuenta) y el destajo en modalidad planilla sin Planillas dejaba un evento pendiente (P-111).
 - Sigue: P-111; cargar las demos en Railway cuando se despliegue.
+
+## 2026-12-21 · Demostración en HTML (D-242)
+
+- Hecho: grabación de las siete demos (142 a 167 respuestas cada una), capa de reproducción de solo lectura, portada y página publicada; cobertura completa de las 122 pantallas sin errores.
+- Falló: la primera grabación abría solo el primer registro de cada lista (faltaba el detalle de otras órdenes); se amplió a cinco.
+- Sigue: regenerar la demostración cuando cambien pantallas importantes (docs/demo_html/LEEME.md).
