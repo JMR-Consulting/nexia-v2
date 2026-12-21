@@ -1,4 +1,5 @@
 """Utilidad: empresa con el módulo Confección activo y maestros mínimos del taller (no son lo que se prueba)."""
+from tests.integration.utils import planillas
 from tests.integration.utils.datos import ejecutar
 
 
@@ -128,4 +129,14 @@ def destajo_cerrado(cliente, url: str, e: dict, t: str, modalidad: str = 'planil
     con_cupones(cliente, url, e, t)
     ejecutar(url, 'UPDATE conf_operario SET modalidad = %s, ruc = %s WHERE empresa_id = %s AND ficha = 1 RETURNING id', (modalidad, ruc, e['id']))
     ejecutar(url, 'UPDATE conf_parametro SET centro_costo = %s WHERE empresa_id = %s RETURNING 1', (centro, e['id']))
+    if modalidad in ('planilla', 'domicilio'):
+        con_planillas(url, e)
     return cliente.post('/api/confeccion/planillas', headers={'Authorization': f'Bearer {t}'}, json={'desde': '2026-11-16', 'hasta': '2026-11-21'}).json()
+
+
+def con_planillas(url: str, e: dict) -> None:
+    """P-111: el destajo de planilla o a domicilio se cierra con Planillas activo; cada operario a destajo con DNI tiene su contrato a destajo."""
+    planillas.activar(url, e)
+    for dni, nombre, modalidad in ejecutar(url, """SELECT dni, nombre, modalidad FROM conf_operario WHERE empresa_id = %s AND pago = 'destajo'
+                                                   AND modalidad IN ('planilla', 'domicilio') AND dni IS NOT NULL ORDER BY ficha""", (e['id'],)):
+        planillas.contrato(url, e, dni, nombre, remuneracion='0', pago='domicilio' if modalidad == 'domicilio' else 'destajo')

@@ -1266,3 +1266,9 @@
 - Hecho: grabación de las siete demos (142 a 167 respuestas cada una), capa de reproducción de solo lectura, portada y página publicada; cobertura completa de las 122 pantallas sin errores.
 - Falló: la primera grabación abría solo el primer registro de cada lista (faltaba el detalle de otras órdenes); se amplió a cinco.
 - Sigue: regenerar la demostración cuando cambien pantallas importantes (docs/demo_html/LEEME.md).
+
+## 2026-12-21 · Destajo de planilla sin Planillas (D-243)
+
+- Hecho: bloqueo SIN_PLANILLAS al cerrar la planilla de destajo; prueba nueva con persistencia (sin planilla, sin evento, sin cartera); utilidad de pruebas con_planillas.
+- Falló: 11 pruebas cerraban destajo de planilla sin Planillas con Tesorería activa (justo el caso del bloqueo); ahora activan Planillas con contrato a destajo, sin bajar lo que verifican.
+- Sigue: P-111 cerrado.

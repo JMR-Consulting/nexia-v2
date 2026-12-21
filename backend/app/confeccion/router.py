@@ -917,6 +917,11 @@ def _publicar_destajo(conn, doc: str, registro: str, hasta: str, lineas: list[di
     ops = repo.operarios_modalidad(conn, [x['id'] for x in lineas])
     destajo, carteras, asiento, cc = [], [], [], None
     s = lambda v: format(v, 'f')
+    sin_planillas = [ops[x['id']]['nombre'] for x in lineas if x['modalidad'] in ('planilla', 'domicilio') and x['neto'] > 0
+                     and 'tesoreria' in usa and 'planillas' not in usa]
+    if sin_planillas:
+        # P-111: sin Planillas, Tesorería recibiría el destajo por pagar del operario de planilla o a domicilio sin el asiento de su remuneración
+        raise ErrorNegocio(409, 'SIN_PLANILLAS', f"{sin_planillas[0]} es operario de planilla: contrate Planillas o pague al operario con recibo simple")
     for x in lineas:
         o, mod = ops[x['id']], x['modalidad']
         if mod == 'honorarios' or (mod == 'recibo_simple' and not {'contabilidad', 'tesoreria'} & set(usa)) \

@@ -8,6 +8,7 @@ def test_lista_pendientes_y_todos(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     confeccion.con_cupones(cliente, url_admin_bd, e, t)
     cliente.post('/api/confeccion/ajustes', headers=cabecera(t), json={'ficha': 1, 'tipo': 'adelanto', 'fecha': '2026-11-18', 'importe': '5'})
+    confeccion.con_planillas(url_admin_bd, e)
     cliente.post('/api/confeccion/planillas', headers=cabecera(t), json={'desde': '2026-11-16', 'hasta': '2026-11-21'})
     cliente.post('/api/confeccion/ajustes', headers=cabecera(t), json={'ficha': 1, 'tipo': 'adelanto', 'fecha': '2026-11-24', 'importe': '7'})
     r = cliente.get('/api/confeccion/ajustes', headers=cabecera(t))

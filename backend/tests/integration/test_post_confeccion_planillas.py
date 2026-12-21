@@ -18,6 +18,7 @@ def test_cierra_la_planilla_con_destajo_defectos_descuentos_y_adelantos_una_sola
     confeccion.activar(url_admin_bd, e)
     t = token(cliente, e['admin'])
     _semana(cliente, url_admin_bd, e, t)
+    confeccion.con_planillas(url_admin_bd, e)
     r = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json=PLANILLA)
     x = r.json()
     assert r.status_code == 201
@@ -55,6 +56,7 @@ def test_el_modulo_neto_de_sus_defectos_se_reparte_por_horas_y_sin_horas_no_cier
     for codigo in ('0001001015', '0001002013', '0001003011'):
         cliente.post('/api/confeccion/cupones', headers=cabecera(t), json={'ficha': 9001, 'codigo': codigo, 'fecha': '2026-11-20'})
     cliente.post('/api/confeccion/defectos', headers=cabecera(t), json={'codigo': '0001003011', 'cantidad': 2, 'defecto': 'medida', 'accion': 'segunda', 'fecha': '2026-11-20'})
+    confeccion.con_planillas(url_admin_bd, e)
     r = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json=PLANILLA)
     assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_HORAS', 'mensaje': 'registre las horas de los integrantes del módulo M1 para repartir su destajo'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM conf_avance WHERE empresa_id = %s AND planilla_id IS NOT NULL', (e['id'],)) == [(0,)]
@@ -128,6 +130,7 @@ def test_operario_a_destajo_sin_dni_no_cierra_con_tesoreria_activa(cliente, url_
     t = token(cliente, e['admin'])
     confeccion.con_cupones(cliente, url_admin_bd, e, t)
     ejecutar(url_admin_bd, "UPDATE conf_operario SET dni = NULL WHERE empresa_id = %s AND ficha = 1 RETURNING id", (e['id'],))
+    confeccion.con_planillas(url_admin_bd, e)
     r = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json=PLANILLA)
     assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_DOCUMENTO', 'mensaje': 'registre el DNI de Ana (ficha 1): se paga y se contabiliza a su nombre'})
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM conf_planilla WHERE empresa_id = %s', (e['id'],)) == [(0,)]
@@ -139,3 +142,15 @@ def test_recibo_simple_sin_centro_del_taller_no_cierra(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     r = confeccion.destajo_cerrado(cliente, url_admin_bd, e, t, 'recibo_simple', centro=None)
     assert r == {'codigo': 'SIN_CENTRO', 'mensaje': 'registre en «Parámetros del taller» el centro de costo de los honorarios y recibos simples del destajo'}
+
+
+def test_destajo_de_planilla_sin_el_modulo_planillas_no_cierra(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    confeccion.activar(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    confeccion.con_cupones(cliente, url_admin_bd, e, t)
+    r = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json=PLANILLA)
+    assert (r.status_code, r.json()) == (409, {'codigo': 'SIN_PLANILLAS', 'mensaje': 'Ana es operario de planilla: contrate Planillas o pague al operario con recibo simple'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM conf_planilla WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM evento WHERE empresa_id = %s AND tipo = 'confeccion.destajo'", (e['id'],)) == [(0,)]
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_documento WHERE empresa_id = %s', (e['id'],)) == [(0,)]

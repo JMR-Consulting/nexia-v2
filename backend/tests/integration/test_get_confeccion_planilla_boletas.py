@@ -10,6 +10,7 @@ def test_pdf_con_la_boleta_de_cada_costurero(cliente, url_admin_bd):
     confeccion.activar(url_admin_bd, e)
     t = token(cliente, e['admin'])
     confeccion.con_cupones(cliente, url_admin_bd, e, t)
+    confeccion.con_planillas(url_admin_bd, e)
     p = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json={'desde': '2026-11-16', 'hasta': '2026-11-21'}).json()
     r = cliente.get(f"/api/confeccion/planillas/{p['id']}/boletas", headers=cabecera(t))
     assert (r.status_code, r.headers['content-type'], r.headers['content-disposition']) == (200, 'application/pdf', 'inline; filename="boletas_PLD-1.pdf"')

@@ -7,6 +7,7 @@ def test_lista_las_planillas_cerradas(cliente, url_admin_bd):
     confeccion.activar(url_admin_bd, e)
     t = token(cliente, e['admin'])
     confeccion.con_cupones(cliente, url_admin_bd, e, t)
+    confeccion.con_planillas(url_admin_bd, e)
     p = cliente.post('/api/confeccion/planillas', headers=cabecera(t), json={'desde': '2026-11-16', 'hasta': '2026-11-21'}).json()
     r = cliente.get('/api/confeccion/planillas', headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, [{'id': p['id'], 'registro': 'PLD-1', 'desde': '2026-11-16', 'hasta': '2026-11-21', 'total': '14.70', 'costureros': 1}])
