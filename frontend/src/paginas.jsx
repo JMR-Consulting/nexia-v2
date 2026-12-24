@@ -357,15 +357,31 @@ export function Diario() {
   const [periodo, setPeriodo] = useState(periodoActual())
   const { datos, error } = useDatos('/contabilidad/diario', { periodo }, [periodo])
   const t = (c) => soles((datos || []).reduce((s, l) => s + Number(l[c]), 0))
+  const [ple, setPle] = useState(null)
+  const [errPle, setErrPle] = useState(null)
+  const [revisando, setRevisando] = useState(false)
+  const validarPle = async () => {
+    setRevisando(true); setErrPle(null); setPle(null)
+    try { setPle(await Promise.all(['050100', '050300', '060100'].map((l) => api(`/contabilidad/ple/${periodo}/${l}/validacion`)))) } catch (ex) { setErrPle(ex) } finally { setRevisando(false) }
+  }
   return (
     <>
       <h2>Libro diario</h2>
-      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
+      <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => { setPeriodo(e.target.value); setPle(null) }} /></label>
         <Exportar ruta="/contabilidad/diario" params={{ periodo }} />
         {/* D-192 (P-54): archivos de texto para el PLE de SUNAT */}
         {[['050100', 'PLE 5.1 Diario'], ['050300', 'PLE 5.3 Plan'], ['060100', 'PLE 6.1 Mayor']].map(([l, t]) => (
-          <button key={l} className="secundario" onClick={() => descargar(`/contabilidad/ple/${periodo}/${l}`).catch(() => {})}>{t}</button>))}</div>
-      <Error error={error} />
+          <button key={l} className="secundario" onClick={() => descargar(`/contabilidad/ple/${periodo}/${l}`).catch(() => {})}>{t}</button>))}
+        <button className="secundario" onClick={validarPle} disabled={revisando}>{revisando ? 'Revisando…' : 'Validar PLE'}</button></div>
+      <Error error={error || errPle} />
+      {/* D-244: reglas del Anexo 2 antes de llevar los archivos al PLE de SUNAT */}
+      {ple && <div className="tarjeta" style={{ marginBottom: 12 }}>
+        {ple.map((x) => <p key={x.libro} style={{ margin: '4px 0' }}><b>{x.nombre_libro}</b> · {x.archivo} · {x.registros} registros · {x.observaciones.length
+          ? <span className="error">{x.observaciones.length} observaciones</span> : 'sin observaciones: listo para el PLE'}</p>)}
+        {ple.some((x) => x.observaciones.length > 0) && <Tabla filas={ple.flatMap((x) => x.observaciones.map((o) => ({ ...o, libro: x.libro })))}
+          columnas={[{ campo: 'libro', titulo: 'Libro' }, { campo: 'registro', titulo: 'Registro', ver: (o) => o.registro || 'Archivo' },
+            { campo: 'campo', titulo: 'Campo', ver: (o) => o.campo || '—' }, { campo: 'mensaje', titulo: 'Observación' }]} />}
+      </div>}
       <Tabla filas={datos} columnas={[{ campo: 'fecha', titulo: 'Fecha' }, { campo: 'comprobante', titulo: 'Comprobante' }, { campo: 'glosa', titulo: 'Glosa' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'nombre', titulo: 'Denominación' },
         { campo: 'cargo', titulo: 'Cargo', num: true, ver: (l) => soles(l.cargo) }, { campo: 'abono', titulo: 'Abono', num: true, ver: (l) => soles(l.abono) }]}
         total={datos?.length ? { nombre: 'Totales', cargo: t('cargo'), abono: t('abono') } : null} />

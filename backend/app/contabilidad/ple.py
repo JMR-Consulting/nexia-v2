@@ -14,6 +14,7 @@ from fastapi.responses import Response
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
+from app.contabilidad import ple_validacion as validacion_ple
 from app.contabilidad import repositorio as repo
 from app.db import transaccion
 from app.plataforma import eventos
@@ -78,20 +79,38 @@ def nombre(ruc: str, periodo: str, libro: str, con_datos: bool) -> str:
     return f"LE{ruc}{periodo[:4]}{periodo[5:]}00{libro}001{1 if con_datos else 0}11.TXT"
 
 
+def _libro(conn, periodo: str, libro: str) -> tuple[list[list[str]], str]:
+    if not eventos.habilitado(conn, 'contabilidad', f'{periodo}-01'):
+        raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
+    if libro == '050300':
+        filas = [plan(x, periodo) for x in repo.plan_ple(conn)]
+    else:
+        lineas = repo.lineas_ple(conn, periodo)
+        if libro == '060100':
+            lineas.sort(key=lambda x: (x['cuenta'], x['fecha'], x['asiento_id'], x['orden']))
+        filas = [registro(x, periodo) for x in lineas]
+    return filas, repo.empresa_actual(conn)['ruc']
+
+
+@router.get('/{periodo}/{libro}/validacion')
+def validacion(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100'] = Path(),
+               token: str = Depends(token_actual)) -> dict:
+    """Revisa el libro con las reglas del Anexo 2 antes de llevarlo al PLE de SUNAT (D-244): lo que el programa de SUNAT rechazaría."""
+    with transaccion(token) as conn:
+        filas, ruc = _libro(conn, periodo, libro)
+        cuentas = {x['codigo'] for x in repo.plan_ple(conn)} if libro != '050300' else set()
+    texto_libro, archivo = contenido(filas), nombre(ruc, periodo, libro, bool(filas))
+    obs = validacion_ple.validar_plan(texto_libro, periodo) if libro == '050300' else validacion_ple.validar_diario(texto_libro, periodo, cuentas)
+    return {'libro': libro, 'nombre_libro': LIBROS[libro], 'periodo': periodo, 'archivo': archivo, 'registros': len(filas),
+            'observaciones': [{'registro': 0, 'campo': 0, 'mensaje': m} for m in validacion_ple.validar_nombre(archivo, ruc, periodo, libro, bool(filas))]
+            + [{'registro': n, 'campo': c, 'mensaje': m} for n, c, m in obs]}
+
+
 @router.get('/{periodo}/{libro}')
 def libro_electronico(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100'] = Path(),
                       token: str = Depends(token_actual)):
     """Archivo de texto del libro electrónico del periodo para validarlo en el PLE de SUNAT."""
     with transaccion(token) as conn:
-        if not eventos.habilitado(conn, 'contabilidad', f'{periodo}-01'):
-            raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
-        if libro == '050300':
-            filas = [plan(x, periodo) for x in repo.plan_ple(conn)]
-        else:
-            lineas = repo.lineas_ple(conn, periodo)
-            if libro == '060100':
-                lineas.sort(key=lambda x: (x['cuenta'], x['fecha'], x['asiento_id'], x['orden']))
-            filas = [registro(x, periodo) for x in lineas]
-        e = repo.empresa_actual(conn)
+        filas, ruc = _libro(conn, periodo, libro)
     return Response(contenido(filas).encode('latin-1', errors='replace'), media_type='text/plain; charset=iso-8859-1',
-                    headers={'Content-Disposition': f'attachment; filename="{nombre(e["ruc"], periodo, libro, bool(filas))}"'})
+                    headers={'Content-Disposition': f'attachment; filename="{nombre(ruc, periodo, libro, bool(filas))}"'})

@@ -1272,3 +1272,9 @@
 - Hecho: bloqueo SIN_PLANILLAS al cerrar la planilla de destajo; prueba nueva con persistencia (sin planilla, sin evento, sin cartera); utilidad de pruebas con_planillas.
 - Falló: 11 pruebas cerraban destajo de planilla sin Planillas con Tesorería activa (justo el caso del bloqueo); ahora activan Planillas con contrato a destajo, sin bajar lo que verifican.
 - Sigue: P-111 cerrado.
+
+## 2026-12-23 · Validación de los libros PLE (D-244)
+
+- Hecho: módulo app/contabilidad/ple_validacion.py (funciones puras), endpoint de validación, botón «Validar PLE» en el Libro diario; 8 pruebas unitarias y 7 de integración. Las siete demos cargadas en una base nueva pasan sin observaciones (24,207 registros).
+- Corregido: el mapa mostraba P-49 como pendiente de la Plataforma; estaba cerrado desde D-191.
+- Sigue: correr los TXT en el programa PLE de SUNAT con los datos del piloto.
