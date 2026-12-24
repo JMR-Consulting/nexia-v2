@@ -1278,3 +1278,9 @@
 - Hecho: módulo app/contabilidad/ple_validacion.py (funciones puras), endpoint de validación, botón «Validar PLE» en el Libro diario; 8 pruebas unitarias y 7 de integración. Las siete demos cargadas en una base nueva pasan sin observaciones (24,207 registros).
 - Corregido: el mapa mostraba P-49 como pendiente de la Plataforma; estaba cerrado desde D-191.
 - Sigue: correr los TXT en el programa PLE de SUNAT con los datos del piloto.
+
+## 2026-12-24 · Seguridad y volumen antes de Railway (D-245)
+
+- Hecho: barrido de 445 operaciones con tres identidades hostiles sobre las siete demos (guion atacar_modulos.py), dependencias auditadas, prueba de volumen repetida en base nueva con medición ampliada (validación PLE, conciliación, vencimientos).
+- Falló: nada en el sistema. En el guion de medición faltaba el año de «Mis vencimientos»; corregido.
+- Sigue: contratar Railway (P-68) para pasar a producción; vigilar el libro diario en PDF y la corrección de Pillow.

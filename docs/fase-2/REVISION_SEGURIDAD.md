@@ -39,3 +39,19 @@ API local sobre la base de la prueba de volumen, en modo producción y en modo p
 - Un error de datos de la base devuelve parte del mensaje de PostgreSQL (nombre de la restricción). No expone datos, solo la estructura.
 
 **Resuelto en D-229:** planillas y auditoría exigen su permiso de consulta; usuarios y roles, el de seguridad. Cada usuario cambia su clave y el administrador la restablece, salvo a quien también entra a otra empresa.
+
+# Segunda revisión con todos los módulos · 24/12/2026 (D-245)
+
+API local en modo producción sobre las siete empresas de demostración (estudio contable, distribuidora, taller de confección, textil, manufactura, comercial y exportación, agroexportación), con sus datos de todos los módulos. Guion: `prueba_volumen/atacar_modulos.py`. Una fuga es cualquier identificador o RUC de una víctima en una respuesta exitosa que no estaba en la propia petición; se buscaron los 15,725 identificadores de las víctimas en 85 tablas con empresa.
+
+| Identidad | Operaciones | Resultado |
+|---|---:|---|
+| Sin sesión | 445 | 444 responden 401; solo `/api/salud` responde 200 |
+| Administrador de otra empresa (Enterprise, todos los módulos) con identificadores reales de las víctimas | 445 | **0 fugas**, 0 errores 500. Responde 404, 422 o 409 con lo ajeno; los 104 «200» y 16 «201» son de su propia empresa |
+| Usuario de la distribuidora sin ningún permiso | 445 | 250 responden 403; 39 consultas abiertas de su propia empresa por diseño (P-105, ya acotadas en D-229); ninguna escritura |
+| Datos de las víctimas antes y después del barrido | 85 tablas | Idénticos (conteo y huella de cada fila): ninguna escritura cruzada ni sin permiso |
+| Dependencias | — | npm audit: 0. pip-audit: 1 en Pillow (CVE-2026-137940, ImageMath con TIFF manipulado, aún sin versión corregida); Pillow llega por reportlab y NEX.IA no usa ImageMath ni abre TIFF: sin exposición. Revisar cuando salga la corrección |
+
+Observación sin cambio: `POST /api/sire/propuestas` responde 502 cuando SUNAT no es alcanzable (en la prueba, la red no permite salir a SUNAT). Es la respuesta correcta para un servicio externo caído.
+
+**Veredicto:** los módulos agregados después de la primera revisión (compras con orden, almacén, confección, textil, manufactura, comercial, agro, activo fijo, transporte, estudio) mantienen el aislamiento entre empresas y los permisos. No se encontró nada que corregir.

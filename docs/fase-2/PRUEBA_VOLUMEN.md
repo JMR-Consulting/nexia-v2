@@ -55,3 +55,20 @@ Una de cada cuatro facturas en dólares con varias líneas no se podía registra
 - El volumen de una empresa mediana no es un riesgo para el piloto: los reportes de pantalla responden en menos de un cuarto de segundo, y las pantallas en menos de 1.5 s.
 - **A vigilar:** el libro diario en PDF (5.7 s por mes con 7,500 líneas). Con el triple de volumen o el procesador de Railway, puede pasar de 15 s. Si el piloto lo usa mensualmente, conviene generarlo en segundo plano.
 - Las tablas pintan todas las filas sin paginar. Con 9,000 filas todavía responden; desde unas 30,000 filas habrá que paginar o virtualizar.
+
+# Repetición · 24/12/2026 (D-245)
+
+Misma carga, en una base nueva con las 105 migraciones y el código al commit 4d3fe88: 12,000 ventas (incluidas 300 notas de crédito), 9,000 compras, 6,000 cobros, 3,000 pagos, 30,000 asientos y 88,620 líneas; 305 MB.
+
+| Control | 17/12 | 24/12 |
+|---|---|---|
+| Cargos = abonos del año | Cuadra | S/ 498,931,807.93 = S/ 498,931,807.93 |
+| Cartera contra contabilidad al 31/12 | 0 diferencias | 0 diferencias (927 saldos por tercero y cuenta) |
+| Conciliación entre módulos, 12 meses (D-241) | — | 0 diferencias |
+| Libros PLE del año con las reglas del Anexo 2 (D-244) | — | 198,180 registros en 36 archivos, 0 observaciones; el peor mes en 0.34 s |
+| Registro: venta / compra / cobro / pago (promedio · 95 %) | 124/256 · 135/270 · 165 · 161 ms | 107/232 · 114/232 · 142/191 · 134/145 ms |
+| Libro diario del mes en pantalla / PDF | 0.15 s / 5.7 s | 0.15 s / 5.3 s |
+| Validación PLE 5.1 o 6.1 del mes (7,423 registros) | — | 0.23 s |
+| Cartera por cobrar pendiente (5,700) | 0.21 s | 0.20 s |
+
+Los tiempos se mantienen o mejoran con todos los módulos agregados. Sigue a vigilar el libro diario en PDF (5.3 s con 7,400 líneas). Guiones en `prueba_volumen/` (cargar.py y medir.py).
