@@ -276,7 +276,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 07
 M.append({
-    'codigo': 'MAN-NX-07', 'archivo': '07_Contabilidad', 'titulo': 'Contabilidad', 'modulo': 'Contabilidad', 'version': '1.1', 'fecha': '15 de diciembre de 2026',
+    'codigo': 'MAN-NX-07', 'archivo': '07_Contabilidad', 'titulo': 'Contabilidad', 'modulo': 'Contabilidad', 'version': '1.2', 'fecha': '24 de diciembre de 2026',
     'para_que': 'Llevar asientos (automáticos y manuales), libros diario y mayor, balance de comprobación, plan de cuentas, plantillas, periodos y diferencia de cambio al cierre; y los controles tributarios: expediente, requerimientos de SUNAT, proveedores no habidos y guías sin comprobante.',
     'quien': 'Contador (permisos registrar asientos y administrar periodos).',
     'antes': ['Plan de cuentas a 6 dígitos.', 'Periodos creados.'],
@@ -310,6 +310,11 @@ M.append({
                    'Elija periodo y estado. «Sin comprobante» lista las guías de venta que no figuran en el expediente de ninguna factura o boleta, con los días transcurridos.',
                    'Para resolverla, adjunte la guía como «guía del remitente» en el expediente del comprobante que la ampara; si la guía se registró por error, use «Quitar».'],
          'notas': ['El número se compara por serie y número sin ceros a la izquierda: T001-00000055 es la misma guía que T001-55.']},
+        {'titulo': 'Mis vencimientos', 'img': 'mis-vencimientos', 'recorte': 0.62,
+         'intro': 'Las fechas de las declaraciones mensuales de la propia empresa según el cronograma de SUNAT por el último dígito del RUC (D-230).',
+         'pasos': ['Contabilidad › Mis vencimientos; elija el ejercicio y marque las obligaciones que tiene la empresa: PDT 621, PLAME y registros electrónicos. Si es buen contribuyente, márquelo: su cronograma es otro.',
+                   'Las tarjetas cuentan lo que vence en los próximos días, lo que está en plazo y lo vencido. Exporte la lista a Excel con el botón de la tabla.'],
+         'notas': ['La pantalla marca el plazo, no si ya se presentó: la presentación se controla en SUNAT.']},
         {'titulo': 'Asiento por plantilla', 'img': 'documento-contable', 'recorte': 0.45,
          'intro': 'Para operaciones contables frecuentes: se elige el evento, se registran los importes y el motor arma el asiento con la plantilla vigente.',
          'pasos': ['Elija evento, fecha, tercero, moneda y glosa; complete los importes y pulse «Registrar y confirmar».']},
@@ -319,6 +324,13 @@ M.append({
         {'titulo': 'Libros y balance', 'img': 'balance', 'recorte': 0.6,
          'pasos': ['Libro diario y Libro mayor (cuenta de 2 a 6 dígitos) por periodo.', 'Balance de comprobación por periodo y nivel de dígitos.',
                    'Exporte a Excel o PDF con los botones de cada pantalla.']},
+        {'titulo': 'Libros electrónicos PLE y su validación', 'img': 'diario_ple', 'recorte': 0.36,
+         'intro': 'NEX.IA arma los archivos de texto del Libro Diario (5.1), su Detalle del Plan Contable (5.3) y el Libro Mayor (6.1) para el programa PLE de SUNAT, y los revisa antes con las reglas del Anexo 2 de la R.S. 286-2009/SUNAT (D-244).',
+         'pasos': ['Contabilidad › Libro diario; elija el periodo.',
+                   '«Validar PLE» revisa los tres libros: nombre del archivo, número de campos, formatos, RUC con su dígito verificador, serie y número del comprobante, fechas dentro del periodo, cuadre y que cada cuenta esté en el plan.',
+                   'Si un libro dice «sin observaciones: listo para el PLE», descárguelo con «PLE 5.1 Diario», «PLE 5.3 Plan» o «PLE 6.1 Mayor» y llévelo al programa de SUNAT.',
+                   'Si hay observaciones, la tabla dice el registro y el campo: corrija el dato de origen (por ejemplo, el RUC del tercero en Maestros) y vuelva a validar.'],
+         'notas': ['El visto bueno final lo da el programa PLE de SUNAT; la validación de NEX.IA evita que lo rechace por estructura.']},
         {'titulo': 'Plan de cuentas, plantillas y periodos', 'img': 'plantillas', 'recorte': 0.45,
          'pasos': ['Plan de cuentas: «Nueva cuenta» con código, nombre, naturaleza y si pide anexo.',
                    'Plantillas de asiento: cada evento (compras.factura, ventas.factura, almacenes.salida…) con su versión vigente; ábrala para ver sus reglas y un asiento de ejemplo.',
@@ -326,7 +338,8 @@ M.append({
     ],
     'reglas': [['Partida doble', 'Cargo igual a abono en todo asiento.'], ['Inmutable', 'Lo contabilizado no se edita ni borra: se extorna.'],
                ['Cuentas', 'Solo cuentas imputables de 6 dígitos; anexo y centro de costo cuando la cuenta lo exige.'],
-               ['Periodo cerrado', 'No admite registros de ningún módulo.']],
+               ['Periodo cerrado', 'No admite registros de ningún módulo.'],
+               ['Moneda extranjera', 'Al convertir a soles, el céntimo de redondeo lo absorbe la línea de ingreso o gasto mayor, nunca la cuenta por cobrar o por pagar ni el IGV (D-227).']],
     'mensajes': COMUN_MSG + [['«Registrar y contabilizar» no se activa', 'El asiento no cuadra: el total del cargo debe ser igual al del abono.']],
 })
 
@@ -353,7 +366,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 09
 M.append({
-    'codigo': 'MAN-NX-09', 'archivo': '09_Taller_Confeccion', 'titulo': 'Taller (NEXIA Confección)', 'modulo': 'Confección',
+    'codigo': 'MAN-NX-09', 'archivo': '09_Taller_Confeccion', 'titulo': 'Taller (NEXIA Confección)', 'modulo': 'Confección', 'version': '1.1', 'fecha': '24 de diciembre de 2026',
     'para_que': 'Llevar el taller de confección de punta a punta: la orden del cliente y su cotización, la recepción de cortes y avíos con la guía del cliente, la costura con tickets y cupones, el destajo semanal, la calidad interna y la liquidación y devolución de avíos.',
     'quien': 'Dueño del taller y administrador (maestros y parámetros); jefe de producción o digitador (recepciones, cupones, horas, calidad); contador (consulta y costos).',
     'antes': ['Módulo Confección activo en la empresa.', 'Cliente creado en Maestros.',
@@ -435,6 +448,16 @@ M.append({
              ['Parte del módulo', 'Destajo del módulo repartido por horas trabajadas'],
              ['Total', 'Lo que se le paga'], ['Eficiencia', 'Minutos estándar producidos ÷ minutos trabajados'],
              ['Sin repartir (módulos)', 'Destajo de un módulo sin horas registradas: registre las horas']]}},
+        {'titulo': 'Planilla del destajo y modalidad de pago', 'img': 'planilla-destajo',
+         'intro': 'Cierra la semana: el destajo de cada costurero con su parte del módulo, los defectos que originó, otros descuentos y los adelantos. Es el pago de la producción; la planilla legal va en el módulo Planillas.',
+         'pasos': ['Taller › Planilla del destajo; ubique la semana y revise la vista previa.',
+                   'Registre adelantos y descuentos con la ficha del costurero antes de cerrar.',
+                   '«Cerrar planilla»: lo liquidado ya no se vuelve a pagar y la planilla pasa a la lista de cerradas.'],
+         'tabla': {'cab': ['Modalidad del operario', 'Qué pasa al cerrar'], 'filas': [
+             ['Planilla (5.ª) o trabajo a domicilio', 'El destajo pasa al módulo Planillas como remuneración. Con Tesorería y sin Planillas, la planilla no se cierra (D-243)'],
+             ['Recibo por honorarios (4.ª)', 'Va a Tesorería como recibo por honorarios; al registrar el recibo se retiene el 8 % de 4.ª salvo constancia de suspensión'],
+             ['Recibo simple', 'Va a Tesorería como servicio por pagar, con su asiento']]},
+         'notas': ['La modalidad se elige en Operarios y líneas. Si la empresa no contrata Planillas, pague a esos costureros con recibo simple o por honorarios.']},
         {'titulo': 'Calidad interna', 'img': 'calidad', 'recorte': 0.55,
          'pasos': ['Taller › Calidad interna.', 'Lea el cupón de la operación con defecto, escriba las prendas, elija el defecto y la acción (reproceso o segunda).',
                    'Si el cupón lo cobraron dos costureros, escriba la ficha del responsable.', 'Pulse «Registrar».'],
@@ -452,6 +475,7 @@ M.append({
                ['Estados', 'Una orden despachada, cerrada o anulada no recibe cortes ni cupones.'],
                ['Tramos fijos', 'Desde el primer cupón no cambian el sistema ni los tramos.']],
     'mensajes': COMUN_MSG + [['«registre primero el costo minuto…»', 'Complete Parámetros del taller.'],
+                             ['«… es operario de planilla: contrate Planillas o pague al operario con recibo simple»', 'La empresa tiene Tesorería pero no Planillas: cambie la modalidad del operario en Operarios y líneas o contrate Planillas (D-243).'],
                              ['«la talla X no es del modelo»', 'Use las tallas del modelo o corrija el modelo.'],
                              ['«la orden aún no tiene paquetes recibidos»', 'Registre la guía del cliente antes de imprimir tickets.']],
 })

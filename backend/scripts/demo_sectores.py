@@ -1,5 +1,5 @@
 """Empresas de demostración por sector para prospectos (D-241): taller de confección, tejeduría, confeccionista con OP, exportadora y
-agroexportadora, con los mismos escenarios que los pantallazos de los manuales (scripts/demos/esc_*.py). Nombres y RUC ficticios.
+agroexportadora y empresa con flota propia (transporte, activo fijo y planillas, D-246), con los mismos escenarios que los pantallazos de los manuales (scripts/demos/esc_*.py). Nombres y RUC ficticios.
 
 Cada empresa entra con su propio usuario (demo.<sector>@nexia.pe) y la clave de NEXIA_DEMO_CLAVE; los escenarios se cargan por la API y,
 al terminar, el usuario de carga queda con ese correo y esa clave. Si la empresa ya existe no se carga dos veces.
@@ -17,7 +17,8 @@ import psycopg2
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.demo_empresa import ruc  # noqa: E402
 
-SECTORES = {'confeccion': 'esc_confeccion', 'textil': 'esc_textil', 'manufactura': 'esc_mfg', 'comercial': 'esc_com', 'agro': 'esc_agro'}
+SECTORES = {'confeccion': 'esc_confeccion', 'textil': 'esc_textil', 'manufactura': 'esc_mfg', 'comercial': 'esc_com', 'agro': 'esc_agro',
+            'transporte': 'esc_flota_planillas'}   # D-246: flota con su activo fijo y planillas
 
 
 def ruc_sector(mod) -> str:

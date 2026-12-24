@@ -50,14 +50,20 @@ def cargar(c, url, e, token, cabecera, ejecutar):
             ('D4F-718','Trujillo','Lima','Uva de mesa','14.00',CL[2][1],'2026-11-16','85060.0','2026-11-17','85620.0','3500.00'),
             ('ABC-123','Lima','Arequipa','Abarrotes','26.00',CL[4][1],'2026-11-20','122000.0','2026-11-22','123030.0',None),
             ('ABC-123','Lima','Arequipa','Harina de trigo','28.00',CL[0][1],'2026-12-02','123030.0',None,None,None)]
-    n=1
+    n=1; hechos=[]
     for pl,o,d,carga,tn,cli,sal,os_,lle,ol,fl in viajes:
         b={'unidad_id':U[pl]['id'],'conductor':'Juan Pérez Rojas' if pl=='ABC-123' else 'Luis Quispe Huamán','origen':o,'destino':d,'carga':carga,'toneladas':tn,'salida':sal,'odometro_salida':os_,'cliente_documento':cli}
         if fl: b['flete']=fl
         v=api('POST','/transporte/viajes',json=b)
         api('POST','/compras',json={'tipo':'01','proveedor_id':T[PR[0][1]],'serie':'F120','numero':str(n),'fecha_emision':sal,'fecha_vencimiento':sal,
             'lineas':[{'item_id':comb,'cantidad':'1','base':str(380+n*45)+'.00','centro_costo':'PRO','objeto_id':v['objeto_id']}]}); n+=1
-        if lle: api('POST',f"/transporte/viajes/{v['id']}/cierre",json={'llegada':lle,'odometro_llegada':ol})
+        if lle: api('POST',f"/transporte/viajes/{v['id']}/cierre",json={'llegada':lle,'odometro_llegada':ol}); hechos.append((v,cli,lle))
+    # D-246: el flete de cada viaje cerrado se factura en Ventas ligado al viaje, para el margen contra lo facturado (D-215)
+    rf=api('POST','/maestros/rubros',json={'codigo':'FLE','nombre':'Servicio de transporte de carga','afecta_almacen':False,'cuenta_venta':'703201'})['id']
+    fle=api('POST','/maestros/items',json={'codigo':'SRV-FLE','descripcion':'Flete de transporte de carga','tipo':'servicio','unidad_base':'ZZ','rubro_id':rf})['id']
+    for k,(v,cli,lle) in enumerate(hechos,1):
+        api('POST','/ventas',json={'tipo':'01','cliente_id':T[cli],'serie':'F001','numero':str(k),'fecha_emision':lle,'fecha_vencimiento':lle,
+            'lineas':[{'item_id':fle,'cantidad':'1','base':str(v['flete']),'centro_costo':'PRO','objeto_id':v['objeto_id']}]})
     api('POST','/contabilidad/cif',json={'periodo':'2026-11'})
     api('POST','/transporte/liquidaciones',json={'periodo':'2026-11'})
 

@@ -1284,3 +1284,9 @@
 - Hecho: barrido de 445 operaciones con tres identidades hostiles sobre las siete demos (guion atacar_modulos.py), dependencias auditadas, prueba de volumen repetida en base nueva con medición ampliada (validación PLE, conciliación, vencimientos).
 - Falló: nada en el sistema. En el guion de medición faltaba el año de «Mis vencimientos»; corregido.
 - Sigue: contratar Railway (P-68) para pasar a producción; vigilar el libro diario en PDF y la corrección de Pillow.
+
+## 2026-12-24 · Manuales y demostración al día (D-246)
+
+- Hecho: MAN-NX-07 Contabilidad v1.2 y MAN-NX-09 Taller v1.1 (pantallazos nuevos solo de lo nuevo; los demás se reusan del manual anterior). Octava demo, transporte con activo fijo y planillas, con sus fletes facturados ligados al viaje; demostración HTML con las ocho empresas, 122 pantallas cada una sin consultas faltantes ni errores.
+- Falló: la demo de transporte mostraba el margen contra lo facturado en negativo porque el escenario no facturaba los fletes; se agregaron las facturas. Al facturarlos apareció que NEX.IA no tiene la detracción 027 del transporte de carga: P-112.
+- Sigue: P-112 con Pablo.

@@ -1,6 +1,6 @@
 # Demostración de NEX.IA en HTML (D-242)
 
-Página que se comparte con un enlace y no necesita servidor: la aplicación real (el mismo frontend) responde desde las respuestas grabadas de
+Página que se comparte con un enlace (ocho empresas desde el 24/12/2026, D-246) y no necesita servidor: la aplicación real (el mismo frontend) responde desde las respuestas grabadas de
 las empresas de demostración. Se navega por todos los menús y se abren los registros; nada se guarda (solo lectura) y la fecha queda fija en
 la de la grabación.
 

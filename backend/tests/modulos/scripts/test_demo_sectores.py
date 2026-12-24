@@ -22,7 +22,8 @@ def test_cada_sector_queda_cuadrado_con_su_usuario_y_no_se_carga_dos_veces(clien
                                             (SELECT sum(cargo) = sum(abono) FROM asiento_linea l WHERE l.empresa_id = e.id),
                                             (SELECT count(*) FROM tercero t WHERE t.empresa_id = e.id AND t.tipo_documento = '6' AND t.numero_documento NOT LIKE '2099999%%')
                                      FROM empresa e WHERE e.razon_social LIKE '%%Demostración S.A.C.' AND e.ruc LIKE '209999901%%' ORDER BY e.ruc""") == [
-        ('Tejidos Demostración S.A.C.', 0, True, 0), ('Confecciones Demostración S.A.C.', 0, True, 0), ('Exportadora Demostración S.A.C.', 0, True, 0),
+        ('Industrias Demostración S.A.C.', 0, True, 0), ('Tejidos Demostración S.A.C.', 0, True, 0), ('Confecciones Demostración S.A.C.', 0, True, 0),
+        ('Exportadora Demostración S.A.C.', 0, True, 0),
         ('Agroexportadora Demostración S.A.C.', 0, True, 0), ('Taller de Confección Demostración S.A.C.', 0, True, 0)]
     monkeypatch.setattr(sys, 'argv', ['demo_sectores.py', '--sector', 'textil'])
     main()

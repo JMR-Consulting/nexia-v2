@@ -20,4 +20,7 @@ window.NEXIA_DEMOS = [
   { clave: 'agro', correo: 'demo.agro@nexia.pe', sector: 'Agroexportación', empresa: 'Agroexportadora Demostración S.A.C.', edicion: 'Agro',
     resumen: 'Packing que acopia, procesa y exporta fruta, con fundo propio.',
     ver: ['Recepción en balanza y liquidación al productor', 'Proceso y empaque con rendimiento y costo por caja', 'Cosecha propia a valor razonable (NIC 41)'] },
+  { clave: 'transporte', correo: 'demo.transporte@nexia.pe', sector: 'Transporte de carga', empresa: 'Industrias Demostración S.A.C.', edicion: 'Contable + Transporte y Planillas',
+    resumen: 'Flota propia de tracto y camión, con su activo fijo y su planilla.',
+    ver: ['Viajes con costo por km, por tonelada-km y margen contra el flete', 'Depreciación por km del activo fijo', 'Planilla mensual, gratificación, CTS y construcción civil'] },
 ];
