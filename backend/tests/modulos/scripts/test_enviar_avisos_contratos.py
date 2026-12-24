@@ -19,7 +19,8 @@ def test_envia_los_avisos_nuevos_una_sola_vez_a_los_destinatarios_del_perfil(url
         planillas.contrato(url_admin_bd, e, '41234567', 'Ana Torres', ingreso='2026-06-01', modalidad='necesidad_mercado', fin='2026-12-15', causa=CAUSA)
     ejecutar(url_admin_bd, "UPDATE pla_perfil SET correos_avisos = '{rrhh@empresa.pe,gerencia@empresa.pe}' WHERE empresa_id = %s RETURNING 1", (con['id'],))
     enviados = []
-    guardar = lambda para, asunto, texto: enviados.append((para, asunto, texto))
+    # otras empresas de la base de pruebas (las demos de D-246 tienen planillas) reciben sus propios avisos: aquí se miran los de las dos empresas de la prueba
+    guardar = lambda para, asunto, texto: enviados.append((para, asunto, texto)) if asunto.endswith((con['razon_social'], sin['razon_social'])) else None
     primero = enviar_avisos(url_admin_bd, date(2026, 11, 29), guardar)
     segundo = enviar_avisos(url_admin_bd, date(2026, 11, 30), guardar)
     assert (primero[con['ruc']], segundo[con['ruc']], sin['ruc'] in primero) == (1, 0, False)
