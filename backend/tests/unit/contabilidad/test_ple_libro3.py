@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal as D
 
 from app.contabilidad import eeff, ple_libro3, ple_validacion
+from app.contabilidad import eeff_complementarios as comp
 from app.contabilidad.ple import contenido
 
 RUBROS = [{'prefijo': p, 'codigo': c, 'codigo_contrario': k} for p, c, k in eeff.RUBROS_PCGE]
@@ -73,3 +74,36 @@ def test_inventarios_3_7():
     assert ple_validacion.validar_libro3(contenido(filas), '030700', '2026-12-31') == []
     filas[0][2] = ''
     assert ple_validacion.validar_libro3(contenido(filas), '030700', '2026-12-31') == [(1, 3, 'falta el tipo de existencia del rubro (tabla 5)')]
+
+
+def test_efectivo_3_2_con_su_entidad_financiera_y_validacion():
+    saldos = {'101101': D('500.00'), '104101': D('-300.00'), '104102': D('1200.00'), '121201': D('900.00'), '106101': D('0.00')}
+    cuentas = [{'cuenta': '1041', 'entidad': '02', 'numero': '193-2345678-0-11', 'moneda': 'PEN'},
+               {'cuenta': '104102', 'entidad': '11', 'numero': '0011-0170-0100012345', 'moneda': 'USD'}]
+    filas = ple_libro3.efectivo(saldos, cuentas, '2026-12-31')
+    assert filas == [['20261231', '101101', '99', '-', 'PEN', '500.00', '0.00', '1'],
+                     ['20261231', '104101', '02', '193-2345678-0-11', 'PEN', '0.00', '300.00', '1'],
+                     ['20261231', '104102', '11', '0011-0170-0100012345', 'USD', '1200.00', '0.00', '1']]
+    assert ple_validacion.validar_libro3(contenido(filas), '030200', '2026-12-31', saldo_efectivo=D('1400.00')) == []
+    sin_banco = ple_libro3.efectivo({'104101': D('10.00')}, [], '2026-12-31')
+    assert ple_validacion.validar_libro3(contenido(sin_banco), '030200', '2026-12-31', saldo_efectivo=D('20.00')) == [
+        (1, 3, 'registre la entidad financiera de la cuenta (tabla 3) y su número en Contabilidad › Cuentas de efectivo'),
+        (0, 6, 'la suma de las cuentas no es el saldo de la cuenta 10')]
+
+
+def test_flujos_patrimonio_e_integrales_3_18_3_19_3_24_y_3_25_validos():
+    pcge = [{'prefijo': p, 'cobro': c, 'pago': g} for p, c, g in comp.FLUJO_PCGE]
+    lineas = [{'asiento_id': 'a', 'cuenta': '101101', 'importe': D('500.00')}, {'asiento_id': 'a', 'cuenta': '501101', 'importe': D('-500.00')}]
+    d = comp.flujo_directo(lineas, pcge, D('0.00'), D('500.00'))
+    i = comp.flujo_indirecto(d['filas'], D('0.00'), {'101101': D('500.00'), '501101': D('-500.00')})
+    for libro, filas in (('031800', d['filas']), ('032500', i['filas']), ('032400', comp.resultados_integrales(D('0.00'), {}))):
+        texto = contenido(ple_libro3.estado(filas, '2026-12-31'))
+        assert ple_validacion.validar_libro3(texto, libro, '2026-12-31', saldo_efectivo=D('500.00')) == [], libro
+    patrimonio = ple_libro3.patrimonio(comp.cambios_patrimonio({}, {}, {}, {'101101': D('500.00'), '501101': D('-500.00')}), '2026-12-31')
+    assert len(patrimonio[0]) == 16 and patrimonio[-1][2:] == ['4D02ST', '500.00'] + ['0.00'] * 10 + ['500.00', '1']
+    assert ple_validacion.validar_libro3(contenido(patrimonio), '031900', '2026-12-31', patrimonio=D('500.00')) == []
+    assert ple_validacion.validar_libro3(contenido(patrimonio), '031900', '2026-12-31', patrimonio=D('600.00')) == [
+        (0, 15, 'el saldo final del patrimonio no es el total del patrimonio del Estado de Situación Financiera')]
+    malo = contenido(ple_libro3.estado(d['filas'], '2026-12-31')).replace('3D04ST|500.00', '3D04ST|400.00')
+    assert ple_validacion.validar_libro3(malo, '031800', '2026-12-31', saldo_efectivo=D('500.00')) == [
+        (0, 4, 'el total 3D04ST no es la suma de sus rubros'), (0, 4, 'el efectivo al finalizar no es el saldo de la cuenta 10')]

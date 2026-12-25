@@ -389,3 +389,50 @@ def reemplazar_rubros_eeff(conn: Connection, rubros: list[dict]) -> None:
     for r in rubros:
         conn.execute(text("""INSERT INTO ctb_rubro_eeff (empresa_id, prefijo, codigo, codigo_contrario)
                              VALUES (app_empresa_id(), :prefijo, :codigo, :codigo_contrario)"""), r)
+
+
+# ---- D-253: Libro de Inventarios y Balances complementario ----
+EJERCICIO = "a.fecha >= date_trunc('year', CAST(:f AS date)) AND a.fecha <= CAST(:f AS date)"
+
+
+def saldos_inicio(conn: Connection, fecha: str) -> dict:
+    """Saldo deudor de cada cuenta al empezar el ejercicio de la fecha: lo anterior al 1 de enero más el asiento de apertura del ejercicio."""
+    return {x['cuenta']: x['saldo'] for x in filas(conn, f"""SELECT c.codigo AS cuenta, sum(l.cargo - l.abono) AS saldo
+            FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+            JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+            WHERE {VIGENTE} AND (a.fecha < date_trunc('year', CAST(:f AS date))
+                                 OR (a.origen = 'saldo_inicial' AND a.fecha <= CAST(:f AS date) AND a.fecha >= date_trunc('year', CAST(:f AS date))))
+            GROUP BY 1""", f=fecha)}
+
+
+def lineas_efectivo(conn: Connection, fecha: str) -> list[dict]:
+    """Líneas de los asientos del ejercicio (sin apertura ni cierre) que mueven alguna cuenta 10, para el método directo."""
+    return filas(conn, f"""WITH a AS (SELECT a.id FROM asiento a WHERE {VIGENTE} AND {EJERCICIO} AND a.origen NOT IN ('saldo_inicial', 'cierre')
+                                      AND EXISTS (SELECT 1 FROM asiento_linea x JOIN cuenta k ON k.empresa_id = x.empresa_id AND k.id = x.cuenta_id
+                                                  WHERE x.asiento_id = a.id AND k.codigo LIKE '10%'))
+                           SELECT l.asiento_id::text AS asiento_id, c.codigo AS cuenta, sum(l.cargo - l.abono) AS importe
+                           FROM asiento_linea l JOIN a ON a.id = l.asiento_id JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                           GROUP BY 1, 2 ORDER BY 1, 2""", f=fecha)
+
+
+def cuentas_efectivo(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT cuenta, entidad, numero, moneda FROM ctb_cuenta_efectivo ORDER BY cuenta COLLATE "C"')
+
+
+def reemplazar_cuentas_efectivo(conn: Connection, cuentas: list[dict]) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.plan.administrar')")
+    conn.execute(text('DELETE FROM ctb_cuenta_efectivo'))
+    for c in cuentas:
+        conn.execute(text("""INSERT INTO ctb_cuenta_efectivo (empresa_id, cuenta, entidad, numero, moneda)
+                             VALUES (app_empresa_id(), :cuenta, :entidad, :numero, :moneda)"""), c)
+
+
+def rubros_flujo(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT prefijo, cobro, pago FROM ctb_rubro_flujo ORDER BY prefijo COLLATE "C"')
+
+
+def reemplazar_rubros_flujo(conn: Connection, rubros: list[dict]) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.plan.administrar')")
+    conn.execute(text('DELETE FROM ctb_rubro_flujo'))
+    for r in rubros:
+        conn.execute(text('INSERT INTO ctb_rubro_flujo (empresa_id, prefijo, cobro, pago) VALUES (app_empresa_id(), :prefijo, :cobro, :pago)'), r)

@@ -1331,3 +1331,9 @@
 - Hecho: migración 0111 (pagos con retención y comprobantes de retención); evento tesoreria.retencion_igv solo para Ventas, con suscripción por tipo de evento en la plataforma; comprobante UBL 2.0 Retention firmado y validado con el esquema de SUNAT, envío al servicio de otros comprobantes; pantalla Ventas › Comprobantes de retención.
 - Falló: dos valores esperados de prueba mal calculados por mí (la retención se compara con el 3 % del pago sin descontarla); corregidos.
 - Sigue: Libro de Inventarios y Balances restante (D-253); reversión del comprobante de retención y PDT 626 cuando un piloto agente de retención lo pida.
+
+## 2026-12-25 · Libro de Inventarios y Balances complementario (D-253)
+
+- Hecho: migración 0112 (cuentas de efectivo y rubros de flujo); 3.2, 3.18, 3.19, 3.24 y 3.25 con su validación; estados de flujos (directo e indirecto), cambios en el patrimonio y resultados integrales; endpoints de complementarios, cuentas de efectivo y rubros de flujo; pantallas; pruebas unitarias, de integración y de las demos.
+- Falló: el indirecto no cuadraba con el directo hasta llevar el residuo a otros ajustes; un conteo esperado de rubros mal puesto en la prueba (48, no 55).
+- Sigue: P-119 con Pablo (lectura del 3.19, rubros del flujo; 3.6, 3.8, 3.9, 3.15 y 3.16).

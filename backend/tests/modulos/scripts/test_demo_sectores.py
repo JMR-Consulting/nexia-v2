@@ -26,6 +26,11 @@ def test_cada_sector_queda_cuadrado_con_su_usuario_y_no_se_carga_dos_veces(clien
         for libro in ('030100', '030300', '030700', '031200', '031700', '032000'):
             v = cliente.get(f'/api/contabilidad/ple/inventarios-balances/2026-12-31/{libro}/validacion', headers=h).json()
             assert v['observaciones'] == [], (s, libro, v['observaciones'][:3])
+        # D-253: flujos de efectivo, cambios en el patrimonio y resultados integrales cuadran y salen sin observaciones
+        assert cliente.get('/api/contabilidad/eeff/complementarios', params={'fecha': '2026-12-31'}, headers=h).json()['cuadra'], s
+        for libro in ('031800', '031900', '032400', '032500'):
+            v = cliente.get(f'/api/contabilidad/ple/inventarios-balances/2026-12-31/{libro}/validacion', headers=h).json()
+            assert v['observaciones'] == [], (s, libro, v['observaciones'][:3])
     assert ejecutar(url_admin_bd, """SELECT e.razon_social, (SELECT count(*) FROM evento_entrega x WHERE x.empresa_id = e.id AND x.estado <> 'procesado'),
                                             (SELECT sum(cargo) = sum(abono) FROM asiento_linea l WHERE l.empresa_id = e.id),
                                             (SELECT count(*) FROM tercero t WHERE t.empresa_id = e.id AND t.tipo_documento = '6' AND t.numero_documento NOT LIKE '2099999%%')

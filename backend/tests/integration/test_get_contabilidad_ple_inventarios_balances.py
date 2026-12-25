@@ -87,3 +87,17 @@ def test_fecha_libro_u_oportunidad_invalidos_422_sin_modulo_403_y_sin_token_401(
     assert (r.status_code, r.json()) == (403, {'codigo': 'MODULO', 'mensaje': 'la empresa no tiene contratado el módulo Contabilidad'})
     r = cliente.get(URL.format('2026-12-31', '031700'))
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_flujos_patrimonio_e_integrales_3_18_3_19_3_24_y_3_25(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    balance_simple(cliente, url_admin_bd, t, e['id'])
+    lineas = lambda libro: cliente.get(URL.format('2026-12-31', libro), headers=cabecera(t)).text.split('\r\n')[:-1]
+    directo, indirecto, integrales, patrimonio = lineas('031800'), lineas('032500'), lineas('032400'), lineas('031900')
+    assert (len(directo), directo[0], directo[-1]) == (65, '20261231|01|3D0101|0.00|1|', '20261231|01|3D04ST|200.00|1|')
+    assert (len(indirecto), indirecto[0], indirecto[-1]) == (77, '20261231|01|3D05ST|700.00|1|', '20261231|01|3D04ST|200.00|1|')
+    assert (len(integrales), integrales[0], integrales[-1]) == (21, '20261231|01|5D0101|700.00|1|', '20261231|01|5D04ST|700.00|1|')
+    assert (len(patrimonio), patrimonio[-1]) == (34, '20261231|01|4D02ST|500.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|700.00|0.00|1200.00|1|')
+    r = cliente.get(URL.format('2026-12-31', '031900'), headers=cabecera(t))
+    assert r.headers['content-disposition'] == f'attachment; filename="LE{e["ruc"]}20261231031900011111.TXT"'
