@@ -50,9 +50,20 @@ function PanelCpe({ venta, ir, alCerrar }) {
   const [ocupado, setOcupado] = useState(false)
   const leer = async () => { try { setC(await api(`/ventas/${venta.id}/cpe`)) } catch (ex) { if (ex.codigo !== 'NO_EXISTE') setErr(ex); setC(false) } }
   useEffect(() => { leer() }, [venta.id])
+  // D-251: la factura del transporte de carga (027) se emite con el tipo de operación 1004 y los datos del servicio
+  const carga = venta.detraccion_codigo === '027'
+  const [tc, setTc] = useState({ guia_id: '', origen_ubigeo: '', origen_direccion: '', destino_ubigeo: '', destino_direccion: '', detalle: '', valor_carga_efectiva: '', valor_carga_util: '' })
+  const guias = (useDatos(carga ? '/ventas/guias' : null, { periodo: periodoActual() }, [carga]).datos || []).filter((g) => g.tipo === '31' && ['aceptado', 'observado'].includes(g.estado))
+  const setT = (k) => (e) => setTc({ ...tc, [k]: e.target.value })
+  const servicio = () => {
+    const lugar = (p) => (tc[`${p}_ubigeo`] ? { ubigeo: tc[`${p}_ubigeo`], direccion: tc[`${p}_direccion`] } : undefined)
+    return Object.fromEntries(Object.entries({ guia_id: tc.guia_id || undefined, origen: lugar('origen'), destino: lugar('destino'), detalle: tc.detalle,
+      valor_carga_efectiva: tc.valor_carga_efectiva, valor_carga_util: tc.valor_carga_util }).filter(([, v]) => v !== undefined))
+  }
   const accion = async (ruta) => {
     setErr(null); setOcupado(true)
-    try { setC(await api(`/ventas/${venta.id}/${ruta}`, { metodo: 'POST' })) } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+    const cuerpo = carga && ruta === 'cpe' ? servicio() : undefined
+    try { setC(await api(`/ventas/${venta.id}/${ruta}`, { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) } finally { setOcupado(false) }
   }
   // D-248: factura o nota de serie F aceptada, no entregada al cliente: comunicación de baja hasta el sétimo día desde la CDR
   const darDeBaja = async (e) => {
@@ -72,6 +83,23 @@ function PanelCpe({ venta, ir, alCerrar }) {
         {c.descripcion && c.codigo === null && <p>{c.descripcion}</p>}
         {c.observaciones.length > 0 && <ul>{c.observaciones.map((o) => <li key={o}>{o}</li>)}</ul>}
       </> : <p>Aún no se genera el XML de esta venta.</p>}
+      {carga && regenerable && <div className="tarjeta">
+        <p className="nota">Transporte de carga (027): la factura se emite con el tipo de operación 1004. Indique la guía del transportista aceptada (se toman su partida y llegada) o el origen y el destino, el detalle del viaje y los valores referenciales; el valor referencial del servicio es el registrado en la venta.</p>
+        <div className="fila">
+          <label>Guía del transportista<select value={tc.guia_id} onChange={setT('guia_id')}><option value="">—</option>{guias.map((g) => <option key={g.id} value={g.id}>{g.guia} · {g.remitente_nombre}</option>)}</select></label>
+          <label style={{ flex: 1 }}>Detalle del viaje<input required maxLength="500" value={tc.detalle} onChange={setT('detalle')} placeholder="Lima - Arequipa, 20 TM de cemento" /></label>
+        </div>
+        {!tc.guia_id && <div className="fila">
+          <label>Ubigeo de origen<input pattern="[0-9]{6}" value={tc.origen_ubigeo} onChange={setT('origen_ubigeo')} /></label>
+          <label style={{ flex: 1 }}>Dirección de origen<input maxLength="200" value={tc.origen_direccion} onChange={setT('origen_direccion')} /></label>
+          <label>Ubigeo de destino<input pattern="[0-9]{6}" value={tc.destino_ubigeo} onChange={setT('destino_ubigeo')} /></label>
+          <label style={{ flex: 1 }}>Dirección de destino<input maxLength="200" value={tc.destino_direccion} onChange={setT('destino_direccion')} /></label>
+        </div>}
+        <div className="fila">
+          <label>Valor referencial sobre la carga efectiva (S/)<input type="number" min="0.01" step="0.01" value={tc.valor_carga_efectiva} onChange={setT('valor_carga_efectiva')} /></label>
+          <label>Valor referencial sobre la carga útil nominal (S/)<input type="number" min="0.01" step="0.01" value={tc.valor_carga_util} onChange={setT('valor_carga_util')} /></label>
+        </div>
+      </div>}
       <div className="fila">
         {regenerable && <button disabled={ocupado} onClick={() => accion('cpe')}>{c ? 'Volver a generar y firmar' : 'Generar y firmar XML'}</button>}
         {c && ['firmado', 'excepcion', 'error'].includes(c.estado) && <button disabled={ocupado} onClick={() => accion('cpe/enviar')}>Enviar a SUNAT / OSE</button>}

@@ -1,22 +1,27 @@
-"""Ventas · guía de remisión electrónica remitente (D-250): SQL del módulo (venta_guia, venta_guia_linea, venta_gre_credencial, venta) y de
+"""Ventas · guía de remisión electrónica remitente y transportista (D-250, D-251): SQL del módulo (venta_guia, venta_guia_linea, venta_guia_documento, venta_gre_credencial, venta) y de
 núcleo y plataforma (tercero, item, documento). Las credenciales de API de SUNAT se guardan y descifran solo con las funciones del dueño."""
 from sqlalchemy.engine import Connection
 
 from app.db import fila, filas, valor
 
-GUIA = """SELECT g.id::text AS id, g.serie, g.numero, g.serie || '-' || g.numero AS guia, g.nombre, g.fecha_emision::text AS fecha_emision,
+GUIA = """SELECT g.id::text AS id, g.tipo, g.serie, g.numero, g.serie || '-' || g.numero AS guia, g.nombre, g.fecha_emision::text AS fecha_emision,
                  to_char(g.hora_emision, 'HH24:MI:SS') AS hora_emision, g.motivo, g.descripcion_motivo, g.destinatario_id::text AS destinatario_id,
                  t.tipo_documento AS destinatario_tipo, t.numero_documento AS destinatario_documento, t.nombre AS destinatario_nombre,
                  g.venta_id::text AS venta_id, v.serie || '-' || v.numero AS comprobante, g.peso_bruto, g.unidad_peso, g.modalidad, g.fecha_traslado::text AS fecha_traslado,
                  g.transportista_ruc, g.transportista_nombre, g.transportista_mtc, g.placa, g.conductor_tipo, g.conductor_numero, g.conductor_nombres,
                  g.conductor_apellidos, g.conductor_licencia, g.partida_ubigeo, g.partida_direccion, g.partida_establecimiento, g.llegada_ubigeo,
                  g.llegada_direccion, g.llegada_establecimiento, g.observacion, g.estado, g.ticket, g.codigo, g.descripcion, g.observaciones, g.intentos,
-                 g.generado_en, g.enviado_en, g.consultado_en
+                 g.remitente_id::text AS remitente_id, r.tipo_documento AS remitente_tipo, r.numero_documento AS remitente_documento,
+                 r.nombre AS remitente_nombre, g.tuce, g.pagador, g.pagador_id::text AS pagador_id, p.numero_documento AS pagador_documento,
+                 p.nombre AS pagador_nombre, g.indicadores, g.generado_en, g.enviado_en, g.consultado_en
           FROM venta_guia g LEFT JOIN tercero t ON t.empresa_id = g.empresa_id AND t.id = g.destinatario_id
+          LEFT JOIN tercero r ON r.empresa_id = g.empresa_id AND r.id = g.remitente_id
+          LEFT JOIN tercero p ON p.empresa_id = g.empresa_id AND p.id = g.pagador_id
           LEFT JOIN venta v ON v.empresa_id = g.empresa_id AND v.documento_id = g.venta_id"""
 LINEAS = """SELECT l.linea, l.item_id::text AS item_id, i.codigo AS item, l.descripcion, l.cantidad, l.unidad
-            FROM venta_guia_linea l JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+            FROM venta_guia_linea l LEFT JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
             WHERE l.guia_id = CAST(:g AS uuid) ORDER BY l.linea"""
+DOCUMENTOS = """SELECT linea, tipo, numero, emisor_ruc FROM venta_guia_documento WHERE guia_id = CAST(:g AS uuid) ORDER BY linea"""
 
 
 def ahora(conn: Connection) -> dict:
@@ -58,18 +63,24 @@ def correlativo(conn: Connection, serie: str) -> int:
 CAMPOS = ('serie', 'numero', 'fecha_emision', 'hora_emision', 'motivo', 'descripcion_motivo', 'destinatario_id', 'venta_id', 'peso_bruto', 'unidad_peso',
           'modalidad', 'fecha_traslado', 'transportista_ruc', 'transportista_nombre', 'transportista_mtc', 'placa', 'conductor_tipo', 'conductor_numero',
           'conductor_nombres', 'conductor_apellidos', 'conductor_licencia', 'partida_ubigeo', 'partida_direccion', 'partida_establecimiento',
-          'llegada_ubigeo', 'llegada_direccion', 'llegada_establecimiento', 'observacion', 'nombre', 'xml', 'resumen')
-TIPOS = {'fecha_emision': 'date', 'hora_emision': 'time', 'fecha_traslado': 'date', 'destinatario_id': 'uuid', 'venta_id': 'uuid'}
+          'llegada_ubigeo', 'llegada_direccion', 'llegada_establecimiento', 'observacion', 'nombre', 'xml', 'resumen', 'tipo', 'remitente_id', 'tuce',
+          'pagador', 'pagador_id', 'indicadores')
+TIPOS = {'fecha_emision': 'date', 'hora_emision': 'time', 'fecha_traslado': 'date', 'destinatario_id': 'uuid', 'venta_id': 'uuid', 'remitente_id': 'uuid',
+         'pagador_id': 'uuid', 'indicadores': 'text[]'}
 
 
-def crear(conn: Connection, cab: dict, lineas: list[dict]) -> str:
+def crear(conn: Connection, cab: dict, lineas: list[dict], documentos: list[dict] | None = None) -> str:
+    cab = {'tipo': '09', 'indicadores': [], **cab}
     valores = ', '.join(f'CAST(:{c} AS {TIPOS[c]})' if c in TIPOS else f':{c}' for c in CAMPOS)
     g = valor(conn, f"""INSERT INTO venta_guia (empresa_id, {', '.join(CAMPOS)}, estado, generado_por)
                         VALUES (app_empresa_id(), {valores}, 'firmado', app_usuario_id()) RETURNING id::text""", **{c: cab.get(c) for c in CAMPOS})
     for n, x in enumerate(lineas, 1):
         valor(conn, """INSERT INTO venta_guia_linea (empresa_id, guia_id, linea, item_id, descripcion, cantidad, unidad)
                        VALUES (app_empresa_id(), CAST(:g AS uuid), :n, CAST(:i AS uuid), :d, :c, :u) RETURNING linea""",
-              g=g, n=n, i=x['item_id'], d=x['descripcion'], c=x['cantidad'], u=x['unidad'])
+              g=g, n=n, i=x.get('item_id'), d=x['descripcion'], c=x['cantidad'], u=x['unidad'])
+    for n, x in enumerate(documentos or [], 1):
+        valor(conn, """INSERT INTO venta_guia_documento (empresa_id, guia_id, linea, tipo, numero, emisor_ruc)
+                       VALUES (app_empresa_id(), CAST(:g AS uuid), :n, :t, :num, :r) RETURNING linea""", g=g, n=n, t=x['tipo'], num=x['numero'], r=x.get('emisor_ruc'))
     return g
 
 
@@ -77,6 +88,7 @@ def guia(conn: Connection, guia_id: str) -> dict | None:
     g = fila(conn, GUIA + ' WHERE g.id = CAST(:g AS uuid)', g=guia_id)
     if g:
         g['lineas'] = filas(conn, LINEAS, g=guia_id)
+        g['documentos'] = filas(conn, DOCUMENTOS, g=guia_id)
     return g
 
 
@@ -84,11 +96,12 @@ def guias(conn: Connection, periodo: str) -> list[dict]:
     r = filas(conn, GUIA + " WHERE to_char(g.fecha_emision, 'YYYY-MM') = :p ORDER BY g.fecha_emision DESC, g.serie, g.numero DESC", p=periodo)
     for g in r:
         g['lineas'] = filas(conn, LINEAS, g=g['id'])
+        g['documentos'] = filas(conn, DOCUMENTOS, g=g['id'])
     return r
 
 
 def xml(conn: Connection, guia_id: str) -> dict | None:
-    return fila(conn, """SELECT g.nombre, g.xml, g.estado, g.ticket, g.serie || '-' || g.numero AS guia, g.fecha_emision::text AS fecha, g.motivo,
+    return fila(conn, """SELECT g.nombre, g.tipo, g.xml, g.estado, g.ticket, g.serie || '-' || g.numero AS guia, g.fecha_emision::text AS fecha, g.motivo,
                                 coalesce(t.numero_documento, (SELECT ruc FROM empresa WHERE id = g.empresa_id)) AS destinatario,
                                 coalesce(t.nombre, (SELECT razon_social FROM empresa WHERE id = g.empresa_id)) AS destinatario_nombre
                          FROM venta_guia g LEFT JOIN tercero t ON t.empresa_id = g.empresa_id AND t.id = g.destinatario_id

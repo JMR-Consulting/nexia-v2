@@ -1,4 +1,6 @@
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
@@ -6,6 +8,7 @@ from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XM
 from tests.integration.utils import comercial
 from tests.integration.utils.cpe import configurar_emisor, venta
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
+from tests.integration.utils.guias import destinatario, guia_transportista
 from tests.integration.utils.ventas import maestros
 
 NS = {'cac': 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2', 'cbc': 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2'}
@@ -114,14 +117,67 @@ def test_detraccion_sin_cuenta_del_banco_responde_422_y_no_genera(cliente, url_a
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_cpe WHERE documento_id = %s', (v['id'],)) == [(0,)]
 
 
-def test_factura_con_detraccion_del_transporte_de_carga_no_se_emite_aun(cliente, url_admin_bd):
+def test_factura_del_transporte_de_carga_se_emite_con_operacion_1004_y_los_datos_del_servicio(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)
     t = token(cliente, e['admin'])
     configurar_emisor(cliente, t, cuenta_detracciones='00-051-123456')
     v = venta(cliente, t, m, detraccion_codigo='027', detraccion_valor_referencial='30000.00')
+    servicio = {'origen': {'ubigeo': '150101', 'direccion': 'Av. Argentina 1234, Lima'}, 'destino': {'ubigeo': '040101', 'direccion': 'Parque Industrial, Arequipa'},
+                'detalle': 'Lima - Arequipa, 20 TM de cemento', 'valor_carga_efectiva': '30000.00', 'valor_carga_util': '45000.00'}
+    # sin los datos del servicio no se emite
     r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t))
-    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura con detracción del transporte de carga (027) aún no se emite electrónicamente desde NEX.IA: emítala en SUNAT y regístrela aquí'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura del transporte de carga (027) se emite con los datos del servicio: origen, destino, detalle del viaje y valores referenciales'})
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json={**servicio, 'origen': None})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'indique el origen y el destino del servicio, o la guía del transportista de donde se toman'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_cpe WHERE documento_id = %s', (v['id'],)) == [(0,)]
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json=servicio)
+    assert (r.status_code, r.json()['estado']) == (201, 'firmado')
+    x = etree.fromstring(_xml(url_admin_bd, v['id']))
+    linea = x.find('cac:InvoiceLine', NS)
+    assert x.find('cbc:InvoiceTypeCode', NS).get('listID') == '1004'
+    assert [linea.findtext(c, namespaces=NS) for c in ('cac:Delivery/cac:DeliveryLocation/cac:Address/cbc:ID', 'cac:Delivery/cac:Despatch/cbc:Instructions',
+                                                       'cac:Delivery/cac:Despatch/cac:DespatchAddress/cbc:ID')] == ['040101', 'Lima - Arequipa, 20 TM de cemento', '150101']
+    assert [(d.findtext('cbc:ID', namespaces=NS), d.findtext('cbc:Amount', namespaces=NS)) for d in linea.findall('cac:Delivery/cac:DeliveryTerms', NS)] == [
+        ('01', '30000.00'), ('02', '30000.00'), ('03', '45000.00')]
+    assert (x.findtext('cac:PaymentTerms/cbc:PaymentMeansID', namespaces=NS), x.findtext('cac:PaymentTerms/cbc:Amount', namespaces=NS)) == ('027', '1200.00')
+    assert x.find('cac:DespatchDocumentReference', NS) is None
+
+
+def test_factura_del_transporte_de_carga_con_la_guia_del_transportista(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t, cuenta_detracciones='00-051-123456')
+    g = guia_transportista(cliente, t, m, destinatario(url_admin_bd, e), datetime.now(ZoneInfo('America/Lima')).date().isoformat())
+    v = venta(cliente, t, m, detraccion_codigo='027', detraccion_valor_referencial='30000.00')
+    servicio = {'guia_id': g['id'], 'detalle': 'Lima - San Juan de Lurigancho, 40 cajas', 'valor_carga_efectiva': '30000.00', 'valor_carga_util': '45000.00'}
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json=servicio)
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la guía del transportista V001-1 está firmado: la factura se relaciona con una guía aceptada por SUNAT'})
+    # la guía aceptada por SUNAT (CDR de prueba)
+    ejecutar(url_admin_bd, "UPDATE venta_guia SET estado = 'aceptado', ticket = 'T1', cdr = '\\x00' WHERE id = %s RETURNING 1", (g['id'],))
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json=servicio)
+    assert r.status_code == 201
+    x = etree.fromstring(_xml(url_admin_bd, v['id']))
+    assert (x.findtext('cac:DespatchDocumentReference/cbc:ID', namespaces=NS), x.findtext('cac:DespatchDocumentReference/cbc:DocumentTypeCode', namespaces=NS)) == ('V001-1', '31')
+    assert [x.findtext(f'cac:InvoiceLine/cac:Delivery/{c}/cbc:ID', namespaces=NS) for c in ('cac:DeliveryLocation/cac:Address', 'cac:Despatch/cac:DespatchAddress')] == ['150132', '150101']
+    otra = token(cliente, empresa(url_admin_bd)['admin'])
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(otra), json=servicio)
+    assert r.status_code == 404
+
+
+def test_datos_del_transporte_de_carga_fuera_del_027_o_invalidos_responden_422(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t, cuenta_detracciones='00-051-123456')
+    v = venta(cliente, t, m)
+    servicio = {'origen': {'ubigeo': '150101', 'direccion': 'Av. Argentina 1234'}, 'destino': {'ubigeo': '040101', 'direccion': 'Arequipa'},
+                'detalle': 'Lima - Arequipa', 'valor_carga_efectiva': '100.00', 'valor_carga_util': '150.00'}
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json=servicio)
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'los datos del transporte de carga van solo con la detracción 027'})
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t), json={**servicio, 'valor_carga_util': '0', 'detalle': '<script>', 'extra': 1})
+    assert (r.status_code, sorted(x['campo'] for x in r.json()['detalle'])) == (422, ['detalle', 'extra', 'valor_carga_util'])
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_cpe WHERE documento_id = %s', (v['id'],)) == [(0,)]
 
 

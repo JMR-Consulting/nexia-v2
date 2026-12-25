@@ -25,15 +25,17 @@ def test_genera_y_firma_la_guia_del_traslado_en_vehiculo_propio_con_su_factura(c
     r = cliente.post(URL, headers=cabecera(t), json=cuerpo(m, MANANA, venta_id=f['id'], observacion='Entregar por la puerta 2'))
     g = r.json()
     assert (r.status_code, g) == (201, {
-        'id': g['id'], 'serie': 'T001', 'numero': 1, 'guia': 'T001-1', 'nombre': f"{e['ruc']}-09-T001-1", 'fecha_emision': HOY, 'hora_emision': g['hora_emision'],
+        'id': g['id'], 'tipo': '09', 'serie': 'T001', 'numero': 1, 'guia': 'T001-1', 'nombre': f"{e['ruc']}-09-T001-1", 'fecha_emision': HOY, 'hora_emision': g['hora_emision'],
         'motivo': '01', 'descripcion_motivo': None, 'destinatario_id': m['cliente'], 'destinatario_tipo': '6', 'destinatario_documento': '20131312955',
         'destinatario_nombre': 'Cliente S.A.C.', 'venta_id': f['id'], 'comprobante': 'F001-1', 'peso_bruto': '12.500', 'unidad_peso': 'KGM', 'modalidad': '02',
         'fecha_traslado': MANANA, 'transportista_ruc': None, 'transportista_nombre': None, 'transportista_mtc': None, 'placa': 'ABC123', 'conductor_tipo': '1',
         'conductor_numero': '45678912', 'conductor_nombres': 'Juan Carlos', 'conductor_apellidos': 'Pérez Soto', 'conductor_licencia': 'Q45678912',
         'partida_ubigeo': '150101', 'partida_direccion': 'Av. Argentina 1234, Cercado de Lima', 'partida_establecimiento': None, 'llegada_ubigeo': '150132',
         'llegada_direccion': 'Jr. Los Pinos 456, San Juan de Lurigancho', 'llegada_establecimiento': None, 'observacion': 'Entregar por la puerta 2', 'estado': 'firmado',
-        'ticket': None, 'codigo': None, 'descripcion': None, 'observaciones': [], 'intentos': 0, 'generado_en': g['generado_en'], 'enviado_en': None, 'consultado_en': None,
-        'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '10.000000', 'unidad': 'NIU'}]})
+        'ticket': None, 'codigo': None, 'descripcion': None, 'observaciones': [], 'intentos': 0, 'remitente_id': None, 'remitente_tipo': None,
+        'remitente_documento': None, 'remitente_nombre': None, 'tuce': None, 'pagador': None, 'pagador_id': None, 'pagador_documento': None, 'pagador_nombre': None,
+        'indicadores': [], 'generado_en': g['generado_en'], 'enviado_en': None, 'consultado_en': None,
+        'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '10.000000', 'unidad': 'NIU'}], 'documentos': []})
     x = etree.fromstring(bytes(ejecutar(url_admin_bd, 'SELECT xml FROM venta_guia WHERE id = %s', (g['id'],))[0][0]))
     t_ = lambda ruta: x.findtext(ruta, namespaces=NS)
     assert [t_(c) for c in ('cbc:UBLVersionID', 'cbc:CustomizationID', 'cbc:ID', 'cbc:DespatchAdviceTypeCode', 'cac:AdditionalDocumentReference/cbc:ID',

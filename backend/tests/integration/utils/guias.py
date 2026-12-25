@@ -1,5 +1,5 @@
 """Utilidad: guía de remisión electrónica lista para enviar (preparación de pruebas que no prueban la generación en sí)."""
-from tests.integration.utils.datos import cabecera
+from tests.integration.utils.datos import cabecera, ejecutar
 
 CONDUCTOR = {'tipo': '1', 'numero': '45678912', 'nombres': 'Juan Carlos', 'apellidos': 'Pérez Soto', 'licencia': 'Q45678912'}
 PARTIDA = {'ubigeo': '150101', 'direccion': 'Av. Argentina 1234, Cercado de Lima'}
@@ -23,3 +23,23 @@ def credenciales(cliente, t: str, url: str) -> None:
                                                                               'client_secret': 'secreto-de-prueba-123', 'url_token': url + '/v1/clientessol',
                                                                               'url_api': url + '/v1'})
     assert r.status_code == 200, r.text
+
+
+def destinatario(url_admin_bd: str, e: dict) -> str:
+    """Tercero destinatario de la carga (otro cliente de la empresa)."""
+    return ejecutar(url_admin_bd, "INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s, '6', '20512345671', 'Destino S.A.C.', true) RETURNING id::text",
+                    (e['id'],))[0][0]
+
+
+def cuerpo_transportista(m: dict, destinatario_id: str, fecha_traslado: str, **extra) -> dict:
+    """Guía del transportista: el cliente de los maestros es el remitente y paga el flete; 40 cajas en el vehículo propio."""
+    return {'serie': 'V001', 'remitente_id': m['cliente'], 'destinatario_id': destinatario_id, 'pagador': 'remitente', 'registro_mtc': '1500123CNG',
+            'peso_bruto': '850.000', 'fecha_traslado': fecha_traslado, 'placa': 'ABC-123', 'tuce': '15M21028456E', 'conductor': CONDUCTOR,
+            'partida': PARTIDA, 'llegada': LLEGADA, 'documentos': [{'tipo': '09', 'numero': 'T001-25', 'emisor_ruc': '20131312955'}],
+            'lineas': [{'descripcion': 'Cajas de polos de algodón', 'cantidad': '40', 'unidad': 'BX'}], **extra}
+
+
+def guia_transportista(cliente, t: str, m: dict, destinatario_id: str, fecha_traslado: str, **extra) -> dict:
+    r = cliente.post('/api/ventas/guias/transportista', headers=cabecera(t), json=cuerpo_transportista(m, destinatario_id, fecha_traslado, **extra))
+    assert r.status_code == 201, r.text
+    return r.json()

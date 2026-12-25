@@ -1319,3 +1319,9 @@
 - Hecho: migración 0109 (guías, sus líneas y las credenciales de API de SUNAT cifradas); XML DespatchAdvice UBL 2.1 firmado y validado con el XSD; envío y consulta de ticket por la API REST de la plataforma nueva GRE; aceptada, Contabilidad la registra para el cruce con las ventas; pantalla Ventas › Guías de remisión.
 - Falló: el abridor global de urllib fija su contexto TLS en el primer pedido del proceso; el envío GRE crea ahora un contexto por pedido. El envío real a SUNAT no se probó: faltan las credenciales de API (P-118).
 - Sigue: P-116, P-117 y P-118 con Pablo; guía del transportista (31) y factura con el código 1004 (P-113).
+
+## 2026-12-25 · Guía de remisión transportista y factura 1004 (D-251)
+
+- Hecho: migración 0110 (la guía admite el tipo 31, documentos relacionados y bienes sin ítem); guía del transportista con remitente, destinatario, pagador del flete, vehículo con TUCE, conductor, indicadores y documentos del catálogo 61, validada con el XSD y enviada por la misma plataforma GRE; factura 027 emitida con el tipo de operación 1004, los datos del servicio y la guía del transportista; pantallas en Guías de remisión y en el comprobante electrónico de la venta. P-113 cerrado.
+- Falló: nada en las pruebas. La ruta del remitente en el anexo dice Delivery/DespatchParty; el esquema UBL solo admite DespatchParty dentro de Despatch, y así se emite (el XSD lo valida).
+- Sigue: P-116, P-117 y P-118 con Pablo; vehículos y conductores secundarios y transporte subcontratado cuando el piloto transportista los pida (P-99).

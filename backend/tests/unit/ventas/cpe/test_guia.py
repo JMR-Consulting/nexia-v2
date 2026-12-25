@@ -65,3 +65,39 @@ def test_no_resuelve_entidades_externas():
     datos = {**DATOS, 'observacion': '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]>&e;'}
     x = etree.tostring(guia.construir(datos))
     assert b'root:' not in x and b'&lt;!DOCTYPE' in x
+
+
+TRANSPORTISTA = {**DATOS, 'tipo': '31', 'serie': 'V001', 'motivo': None, 'modalidad': None, 'relacionado': None, 'transportista': None,
+                 'remitente': {'tipo': '6', 'numero': '20100070970', 'nombre': 'Remitente S.A.C.'}, 'mtc': '1500123CNG', 'tuce': '15M21028456E',
+                 'pagador': 'remitente', 'pagador_tercero': None, 'indicadores': ['TransbordoProgramado'],
+                 'documentos': [{'tipo': '09', 'numero': 'T001-25', 'emisor_ruc': '20100070970'}, {'tipo': '50', 'numero': '118-2026-10-123456', 'emisor_ruc': None}],
+                 'lineas': [{'descripcion': 'Cajas de polos', 'cantidad': '40', 'unidad': 'BX', 'codigo': None}]}
+
+
+def test_guia_del_transportista_firmada_cumple_el_esquema():
+    pfx, cert = _pfx(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    r = guia.construir(TRANSPORTISTA)
+    assert guia.nombre('20608231359', 'V001', 7, '31') == '20608231359-31-V001-7'
+    assert [_t(r, c) for c in ('cbc:DespatchAdviceTypeCode', 'cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyLegalEntity/cbc:RegistrationName',
+                               'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ShipmentDocumentReference/cbc:ID')] == ['31', 'Remitente S.A.C.', '15M21028456E']
+    assert [x.findtext('cbc:DocumentType', namespaces=NS) for x in r.findall('cac:AdditionalDocumentReference', NS)] == ['Guía de Remisión Remitente', 'Declaración Aduanera de Mercancías']
+    assert r.find('cac:AdditionalDocumentReference[2]/cac:IssuerParty', NS) is None and r.find('cac:DespatchLine/cac:Item/cac:SellersItemIdentification', NS) is None
+    contenido, _ = firma.firmar(r, firma.leer_pfx(pfx, 'clave')['pem'])
+    assert esquema.errores(contenido) == []
+    XMLVerifier().verify(contenido, x509_cert=cert, expect_config=SHA1)
+    tercero = {**TRANSPORTISTA, 'pagador': 'tercero', 'pagador_tercero': {'tipo': '6', 'numero': '20512345671', 'nombre': 'Pagador S.A.C.'}, 'mtc': None, 'tuce': None}
+    contenido, _ = firma.firmar(guia.construir(tercero), firma.leer_pfx(pfx, 'clave')['pem'])
+    assert esquema.errores(contenido) == []
+
+
+def test_reglas_de_la_guia_del_transportista():
+    assert guia.errores_transportista(TRANSPORTISTA, '2026-12-25') == []
+    casos = [({'documentos': []}, ['la guía del transportista lleva al menos un documento relacionado (catálogo 61): la guía del remitente, el comprobante o la DAM']),
+             ({'remitente': {'tipo': '6', 'numero': '20608231359', 'nombre': 'x'}},
+              ['el remitente es el cliente del servicio de transporte, no el propio transportista: si traslada sus bienes, emita la guía del remitente']),
+             ({'destinatario': {'tipo': '6', 'numero': '30131312955', 'nombre': 'x'}}, ['el RUC del destinatario no es válido']),
+             ({'pagador': 'tercero', 'pagador_tercero': {'tipo': '6', 'numero': '20100070970', 'nombre': 'x'}}, ['el tercero que paga el flete no puede ser el remitente ni el transportista']),
+             ({'indicadores': ['Otro']}, ['indicador del envío no admitido']),
+             ({'documentos': [{'tipo': '99', 'numero': 'X', 'emisor_ruc': None}]}, ['el documento relacionado 99 no está en el catálogo 61'])]
+    for extra, esperado in casos:
+        assert guia.errores_transportista({**TRANSPORTISTA, **extra}, '2026-12-25') == esperado, extra

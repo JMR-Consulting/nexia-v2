@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from tests.integration.utils.cpe import configurar_emisor
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token, usuario_con_rol
-from tests.integration.utils.guias import credenciales, guia
+from tests.integration.utils.guias import credenciales, destinatario, guia, guia_transportista
 from tests.integration.utils.sunat_gre import SunatGre, cdr
 from tests.integration.utils.ventas import maestros
 
@@ -51,6 +51,26 @@ def test_en_proceso_queda_enviada_y_rechazada_no_llega_a_contabilidad(cliente, u
         r = cliente.post(f"/api/ventas/guias/{g['id']}/consultar", headers=cabecera(t))
         assert (r.status_code, r.json()['estado'], r.json()['codigo'], r.json()['descripcion']) == (200, 'rechazado', '2563', 'El peso bruto total debe ser mayor a cero')
         assert ejecutar(url_admin_bd, 'SELECT count(*) FROM ctb_guia WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+    finally:
+        s.cerrar()
+
+
+def test_guia_del_transportista_aceptada_no_pasa_al_cruce_de_contabilidad(cliente, url_admin_bd, monkeypatch):
+    s = SunatGre(monkeypatch, {'codRespuesta': '0', 'arcCdr': cdr(descripcion='La Guia numero V001-1, ha sido aceptada'), 'indCdrGenerado': '1'})
+    try:
+        e = empresa(url_admin_bd)
+        m = maestros(url_admin_bd, e)
+        t = token(cliente, e['admin'])
+        configurar_emisor(cliente, t, usuario='MODDATOS', clave='moddatos')
+        g = guia_transportista(cliente, t, m, destinatario(url_admin_bd, e), HOY)
+        credenciales(cliente, t, s.url)
+        r = cliente.post(f"/api/ventas/guias/{g['id']}/enviar", headers=cabecera(t))
+        assert (r.status_code, r.json()['estado']) == (200, 'enviado')
+        assert s.recibido[-1]['ruta'] == f"/v1/contribuyente/gem/comprobantes/{e['ruc']}-31-V001-1"
+        r = cliente.post(f"/api/ventas/guias/{g['id']}/consultar", headers=cabecera(t))
+        assert (r.status_code, r.json()['estado'], r.json()['descripcion']) == (200, 'aceptado', 'La Guia numero V001-1, ha sido aceptada')
+        assert ejecutar(url_admin_bd, 'SELECT count(*) FROM ctb_guia WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+        assert ejecutar(url_admin_bd, 'SELECT documento_id FROM venta_guia WHERE id = %s', (g['id'],)) == [(None,)]
     finally:
         s.cerrar()
 

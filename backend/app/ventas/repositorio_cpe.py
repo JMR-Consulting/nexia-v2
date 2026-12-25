@@ -30,7 +30,7 @@ def venta(conn: Connection, documento_id: str) -> dict | None:
     """Venta con lo que pide el comprobante electrónico: cliente, ítem, unidad y descripción de cada línea."""
     v = fila(conn, """SELECT v.documento_id::text AS id, v.tipo_comprobante AS tipo, v.serie, v.numero, v.fecha_emision::text AS fecha_emision,
                              v.fecha_vencimiento::text AS fecha_vencimiento, d.moneda, d.tipo_cambio, d.estado, v.origen, v.base_gravada, v.base_exonerada,
-                             v.base_inafecta, v.base_exportacion, v.igv, v.total, v.detraccion_codigo, v.detraccion_importe,
+                             v.base_inafecta, v.base_exportacion, v.igv, v.total, v.detraccion_codigo, v.detraccion_importe, v.detraccion_valor_referencial,
                              v.referencia_documento_id::text AS referencia_id, v.motivo, t.tipo_documento AS cliente_tipo_documento,
                              t.numero_documento AS cliente_documento, t.nombre AS cliente_nombre
                       FROM venta v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id

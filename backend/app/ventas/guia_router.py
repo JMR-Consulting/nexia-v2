@@ -5,7 +5,10 @@
 2. Se envía por la plataforma nueva GRE de SUNAT: token con las credenciales de API (client_id y client_secret del menú SOL) y el
    usuario SOL de «Emisión electrónica», y envío del ZIP con su hash: SUNAT devuelve un ticket.
 3. Se consulta el ticket hasta la CDR. Aceptada, el documento GRR publica la guía para el cruce de Contabilidad con los comprobantes
-   de venta (D-223), sin leer sus tablas (D-013). La guía sustenta el traslado solo con la CDR de aceptación."""
+   de venta (D-223), sin leer sus tablas (D-013). La guía sustenta el traslado solo con la CDR de aceptación.
+4. Guía del transportista (D-251, tipo 31, serie V###): la emite la empresa de transporte por el servicio que presta, con remitente y
+   destinatario (terceros), vehículo, conductor, quién paga el flete y los documentos relacionados; se envía y consulta igual. No se
+   publica a Contabilidad: el cruce de guías con comprobantes es del remitente."""
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -90,6 +93,47 @@ class GuiaNueva(BaseModel):
     llegada: Punto
     observacion: str | None = Field(default=None, max_length=250, pattern=TEXTO)
     lineas: list[Linea] = Field(min_length=1, max_length=999)
+
+    @field_validator('placa', mode='before')
+    @classmethod
+    def _placa(cls, v):
+        return v.replace('-', '').upper().strip() if isinstance(v, str) else v
+
+
+class Documento(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    tipo: Literal['01', '03', '04', '09', '12', '31', '48', '49', '50', '52', '80', '81']
+    numero: str = Field(pattern=r'^[0-9A-Z-]{1,30}$')
+    emisor_ruc: str | None = Field(default=None, pattern=r'^(10|15|17|20)[0-9]{9}$')
+
+
+class Bien(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    descripcion: str = Field(min_length=1, max_length=500, pattern=TEXTO)
+    cantidad: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+    unidad: str = Field(pattern=r'^[A-Z0-9]{1,3}$')
+
+
+class GuiaTransportista(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    serie: str = Field(pattern=r'^V[A-Z0-9]{3}$')
+    remitente_id: str = Field(pattern=UUID_RE)
+    destinatario_id: str = Field(pattern=UUID_RE)
+    pagador: Literal['remitente', 'tercero']
+    pagador_id: str | None = Field(default=None, pattern=UUID_RE)
+    registro_mtc: str | None = Field(default=None, pattern=r'^[0-9A-Z-]{1,20}$')
+    peso_bruto: Decimal = Field(gt=0, max_digits=14, decimal_places=3)
+    unidad_peso: Literal['KGM', 'TNE'] = 'KGM'
+    fecha_traslado: date
+    placa: str = Field(pattern=r'^[A-Z0-9]{6,8}$')
+    tuce: str | None = Field(default=None, pattern=r'^[0-9A-Z-]{1,15}$')
+    conductor: Conductor
+    partida: Punto
+    llegada: Punto
+    indicadores: list[Literal['TrasladoTotal', 'RetornoVehiculoEnvaseVacio', 'RetornoVehiculoVacio', 'TransbordoProgramado']] = Field(default=[], max_length=4)
+    documentos: list[Documento] = Field(min_length=1, max_length=20)
+    observacion: str | None = Field(default=None, max_length=250, pattern=TEXTO)
+    lineas: list[Bien] = Field(min_length=1, max_length=999)
 
     @field_validator('placa', mode='before')
     @classmethod
@@ -190,6 +234,57 @@ def generar(d: GuiaNueva, token: str = Depends(token_actual)):
         return repo.guia(conn, g)
 
 
+@router.post('/transportista', status_code=201)
+def generar_transportista(d: GuiaTransportista, token: str = Depends(token_actual)):
+    """Genera, valida y firma la guía del transportista; aún no se envía."""
+    with transaccion(token) as conn:
+        repo_ventas.exigir_permiso(conn)
+        momento = repo.ahora(conn)
+        secretos = repo_cpe.usar_emisor(conn, configuracion().clave_cifrado)
+        if not secretos or not secretos['certificado']:
+            raise ErrorNegocio(409, 'SIN_CERTIFICADO', 'registre el certificado digital de la empresa en «Emisión electrónica»')
+        emisor = {'ruc': secretos['ruc'], 'razon_social': secretos['razon_social']}
+        partes = {}
+        for rol, tid in (('remitente', d.remitente_id), ('destinatario', d.destinatario_id), ('pagador', d.pagador_id)):
+            if tid:
+                partes[rol] = repo.tercero(conn, tid)
+                if partes[rol] is None:
+                    raise ErrorNegocio(404, 'NO_EXISTE', f'{rol} inexistente')
+        if (d.pagador == 'tercero') != bool(d.pagador_id):
+            raise ErrorNegocio(422, 'DATOS', 'indique el tercero que paga el flete solo cuando paga un tercero')
+        lineas = []
+        for x in d.lineas:
+            if x.unidad not in TABLA_6:
+                raise ErrorNegocio(422, 'DATOS', f'la unidad «{x.unidad}» no es un código de la tabla de unidades de SUNAT')
+            lineas.append({'descripcion': x.descripcion, 'cantidad': x.cantidad, 'unidad': x.unidad, 'codigo': None})
+        documentos = [x.model_dump() for x in d.documentos]
+        numero = repo.correlativo(conn, d.serie)
+        datos = {'tipo': '31', 'serie': d.serie, 'numero': numero, 'fecha_emision': momento['fecha'], 'hora_emision': momento['hora'],
+                 'observacion': d.observacion, 'emisor': emisor, 'remitente': partes['remitente'], 'destinatario': partes['destinatario'],
+                 'pagador': d.pagador, 'pagador_tercero': partes.get('pagador'), 'mtc': d.registro_mtc, 'peso_bruto': d.peso_bruto,
+                 'unidad_peso': d.unidad_peso, 'fecha_traslado': d.fecha_traslado.isoformat(), 'placa': d.placa, 'tuce': d.tuce,
+                 'conductor': d.conductor.model_dump(), 'partida': d.partida.model_dump(), 'llegada': d.llegada.model_dump(),
+                 'indicadores': list(d.indicadores), 'documentos': documentos, 'lineas': lineas}
+        fallas = guia.errores_transportista(datos, momento['fecha'])
+        if fallas:
+            raise ErrorNegocio(422, 'DATOS', fallas[0])
+        contenido, resumen = firma.firmar(guia.construir(datos), secretos['certificado'])
+        fallas = esquema.errores(contenido)
+        if fallas:
+            raise ErrorNegocio(422, 'ESQUEMA', f'la guía no cumple el esquema UBL 2.1: {fallas[0]}')
+        c = d.conductor
+        g = repo.crear(conn, {'tipo': '31', 'serie': d.serie, 'numero': numero, 'fecha_emision': momento['fecha'], 'hora_emision': momento['hora'],
+                              'remitente_id': d.remitente_id, 'destinatario_id': d.destinatario_id, 'pagador': d.pagador, 'pagador_id': d.pagador_id,
+                              'peso_bruto': d.peso_bruto, 'unidad_peso': d.unidad_peso, 'fecha_traslado': datos['fecha_traslado'], 'transportista_mtc': d.registro_mtc,
+                              'placa': d.placa, 'tuce': d.tuce, 'conductor_tipo': c.tipo, 'conductor_numero': c.numero, 'conductor_nombres': c.nombres,
+                              'conductor_apellidos': c.apellidos, 'conductor_licencia': c.licencia, 'indicadores': list(d.indicadores),
+                              'partida_ubigeo': d.partida.ubigeo, 'partida_direccion': d.partida.direccion, 'partida_establecimiento': d.partida.establecimiento,
+                              'llegada_ubigeo': d.llegada.ubigeo, 'llegada_direccion': d.llegada.direccion, 'llegada_establecimiento': d.llegada.establecimiento,
+                              'observacion': d.observacion, 'nombre': guia.nombre(emisor['ruc'], d.serie, numero, '31'), 'xml': contenido, 'resumen': resumen},
+                       lineas, documentos)
+        return repo.guia(conn, g)
+
+
 @router.get('/{guia_id}')
 def detalle(guia_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
     with transaccion(token) as conn:
@@ -257,7 +352,7 @@ def consultar(guia_id: str = Path(pattern=UUID_RE), token: str = Depends(token_a
         raise ErrorNegocio(502, 'PROVEEDOR', f'no se pudo consultar el ticket: {str(ex)[:300]}') from ex
     with transaccion(token) as conn:
         repo.respuesta_estado(conn, guia_id, r)
-        if r['estado'] in ('aceptado', 'observado'):
+        if r['estado'] in ('aceptado', 'observado') and x['tipo'] == '09':
             publicar(conn, guia_id, x)
         return repo.guia(conn, guia_id)
 

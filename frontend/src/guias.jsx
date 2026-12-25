@@ -1,5 +1,6 @@
 // Guía de remisión electrónica remitente (D-250): se genera y firma en NEX.IA, se envía a la plataforma nueva GRE de SUNAT (API REST
 // con token OAuth2) y se consulta su ticket. Aceptada, Contabilidad la registra para el cruce con los comprobantes de venta.
+// Guía del transportista (D-251, serie V###): la emite la empresa de transporte por el servicio que presta.
 import { useEffect, useState } from 'react'
 import { api, descargar, hoyLocal, periodoActual } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
@@ -131,10 +132,92 @@ function GuiaNueva({ alGenerar }) {
   )
 }
 
+const DOCUMENTOS = [['09', 'Guía de remisión remitente'], ['01', 'Factura'], ['03', 'Boleta'], ['04', 'Liquidación de compra'], ['31', 'Guía de remisión transportista'],
+  ['50', 'DAM'], ['52', 'Declaración simplificada'], ['80', 'Constancia de depósito de detracción'], ['81', 'Código SCOP'], ['12', 'Ticket'], ['48', 'Comprobante de operaciones'], ['49', 'Constancia IVAP']]
+const INDICADORES = [['TrasladoTotal', 'Traslado total de los bienes'], ['RetornoVehiculoVacio', 'Retorno del vehículo vacío'],
+  ['RetornoVehiculoEnvaseVacio', 'Retorno con envases vacíos'], ['TransbordoProgramado', 'Transbordo programado']]
+
+function GuiaTransportista({ alGenerar }) {
+  const terceros = useDatos('/terceros', { limite: 200 }, []).datos || []
+  const [f, setF] = useState({ serie: 'V001', remitente_id: '', destinatario_id: '', pagador: 'remitente', pagador_id: '', registro_mtc: '', peso_bruto: '', unidad_peso: 'KGM',
+    fecha_traslado: hoyLocal(), placa: '', tuce: '', observacion: '' })
+  const [co, setCo] = useState({ tipo: '1', numero: '', nombres: '', apellidos: '', licencia: '' })
+  const [partida, setPartida] = useState({ ...puntoVacio })
+  const [llegada, setLlegada] = useState({ ...puntoVacio })
+  const [indicadores, setIndicadores] = useState([])
+  const [docs, setDocs] = useState([{ tipo: '09', numero: '', emisor_ruc: '' }])
+  const [bienes, setBienes] = useState([{ descripcion: '', cantidad: '1', unidad: 'NIU' }])
+  const [err, setErr] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const fila = (lista, cambiar) => (i, k) => (e) => cambiar(lista.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))
+  const setDoc = fila(docs, setDocs)
+  const setBien = fila(bienes, setBienes)
+  const opcionesTercero = terceros.map((t) => <option key={t.id} value={t.id}>{t.numero_documento} · {t.nombre}</option>)
+  const generar = async (e) => {
+    e.preventDefault(); setErr(null); setOcupado(true)
+    const cuerpo = { ...sinVacios(f), conductor: co, partida: sinVacios(partida), llegada: sinVacios(llegada), indicadores, documentos: docs.map(sinVacios), lineas: bienes }
+    if (f.pagador !== 'tercero') delete cuerpo.pagador_id
+    try { await api('/ventas/guias/transportista', { metodo: 'POST', cuerpo }); alGenerar() } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+  }
+  return (
+    <form className="tarjeta" onSubmit={generar}>
+      <h3 className="titulo-bloque">Nueva guía de remisión transportista</h3>
+      <Error error={err} />
+      <div className="fila">
+        <label>Serie<input required pattern="V[A-Z0-9]{3}" value={f.serie} onChange={set('serie')} /></label>
+        <label style={{ flex: 1 }}>Remitente (cliente del servicio)<select required value={f.remitente_id} onChange={set('remitente_id')}><option value="">—</option>{opcionesTercero}</select></label>
+        <label style={{ flex: 1 }}>Destinatario<select required value={f.destinatario_id} onChange={set('destinatario_id')}><option value="">—</option>{opcionesTercero}</select></label>
+      </div>
+      <div className="fila">
+        <label>Paga el flete<select value={f.pagador} onChange={set('pagador')}><option value="remitente">El remitente</option><option value="tercero">Un tercero</option></select></label>
+        {f.pagador === 'tercero' && <label style={{ flex: 1 }}>Tercero que paga<select required value={f.pagador_id} onChange={set('pagador_id')}><option value="">—</option>{opcionesTercero}</select></label>}
+        <label>Registro MTC de la empresa<input pattern="[0-9A-Z-]{1,20}" value={f.registro_mtc} onChange={set('registro_mtc')} /></label>
+        <label>Inicio del traslado<input type="date" required min={hoyLocal()} value={f.fecha_traslado} onChange={set('fecha_traslado')} /></label>
+        <label>Peso bruto<input required type="number" min="0.001" step="0.001" value={f.peso_bruto} onChange={set('peso_bruto')} /></label>
+        <label>Unidad<select value={f.unidad_peso} onChange={set('unidad_peso')}><option value="KGM">Kilogramos</option><option value="TNE">Toneladas</option></select></label>
+      </div>
+      <div className="fila">
+        <label>Placa<input required pattern="[A-Za-z0-9-]{6,9}" value={f.placa} onChange={set('placa')} /></label>
+        <label>TUCE o certificado de habilitación<input pattern="[0-9A-Z-]{1,15}" value={f.tuce} onChange={set('tuce')} /></label>
+        <label>Doc. conductor<select value={co.tipo} onChange={(e) => setCo({ ...co, tipo: e.target.value })}><option value="1">DNI</option><option value="4">Carné de extranjería</option><option value="7">Pasaporte</option></select></label>
+        <label>Número<input required pattern="[0-9A-Z]{8,15}" value={co.numero} onChange={(e) => setCo({ ...co, numero: e.target.value })} /></label>
+        <label>Nombres<input required minLength="2" value={co.nombres} onChange={(e) => setCo({ ...co, nombres: e.target.value })} /></label>
+        <label>Apellidos<input required minLength="2" value={co.apellidos} onChange={(e) => setCo({ ...co, apellidos: e.target.value })} /></label>
+        <label>Licencia<input required pattern="[0-9A-Z]{9,10}" value={co.licencia} onChange={(e) => setCo({ ...co, licencia: e.target.value })} /></label>
+      </div>
+      <Punto titulo="Partida" valor={partida} cambiar={setPartida} interno={false} />
+      <Punto titulo="Llegada" valor={llegada} cambiar={setLlegada} interno={false} />
+      <div className="fila">{INDICADORES.map(([c, n]) => <label key={c}><input type="checkbox" checked={indicadores.includes(c)}
+        onChange={(e) => setIndicadores(e.target.checked ? [...indicadores, c] : indicadores.filter((x) => x !== c))} /> {n}</label>)}</div>
+      {docs.map((d, i) => (
+        <div className="fila" key={`d${i}`}>
+          <label>Documento relacionado<select value={d.tipo} onChange={setDoc(i, 'tipo')}>{DOCUMENTOS.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}</select></label>
+          <label>Número<input required pattern="[0-9A-Z-]{1,30}" value={d.numero} onChange={setDoc(i, 'numero')} /></label>
+          <label>RUC del emisor<input pattern="(10|15|17|20)[0-9]{9}" value={d.emisor_ruc} onChange={setDoc(i, 'emisor_ruc')} /></label>
+          {docs.length > 1 && <button type="button" className="secundario" onClick={() => setDocs(docs.filter((_, j) => j !== i))}>Quitar</button>}
+        </div>))}
+      <button type="button" className="secundario" onClick={() => setDocs([...docs, { tipo: '01', numero: '', emisor_ruc: '' }])}>Agregar documento</button>
+      {bienes.map((b, i) => (
+        <div className="fila" key={`b${i}`}>
+          <label style={{ flex: 2 }}>Bien trasladado<input required maxLength="500" value={b.descripcion} onChange={setBien(i, 'descripcion')} /></label>
+          <label>Cantidad<input required type="number" min="0.000001" step="any" value={b.cantidad} onChange={setBien(i, 'cantidad')} /></label>
+          <label>Unidad SUNAT<input required pattern="[A-Z0-9]{1,3}" value={b.unidad} onChange={setBien(i, 'unidad')} /></label>
+          {bienes.length > 1 && <button type="button" className="secundario" onClick={() => setBienes(bienes.filter((_, j) => j !== i))}>Quitar</button>}
+        </div>))}
+      <div className="fila">
+        <button type="button" className="secundario" onClick={() => setBienes([...bienes, { descripcion: '', cantidad: '1', unidad: 'NIU' }])}>Agregar bien</button>
+        <label style={{ flex: 1 }}>Observación<input maxLength="250" value={f.observacion} onChange={set('observacion')} /></label>
+      </div>
+      <button disabled={ocupado}>Generar y firmar guía del transportista</button>
+    </form>
+  )
+}
+
 export function GuiasRemision() {
   const [periodo, setPeriodo] = useState(periodoActual())
   const { datos, error, cargar } = useDatos('/ventas/guias', { periodo }, [periodo])
-  const [nueva, setNueva] = useState(false)
+  const [nueva, setNueva] = useState(null)
   const [err, setErr] = useState(null)
   const [ocupado, setOcupado] = useState(null)
   const accion = async (g, ruta) => {
@@ -143,20 +226,22 @@ export function GuiasRemision() {
   }
   return (
     <>
-      <Encabezado titulo="Guías de remisión" descripcion="Guía de remisión electrónica remitente: se emite con la fecha del día, se firma con el certificado de la empresa y se envía a la plataforma GRE de SUNAT. Aceptada, Contabilidad la registra para cruzarla con las ventas." />
+      <Encabezado titulo="Guías de remisión" descripcion="Guía de remisión electrónica remitente (serie T) y transportista (serie V): se emiten con la fecha del día, se firman con el certificado de la empresa y se envían a la plataforma GRE de SUNAT. Aceptada, la guía del remitente pasa a Contabilidad para cruzarla con las ventas; la del transportista se relaciona con la factura del flete (027)." />
       <Credenciales />
       <div className="fila">
         <label>Periodo<input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label>
-        <button className="secundario" onClick={() => setNueva(!nueva)}>{nueva ? 'Cerrar' : 'Nueva guía'}</button>
+        <button className="secundario" onClick={() => setNueva(nueva === '09' ? null : '09')}>{nueva === '09' ? 'Cerrar' : 'Nueva guía del remitente'}</button>
+        <button className="secundario" onClick={() => setNueva(nueva === '31' ? null : '31')}>{nueva === '31' ? 'Cerrar' : 'Nueva guía del transportista'}</button>
       </div>
-      {nueva && <GuiaNueva alGenerar={() => { setNueva(false); cargar() }} />}
+      {nueva === '09' && <GuiaNueva alGenerar={() => { setNueva(null); cargar() }} />}
+      {nueva === '31' && <GuiaTransportista alGenerar={() => { setNueva(null); cargar() }} />}
       <Error error={error || err} />
       <Tabla filas={datos} columnas={[
-        { campo: 'guia', titulo: 'Guía' }, { campo: 'fecha_emision', titulo: 'Emisión' }, { campo: 'fecha_traslado', titulo: 'Traslado' },
-        { campo: 'motivo', titulo: 'Motivo', ver: (g) => `${g.motivo} · ${(MOTIVOS.find(([c]) => c === g.motivo) || [, ''])[1]}` },
+        { campo: 'guia', titulo: 'Guía', ver: (g) => `${g.guia} · ${g.tipo === '31' ? 'transportista' : 'remitente'}` }, { campo: 'fecha_emision', titulo: 'Emisión' }, { campo: 'fecha_traslado', titulo: 'Traslado' },
+        { campo: 'motivo', titulo: 'Motivo o remitente', ver: (g) => (g.tipo === '31' ? `Remitente: ${g.remitente_nombre}` : `${g.motivo} · ${(MOTIVOS.find(([c]) => c === g.motivo) || [, ''])[1]}`) },
         { campo: 'destinatario_nombre', titulo: 'Destinatario', ver: (g) => g.destinatario_nombre || 'La propia empresa' },
         { campo: 'comprobante', titulo: 'Comprobante' },
-        { campo: 'transporte', titulo: 'Transporte', ver: (g) => (g.modalidad === '01' ? `Público · ${g.transportista_nombre}` : `Privado · ${g.placa}`) },
+        { campo: 'transporte', titulo: 'Transporte', ver: (g) => (g.tipo === '31' ? `Placa ${g.placa}` : g.modalidad === '01' ? `Público · ${g.transportista_nombre}` : `Privado · ${g.placa}`) },
         { campo: 'estado', titulo: 'Estado', ver: (g) => <>{ESTADO[g.estado] || g.estado}{g.ticket && ` · ticket ${g.ticket}`}{g.descripcion && ` · ${g.codigo ? `${g.codigo}: ` : ''}${g.descripcion}`}</> },
         { campo: 'acciones', titulo: '', ver: (g) => <div className="fila">
           {['firmado', 'excepcion', 'error'].includes(g.estado) && <button disabled={ocupado === g.id} onClick={() => accion(g, 'enviar')}>Enviar</button>}

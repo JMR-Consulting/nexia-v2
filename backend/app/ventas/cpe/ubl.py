@@ -4,7 +4,10 @@ firmar, con el nodo ext:ExtensionContent vacío donde va la firma.
 
 Reglas que aplica:
 - Tipo de operación (catálogo 51) en InvoiceTypeCode/@listID: 0101 venta interna, 0200 exportación de bienes, 1001 operación
-  sujeta a detracción.
+  sujeta a detracción, 1004 detracción del servicio de transporte de carga (D-251).
+- Transporte de carga (1004): en la línea del servicio, Delivery con el punto de destino (DeliveryLocation), el detalle del viaje y el
+  punto de origen (Despatch) y los valores referenciales (DeliveryTerms 01 del servicio, 02 sobre la carga efectiva y 03 sobre la carga
+  útil nominal, en soles); la guía del transportista, si la hay, en DespatchDocumentReference.
 - Tributos (catálogo 05) por afectación (catálogo 07): 10 → 1000 IGV VAT; 20 → 9997 EXO VAT; 30 → 9998 INA FRE;
   40 → 9995 EXP FRE.
 - Leyendas (catálogo 52): 1000 importe en letras; 2006 operación sujeta a detracción.
@@ -90,7 +93,7 @@ def _subtotal(padre, moneda: str, base: Decimal, igv: Decimal, codigo: str, afec
 def operacion(d: dict) -> str:
     """Tipo de operación del catálogo 51."""
     if d['detraccion']:
-        return '1001'
+        return '1004' if d['detraccion']['codigo'] == '027' else '1001'
     if any(x['afectacion'] == '40' for x in d['lineas']):
         return '0200'
     return '0101'
@@ -105,6 +108,25 @@ def neto_pendiente(d: dict) -> Decimal:
     if d['moneda'] != 'PEN':
         det = (det / Decimal(d['tipo_cambio'])).quantize(C, rounding=ROUND_HALF_UP)
     return total - det
+
+
+def _lugar(padre, etiqueta: str, lugar: dict):
+    a = _e(padre, etiqueta)
+    _e(a, 'cbc:ID', lugar['ubigeo'], schemeAgencyName='PE:INEI', schemeName='Ubigeos')
+    _e(_e(a, 'cac:AddressLine'), 'cbc:Line', lugar['direccion'])
+
+
+def _transporte(linea, tc: dict):
+    """Datos del servicio de transporte de carga en la línea (tipo de operación 1004)."""
+    dl = _e(linea, 'cac:Delivery')
+    _lugar(_e(dl, 'cac:DeliveryLocation'), 'cac:Address', tc['destino'])
+    de = _e(dl, 'cac:Despatch')
+    _e(de, 'cbc:Instructions', tc['detalle'])
+    _lugar(de, 'cac:DespatchAddress', tc['origen'])
+    for codigo, campo in (('01', 'valor_referencial'), ('02', 'valor_carga_efectiva'), ('03', 'valor_carga_util')):
+        dt = _e(dl, 'cac:DeliveryTerms')
+        _e(dt, 'cbc:ID', codigo)
+        _e(dt, 'cbc:Amount', _m(Decimal(tc[campo])), currencyID='PEN')
 
 
 def construir(d: dict) -> etree._Element:
@@ -137,6 +159,11 @@ def construir(d: dict) -> etree._Element:
         idr = _e(_e(r, 'cac:BillingReference'), 'cac:InvoiceDocumentReference')
         _e(idr, 'cbc:ID', f"{ref['serie']}-{ref['numero']}")
         _e(idr, 'cbc:DocumentTypeCode', ref['tipo'], listAgencyName='PE:SUNAT', listURI='urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo01')
+    tc = d.get('transporte')
+    if tc and tc.get('guia'):
+        ddr = _e(r, 'cac:DespatchDocumentReference')
+        _e(ddr, 'cbc:ID', tc['guia'])
+        _e(ddr, 'cbc:DocumentTypeCode', '31', listAgencyName='PE:SUNAT', listName='Tipo de Documento', listURI='urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo01')
     em, cl = d['emisor'], d['cliente']
     firma = _e(r, 'cac:Signature')
     _e(firma, 'cbc:ID', FIRMA_ID)
@@ -193,6 +220,8 @@ def construir(d: dict) -> etree._Element:
         _e(acp, 'cbc:PriceAmount', _d((base + igv) / cant), currencyID=moneda)
         _e(acp, 'cbc:PriceTypeCode', '01', listName='Tipo de Precio', listAgencyName='PE:SUNAT',
            listURI='urn:pe:gob:sunat:cpe:see:gem:catalogos:catalogo16')
+        if tc:
+            _transporte(ln, tc)
         lt = _e(ln, 'cac:TaxTotal')
         _e(lt, 'cbc:TaxAmount', _m(igv), currencyID=moneda)
         _subtotal(lt, moneda, base, igv, TRIBUTO[x['afectacion']][0], x['afectacion'], tasa * 100 if x['afectacion'] == '10' else Decimal('0'))

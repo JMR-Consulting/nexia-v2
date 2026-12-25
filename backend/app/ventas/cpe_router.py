@@ -1,10 +1,12 @@
 """Ventas · emisión electrónica (D-194): comprobante en UBL 2.1 firmado con el certificado digital de la empresa y enviado a
 SUNAT o a la OSE contratada por el servicio sendBill. La venta ya está registrada y confirmada (con su asiento); aquí se emite
-su comprobante electrónico. Las ventas que vienen de la propuesta SIRE ya fueron emitidas en otro sistema y no se emiten."""
+su comprobante electrónico. Las ventas que vienen de la propuesta SIRE ya fueron emitidas en otro sistema y no se emiten.
+La factura con detracción del transporte de carga (027) se emite con el tipo de operación 1004 y los datos del servicio (D-251)."""
 import base64
 import binascii
+from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Body, Depends, Path
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -14,6 +16,7 @@ from app.config import configuracion
 from app.db import transaccion
 from app.ventas import repositorio as repo_ventas
 from app.ventas import repositorio_cpe as repo
+from app.ventas import repositorio_guia as repo_guia
 from app.ventas.cpe import envio, esquema, firma, ubl
 
 router = APIRouter(prefix='/api/ventas', tags=['ventas'])
@@ -39,6 +42,51 @@ class Emisor(BaseModel):
         if (self.certificado_pfx is None) != (self.certificado_clave is None):
             raise ValueError('el certificado .pfx va con su clave')
         return self
+
+
+class Lugar(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    ubigeo: str = Field(pattern=r'^[0-9]{6}$')
+    direccion: str = Field(min_length=3, max_length=200, pattern=r'^[^<>&|]+$')
+
+
+class TransporteCarga(BaseModel):
+    """Datos del servicio de transporte de carga para la factura 027 (tipo de operación 1004). Sin origen ni destino se toman la partida y
+    la llegada de la guía del transportista indicada."""
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    guia_id: str | None = Field(default=None, pattern=UUID_RE)
+    origen: Lugar | None = None
+    destino: Lugar | None = None
+    detalle: str = Field(min_length=3, max_length=500, pattern=r'^[^<>&|]+$')
+    valor_carga_efectiva: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    valor_carga_util: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+
+
+def _transporte(conn, v: dict, t: TransporteCarga | None) -> dict | None:
+    if v['detraccion_codigo'] != '027':
+        if t is not None:
+            raise ErrorNegocio(422, 'DATOS', 'los datos del transporte de carga van solo con la detracción 027')
+        return None
+    if t is None:
+        raise ErrorNegocio(422, 'DATOS', 'la factura del transporte de carga (027) se emite con los datos del servicio: origen, destino, detalle del viaje y valores referenciales')
+    if v['detraccion_valor_referencial'] is None:
+        raise ErrorNegocio(422, 'DATOS', 'registre en la venta el valor referencial del servicio de transporte: la factura 1004 lo informa')
+    if len(v['lineas']) != 1:
+        raise ErrorNegocio(422, 'DATOS', 'la factura del transporte de carga se emite con una sola línea: el servicio del viaje')
+    origen, destino, numero = t.origen and t.origen.model_dump(), t.destino and t.destino.model_dump(), None
+    if t.guia_id:
+        g = repo_guia.guia(conn, t.guia_id)
+        if g is None or g['tipo'] != '31':
+            raise ErrorNegocio(404, 'NO_EXISTE', 'guía del transportista inexistente')
+        if g['estado'] not in ('aceptado', 'observado'):
+            raise ErrorNegocio(422, 'DATOS', f"la guía del transportista {g['guia']} está {g['estado']}: la factura se relaciona con una guía aceptada por SUNAT")
+        origen = origen or {'ubigeo': g['partida_ubigeo'], 'direccion': g['partida_direccion'][:200]}
+        destino = destino or {'ubigeo': g['llegada_ubigeo'], 'direccion': g['llegada_direccion'][:200]}
+        numero = g['guia']
+    if not origen or not destino:
+        raise ErrorNegocio(422, 'DATOS', 'indique el origen y el destino del servicio, o la guía del transportista de donde se toman')
+    return {'origen': origen, 'destino': destino, 'detalle': t.detalle, 'valor_referencial': v['detraccion_valor_referencial'],
+            'valor_carga_efectiva': t.valor_carga_efectiva, 'valor_carga_util': t.valor_carga_util, 'guia': numero}
 
 
 def _emisor(conn) -> dict:
@@ -77,7 +125,7 @@ def guardar_emisor(d: Emisor, token: str = Depends(token_actual)):
         return _emisor(conn)
 
 
-def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None) -> dict:
+def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None, t: TransporteCarga | None = None) -> dict:
     """Arma los datos del comprobante y valida lo que SUNAT exige antes de firmar."""
     tipo = v['tipo']
     ref = None
@@ -90,9 +138,7 @@ def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None) -> dict:
     if origen == '01' and v['cliente_tipo_documento'] != '6' and not exporta:
         raise ErrorNegocio(422, 'DATOS', 'la factura exige que el cliente tenga RUC (salvo la exportación al cliente no domiciliado)')
     detraccion = None
-    if v['detraccion_codigo'] == '027':
-        # P-113: el transporte de carga se emite con el tipo de operación 1004 y los datos del traslado (origen, destino, valores referenciales)
-        raise ErrorNegocio(422, 'DATOS', 'la factura con detracción del transporte de carga (027) aún no se emite electrónicamente desde NEX.IA: emítala en SUNAT y regístrela aquí')
+    transporte = _transporte(conn, v, t)
     if v['detraccion_codigo']:
         if not cuenta_detracciones:
             raise ErrorNegocio(422, 'DATOS', 'la venta tiene detracción: registre la cuenta de detracciones del Banco de la Nación en «Emisión electrónica»')
@@ -101,14 +147,14 @@ def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None) -> dict:
     igv = repo_ventas.tasa(conn, 'igv', 'general', v['fecha_emision'])
     return {**{k: v[k] for k in ('tipo', 'serie', 'numero', 'fecha_emision', 'fecha_vencimiento', 'moneda', 'tipo_cambio', 'total', 'igv', 'base_gravada',
                                  'base_exonerada', 'base_inafecta', 'base_exportacion', 'lineas', 'motivo')},
-            'tasa_igv': igv['tasa'], 'detraccion': detraccion, 'referencia': ref,
+            'tasa_igv': igv['tasa'], 'detraccion': detraccion, 'referencia': ref, 'transporte': transporte,
             'motivo_descripcion': repo.motivo(conn, 'cat09' if tipo == '07' else 'cat10', v['motivo']) if ref else None,
             'emisor': {'ruc': e['ruc'], 'razon_social': e['razon_social'], 'nombre_comercial': e['nombre_comercial'], 'establecimiento': e['establecimiento']},
             'cliente': {'tipo_documento': v['cliente_tipo_documento'], 'numero_documento': v['cliente_documento'], 'nombre': v['cliente_nombre']}}
 
 
 @router.post('/{venta_id}/cpe', status_code=201)
-def generar(venta_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+def generar(venta_id: str = Path(pattern=UUID_RE), transporte: TransporteCarga | None = Body(default=None), token: str = Depends(token_actual)):
     """Genera el XML UBL 2.1, lo valida contra el esquema oficial y lo firma con el certificado de la empresa."""
     with transaccion(token) as conn:
         repo_ventas.exigir_permiso(conn)
@@ -126,7 +172,7 @@ def generar(venta_id: str = Path(pattern=UUID_RE), token: str = Depends(token_ac
         secretos = repo.usar_emisor(conn, configuracion().clave_cifrado)
         if not publico or not secretos or not secretos['certificado']:
             raise ErrorNegocio(409, 'SIN_CERTIFICADO', 'registre el certificado digital de la empresa en «Emisión electrónica»')
-        datos = _datos(conn, v, {**secretos, **publico}, publico['cuenta_detracciones'])
+        datos = _datos(conn, v, {**secretos, **publico}, publico['cuenta_detracciones'], transporte)
         nombre = ubl.nombre(secretos['ruc'], v['tipo'], v['serie'], v['numero'])
         contenido, resumen = firma.firmar(ubl.construir(datos), secretos['certificado'])
         fallas = esquema.errores(contenido)

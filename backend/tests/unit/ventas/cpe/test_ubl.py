@@ -121,3 +121,22 @@ def test_sin_firma_no_cumple_el_esquema_y_deja_el_nodo_de_la_firma_vacio():
     contenido = r.find('ext:UBLExtensions/ext:UBLExtension/ext:ExtensionContent', ubl.NS)
     assert (contenido is not None, len(contenido)) == (True, 0)
     assert r.findtext('cac:Signature/cac:DigitalSignatureAttachment/cac:ExternalReference/cbc:URI', namespaces=NS) == f'#{ubl.FIRMA_ID}'
+
+
+def test_factura_del_transporte_de_carga_es_operacion_1004_con_los_datos_del_servicio():
+    d = _venta(detraccion={'codigo': '027', 'porcentaje': Decimal('4'), 'importe': Decimal('48.00'), 'cuenta': '00-051-123456'},
+               transporte={'origen': {'ubigeo': '150101', 'direccion': 'Av. Argentina 1234'}, 'destino': {'ubigeo': '040101', 'direccion': 'Parque Industrial'},
+                           'detalle': 'Lima - Arequipa, 20 TM', 'valor_referencial': Decimal('1200'), 'valor_carga_efectiva': Decimal('1200'),
+                           'valor_carga_util': Decimal('1800'), 'guia': 'V001-7'})
+    r = ubl.construir(d)
+    assert _valido(r) == []
+    assert r.find('cbc:InvoiceTypeCode', NS).get('listID') == '1004'
+    assert (r.findtext('cac:DespatchDocumentReference/cbc:ID', namespaces=NS), r.findtext('cac:DespatchDocumentReference/cbc:DocumentTypeCode', namespaces=NS)) == ('V001-7', '31')
+    dl = r.find('cac:InvoiceLine/cac:Delivery', NS)
+    assert [dl.findtext(c, namespaces=NS) for c in ('cac:DeliveryLocation/cac:Address/cbc:ID', 'cac:DeliveryLocation/cac:Address/cac:AddressLine/cbc:Line',
+                                                    'cac:Despatch/cbc:Instructions', 'cac:Despatch/cac:DespatchAddress/cbc:ID')] == ['040101', 'Parque Industrial', 'Lima - Arequipa, 20 TM', '150101']
+    assert [(x.findtext('cbc:ID', namespaces=NS), x.findtext('cbc:Amount', namespaces=NS)) for x in dl.findall('cac:DeliveryTerms', NS)] == [
+        ('01', '1200.00'), ('02', '1200.00'), ('03', '1800.00')]
+    sin_guia = ubl.construir({**d, 'transporte': {**d['transporte'], 'guia': None}})
+    assert _valido(sin_guia) == [] and sin_guia.find('cac:DespatchDocumentReference', NS) is None
+    assert ubl.operacion(_venta(detraccion={'codigo': '037', 'porcentaje': Decimal('12'), 'importe': Decimal('1'), 'cuenta': 'x'})) == '1001'
