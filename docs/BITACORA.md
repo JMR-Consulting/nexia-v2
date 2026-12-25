@@ -1325,3 +1325,9 @@
 - Hecho: migración 0110 (la guía admite el tipo 31, documentos relacionados y bienes sin ítem); guía del transportista con remitente, destinatario, pagador del flete, vehículo con TUCE, conductor, indicadores y documentos del catálogo 61, validada con el XSD y enviada por la misma plataforma GRE; factura 027 emitida con el tipo de operación 1004, los datos del servicio y la guía del transportista; pantallas en Guías de remisión y en el comprobante electrónico de la venta. P-113 cerrado.
 - Falló: nada en las pruebas. La ruta del remitente en el anexo dice Delivery/DespatchParty; el esquema UBL solo admite DespatchParty dentro de Despatch, y así se emite (el XSD lo valida).
 - Sigue: P-116, P-117 y P-118 con Pablo; vehículos y conductores secundarios y transporte subcontratado cuando el piloto transportista los pida (P-99).
+
+## 2026-12-25 · Comprobante de retención electrónico (D-252)
+
+- Hecho: migración 0111 (pagos con retención y comprobantes de retención); evento tesoreria.retencion_igv solo para Ventas, con suscripción por tipo de evento en la plataforma; comprobante UBL 2.0 Retention firmado y validado con el esquema de SUNAT, envío al servicio de otros comprobantes; pantalla Ventas › Comprobantes de retención.
+- Falló: dos valores esperados de prueba mal calculados por mí (la retención se compara con el 3 % del pago sin descontarla); corregidos.
+- Sigue: Libro de Inventarios y Balances restante (D-253); reversión del comprobante de retención y PDT 626 cuando un piloto agente de retención lo pida.

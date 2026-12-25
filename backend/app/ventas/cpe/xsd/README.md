@@ -14,3 +14,8 @@ tomado el 25/12/2026 de la copia pública github.com/thegreenter/ubl-validator (
 es accesible desde el entorno de desarrollo; SHA-256 6b1959a914dbaeec264884d732edbf8440c0606b220c442b06ed80c4dea991b4. Importa los
 mismos módulos comunes de esta carpeta.
 
+D-252: `v20/` tiene el esquema UBL 2.0 del comprobante de retención electrónico de SUNAT (`maindoc/UBL-Retention-2.0.xsd`, espacio de nombres
+urn:sunat:names:specification:ubl:peru:schema:xsd:Retention-1) con los módulos comunes UBL 2.0 de OASIS y las extensiones de SUNAT
+(`common/UBLPE-SunatAggregateComponents-1.0.xsd`), tomados el 25/12/2026 de github.com/thegreenter/ubl-validator (src/xsd/2.0) con sus
+avisos de copyright. SHA-256 de UBL-Retention-2.0.xsd: 4a46d98444723888b4a0e04097b863c189cc425a1489875a4747a98922550955; de
+UBLPE-SunatAggregateComponents-1.0.xsd: 26c6d09d7bfeb2f918181f6cf9c4b59ff30cfe190b19660396da1f682bc32f50.

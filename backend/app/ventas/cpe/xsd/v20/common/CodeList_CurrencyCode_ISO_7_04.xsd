@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ====================================================================== -->
+<!-- =====  Currency Code Schema Module  ===== -->
+<!-- ====================================================================== -->
+<!--
+  	Module of		Currency Code
+  	Agency: 		UN/CEFACT	
+  	Version:		1.1	
+  	Last change: 	14 January 2005
+  	
+  	Copyright (C) UN/CEFACT (2006). All Rights Reserved.
+
+	This document and translations of it may be copied and furnished to others, 
+	and derivative works that comment on or otherwise explain it or assist 
+	in its implementation may be prepared, copied, published and distributed, 
+	in whole or in part, without restriction of any kind, provided that the 
+	above copyright notice and this paragraph are included on all such copies 
+	and derivative works. However, this document itself may not be modified in 
+	any way, such as by removing the copyright notice or references to 
+	UN/CEFACT, except as needed for the purpose of developing UN/CEFACT 
+	specifications, in which case the procedures for copyrights defined in the 
+	UN/CEFACT Intellectual Property Rights document must be followed, or as 
+	required to translate it into languages other than English.
+
+	The limited permissions granted above are perpetual and will not be revoked 
+	by UN/CEFACT or its successors or assigns.
+
+	This document and the information contained herein is provided on an "AS IS"
+	basis and UN/CEFACT DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING 
+	BUT NOT LIMITED TO ANY WARRANTY THAT THE USE OF THE INFORMATION HEREIN WILL 
+	NOT INFRINGE ANY RIGHTS OR ANY IMPLIED WARRANTIES OF MERCHANTABILITY OR 
+	FITNESS FOR A PARTICULAR PURPOSE.
+-->
+<xsd:schema targetNamespace="urn:un:unece:uncefact:codelist:specification:54217:2001" 
+xmlns:ccts="urn:un:unece:uncefact:documentation:2"
+xmlns:clm54217="urn:un:unece:uncefact:codelist:specification:54217:2001" 
+xmlns:xsd="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" attributeFormDefault="unqualified">
+	<xsd:simpleType name="CurrencyCodeContentType">
+		<xsd:restriction base="xsd:token">
+      <xsd:enumeration value="AED">
+      </xsd:enumeration>
+      <xsd:enumeration value="AFN">
+      </xsd:enumeration>
+      <xsd:enumeration value="ALL">
+      </xsd:enumeration>
+      <xsd:enumeration value="AMD">
+      </xsd:enumeration>
+      <xsd:enumeration value="ANG">
+      </xsd:enumeration>
+      <xsd:enumeration value="AOA">
+      </xsd:enumeration>
+      <xsd:enumeration value="ARS">
+      </xsd:enumeration>
+      <xsd:enumeration value="AUD">
+      </xsd:enumeration>
+      <xsd:enumeration value="AWG">
+      </xsd:enumeration>
+      <xsd:enumeration value="AZM">
+      </xsd:enumeration>
+      <xsd:enumeration value="BAM">
+      </xsd:enumeration>
+      <xsd:enumeration value="BBD">
+      </xsd:enumeration>
+      <xsd:enumeration value="BDT">
+      </xsd:enumeration>
+      <xsd:enumeration value="BGN">
+      </xsd:enumeration>
+      <xsd:enumeration value="BHD">
+      </xsd:enumeration>
+      <xsd:enumeration value="BIF">
+      </xsd:enumeration>
+      <xsd:enumeration value="BMD">
+      </xsd:enumeration>
+      <xsd:enumeration value="BND">
+      </xsd:enumeration>
+      <xsd:enumeration value="BOB">
+      </xsd:enumeration>
+      <xsd:enumeration value="BRL">
+      </xsd:enumeration>
+      <xsd:enumeration value="BSD">
+      </xsd:enumeration>
+      <xsd:enumeration value="BTN">
+      </xsd:enumeration>
+      <xsd:enumeration value="BWP">
+      </xsd:enumeration>
+      <xsd:enumeration value="BYR">
+      </xsd:enumeration>
+      <xsd:enumeration value="BZD">
+      </xsd:enumeration>
+      <xsd:enumeration value="CAD">
+      </xsd:enumeration>
+      <xsd:enumeration value="CDF">
+      </xsd:enumeration>
+      <xsd:enumeration value="CHF">
+      </xsd:enumeration>
+      <xsd:enumeration value="CLP">
+      </xsd:enumeration>
+      <xsd:enumeration value="CNY">
+      </xsd:enumeration>
+      <xsd:enumeration value="COP">
+      </xsd:enumeration>
+      <xsd:enumeration value="CRC">
+      </xsd:enumeration>
+      <xsd:enumeration value="CUP">
+      </xsd:enumeration>
+      <xsd:enumeration value="CVE">
+      </xsd:enumeration>
+      <xsd:enumeration value="CYP">
+      </xsd:enumeration>
+      <xsd:enumeration value="CZK">
+      </xsd:enumeration>
+      <xsd:enumeration value="DJF">
+      </xsd:enumeration>
+      <xsd:enumeration value="DKK">
+      </xsd:enumeration>
+      <xsd:enumeration value="DOP">
+      </xsd:enumeration>
+      <xsd:enumeration value="DZD">
+      </xsd:enumeration>
+      <xsd:enumeration value="EEK">
+      </xsd:enumeration>
+      <xsd:enumeration value="EGP">
+      </xsd:enumeration>
+      <xsd:enumeration value="ERN">
+      </xsd:enumeration>
+      <xsd:enumeration value="ETB">
+      </xsd:enumeration>
+      <xsd:enumeration value="EUR">
+      </xsd:enumeration>
+      <xsd:enumeration value="FJD">
+      </xsd:enumeration>
+      <xsd:enumeration value="FKP">
+      </xsd:enumeration>
+      <xsd:enumeration value="GBP">
+      </xsd:enumeration>
+      <xsd:enumeration value="GEL">
+      </xsd:enumeration>
+      <xsd:enumeration value="GHC">
+      </xsd:enumeration>
+      <xsd:enumeration value="GIP">
+      </xsd:enumeration>
+      <xsd:enumeration value="GMD">
+      </xsd:enumeration>
+      <xsd:enumeration value="GNF">
+      </xsd:enumeration>
+      <xsd:enumeration value="GTQ">
+      </xsd:enumeration>
+      <xsd:enumeration value="GYD">
+      </xsd:enumeration>
+      <xsd:enumeration value="HKD">
+      </xsd:enumeration>
+      <xsd:enumeration value="HNL">
+      </xsd:enumeration>
+      <xsd:enumeration value="HRK">
+      </xsd:enumeration>
+      <xsd:enumeration value="HTG">
+      </xsd:enumeration>
+      <xsd:enumeration value="HUF">
+      </xsd:enumeration>
+      <xsd:enumeration value="IDR">
+      </xsd:enumeration>
+      <xsd:enumeration value="ILS">
+      </xsd:enumeration>
+      <xsd:enumeration value="INR">
+      </xsd:enumeration>
+      <xsd:enumeration value="IQD">
+      </xsd:enumeration>
+      <xsd:enumeration value="IRR">
+      </xsd:enumeration>
+      <xsd:enumeration value="ISK">
+      </xsd:enumeration>
+      <xsd:enumeration value="JMD">
+      </xsd:enumeration>
+      <xsd:enumeration value="JOD">
+      </xsd:enumeration>
+      <xsd:enumeration value="JPY">
+      </xsd:enumeration>
+      <xsd:enumeration value="KES">
+      </xsd:enumeration>
+      <xsd:enumeration value="KGS">
+      </xsd:enumeration>
+      <xsd:enumeration value="KHR">
+      </xsd:enumeration>
+      <xsd:enumeration value="KMF">
+      </xsd:enumeration>
+      <xsd:enumeration value="KPW">
+      </xsd:enumeration>
+      <xsd:enumeration value="KRW">
+      </xsd:enumeration>
+      <xsd:enumeration value="KWD">
+      </xsd:enumeration>
+      <xsd:enumeration value="KYD">
+      </xsd:enumeration>
+      <xsd:enumeration value="KZT">
+      </xsd:enumeration>
+      <xsd:enumeration value="LAK">
+      </xsd:enumeration>
+      <xsd:enumeration value="LBP">
+      </xsd:enumeration>
+      <xsd:enumeration value="LKR">
+      </xsd:enumeration>
+      <xsd:enumeration value="LRD">
+      </xsd:enumeration>
+      <xsd:enumeration value="LSL">
+      </xsd:enumeration>
+      <xsd:enumeration value="LTL">
+      </xsd:enumeration>
+      <xsd:enumeration value="LVL">
+      </xsd:enumeration>
+      <xsd:enumeration value="LYD">
+      </xsd:enumeration>
+      <xsd:enumeration value="MAD">
+      </xsd:enumeration>
+      <xsd:enumeration value="MDL">
+      </xsd:enumeration>
+      <xsd:enumeration value="MGF">
+      </xsd:enumeration>
+      <xsd:enumeration value="MKD">
+      </xsd:enumeration>
+      <xsd:enumeration value="MMK">
+      </xsd:enumeration>
+      <xsd:enumeration value="MNT">
+      </xsd:enumeration>
+      <xsd:enumeration value="MOP">
+      </xsd:enumeration>
+      <xsd:enumeration value="MRO">
+      </xsd:enumeration>
+      <xsd:enumeration value="MTL">
+      </xsd:enumeration>
+      <xsd:enumeration value="MUR">
+      </xsd:enumeration>
+      <xsd:enumeration value="MVR">
+      </xsd:enumeration>
+      <xsd:enumeration value="MWK">
+      </xsd:enumeration>
+      <xsd:enumeration value="MXN">
+      </xsd:enumeration>
+      <xsd:enumeration value="MYR">
+      </xsd:enumeration>
+      <xsd:enumeration value="MZM">
+      </xsd:enumeration>
+      <xsd:enumeration value="NAD">
+      </xsd:enumeration>
+      <xsd:enumeration value="NGN">
+      </xsd:enumeration>
+      <xsd:enumeration value="NIO">
+      </xsd:enumeration>
+      <xsd:enumeration value="NOK">
+      </xsd:enumeration>
+      <xsd:enumeration value="NPR">
+      </xsd:enumeration>
+      <xsd:enumeration value="NZD">
+      </xsd:enumeration>
+      <xsd:enumeration value="OMR">
+      </xsd:enumeration>
+      <xsd:enumeration value="PAB">
+      </xsd:enumeration>
+      <xsd:enumeration value="PEN">
+      </xsd:enumeration>
+      <xsd:enumeration value="PGK">
+      </xsd:enumeration>
+      <xsd:enumeration value="PHP">
+      </xsd:enumeration>
+      <xsd:enumeration value="PKR">
+      </xsd:enumeration>
+      <xsd:enumeration value="PLN">
+      </xsd:enumeration>
+      <xsd:enumeration value="PYG">
+      </xsd:enumeration>
+      <xsd:enumeration value="QAR">
+      </xsd:enumeration>
+      <xsd:enumeration value="ROL">
+      </xsd:enumeration>
+      <xsd:enumeration value="RUB">
+      </xsd:enumeration>
+      <xsd:enumeration value="RWF">
+      </xsd:enumeration>
+      <xsd:enumeration value="SAR">
+      </xsd:enumeration>
+      <xsd:enumeration value="SBD">
+      </xsd:enumeration>
+      <xsd:enumeration value="SCR">
+      </xsd:enumeration>
+      <xsd:enumeration value="SDD">
+      </xsd:enumeration>
+      <xsd:enumeration value="SEK">
+      </xsd:enumeration>
+      <xsd:enumeration value="SGD">
+      </xsd:enumeration>
+      <xsd:enumeration value="SHP">
+      </xsd:enumeration>
+      <xsd:enumeration value="SIT">
+      </xsd:enumeration>
+      <xsd:enumeration value="SKK">
+      </xsd:enumeration>
+      <xsd:enumeration value="SLL">
+      </xsd:enumeration>
+      <xsd:enumeration value="SOS">
+      </xsd:enumeration>
+      <xsd:enumeration value="SRG">
+      </xsd:enumeration>
+      <xsd:enumeration value="STD">
+      </xsd:enumeration>
+      <xsd:enumeration value="SVC">
+      </xsd:enumeration>
+      <xsd:enumeration value="SYP">
+      </xsd:enumeration>
+      <xsd:enumeration value="SZL">
+      </xsd:enumeration>
+      <xsd:enumeration value="THB">
+      </xsd:enumeration>
+      <xsd:enumeration value="TJS">
+      </xsd:enumeration>
+      <xsd:enumeration value="TMM">
+      </xsd:enumeration>
+      <xsd:enumeration value="TND">
+      </xsd:enumeration>
+      <xsd:enumeration value="TOP">
+      </xsd:enumeration>
+      <xsd:enumeration value="TRL">
+      </xsd:enumeration>
+      <xsd:enumeration value="TTD">
+      </xsd:enumeration>
+      <xsd:enumeration value="TWD">
+      </xsd:enumeration>
+      <xsd:enumeration value="TZS">
+      </xsd:enumeration>
+      <xsd:enumeration value="UAH">
+      </xsd:enumeration>
+      <xsd:enumeration value="UGX">
+      </xsd:enumeration>
+      <xsd:enumeration value="USD">
+      </xsd:enumeration>
+      <xsd:enumeration value="UYU">
+      </xsd:enumeration>
+      <xsd:enumeration value="UZS">
+      </xsd:enumeration>
+      <xsd:enumeration value="VEB">
+      </xsd:enumeration>
+      <xsd:enumeration value="VND">
+      </xsd:enumeration>
+      <xsd:enumeration value="VUV">
+      </xsd:enumeration>
+      <xsd:enumeration value="WST">
+      </xsd:enumeration>
+      <xsd:enumeration value="XAF">
+      </xsd:enumeration>
+      <xsd:enumeration value="XAG">
+      </xsd:enumeration>
+      <xsd:enumeration value="XAU">
+      </xsd:enumeration>
+      <xsd:enumeration value="XCD">
+      </xsd:enumeration>
+      <xsd:enumeration value="XDR">
+      </xsd:enumeration>
+      <xsd:enumeration value="XOF">
+      </xsd:enumeration>
+      <xsd:enumeration value="XPD">
+      </xsd:enumeration>
+      <xsd:enumeration value="XPF">
+      </xsd:enumeration>
+      <xsd:enumeration value="XPT">
+      </xsd:enumeration>
+      <xsd:enumeration value="YER">
+      </xsd:enumeration>
+      <xsd:enumeration value="YUM">
+      </xsd:enumeration>
+      <xsd:enumeration value="ZAR">
+      </xsd:enumeration>
+      <xsd:enumeration value="ZMK">
+      </xsd:enumeration>
+      <xsd:enumeration value="ZWD">
+      </xsd:enumeration>
+		</xsd:restriction>
+	</xsd:simpleType>
+</xsd:schema>

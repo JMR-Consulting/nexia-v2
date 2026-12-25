@@ -100,6 +100,9 @@ def listar_movimientos(desde: date, hasta: date, cuenta_id: str | None = Query(d
         return repo.movimientos(conn, cuenta_id, desde.isoformat(), hasta.isoformat())
 
 
+# D-252: comprobantes de compra en que se retiene el IGV y su tipo en el comprobante de retención
+RETENIBLE = {'compras.factura': '01', 'compras.factura_orden': '01', 'compras.nota_debito': '08'}
+
 def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: Decimal | None, concepto: str) -> dict:
     repo.exigir_permiso(conn, 'tesoreria.movimiento.registrar')
     repo.bloquear(conn, d.documento_id)
@@ -158,6 +161,13 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
     _, r = eventos.publicar(conn, evento, i, {**datos, 'glosa': f"{nombre} {doc['comprobante']} · {doc['tercero']}"[:200]}, d.fecha.isoformat())
     if 'contabilidad' in r and r['contabilidad']['asiento_id'] is None:
         raise ErrorNegocio(409, 'SIN_ASIENTO', f'el {tipo} no genera asiento con la plantilla vigente')
+    if tipo == 'pago' and d.retencion and doc['tipo_evento'] in RETENIBLE and not doc['detraccion']:
+        # D-252: el pago con retención del IGV va a Ventas, que emite el comprobante de retención (sin leer las tablas de Tesorería). Las
+        # operaciones sujetas a detracción están excluidas del régimen de retenciones (R.S. 037-2002/SUNAT, art. 5)
+        eventos.publicar(conn, 'tesoreria.retencion_igv', i, {'retencion_igv': {
+            'proveedor_id': doc['tercero_id'], 'tipo': RETENIBLE[doc['tipo_evento']], 'comprobante': doc['comprobante'], 'fecha_emision': doc['fecha'],
+            'total': format(doc['total'], 'f'), 'moneda': doc['moneda'], 'pagado': format(d.importe + d.retencion, 'f'), 'fecha_pago': d.fecha.isoformat(),
+            'retencion': format(d.retencion, 'f'), 'tipo_cambio': format(d.tipo_cambio, 'f') if d.tipo_cambio else None}}, d.fecha.isoformat(), solo=('ventas',))
     return {**repo.movimiento(conn, i), 'asiento_id': r.get('contabilidad', {}).get('asiento_id'), 'documento': repo.documento(conn, d.documento_id), 'alerta': alerta}
 
 

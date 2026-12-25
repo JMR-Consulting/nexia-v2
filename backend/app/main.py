@@ -18,6 +18,7 @@ from app.compras.ordenes import router as compras_ordenes
 from app.ventas.router import router as ventas
 from app.ventas.baja_router import router as ventas_bajas
 from app.ventas.guia_router import router as ventas_guias
+from app.ventas.retencion_router import router as ventas_retenciones
 from app.ventas.cpe_router import router as ventas_cpe
 import app.almacenes.consumidor  # noqa: F401,E402  (Almacenes registra el kárdex de los eventos)
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
@@ -29,6 +30,7 @@ import app.comercial.consumidor  # noqa: F401,E402  (Comercial sigue la producci
 import app.textil.consumidor  # noqa: F401,E402  (Textil controla la factura del taller contra los kilos, D-154)
 import app.manufactura.consumidor  # noqa: F401,E402  (Manufactura recibe lo que Comercial pide producir, D-167)
 import app.activo_fijo.consumidor  # noqa: F401,E402  (Activo fijo suma el recorrido de los viajes a la lectura en km, D-207)
+import app.ventas.consumidor  # noqa: F401,E402  (Ventas recibe los pagos con retención del IGV para el comprobante de retención, D-252)
 import app.transporte.consumidor  # noqa: F401,E402  (Transporte guarda el flete facturado de cada viaje, D-215)
 import app.estudio.consumidor  # noqa: F401,E402  (el estudio arma la cobranza de sus honorarios, D-218)
 from app.almacenes.router import router as almacenes
@@ -113,7 +115,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_bajas, ventas_guias, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, contabilidad_ple_libro3, contabilidad_eeff, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_bajas, ventas_guias, ventas_retenciones, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, contabilidad_ple_libro3, contabilidad_eeff, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

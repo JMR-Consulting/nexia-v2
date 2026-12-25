@@ -12,13 +12,16 @@ from sqlalchemy.engine import Connection
 from app.db import valor
 
 CONSUMIDORES: dict[str, Callable[[Connection, str, str], dict]] = {}
+TIPOS: dict[str, frozenset[str]] = {}          # D-252: el módulo que lo declara recibe solo esos tipos de evento
 # Orden de ejecución: primero lo físico y el costo (kárdex, libro de costos), al final Contabilidad, que lee sus hechos (D-108)
 PRIORIDAD = {'almacenes': 0, 'costos': 1, 'contabilidad': 9}
 
 
-def suscribir(modulo: str):
+def suscribir(modulo: str, tipos: tuple[str, ...] | None = None):
     def registrar(f):
         CONSUMIDORES[modulo] = f
+        if tipos:
+            TIPOS[modulo] = frozenset(tipos)
         return f
     return registrar
 
@@ -33,7 +36,8 @@ def publicar(conn: Connection, tipo: str, documento_id: str, datos: dict, fecha:
     y el resultado de cada consumidor (p. ej. {'contabilidad': {'asiento_id': ...}}). Con `solo`, el evento va únicamente a
     esos módulos (p. ej. una imputación de costos sin asiento). `preparar(evento_id)` corre antes de los consumidores: el
     módulo que publica deja ahí sus propios hechos ligados al evento (p. ej. el libro de costos de una distribución)."""
-    destinos = sorted((m for m in CONSUMIDORES if (solo is None or m in solo) and habilitado(conn, m, fecha)), key=lambda m: PRIORIDAD.get(m, 5))
+    destinos = sorted((m for m in CONSUMIDORES if (solo is None or m in solo) and (m not in TIPOS or tipo in TIPOS[m]) and habilitado(conn, m, fecha)),
+                      key=lambda m: PRIORIDAD.get(m, 5))
     ev = str(valor(conn, """SELECT evento_publicar(:t, 1, 'documento', CAST(:d AS uuid), CAST(:d AS uuid), CAST(:x AS jsonb), CAST(:m AS text[]))""",
                    t=tipo, d=documento_id, x=json.dumps(datos), m=destinos))
     if preparar:
