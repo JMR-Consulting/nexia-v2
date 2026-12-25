@@ -316,3 +316,76 @@ def kardex_ple(conn: Connection, hasta: str) -> list[dict]:
 def almacenes_ple(conn: Connection) -> list[str]:
     """Almacenes en orden de código: su posición da el correlativo del campo 4 (posiciones 5 a 7)."""
     return [x['codigo'] for x in filas(conn, 'SELECT codigo FROM almacen ORDER BY codigo')]
+
+
+# ---- D-249: Libro de Inventarios y Balances (3.x) y estados financieros ----
+VIGENTE = "a.estado IN ('contabilizado','extornado')"
+
+
+def saldos_cuentas(conn: Connection, fecha: str) -> dict:
+    """Saldo deudor (cargos - abonos) de cada cuenta a la fecha."""
+    return {x['cuenta']: x['saldo'] for x in filas(conn, f"""SELECT c.codigo AS cuenta, sum(l.cargo - l.abono) AS saldo
+            FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+            JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+            WHERE {VIGENTE} AND a.fecha <= CAST(:f AS date) GROUP BY 1""", f=fecha)}
+
+
+def balance_anual(conn: Connection, fecha: str) -> list[dict]:
+    """Por cuenta a dos dígitos: saldo al inicio del ejercicio y cargos y abonos del ejercicio hasta la fecha (3.17)."""
+    return filas(conn, f"""SELECT left(c.codigo, 2) AS cuenta,
+                                  coalesce(sum(l.cargo - l.abono) FILTER (WHERE a.fecha < date_trunc('year', CAST(:f AS date))), 0.00) AS inicial,
+                                  coalesce(sum(l.cargo) FILTER (WHERE a.fecha >= date_trunc('year', CAST(:f AS date))), 0.00) AS cargos,
+                                  coalesce(sum(l.abono) FILTER (WHERE a.fecha >= date_trunc('year', CAST(:f AS date))), 0.00) AS abonos
+                           FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                           WHERE {VIGENTE} AND a.fecha <= CAST(:f AS date) AND left(c.codigo, 1) <> '0' GROUP BY 1 ORDER BY 1""", f=fecha)
+
+
+def detalle_saldos(conn: Connection, fecha: str, prefijos: tuple[str, ...]) -> list[dict]:
+    """Saldos pendientes a la fecha por cuenta, tercero y comprobante de origen (3.3 a 3.5, 3.11 a 3.13): el CUO y el correlativo son los
+    de la primera línea que lo registró; la fecha, la de emisión del comprobante si está en el índice (D-146) o la del primer asiento."""
+    return filas(conn, f"""WITH l AS (SELECT c.codigo AS cuenta, x.anexo_tipo, x.anexo_id, coalesce(x.documento_referencia_id, a.documento_id) AS referencia,
+                                             x.cargo - x.abono AS importe, a.id AS asiento_id, a.origen, a.fecha, x.orden
+                                      FROM asiento_linea x JOIN asiento a ON a.empresa_id = x.empresa_id AND a.id = x.asiento_id
+                                      JOIN cuenta c ON c.empresa_id = x.empresa_id AND c.id = x.cuenta_id
+                                      WHERE {VIGENTE} AND a.fecha <= CAST(:f AS date) AND left(c.codigo, 2) = ANY(:p)),
+                                g AS (SELECT cuenta, anexo_tipo, anexo_id, referencia, sum(importe) AS saldo,
+                                             (array_agg(asiento_id::text ORDER BY fecha, asiento_id, orden))[1] AS asiento_id,
+                                             (array_agg(origen ORDER BY fecha, asiento_id, orden))[1] AS origen,
+                                             (array_agg(orden ORDER BY fecha, asiento_id, orden))[1] AS orden, min(fecha) AS fecha
+                                      FROM l GROUP BY 1, 2, 3, 4 HAVING sum(importe) <> 0),
+                                -- el tercero sin saldo en la cuenta no se detalla aunque un pago manual no lleve la referencia del comprobante
+                                g2 AS (SELECT * FROM g WHERE (cuenta, anexo_id) NOT IN (SELECT cuenta, anexo_id FROM l WHERE anexo_id IS NOT NULL
+                                                                                       GROUP BY 1, 2 HAVING sum(importe) = 0))
+                           SELECT g.cuenta, g.saldo, g.asiento_id, g.origen, g.orden, coalesce(k.fecha, g.fecha) AS fecha,
+                                  t.tipo_documento, t.numero_documento, t.nombre
+                           FROM g2 g LEFT JOIN tercero t ON t.empresa_id = app_empresa_id() AND t.id = g.anexo_id AND g.anexo_tipo IN ('tercero', 'trabajador')
+                           LEFT JOIN ctb_comprobante k ON k.empresa_id = app_empresa_id() AND k.documento_id = g.referencia
+                           ORDER BY g.cuenta, t.numero_documento NULLS FIRST, g.fecha, g.asiento_id, g.orden""", f=fecha, p=list(prefijos))
+
+
+def existencias_al(conn: Connection, fecha: str) -> list[dict]:
+    """Existencias valorizadas a la fecha (kárdex de la plataforma) de los bienes cuyo rubro lleva la cuenta 20 o 21 (3.7)."""
+    return filas(conn, """SELECT i.codigo AS item, i.descripcion, i.unidad_base AS unidad, r.tipo_existencia, r.metodo_valuacion,
+                                 sum(CASE WHEN m.ubicacion_destino_id IS NOT NULL AND m.ubicacion_origen_id IS NULL THEN m.cantidad_base
+                                          WHEN m.ubicacion_origen_id IS NOT NULL AND m.ubicacion_destino_id IS NULL THEN -m.cantidad_base ELSE 0 END) AS cantidad,
+                                 sum(CASE WHEN m.ubicacion_destino_id IS NOT NULL AND m.ubicacion_origen_id IS NULL THEN m.costo_total
+                                          WHEN m.ubicacion_origen_id IS NOT NULL AND m.ubicacion_destino_id IS NULL THEN -m.costo_total ELSE 0 END) AS costo
+                          FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                          JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                          JOIN rubro_cuenta rc ON rc.empresa_id = r.empresa_id AND rc.rubro_id = r.id
+                          WHERE m.fecha <= CAST(:f AS date) AND left(rc.cuenta_existencia, 2) IN ('20', '21')
+                          GROUP BY 1, 2, 3, 4, 5 ORDER BY 1""", f=fecha)
+
+
+def rubros_eeff(conn: Connection) -> list[dict]:
+    return filas(conn, 'SELECT prefijo, codigo, codigo_contrario FROM ctb_rubro_eeff ORDER BY prefijo COLLATE "C"')
+
+
+def reemplazar_rubros_eeff(conn: Connection, rubros: list[dict]) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.plan.administrar')")
+    conn.execute(text('DELETE FROM ctb_rubro_eeff'))
+    for r in rubros:
+        conn.execute(text("""INSERT INTO ctb_rubro_eeff (empresa_id, prefijo, codigo, codigo_contrario)
+                             VALUES (app_empresa_id(), :prefijo, :codigo, :codigo_contrario)"""), r)

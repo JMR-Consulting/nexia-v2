@@ -1,4 +1,4 @@
-"""Validación de los libros electrónicos 5.1, 5.3, 6.1, 7.1 y 13.1 (D-244, D-247) antes de llevarlos al PLE de SUNAT (D-244). Aplica las reglas del Anexo 2 de la
+"""Validación de los libros electrónicos 5.1, 5.3, 6.1, 7.1, 13.1 y del Libro de Inventarios y Balances (D-244, D-247, D-249) antes de llevarlos al PLE de SUNAT (D-244). Aplica las reglas del Anexo 2 de la
 R.S. 286-2009/SUNAT (hojas «Reglas Generales», «Reglas Comprobantes de Pago», «5 Libro Diario» y «6 Libro Mayor» de la estructura que entregó
 Pablo): nombre del archivo, número de campos, longitudes, formatos, documento de identidad con módulo 11 del RUC, serie y número por tipo de
 comprobante, fechas dentro del periodo, cargo y abono excluyentes, cuadre del periodo, dato estructurado del campo 20, cuentas del 5.3 y
@@ -226,6 +226,8 @@ TABLA_6 = {'4A', 'BJ', 'BLL', 'BG', 'BO', 'BX', 'CT', 'CMK', 'CMQ', 'CMT', 'CEN'
            'KGM', 'KTM', 'KWH', 'KT', 'CA', 'LBR', 'LTR', 'MWH', 'MTR', 'MTK', 'MTQ', 'MGM', 'MLT', 'MMT', 'MMK', 'MMQ', 'MLL', 'UM', 'ONZ', 'PF', 'PK',
            'PR', 'FOT', 'FTK', 'FTQ', 'C62', 'PG', 'ST', 'INH', 'RM', 'DR', 'STN', 'LTN', 'TNE', 'TU', 'NIU', 'ZZ', 'GLL'}
 TABLA_12 = {f'{n:02d}' for n in range(1, 39)} | {f'{n}' for n in range(91, 100)}
+TABLA_13 = {'1', '3', '9'}
+TABLA_14 = {'1', '2', '3', '4', '5', '9'}
 CANTIDAD = re.compile(r'^-?\d{1,12}(\.\d{1,8})?$')
 IMPORTE_SIGNO = re.compile(r'^-?\d{1,20}\.\d{2}$')
 
@@ -347,4 +349,153 @@ def validar_activos(contenido: str, anio: str) -> list[tuple[int, int, str]]:
         if tuple(f[:5]) in llaves:
             obs.append((n, 0, 'repite la llave única (periodo, CUO, correlativo, catálogo y código del activo)'))
         llaves.add(tuple(f[:5]))
+    return obs
+
+
+# ---- D-249: Libro de Inventarios y Balances (3.1, 3.3 a 3.5, 3.7, 3.11 a 3.13, 3.17 y 3.20) ----
+NOMBRE_3 = re.compile(r'^LE(\d{11})(\d{8})(03\d{4})(0[1-7])([012])([01])([12])1\.TXT$')
+IMPORTE_3 = re.compile(r'^-?\d{1,12}\.\d{2}$')
+CAMPOS_3 = {'030100': 5, '030300': 9, '030400': 9, '030500': 9, '030700': 13, '031100': 10, '031200': 9, '031300': 10, '031700': 19, '032000': 5}
+DOC_3 = {'030300': (4, 5, 6, 7), '030400': (4, 5, 6, 7), '030500': (4, 5, 6, 7), '031100': (5, 6, 8, None), '031200': (4, 5, 7, 6), '031300': (4, 5, 7, 6)}
+
+
+def validar_nombre_libro3(archivo: str, ruc: str, fecha: str, libro: str, oportunidad: str, con_datos: bool) -> list[str]:
+    m = NOMBRE_3.match(archivo)
+    if not m:
+        return [f'el nombre «{archivo}» no sigue la estructura LE + RUC + AAAAMMDD + libro + CC + O + I + M + 1 .TXT']
+    obs = []
+    if m[1] != ruc:
+        obs.append('el RUC del nombre no es el de la empresa')
+    if m[2] != fecha.replace('-', '') or m[3] != libro:
+        obs.append('la fecha o el libro del nombre no coinciden con el contenido')
+    if m[4] != oportunidad or (oportunidad == '01' and fecha[5:] != '12-31'):
+        obs.append('la oportunidad 01 corresponde al balance al 31 de diciembre')
+    if (m[6] == '1') != con_datos:
+        obs.append('el indicador de contenido del nombre no coincide con el archivo')
+    return obs
+
+
+def _doc(obs: list, n: int, ct: int, cn: int, tipo: str, numero: str) -> None:
+    if tipo not in DOCUMENTO:
+        obs.append((n, ct, f'tipo de documento de identidad «{tipo}» no está en la tabla 2'))
+        return
+    largo, clase, fijo = DOCUMENTO[tipo]
+    if (fijo and len(numero) != largo) or len(numero) > largo or not numero:
+        obs.append((n, cn, f'el documento tipo {tipo} debe tener {"exactamente " if fijo else "hasta "}{largo} caracteres'))
+    elif tipo == '6' and not ruc_valido(numero):
+        obs.append((n, cn, 'el RUC no pasa el dígito verificador'))
+    elif clase == 'N' and not numero.isdigit():
+        obs.append((n, cn, 'el documento solo admite números'))
+    if tipo == '0' and numero == '0':
+        obs.append((n, cn, 'saldo sin tercero en el anexo del asiento: registre el cliente, proveedor o trabajador'))
+
+
+def validar_libro3(contenido: str, libro: str, fecha: str, sin_rubro: list[str] | None = None, resultado=None) -> list[tuple[int, int, str]]:
+    """Reglas del Anexo 2 para el Libro de Inventarios y Balances a la fecha del balance (AAAA-MM-DD). Devuelve (registro, campo, observación)."""
+    from app.contabilidad import eeff
+    obs: list[tuple[int, int, str]] = []
+    regs = _registros(contenido)
+    p8, limite = fecha.replace('-', ''), date.fromisoformat(fecha)
+    hojas = eeff.HOJAS_SITUACION | {c for c, _, k in eeff.SITUACION} if libro == '030100' else {c for c, _, k in eeff.RESULTADOS}
+    vistos, valores, sumas = set(), {}, [Decimal('0')] * 19
+    for n, f in enumerate(regs, 1):
+        if len(f) != CAMPOS_3[libro]:
+            obs.append((n, 0, f'tiene {len(f)} campos; la estructura {libro[1]}.{int(libro[2:4])} pide {CAMPOS_3[libro]}'))
+            continue
+        if f[0] != p8:
+            obs.append((n, 1, 'el periodo debe ser la fecha del balance (AAAAMMDD)'))
+        if f[-1] != '1':
+            obs.append((n, len(f), 'el estado de la operación debe ser 1'))
+        if libro in ('030100', '032000'):
+            if f[1] != '01':
+                obs.append((n, 2, 'el catálogo debe ser 01 (tabla 22)'))
+            if f[2] not in hojas:
+                obs.append((n, 3, f'el rubro {f[2]} no está en la tabla 34 para este estado'))
+            if not IMPORTE_3.match(f[3]):
+                obs.append((n, 4, 'importe con dos decimales, sin comas de miles'))
+            else:
+                valores[f[2]] = Decimal(f[3])
+            if f[2] in vistos:
+                obs.append((n, 3, 'el rubro va una sola vez'))
+            vistos.add(f[2])
+        elif libro == '031700':
+            if not re.fullmatch(r'[1-9]\d', f[1]):
+                obs.append((n, 2, 'la cuenta va a dos dígitos, como en el balance de la declaración anual'))
+            if f[1] in vistos:
+                obs.append((n, 2, 'la cuenta va una sola vez'))
+            vistos.add(f[1])
+            for c in range(2, 16):
+                if not IMPORTE.match(f[c]):
+                    obs.append((n, c + 1, 'importe positivo con dos decimales'))
+                    break
+            else:
+                v = [Decimal(x) for x in f[2:16]]
+                for c in range(14):
+                    sumas[c] += v[c]
+                if v[0] and v[1]:
+                    obs.append((n, 3, 'saldo inicial deudor y acreedor son excluyentes'))
+                if v[4] != v[0] + v[2] or v[5] != v[1] + v[3]:
+                    obs.append((n, 7, 'las sumas del mayor deben ser el saldo inicial más los movimientos'))
+                if v[6] - v[7] != v[4] - v[5] or (v[6] and v[7]):
+                    obs.append((n, 9, 'el saldo debe ser la diferencia de las sumas del mayor, deudor o acreedor'))
+                if v[10] + v[11] + v[12] + v[13] != v[6] + v[7]:
+                    obs.append((n, 13, 'el saldo debe pasar a las cuentas de balance o al resultado por naturaleza'))
+        elif libro == '030700':
+            if f[1] not in TABLA_13:
+                obs.append((n, 2, 'el catálogo no está en la tabla 13'))
+            if f[2] not in TABLA_5:
+                obs.append((n, 3, 'falta el tipo de existencia del rubro (tabla 5)'))
+            _alfa(obs, n, 4, f[3], 24)
+            _texto(obs, n, 7, f[6], 80, True)
+            if f[7] not in TABLA_6:
+                obs.append((n, 8, f'unidad de medida «{f[7]}» no está en la tabla 6'))
+            if f[8] not in TABLA_14:
+                obs.append((n, 9, 'método de valuación fuera de la tabla 14'))
+            if not CANTIDAD.match(f[9]) or not CANTIDAD.match(f[10]) or not IMPORTE_SIGNO.match(f[11]):
+                obs.append((n, 10, 'cantidad y costo unitario hasta 8 decimales; costo total con 2'))
+            elif Decimal(f[9]) <= 0:
+                obs.append((n, 10, 'la cantidad debe ser positiva'))
+            elif abs(Decimal(f[9]) * Decimal(f[10]) - Decimal(f[11])) > Decimal('0.01') + Decimal(f[9]) * Decimal('0.00000001'):
+                obs.append((n, 12, 'el costo total debe ser la cantidad por el costo unitario'))
+            if (f[3]) in vistos:
+                obs.append((n, 4, 'la existencia va una sola vez'))
+            vistos.add(f[3])
+        else:
+            ct, cn, cnom, cf = DOC_3[libro]
+            _texto(obs, n, 2, f[1], 40, True)
+            if not re.fullmatch(r'[AMC]\d{1,9}', f[2]):
+                obs.append((n, 3, 'el correlativo empieza con A, M o C'))
+            _doc(obs, n, ct, cn, f[ct - 1], f[cn - 1])
+            _texto(obs, n, cnom, f[cnom - 1], 100, True)
+            if cf:
+                d = _fecha(f[cf - 1])
+                if d is None or d > limite:
+                    obs.append((n, cf, 'fecha DD/MM/AAAA no posterior a la del balance'))
+            if not IMPORTE_3.match(f[-2]):
+                obs.append((n, len(f) - 1, 'monto con dos decimales'))
+            clave = tuple(f[1:5]) if libro != '031100' else (f[1], f[2], f[3], f[4], f[5])
+            if clave in vistos:
+                obs.append((n, 2, 'la llave del registro (CUO, correlativo y tercero) se repite'))
+            vistos.add(clave)
+    if libro in ('030100', '032000') and regs:
+        faltan = [c for c in hojas if c not in vistos] if libro == '032000' else [c for c, _, _ in eeff.SITUACION if c not in vistos]
+        if faltan:
+            obs.append((0, 3, f'faltan rubros del estado: {", ".join(sorted(faltan)[:5])}'))
+        catalogo = eeff.SITUACION if libro == '030100' else eeff.RESULTADOS
+        for c, _, k in catalogo:
+            if k and c in valores and valores[c] != sum((valores.get(x, Decimal('0')) for x in k), Decimal('0')):
+                obs.append((0, 4, f'el total {c} no es la suma de sus rubros'))
+        if libro == '030100' and valores.get('1D020T') != valores.get('1D070T'):
+            obs.append((0, 4, 'el total de activos no iguala al total de pasivo y patrimonio'))
+        if libro == '032000' and resultado is not None and valores.get('2D07ST') != Decimal(resultado).quantize(Decimal('0.01')):
+            obs.append((0, 4, 'la ganancia (pérdida) neta no es el resultado de los asientos'))
+    if libro in ('030100', '032000') and sin_rubro:
+        obs.append((0, 3, f'cuentas sin rubro asignado: {", ".join(sin_rubro[:10])} (asígnelas en Contabilidad › Rubros de los estados financieros)'))
+    if libro == '031700' and regs:
+        if sumas[2] != sumas[3]:
+            obs.append((0, 5, 'los movimientos del debe y del haber no cuadran'))
+        if sumas[4] != sumas[5] or sumas[6] != sumas[7]:
+            obs.append((0, 7, 'las sumas del mayor o los saldos no cuadran'))
+        if sumas[10] - sumas[11] != sumas[13] - sumas[12]:
+            obs.append((0, 13, 'el resultado de las cuentas de balance no iguala al resultado por naturaleza'))
     return obs

@@ -16,6 +16,8 @@ import psycopg2
 from psycopg2.extras import execute_values
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from app.contabilidad.eeff import RUBROS_PCGE  # noqa: E402  (D-249)
 from plan_pcge_referencia import (ANEXO_ORDEN, AGRUPADORES, AGRUPADORES_FASE3, ARBOL, CUENTAS, CUENTAS_COSTEO, CUENTAS_FASE3,  # noqa: E402
                                   CUENTAS_PCGE, CUENTAS_PLANILLA, MONETARIAS)
 
@@ -487,6 +489,11 @@ def completar(conn, e):
                    ('contador', 'estudio.cartera.administrar'), ('contador', 'estudio.declaracion.registrar')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
+    # D-249: asignación por defecto de las cuentas del PCGE a los rubros de los estados financieros (tabla 34); solo si la empresa aún no tiene
+    k.execute("SELECT 1 FROM ctb_rubro_eeff WHERE empresa_id = %s LIMIT 1", (e,))
+    if not k.fetchone():
+        for prefijo, codigo, contrario in RUBROS_PCGE:
+            k.execute("INSERT INTO ctb_rubro_eeff (empresa_id, prefijo, codigo, codigo_contrario) VALUES (%s, %s, %s, %s)", (e, prefijo, codigo, contrario))
     # D-146: sustento que se espera en el expediente de cada tipo de comprobante (editable; por validar, P-83)
     k.execute("SELECT 1 FROM tex_tolerancia WHERE empresa_id = %s LIMIT 1", (e,))
     if not k.fetchone():                                               # D-151: tolerancias de merma que dio Pablo; lavado por definir

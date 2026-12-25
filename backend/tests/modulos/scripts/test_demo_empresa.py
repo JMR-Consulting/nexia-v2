@@ -55,6 +55,11 @@ def test_la_distribuidora_enterprise_cuadra_el_kardex_con_la_contabilidad_y_deja
     for p in ('2026-10', '2026-11', '2026-12'):
         v = cliente.get(f'/api/contabilidad/ple/{p}/130100/validacion', headers=h).json()
         assert (v['observaciones'], v['registros'] > 0) == ([], True), (p, v['observaciones'][:3])
+    # D-249: el Libro de Inventarios y Balances al 31 de diciembre sale sin observaciones y los estados cuadran
+    assert cliente.get('/api/contabilidad/eeff', params={'fecha': '2026-12-31'}, headers=h).json()['cuadra']
+    for libro in ('030100', '030300', '030700', '031200', '031700', '032000'):
+        v = cliente.get(f'/api/contabilidad/ple/inventarios-balances/2026-12-31/{libro}/validacion', headers=h).json()
+        assert v['observaciones'] == [], (libro, v['observaciones'][:3])
     monkeypatch.setenv('NEXIA_MIGRACION_URL', url_admin_bd)
     monkeypatch.setenv('NEXIA_DEMO_CLAVE', clave)
     monkeypatch.setattr(sys, 'argv', ['demo_empresa.py', '--edicion', 'enterprise'])

@@ -1308,3 +1308,9 @@
 - Falló: la reversión con la fecha de la venta chocó con la regla del kárdex que no admite reingresos con fecha anterior a movimientos posteriores; se fechó con la fecha de la comunicación (P-116). No hay XSD oficial de SUNAT para la baja en el repositorio: la estructura se valida con reglas propias de la guía.
 - Sigue: P-116 con Pablo; probar el envío real con el usuario SOL secundario (P-96); siguiente bloque propuesto: Libro de Inventarios y Balances 3.x.
 
+## 2026-12-25 · Libro de Inventarios y Balances y estados financieros (D-249)
+
+- Hecho: migración 0108 (rubros de los estados financieros por empresa); Estado de Situación Financiera y Estado de Resultados a cualquier fecha; PLE 3.1, 3.3, 3.4, 3.5, 3.7, 3.11, 3.12, 3.13, 3.17 y 3.20 con su validación; pantallas en Contabilidad. Las demos cuadran y salen sin observaciones.
+- Falló: el detalle de la 12 listaba la factura y su cobranza manual por separado (el asiento manual no lleva la referencia del comprobante); ahora el tercero sin saldo en la cuenta no se detalla. En las demos cargadas antes, el 3.11 y el 3.13 observan la AFP por pagar y las cuentas de construcción civil sin trabajador (P-117).
+- Sigue: P-116 y P-117 con Pablo; resto del libro 3 (3.2, 3.6, 3.8, 3.9, 3.15, 3.16, 3.18, 3.19, 3.24, 3.25) cuando el piloto lo pida; siguiente bloque propuesto: guía de remisión electrónica.
+
