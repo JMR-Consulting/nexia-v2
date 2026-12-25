@@ -148,6 +148,13 @@ for _t in ('ventas.factura', 'ventas.boleta'):
 # D-111: la devolución de una venta reingresa el bien al costo con que salió y extorna su costo de ventas
 PLANTILLAS_VENTAS['ventas.nota_credito'] = PLANTILLAS_VENTAS['ventas.nota_credito'] + [_K('cargo', 'rubro_existencia', 'ingreso'),
                                                                                          _K('abono', 'rubro_costo_venta', 'ingreso')]
+# D-248: la comunicación de baja aceptada revierte el comprobante con el asiento espejo del suyo (cargo y abono invertidos); en la
+# factura, el bien reingresa al almacén al costo con que salió y se extorna su costo de ventas, como en la devolución (D-111)
+_ESPEJO = lambda lineas: [('abono' if x[0] == 'cargo' else 'cargo', *x[1:]) for x in lineas if x[4] != 'kardex']
+PLANTILLAS_VENTAS['ventas.baja_factura'] = _ESPEJO(PLANTILLAS_VENTAS['ventas.factura']) + [_K('cargo', 'rubro_existencia', 'ingreso'),
+                                                                                          _K('abono', 'rubro_costo_venta', 'ingreso')]
+PLANTILLAS_VENTAS['ventas.baja_nota_credito'] = _ESPEJO(PLANTILLAS_VENTAS['ventas.nota_credito'])
+PLANTILLAS_VENTAS['ventas.baja_nota_debito'] = _ESPEJO(PLANTILLAS_VENTAS['ventas.nota_debito'])
 PLANTILLAS_ALMACENES = {
     'almacenes.salida': [_K('cargo', 'rubro_consumo', 'consumo', 'objeto_costo'), _K('abono', 'rubro_existencia', 'consumo'),
                          _K('cargo', 'centro_costo_destino', 'consumo', 'objeto_costo'), _K('abono', 'fija', 'consumo', fija='791101')],
@@ -490,7 +497,7 @@ def completar(conn, e):
             k.execute("INSERT INTO ctb_sustento_exigido (empresa_id, lado, tipo, clase) VALUES (%s,%s,%s,%s)", (e, lado, tipo, clase))
     for cod, nat in COMPONENTES:
         k.execute("INSERT INTO componente_costo (empresa_id, codigo, naturaleza, capitalizable) VALUES (%s,%s,%s,true) ON CONFLICT DO NOTHING", (e, cod, nat))
-    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('compras', 'OCP'), ('compras', 'RCP')] + [('ventas', c) for c in TIPOS_VENTA] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA'), ('activo_fijo', 'DAF'), ('activo_fijo', 'MAF'), ('transporte', 'VTR'), ('transporte', 'LTR'), ('comercial', 'SDR'), ('comercial', 'RDB')] + list(TIPOS_COSTEO):
+    for modulo, codigo in [('compras', c) for c in TIPOS_COMPRA] + [('compras', 'OCP'), ('compras', 'RCP')] + [('ventas', c) for c in TIPOS_VENTA] + [('ventas', 'BJV')] + [('almacenes', c) for c in TIPOS_ALMACEN] + [('confeccion', c) for c in TIPOS_CONFECCION] + [('tesoreria', c) for c in TIPOS_TESORERIA] + [('planillas', 'PLA'), ('planillas', 'PCC'), ('planillas', 'PGR'), ('planillas', 'DCT'), ('planillas', 'LBS'), ('comercial', 'PED'), ('comercial', 'EMB'), ('textil', 'IHL'), ('textil', 'PTX'), ('textil', 'LTX'), ('manufactura', 'OPR'), ('manufactura', 'OCO'), ('manufactura', 'ATL'), ('manufactura', 'LOP'), ('manufactura', 'DTL'), ('manufactura', 'DSP'), ('manufactura', 'PEP'), ('manufactura', 'MOM'), ('manufactura', 'OST'), ('agro', 'TBR'), ('agro', 'LQA'), ('agro', 'OPA'), ('agro', 'VFA'), ('agro', 'CPA'), ('agro', 'DPA'), ('agro', 'CSA'), ('agro', 'CCA'), ('agro', 'PCA'), ('activo_fijo', 'DAF'), ('activo_fijo', 'MAF'), ('transporte', 'VTR'), ('transporte', 'LTR'), ('comercial', 'SDR'), ('comercial', 'RDB')] + list(TIPOS_COSTEO):
         k.execute("SELECT 1 FROM tipo_documento WHERE empresa_id = %s AND codigo = %s", (e, codigo))
         if not k.fetchone():
             k.execute("INSERT INTO tipo_documento (empresa_id, codigo, modulo, efectos) VALUES (%s,%s,%s,'{}') RETURNING id", (e, codigo, modulo))

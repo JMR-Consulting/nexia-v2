@@ -1,5 +1,6 @@
 // Ventas (D-103, D-107, D-234): lista por periodo, registro de comprobantes emitidos y confirmación de borradores; con el módulo completo se registran como operación.
 // Emisión electrónica (D-194): XML UBL 2.1 firmado y envío a SUNAT o a la OSE. Factura de exportación desde el embarque (D-195).
+// Comunicación de baja (D-248): desde el comprobante aceptado; se envía y se consulta en «Comunicaciones de baja».
 import { useEffect, useState } from 'react'
 import { activo, api, descargar, hoyLocal, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
@@ -33,7 +34,7 @@ export function Ventas({ ir }) {
           ? <button className="secundario" onClick={() => confirmar(c)}>Confirmar</button> : <>{c.estado} · {c.registro}</>) },
         { campo: 'cpe', titulo: 'Electrónico', ver: (c) => (c.estado === 'confirmado' && c.origen !== 'sire'
           ? <button className="secundario" onClick={() => setCpe(c)}>{cpe?.id === c.id ? 'Abierto' : 'Ver'}</button> : '') }]} />
-      {cpe && <PanelCpe key={cpe.id} venta={cpe} alCerrar={() => setCpe(null)} />}
+      {cpe && <PanelCpe key={cpe.id} venta={cpe} ir={ir} alCerrar={() => setCpe(null)} />}
     </>
   )
 }
@@ -41,8 +42,10 @@ export function Ventas({ ir }) {
 const ESTADO_CPE = { firmado: 'Firmado, sin enviar', aceptado: 'Aceptado por SUNAT', observado: 'Aceptado con observaciones', rechazado: 'Rechazado',
   excepcion: 'Excepción: corregir y reenviar', error: 'Sin respuesta del proveedor: reenviar' }
 
-function PanelCpe({ venta, alCerrar }) {
+function PanelCpe({ venta, ir, alCerrar }) {
   const [c, setC] = useState(null)
+  const [motivo, setMotivo] = useState('')
+  const [baja, setBaja] = useState(null)
   const [err, setErr] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const leer = async () => { try { setC(await api(`/ventas/${venta.id}/cpe`)) } catch (ex) { if (ex.codigo !== 'NO_EXISTE') setErr(ex); setC(false) } }
@@ -51,6 +54,12 @@ function PanelCpe({ venta, alCerrar }) {
     setErr(null); setOcupado(true)
     try { setC(await api(`/ventas/${venta.id}/${ruta}`, { metodo: 'POST' })) } catch (ex) { setErr(ex) } finally { setOcupado(false) }
   }
+  // D-248: factura o nota de serie F aceptada, no entregada al cliente: comunicación de baja hasta el sétimo día desde la CDR
+  const darDeBaja = async (e) => {
+    e.preventDefault(); setErr(null); setOcupado(true)
+    try { setBaja(await api('/ventas/cpe/bajas', { metodo: 'POST', cuerpo: { documentos: [{ venta_id: venta.id, motivo }] } })) } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+  }
+  const bajable = c && ['aceptado', 'observado'].includes(c.estado) && ['01', '07', '08'].includes(venta.tipo) && venta.serie.startsWith('F')
   if (c === null) return null
   const regenerable = !c || ['firmado', 'rechazado', 'excepcion', 'error'].includes(c.estado)
   return (
@@ -69,7 +78,39 @@ function PanelCpe({ venta, alCerrar }) {
         {c && <button className="secundario" onClick={() => descargar(`/ventas/${venta.id}/cpe/xml`)}>Descargar XML</button>}
         <button className="secundario" onClick={alCerrar}>Cerrar</button>
       </div>
+      {bajable && !baja && <form className="fila" onSubmit={darDeBaja}>
+        <label style={{ flex: 1 }}>Motivo de la baja (no se entregó al cliente)<input required maxLength={100} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Error en el RUC del cliente" /></label>
+        <button disabled={ocupado} className="secundario">Generar comunicación de baja</button></form>}
+      {baja && <p>Comunicación {baja.identificador} generada y firmada. <button className="secundario" onClick={() => ir('bajas')}>Enviarla en «Comunicaciones de baja»</button></p>}
     </div>
+  )
+}
+
+const ESTADO_BAJA = { firmado: 'Firmada, sin enviar', enviado: 'Enviada: consultar el ticket', aceptado: 'Aceptada por SUNAT', observado: 'Aceptada con observaciones',
+  rechazado: 'Rechazada', excepcion: 'Excepción: corregir y reenviar', error: 'Sin respuesta del proveedor: reenviar' }
+
+export function ComunicacionesBaja() {
+  const { datos, error, cargar } = useDatos('/ventas/cpe/bajas', null, [])
+  const [err, setErr] = useState(null)
+  const [ocupado, setOcupado] = useState(null)
+  const accion = async (b, ruta) => {
+    setErr(null); setOcupado(b.id)
+    try { await api(`/ventas/cpe/bajas/${b.id}/${ruta}`, { metodo: 'POST' }) } catch (ex) { setErr(ex) } finally { setOcupado(null); cargar() }
+  }
+  return (
+    <>
+      <Encabezado titulo="Comunicaciones de baja" descripcion="Facturas y notas de serie F aceptadas y no entregadas al cliente, dadas de baja ante SUNAT hasta el sétimo día desde su CDR (pasado el plazo se emite una nota de crédito). Se generan desde el comprobante electrónico de la venta; aquí se envían, se consulta su ticket y, aceptadas, la venta se revierte con su asiento espejo, el reingreso al almacén y la cuenta por cobrar." />
+      <Error error={error || err} />
+      <Tabla filas={datos} columnas={[
+        { campo: 'identificador', titulo: 'Comunicación' }, { campo: 'fecha_referencia', titulo: 'Emisión de los comprobantes' },
+        { campo: 'lineas', titulo: 'Comprobantes', ver: (b) => b.lineas.map((l) => `${l.comprobante} · ${l.cliente} · ${soles(l.total)} · ${l.motivo}${l.documento ? ` (${l.documento})` : ''}`).join(' | ') },
+        { campo: 'estado', titulo: 'Estado', ver: (b) => <>{ESTADO_BAJA[b.estado]}{b.ticket && ` · ticket ${b.ticket}`}{b.descripcion && ` · ${b.codigo ? `${b.codigo}: ` : ''}${b.descripcion}`}{['aceptado', 'observado'].includes(b.estado) && (b.aplicada ? ' · revertida en NEX.IA' : ' · falta revertir en NEX.IA')}</> },
+        { campo: 'acciones', titulo: '', ver: (b) => <div className="fila">
+          {['firmado', 'excepcion', 'error'].includes(b.estado) && <button disabled={ocupado === b.id} onClick={() => accion(b, 'enviar')}>Enviar</button>}
+          {b.estado === 'enviado' && <button disabled={ocupado === b.id} onClick={() => accion(b, 'consultar')}>Consultar ticket</button>}
+          {['aceptado', 'observado'].includes(b.estado) && !b.aplicada && <button disabled={ocupado === b.id} onClick={() => accion(b, 'aplicar')}>Revertir en NEX.IA</button>}
+          <button className="secundario" onClick={() => descargar(`/ventas/cpe/bajas/${b.id}/xml`)}>XML</button></div> }]} />
+    </>
   )
 }
 

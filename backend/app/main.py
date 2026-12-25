@@ -16,6 +16,7 @@ from app.config import configuracion
 from app.compras.router import router as compras
 from app.compras.ordenes import router as compras_ordenes
 from app.ventas.router import router as ventas
+from app.ventas.baja_router import router as ventas_bajas
 from app.ventas.cpe_router import router as ventas_cpe
 import app.almacenes.consumidor  # noqa: F401,E402  (Almacenes registra el kárdex de los eventos)
 import app.contabilidad.consumidor  # noqa: F401,E402  (Contabilidad se suscribe a los eventos de los módulos)
@@ -109,7 +110,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_bajas, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

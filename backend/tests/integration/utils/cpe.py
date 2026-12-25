@@ -37,3 +37,19 @@ def venta(cliente, t: str, m: dict, tipo: str = '01', serie: str = 'F001', numer
     r = cliente.post('/api/ventas', headers=cabecera(t), json=cuerpo)
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def aceptada(cliente, t: str, url: str, venta_id: str, dias: int = 0) -> None:
+    """D-248: comprobante generado y aceptado por SUNAT hace `dias` días (la CDR se simula; el envío real se prueba en el módulo de envío)."""
+    r = cliente.post(f'/api/ventas/{venta_id}/cpe', headers=cabecera(t))
+    assert r.status_code == 201, r.text
+    from tests.integration.utils.datos import ejecutar
+    ejecutar(url, """UPDATE venta_cpe SET estado = 'aceptado', codigo = '0', cdr = 'cdr', intentos = 1,
+                     enviado_en = clock_timestamp() - make_interval(days => %s) WHERE documento_id = %s RETURNING 1""", (dias, venta_id))
+
+
+def baja_aceptada(url: str, baja_id: str) -> None:
+    """D-248: la comunicación de baja enviada y aceptada por SUNAT (ticket y CDR simulados)."""
+    from tests.integration.utils.datos import ejecutar
+    ejecutar(url, """UPDATE venta_baja SET estado = 'aceptado', ticket = '1703154974517', codigo = '0', cdr = 'cdr', intentos = 1,
+                     enviado_en = clock_timestamp(), consultado_en = clock_timestamp() WHERE id = %s RETURNING 1""", (baja_id,))

@@ -15,6 +15,7 @@ from app.nucleo.repositorio import avisos_tercero
 from app.plataforma import eventos
 from app.ventas import calculo
 from app.ventas import repositorio as repo
+from app.ventas import repositorio_baja as repo_baja
 
 router = APIRouter(prefix='/api/ventas', tags=['ventas'])
 UUID_RE = r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -201,6 +202,8 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
             raise ErrorNegocio(404, 'NO_EXISTE', 'comprobante de referencia inexistente')
         if ref['cliente_id'] != d.cliente_id or ref['estado'] != 'confirmado' or ref['tipo_comprobante'] not in ('01', '03'):
             raise ErrorNegocio(422, 'DATOS', 'la referencia debe ser una factura o boleta confirmada del mismo cliente')
+        if repo_baja.dada_de_baja(conn, d.referencia_id):        # D-248
+            raise ErrorNegocio(409, 'ESTADO', 'el comprobante que se modifica está dado de baja ante SUNAT')
         if d.tipo == '07' and tot['total'] > ref['total']:
             raise ErrorNegocio(422, 'DATOS', 'la nota de crédito no puede superar el total del comprobante que modifica')
     documento_id = repo.crear(conn, TIPOS[d.tipo], cab, lineas)

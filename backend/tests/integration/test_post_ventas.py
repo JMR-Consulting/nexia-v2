@@ -445,3 +445,19 @@ def test_nota_de_credito_de_una_factura_sin_embarque_no_pasa_a_comercial(cliente
                                                                'referencia_id': f['id'], 'motivo': '04', 'lineas': [{'item_id': m['polo'], 'cantidad': '1', 'afectacion': '40', 'base': '50.00'}]})
     assert r.status_code == 201
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM com_dam_rectificacion WHERE empresa_id = %s', (e['id'],)) == [(0,)]
+
+
+def test_no_se_emite_nota_a_una_factura_en_comunicacion_de_baja(cliente, url_admin_bd):
+    # D-248: dada de baja ante SUNAT, la factura no existe para el adquirente
+    from tests.integration.utils.cpe import aceptada, configurar_emisor, venta
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t)
+    f = venta(cliente, t, m)
+    aceptada(cliente, t, url_admin_bd, f['id'])
+    assert cliente.post('/api/ventas/cpe/bajas', headers=cabecera(t), json={'documentos': [{'venta_id': f['id'], 'motivo': 'Error'}]}).status_code == 201
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '07', 'cliente_id': m['cliente'], 'serie': 'FC01', 'numero': '1', 'fecha_emision': '2026-11-12',
+                                                              'referencia_id': f['id'], 'motivo': '04', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '10.00'}]})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el comprobante que se modifica está dado de baja ante SUNAT'})
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM venta WHERE empresa_id = %s AND tipo_comprobante = '07'", (e['id'],)) == [(0,)]

@@ -65,3 +65,29 @@ def test_http_sin_cuerpo_y_conexion_rechazada_son_error_de_envio():
         s.shutdown()
     with pytest.raises(envio.ErrorEnvio, match='no se pudo conectar'):
         envio.enviar(url, 'u', 'c', 'x', b'<Invoice/>', espera=2)
+
+
+def test_la_comunicacion_de_baja_viaja_por_sendsummary_y_su_resultado_por_getstatus():
+    # D-248: primero el ticket, luego la CDR con el ticket
+    ticket = (b'<soap-env:Envelope xmlns:soap-env="http://schemas.xmlsoap.org/soap/envelope/"><soap-env:Body><br:sendSummaryResponse '
+              b'xmlns:br="http://service.sunat.gob.pe"><ticket>1703154974517</ticket></br:sendSummaryResponse></soap-env:Body></soap-env:Envelope>')
+    s, url, recibido = _servidor(200, ticket)
+    try:
+        r = envio.enviar_resumen(url, '20608231359MODDATOS', 'moddatos', '20608231359-RA-20261224-1', b'<VoidedDocuments>firmado</VoidedDocuments>')
+    finally:
+        s.shutdown()
+    assert (r['estado'], r['ticket'], recibido['cabeceras']['SOAPAction']) == ('enviado', '1703154974517', 'urn:sendSummary')
+    sobre = etree.fromstring(recibido['cuerpo'])
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(sobre.findtext('.//{http://service.sunat.gob.pe}sendSummary/contentFile')))) as z:
+        assert z.read('20608231359-RA-20261224-1.xml') == b'<VoidedDocuments>firmado</VoidedDocuments>'
+    estado = (b'<soap-env:Envelope xmlns:soap-env="http://schemas.xmlsoap.org/soap/envelope/"><soap-env:Body><br:getStatusResponse xmlns:br="http://service.sunat.gob.pe">'
+              b'<status><statusCode>0</statusCode><content>' + base64.b64encode(_cdr()) + b'</content></status></br:getStatusResponse></soap-env:Body></soap-env:Envelope>')
+    s, url, recibido = _servidor(200, estado)
+    try:
+        r = envio.consultar_ticket(url, '20608231359MODDATOS', 'moddatos', '1703154974517')
+    finally:
+        s.shutdown()
+    assert (r['estado'], r['codigo'], recibido['cabeceras']['SOAPAction']) == ('aceptado', '0', 'urn:getStatus')
+    assert etree.fromstring(recibido['cuerpo']).findtext('.//{http://service.sunat.gob.pe}getStatus/ticket') == '1703154974517'
+    with pytest.raises(envio.ErrorEnvio, match='no se pudo conectar'):
+        envio.consultar_ticket('http://127.0.0.1:9/billService', 'u', 'c', '1')

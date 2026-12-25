@@ -85,7 +85,7 @@ def operacion(x: dict) -> str:
     if t == 'transferencia':
         return '21' if x['entra'] else '11'
     if t == 'ingreso':
-        return '16' if td == 'SII' else '02' if td in COMPRA else '19' if td in PRODUCCION else '24' if td == 'NCV' else '99'
+        return '16' if td == 'SII' else '02' if td in COMPRA else '19' if td in PRODUCCION else '24' if td in ('NCV', 'BJV') else '99'   # D-248: la baja de la factura reingresa el bien
     return {'venta': '01', 'consumo': '10', 'ajuste_mas': '28', 'ajuste_menos': '28', 'perdida': '13', 'compensacion': '25',
             'devolucion': '20', 'custodia': '31' if x['entra'] else '32'}.get(t, '99')
 

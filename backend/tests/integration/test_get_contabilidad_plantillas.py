@@ -38,7 +38,9 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('tesoreria.pago_gratificacion', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_honorarios', ['banco', 'cancelado'], 4), ('tesoreria.pago_recibo', ['banco', 'cancelado'], 2),
                 ('tesoreria.pago_remuneracion', ['banco', 'cancelado'], 2), ('tesoreria.pago_tributo', ['banco', 'essalud', 'igv', 'onp', 'redondeo_gasto', 'redondeo_ingreso', 'renta_cuarta', 'renta_quinta', 'renta_tercera'], 9),
-                ('textil.ingreso_tela', [], 2), ('transporte.liquidacion', [], 4), ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
+                ('textil.ingreso_tela', [], 2), ('transporte.liquidacion', [], 4),
+                ('ventas.baja_factura', ['base', 'igv', 'total'], 5), ('ventas.baja_nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 4),
+                ('ventas.baja_nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5), ('ventas.boleta', ['base', 'igv', 'total'], 5), ('ventas.factura', ['base', 'igv', 'total'], 5),
                 ('ventas.nota_credito', ['base_descuento', 'base_devolucion', 'igv', 'total'], 6),
                 ('ventas.nota_debito', ['base', 'base_interes', 'base_otros', 'igv', 'total'], 5)]
     assert cuerpo == [{'id': x['id'], 'tipo_evento': t, 'version': 1, 'vigente_desde': '2000-01-01', 'publicada': True, 'datos': d, 'n_lineas': n}
@@ -52,7 +54,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 58 and len(ids_b) == 58 and not ids_a & ids_b
+    assert len(ids_a) == 61 and len(ids_b) == 61 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

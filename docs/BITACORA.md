@@ -1301,3 +1301,10 @@
 
 - Hecho: Pablo confirmó las cuatro recomendaciones: 7.1 con depreciación contable (P-114 cerrado); campo 4 del 13.1 con «0000» mientras los almacenes estén en el domicilio fiscal (P-115 cerrado); emisión del 027 junto con la guía del transportista (P-113 pospuesto); el tipo de existencia se asigna a los rubros al cargar el piloto.
 - Sigue: comunicación de baja de facturas.
+
+## 2026-12-24 · Comunicación de baja (D-248)
+
+- Hecho: migración 0107; comunicación VoidedDocuments firmada y revisada contra la guía de SUNAT; envío por sendSummary y consulta por getStatus; reversión por eventos con el documento BJV (asiento espejo configurable, reingreso al kárdex, cuenta por cobrar, flete); pantallas en Ventas.
+- Falló: la reversión con la fecha de la venta chocó con la regla del kárdex que no admite reingresos con fecha anterior a movimientos posteriores; se fechó con la fecha de la comunicación (P-116). No hay XSD oficial de SUNAT para la baja en el repositorio: la estructura se valida con reglas propias de la guía.
+- Sigue: P-116 con Pablo; probar el envío real con el usuario SOL secundario (P-96); siguiente bloque propuesto: Libro de Inventarios y Balances 3.x.
+

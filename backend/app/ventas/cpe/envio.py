@@ -1,4 +1,5 @@
 """Envío del comprobante firmado a SUNAT o a un operador de servicios electrónicos (OSE) por el servicio sendBill (SOAP),
+la comunicación de baja por sendSummary y su resultado por getStatus (D-248),
 que ambos publican con el mismo contrato (billService). El proveedor solo cambia la dirección y el usuario.
 
 - El XML viaja comprimido en un ZIP con el mismo nombre (RUC-TIPO-SERIE-NÚMERO.zip), en base64.
@@ -35,15 +36,20 @@ def comprimir(nombre: str, xml: bytes) -> bytes:
     return b.getvalue()
 
 
-def sobre(nombre: str, zip_: bytes, usuario: str, clave: str) -> bytes:
+def _sobre(operacion: str, campos: dict, usuario: str, clave: str) -> bytes:
     env = etree.Element(f'{{{SOAP}}}Envelope', nsmap={'soapenv': SOAP, 'ser': SER, 'wsse': WSSE})
     tok = etree.SubElement(etree.SubElement(etree.SubElement(env, f'{{{SOAP}}}Header'), f'{{{WSSE}}}Security'), f'{{{WSSE}}}UsernameToken')
     etree.SubElement(tok, f'{{{WSSE}}}Username').text = usuario
     etree.SubElement(tok, f'{{{WSSE}}}Password').text = clave
-    sb = etree.SubElement(etree.SubElement(env, f'{{{SOAP}}}Body'), f'{{{SER}}}sendBill')
-    etree.SubElement(sb, 'fileName').text = f'{nombre}.zip'
-    etree.SubElement(sb, 'contentFile').text = base64.b64encode(zip_).decode()
+    sb = etree.SubElement(etree.SubElement(env, f'{{{SOAP}}}Body'), f'{{{SER}}}{operacion}')
+    for k, v in campos.items():
+        etree.SubElement(sb, k).text = v
     return etree.tostring(env, xml_declaration=True, encoding='UTF-8')
+
+
+def sobre(nombre: str, zip_: bytes, usuario: str, clave: str, operacion: str = 'sendBill') -> bytes:
+    """sendBill (comprobante) o sendSummary (comunicación de baja o resumen, D-248): el mismo contenido, otro servicio."""
+    return _sobre(operacion, {'fileName': f'{nombre}.zip', 'contentFile': base64.b64encode(zip_).decode()}, usuario, clave)
 
 
 def _codigo(texto: str) -> str | None:
@@ -94,9 +100,8 @@ def leer_respuesta(cuerpo: bytes) -> dict:
         raise ErrorEnvio('la constancia de recepción no está en base64') from ex
 
 
-def enviar(url: str, usuario: str, clave: str, nombre: str, xml: bytes, espera: int = 60) -> dict:
-    datos = sobre(nombre, comprimir(nombre, xml), usuario, clave)
-    pedido = urllib.request.Request(url, data=datos, method='POST', headers={'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': 'urn:sendBill'})
+def _post(url: str, datos: bytes, accion: str, espera: int) -> bytes:
+    pedido = urllib.request.Request(url, data=datos, method='POST', headers={'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': f'urn:{accion}'})
     try:
         with urllib.request.urlopen(pedido, timeout=espera) as r:   # noqa: S310 (la dirección la registra el administrador)
             cuerpo = r.read(10 * 1024 * 1024)
@@ -106,4 +111,70 @@ def enviar(url: str, usuario: str, clave: str, nombre: str, xml: bytes, espera: 
             raise ErrorEnvio(f'el proveedor respondió HTTP {ex.code}') from ex
     except (urllib.error.URLError, TimeoutError, OSError) as ex:
         raise ErrorEnvio(f'no se pudo conectar con el proveedor: {getattr(ex, "reason", ex)}') from ex
-    return leer_respuesta(cuerpo)
+    return cuerpo
+
+
+def enviar(url: str, usuario: str, clave: str, nombre: str, xml: bytes, espera: int = 60) -> dict:
+    return leer_respuesta(_post(url, sobre(nombre, comprimir(nombre, xml), usuario, clave), 'sendBill', espera))
+
+
+# ---- D-248: comunicación de baja por sendSummary (devuelve un ticket) y su resultado por getStatus ----
+def _falla(r) -> dict | None:
+    falla = r.find(f'.//{{{SOAP}}}Fault')
+    if falla is None:
+        return None
+    fc, fs = falla.findtext('faultcode') or '', falla.findtext('faultstring') or ''
+    codigo = _codigo(fc) or _codigo(fs)
+    if codigo is None:
+        raise ErrorEnvio(f'el proveedor respondió un error sin código: {fs[:300]}')
+    estado = 'rechazado' if 2000 <= int(codigo) <= 3999 else 'excepcion'
+    return {'estado': estado, 'codigo': codigo, 'descripcion': fs.strip()[:500], 'ticket': None, 'observaciones': [], 'cdr': None}
+
+
+def _xml(cuerpo: bytes):
+    try:
+        return etree.fromstring(cuerpo, SEGURO)
+    except etree.XMLSyntaxError as ex:
+        raise ErrorEnvio('la respuesta del proveedor no es XML') from ex
+
+
+def leer_ticket(cuerpo: bytes) -> dict:
+    """Respuesta de sendSummary: el ticket con que se consulta el resultado, o el SOAP Fault del rechazo."""
+    r = _xml(cuerpo)
+    falla = _falla(r)
+    if falla:
+        return falla
+    ticket = (r.findtext('.//ticket') or '').strip()
+    if not re.fullmatch(r'[0-9A-Za-z-]{1,40}', ticket):
+        raise ErrorEnvio('la respuesta del proveedor no trae el ticket de la comunicación')
+    return {'estado': 'enviado', 'codigo': None, 'descripcion': None, 'ticket': ticket, 'observaciones': [], 'cdr': None}
+
+
+def leer_estado(cuerpo: bytes) -> dict:
+    """Respuesta de getStatus: 98 sigue en proceso; 0 procesado (la CDR dice si aceptó); 99 procesado con errores (la CDR trae
+    el rechazo)."""
+    r = _xml(cuerpo)
+    falla = _falla(r)
+    if falla:
+        return falla
+    codigo = (r.findtext('.//status/statusCode') or r.findtext('.//statusCode') or '').strip()
+    if codigo == '98':
+        return {'estado': 'enviado', 'codigo': None, 'descripcion': 'SUNAT aún procesa la comunicación', 'observaciones': [], 'cdr': None}
+    if codigo not in ('0', '99'):
+        raise ErrorEnvio(f'código de estado desconocido: {codigo[:20]}')
+    contenido = (r.findtext('.//status/content') or r.findtext('.//content') or '').strip()
+    try:
+        cdr = leer_cdr(base64.b64decode(contenido, validate=True))
+    except ValueError as ex:
+        raise ErrorEnvio('la constancia de recepción no está en base64') from ex
+    if codigo == '99' and cdr['estado'] != 'rechazado':
+        cdr['estado'] = 'rechazado'
+    return cdr
+
+
+def enviar_resumen(url: str, usuario: str, clave: str, nombre: str, xml: bytes, espera: int = 60) -> dict:
+    return leer_ticket(_post(url, sobre(nombre, comprimir(nombre, xml), usuario, clave, 'sendSummary'), 'sendSummary', espera))
+
+
+def consultar_ticket(url: str, usuario: str, clave: str, ticket: str, espera: int = 60) -> dict:
+    return leer_estado(_post(url, _sobre('getStatus', {'ticket': ticket}, usuario, clave), 'getStatus', espera))
