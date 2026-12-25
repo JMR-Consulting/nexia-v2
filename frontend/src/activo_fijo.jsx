@@ -1,6 +1,6 @@
 // D-205/D-206: Activo fijo · clases, registro de bienes y carga desde Excel, lecturas de uso, mejoras, traslados, bajas y ventas, depreciación mensual y cuadro
 import { useState } from 'react'
-import { api, soles, subir } from './api.js'
+import { api, descargar, soles, subir } from './api.js'
 import { Encabezado, Error, Indicador, Tabla, useDatos } from './comunes.jsx'
 
 const METODOS = { linea_recta: 'Línea recta', unidades: 'Unidades de producción', saldo_decreciente: 'Saldo decreciente doble', suma_digitos: 'Suma de dígitos' }
@@ -282,14 +282,23 @@ export function CuadroDepreciacion() {
   const [periodo, setPeriodo] = useState(periodoActual())
   const d = useDatos('/activo-fijo/cuadro', { periodo }, [periodo])
   const x = d.datos
+  const [ple, setPle] = useState(null)
+  const [errPle, setErrPle] = useState(null)
+  const validarPle = async () => { setErrPle(null); try { setPle(await api(`/activo-fijo/ple/${periodo.slice(0, 4)}/validacion`)) } catch (ex) { setErrPle(ex) } }
   const col = [{ campo: 'costo', titulo: 'Costo' }, { campo: 'contable_ejercicio', titulo: 'Dep. del ejercicio' }, { campo: 'acumulada', titulo: 'Dep. acumulada' },
     { campo: 'valor_neto', titulo: 'Valor neto' }, { campo: 'tributaria_ejercicio', titulo: 'Trib. del ejercicio' }, { campo: 'tributaria_acumulada', titulo: 'Trib. acumulada' },
     { campo: 'diferencia', titulo: 'Diferencia temporal' }].map((c) => ({ ...c, num: true, ver: (f) => soles(f[c.campo]) }))
   return (
     <>
       <Encabezado titulo="Cuadro de depreciación" descripcion="Al cierre del periodo, por bien y por clase: costo, depreciación del ejercicio y acumulada, contable y tributaria, valor neto y diferencia temporal. La depreciación del ejercicio cuenta los periodos procesados en NEX.IA." />
-      <div className="fila"><label style={{ maxWidth: 160 }}>Al cierre de<input pattern="[0-9]{4}-(0[1-9]|1[0-2])" value={periodo} onChange={(e) => setPeriodo(e.target.value)} /></label></div>
-      <Error error={d.error} />
+      <div className="fila"><label style={{ maxWidth: 160 }}>Al cierre de<input pattern="[0-9]{4}-(0[1-9]|1[0-2])" value={periodo} onChange={(e) => { setPeriodo(e.target.value); setPle(null) }} /></label>
+        {/* D-247: Registro de Activos Fijos 7.1 del ejercicio del periodo */}
+        <button className="secundario" onClick={() => descargar(`/activo-fijo/ple/${periodo.slice(0, 4)}`).catch(() => {})}>PLE 7.1 del {periodo.slice(0, 4)}</button>
+        <button className="secundario" onClick={validarPle}>Validar PLE 7.1</button></div>
+      <Error error={d.error || errPle} />
+      {ple && <p className="tarjeta">{ple.archivo} · {ple.registros} bienes · {ple.observaciones.length ? <span className="error">{ple.observaciones.length} observaciones</span> : 'sin observaciones: listo para el PLE'}</p>}
+      {ple?.observaciones.length > 0 && <Tabla filas={ple.observaciones} columnas={[{ campo: 'registro', titulo: 'Registro', ver: (o) => o.registro || 'Archivo' },
+        { campo: 'campo', titulo: 'Campo', ver: (o) => o.campo || '—' }, { campo: 'mensaje', titulo: 'Observación' }]} />}
       {x && <>
         <h3>Por clase</h3>
         <Tabla filas={x.clases} total={{ clase: 'Total', bienes: x.total.bienes, ...Object.fromEntries(col.map((c) => [c.campo, soles(x.total[c.campo])])) }}

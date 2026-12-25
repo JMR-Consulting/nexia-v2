@@ -114,6 +114,17 @@ def test_detraccion_sin_cuenta_del_banco_responde_422_y_no_genera(cliente, url_a
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_cpe WHERE documento_id = %s', (v['id'],)) == [(0,)]
 
 
+def test_factura_con_detraccion_del_transporte_de_carga_no_se_emite_aun(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t, cuenta_detracciones='00-051-123456')
+    v = venta(cliente, t, m, detraccion_codigo='027', detraccion_valor_referencial='30000.00')
+    r = cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura con detracción del transporte de carga (027) aún no se emite electrónicamente desde NEX.IA: emítala en SUNAT y regístrela aquí'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_cpe WHERE documento_id = %s', (v['id'],)) == [(0,)]
+
+
 def test_serie_que_no_es_electronica_responde_422(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)

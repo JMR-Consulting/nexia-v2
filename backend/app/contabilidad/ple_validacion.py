@@ -1,4 +1,4 @@
-"""Validación de los libros electrónicos 5.1, 5.3 y 6.1 antes de llevarlos al PLE de SUNAT (D-244). Aplica las reglas del Anexo 2 de la
+"""Validación de los libros electrónicos 5.1, 5.3, 6.1, 7.1 y 13.1 (D-244, D-247) antes de llevarlos al PLE de SUNAT (D-244). Aplica las reglas del Anexo 2 de la
 R.S. 286-2009/SUNAT (hojas «Reglas Generales», «Reglas Comprobantes de Pago», «5 Libro Diario» y «6 Libro Mayor» de la estructura que entregó
 Pablo): nombre del archivo, número de campos, longitudes, formatos, documento de identidad con módulo 11 del RUC, serie y número por tipo de
 comprobante, fechas dentro del periodo, cargo y abono excluyentes, cuadre del periodo, dato estructurado del campo 20, cuentas del 5.3 y
@@ -11,7 +11,7 @@ PROHIBIDOS = re.compile(r'[|/\\]')
 ALFANUMERICO = re.compile(r'^[A-Za-z0-9(),.\- ]*$')
 IMPORTE = re.compile(r'^\d{1,12}\.\d{2}$')
 FECHA = re.compile(r'^(\d{2})/(\d{2})/(\d{4})$')
-NOMBRE = re.compile(r'^LE(\d{11})(\d{4})(\d{2})00(050100|050300|060100)00([012])([01])([12])1\.TXT$')
+NOMBRE = re.compile(r'^LE(\d{11})(\d{4})(\d{2})00(050100|050300|060100|130100|070100)00([012])([01])([12])1\.TXT$')
 DOCUMENTO = {'0': (15, 'A', False), '1': (8, 'N', True), '4': (12, 'A', False), '6': (11, 'N', True), '7': (12, 'A', False), 'A': (15, 'N', True)}
 SERIE_ELECTRONICA = {'01': r'E001|F[A-Z0-9]{3}', '03': r'EB01|B[A-Z0-9]{3}', '07': r'E001|EB01|F[A-Z0-9]{3}|B[A-Z0-9]{3}',
                      '08': r'E001|EB01|F[A-Z0-9]{3}|B[A-Z0-9]{3}', '02': r'E001', '04': r'E001'}
@@ -108,7 +108,7 @@ def validar_nombre(archivo: str, ruc: str, periodo: str, libro: str, con_datos: 
     obs = []
     if m[1] != ruc:
         obs.append('el RUC del nombre no es el de la empresa')
-    if f'{m[2]}-{m[3]}' != periodo or m[4] != libro:
+    if (f'{m[2]}-{m[3]}' if m[3] != '00' else m[2]) != periodo or m[4] != libro:
         obs.append('el periodo o el libro del nombre no coinciden con el contenido')
     if (m[6] == '1') != con_datos:
         obs.append('el indicador de contenido del nombre no coincide con el archivo')
@@ -217,4 +217,134 @@ def validar_plan(contenido: str, periodo: str) -> list[tuple[int, int, str]]:
             obs.append((n, 6, 'la cuenta corporativa no se usa en NEX.IA'))
         if f[7] not in ('1', '8', '9'):
             obs.append((n, 8, 'el estado debe ser 1, 8 o 9'))
+    return obs
+
+
+# ---- 13.1 y 7.1 (D-247): tablas 5, 6, 12, 13, 14, 18, 19 y 20 del anexo 3 (PLEAnexo3TABLASfinal.xls de SUNAT) ----
+TABLA_5 = {'01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '91', '92', '93', '94', '95', '96', '97', '98', '99'}
+TABLA_6 = {'4A', 'BJ', 'BLL', 'BG', 'BO', 'BX', 'CT', 'CMK', 'CMQ', 'CMT', 'CEN', 'CY', 'CJ', 'DZN', 'DZP', 'BE', 'GLI', 'GRM', 'GRO', 'HLT', 'LEF', 'SET',
+           'KGM', 'KTM', 'KWH', 'KT', 'CA', 'LBR', 'LTR', 'MWH', 'MTR', 'MTK', 'MTQ', 'MGM', 'MLT', 'MMT', 'MMK', 'MMQ', 'MLL', 'UM', 'ONZ', 'PF', 'PK',
+           'PR', 'FOT', 'FTK', 'FTQ', 'C62', 'PG', 'ST', 'INH', 'RM', 'DR', 'STN', 'LTN', 'TNE', 'TU', 'NIU', 'ZZ', 'GLL'}
+TABLA_12 = {f'{n:02d}' for n in range(1, 39)} | {f'{n}' for n in range(91, 100)}
+CANTIDAD = re.compile(r'^-?\d{1,12}(\.\d{1,8})?$')
+IMPORTE_SIGNO = re.compile(r'^-?\d{1,20}\.\d{2}$')
+
+
+def validar_inventario(contenido: str, periodo: str) -> list[tuple[int, int, str]]:
+    """Estructura 13.1 (campos 1 a 27): formatos, tablas, comprobante obligatorio en compras y ventas, productos y continuidad del saldo."""
+    obs: list[tuple[int, int, str]] = []
+    informado, fin = periodo.replace('-', '') + '00', _fin(periodo)
+    saldos: dict[tuple, tuple] = {}
+    for n, f in enumerate(_registros(contenido), 1):
+        if f[0] is None:
+            obs.append((n, 0, 'el registro no termina en «|»'))
+            continue
+        if len(f) != 27:
+            obs.append((n, 0, f'tiene {len(f)} campos y la estructura pide 27'))
+            continue
+        if not re.fullmatch(r'\d{4}(0[1-9]|1[0-2])00', f[0]) or f[0] > informado:
+            obs.append((n, 1, 'el periodo debe tener el formato AAAAMM00 y no ser posterior al informado'))
+        _texto(obs, n, 2, f[1], 40, True)
+        if not re.fullmatch(r'[AMC][A-Za-z0-9]{1,9}', f[2]):
+            obs.append((n, 3, 'el correlativo debe tener de 2 a 10 caracteres y empezar con A, M o C'))
+        if not re.fullmatch(r'\d{4,7}', f[3]):
+            obs.append((n, 4, 'el establecimiento debe tener de 4 a 7 dígitos'))
+        if f[4] not in ('1', '3', '9'):
+            obs.append((n, 5, 'el catálogo debe ser de la tabla 13 (1, 3 o 9)'))
+        if f[5] not in TABLA_5:
+            obs.append((n, 6, f'la existencia {f[6]} no tiene tipo de existencia de la tabla 5: asígnelo en su rubro (Maestros › Rubros)'))
+        if not f[6]:
+            obs.append((n, 7, 'es obligatorio'))
+        _alfa(obs, n, 7, f[6], 24)
+        d = _fecha(f[9])
+        if d is None or d >= fin:
+            obs.append((n, 10, 'la fecha debe tener el formato DD/MM/AAAA y estar dentro del periodo'))
+        if not re.fullmatch(r'\d{2}', f[10]):
+            obs.append((n, 11, 'el tipo de comprobante debe tener 2 dígitos (tabla 10)'))
+        elif f[13] in ('01', '02', '03', '04', '05', '06') and f[10] == '00':
+            obs.append((n, 11, f'la operación {f[13]} exige el comprobante o la guía que la sustenta (no puede ser 00)'))
+        for campo in (12, 13):
+            if not f[campo - 1]:
+                obs.append((n, campo, 'es obligatorio: si no existe, registre 0'))
+            _alfa(obs, n, campo, f[campo - 1], 20)
+        if f[13] not in TABLA_12:
+            obs.append((n, 14, 'el tipo de operación debe ser de la tabla 12'))
+        _texto(obs, n, 15, f[14], 80, True)
+        if f[15] not in TABLA_6:
+            obs.append((n, 16, f'la unidad {f[15]} no está en la tabla 6'))
+        if f[16] not in ('1', '2', '3', '4', '5', '9'):
+            obs.append((n, 17, 'el método de valuación debe ser de la tabla 14'))
+        ok = True
+        for campo in (18, 19, 21, 22, 24, 25):
+            if not CANTIDAD.match(f[campo - 1]):
+                obs.append((n, campo, 'cantidad o costo unitario: hasta 12 enteros y 8 decimales, con punto y sin comas de miles'))
+                ok = False
+        for campo in (20, 23, 26):
+            if not IMPORTE_SIGNO.match(f[campo - 1]):
+                obs.append((n, campo, 'el costo total debe tener 2 decimales, con punto y sin comas de miles'))
+                ok = False
+        if ok:
+            v = [Decimal(x) for x in f[17:26]]
+            for q, u, t, campo in ((v[0], v[1], v[2], 20), (v[3], v[4], v[5], 23), (v[6], v[7], v[8], 26)):
+                if q and abs(q * u - t) > Decimal('0.01') * max(1, abs(q)):
+                    obs.append((n, campo, 'el costo total no es la cantidad por el costo unitario'))
+            clave = (f[3], f[6])
+            if clave in saldos and f[13] != '16':
+                q0, t0 = saldos[clave]
+                if q0 + v[0] + v[3] != v[6] or abs(t0 + v[2] + v[5] - v[8]) > Decimal('0.01'):
+                    obs.append((n, 24, 'el saldo final no es el saldo anterior más la entrada y menos la salida'))
+            saldos[clave] = (v[6], v[8])
+        if f[26] not in ('1', '8', '9'):
+            obs.append((n, 27, 'el estado debe ser 1, 8 o 9'))
+    return obs
+
+
+def validar_activos(contenido: str, anio: str) -> list[tuple[int, int, str]]:
+    """Estructura 7.1 (campos 1 a 37), registro anual."""
+    obs: list[tuple[int, int, str]] = []
+    fin, llaves = date(int(anio) + 1, 1, 1), set()
+    for n, f in enumerate(_registros(contenido), 1):
+        if f[0] is None:
+            obs.append((n, 0, 'el registro no termina en «|»'))
+            continue
+        if len(f) != 37:
+            obs.append((n, 0, f'tiene {len(f)} campos y la estructura pide 37'))
+            continue
+        if f[0] != f'{anio}0000':
+            obs.append((n, 1, f'el periodo del registro anual debe ser {anio}0000'))
+        _texto(obs, n, 2, f[1], 40, True)
+        if not re.fullmatch(r'[AMC][A-Za-z0-9]{1,9}', f[2]):
+            obs.append((n, 3, 'el correlativo debe tener de 2 a 10 caracteres y empezar con A, M o C'))
+        if f[3] not in ('1', '3', '9'):
+            obs.append((n, 4, 'el catálogo debe ser de la tabla 13 (1, 3 o 9)'))
+        if not f[4]:
+            obs.append((n, 5, 'es obligatorio'))
+        _alfa(obs, n, 5, f[4], 24)
+        if f[7] not in ('1', '2'):
+            obs.append((n, 8, 'el tipo de activo fijo debe ser de la tabla 18'))
+        if not re.fullmatch(r'\d{1,24}', f[8]):
+            obs.append((n, 9, 'la cuenta debe ser numérica de hasta 24 dígitos'))
+        if f[9] not in ('1', '2', '9'):
+            obs.append((n, 10, 'el estado del activo debe ser de la tabla 19'))
+        for campo, largo in ((11, 40), (12, 20), (13, 20), (14, 30)):
+            _texto(obs, n, campo, f[campo - 1], largo, True)
+        for campo in (*range(15, 24), *range(29, 37)):
+            if not re.fullmatch(r'-?\d{1,12}\.\d{2}', f[campo - 1]):
+                obs.append((n, campo, 'el importe debe tener 2 decimales, con punto y sin comas de miles'))
+        for campo in (24, 25):
+            d = _fecha(f[campo - 1])
+            if d is None or d >= fin:
+                obs.append((n, campo, 'la fecha debe tener el formato DD/MM/AAAA y no ser posterior al ejercicio'))
+        if f[25] not in ('1', '2', '9'):
+            obs.append((n, 26, 'el método de depreciación debe ser de la tabla 20'))
+        if not f[26]:
+            obs.append((n, 27, 'es obligatorio'))
+        _alfa(obs, n, 27, f[26], 20)
+        if not re.fullmatch(r'\d{1,3}\.\d{2}', f[27]) or Decimal(f[27] if re.fullmatch(r'\d{1,3}\.\d{2}', f[27]) else '0') > 100:
+            obs.append((n, 28, 'el porcentaje debe ser ###.## entre 0 y 100'))
+        if f[36] not in ('1', '8', '9'):
+            obs.append((n, 37, 'el estado debe ser 1, 8 o 9'))
+        if tuple(f[:5]) in llaves:
+            obs.append((n, 0, 'repite la llave única (periodo, CUO, correlativo, catálogo y código del activo)'))
+        llaves.add(tuple(f[:5]))
     return obs

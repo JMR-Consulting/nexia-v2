@@ -1,3 +1,4 @@
+from tests.integration.utils import almacenes
 from tests.integration.utils.contable import asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 from tests.integration.utils.ventas import maestros
@@ -68,3 +69,17 @@ def test_sin_token_responde_401(cliente):
 def test_token_invalido_responde_401(cliente):
     r = cliente.get(URL.format('2026-11', '050100'), headers={'Authorization': 'Bearer no-es-un-token'})
     assert r.status_code == 401
+
+
+def test_el_13_1_avisa_el_rubro_sin_tipo_de_existencia(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '10', '1000.00', numero='1', fecha='2026-11-02')
+    r = cliente.get(URL.format('2026-11', '130100'), headers=cabecera(t))
+    mensaje = 'la existencia MOC-01 no tiene tipo de existencia de la tabla 5: asígnelo en su rubro (Maestros › Rubros)'
+    assert (r.status_code, r.json()['registros'], r.json()['observaciones']) == (200, 2, [{'registro': 1, 'campo': 6, 'mensaje': mensaje},
+                                                                                       {'registro': 2, 'campo': 6, 'mensaje': mensaje}])
+    ejecutar(url_admin_bd, "UPDATE rubro SET tipo_existencia = '01' WHERE empresa_id = %s AND codigo = 'MERC' RETURNING 1", (e['id'],))
+    r = cliente.get(URL.format('2026-11', '130100'), headers=cabecera(t))
+    assert (r.status_code, r.json()['nombre_libro'], r.json()['observaciones']) == (200, 'Registro del Inventario Permanente Valorizado', [])

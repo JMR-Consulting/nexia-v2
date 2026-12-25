@@ -101,11 +101,14 @@ function Pagina({ ruta, ir, sesion }) {
     case 'usuarios': return <Usuarios />
     case 'items': return <Items />
     case 'rubros': return <Maestro nombre="rubros" titulo="Rubros" nota="El código, la valuación y si afecta almacén se fijan al crear. Las cuentas deben ser imputables (6 dígitos)."
-      columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') }),
+      columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('metodo_valuacion', 'Valuación'), c('tipo_existencia', 'Existencia'), c('afecta_almacen', 'Afecta almacén', { ver: (r) => (r.afecta_almacen ? 'sí' : 'no') }),
         c('cuenta_compra', 'Compra'), c('cuenta_existencia', 'Existencia'), c('cuenta_consumo', 'Consumo'), c('cuenta_variacion', 'Variación'), c('cuenta_venta', 'Venta')]}
       campos={[{ campo: 'codigo', titulo: 'Código', alta: true, requerido: true, patron: '[A-Z0-9_]{1,12}', ejemplo: 'HIL' }, { campo: 'nombre', titulo: 'Nombre', requerido: true, ancho: true },
         { campo: 'afecta_almacen', titulo: 'Afecta almacén', tipo: 'casilla', alta: true },
         { campo: 'metodo_valuacion', titulo: 'Valuación', tipo: 'opciones', alta: true, requerido: true, defecto: 'promedio', opciones: [['promedio', 'Promedio'], ['identificacion_especifica', 'Identificación específica']] },
+        { campo: 'tipo_existencia', titulo: 'Tipo de existencia (PLE 13.1)', tipo: 'opciones', opciones: [['', '—'], ['01', '01 Mercaderías'], ['02', '02 Productos terminados'],
+          ['03', '03 Materias primas'], ['04', '04 Envases'], ['05', '05 Materiales auxiliares'], ['06', '06 Suministros'], ['07', '07 Repuestos'], ['08', '08 Embalajes'],
+          ['09', '09 Subproductos'], ['10', '10 Desechos y desperdicios'], ['99', '99 Otros']] },
         ...[['cuenta_compra', 'Cuenta de compra', '602101'], ['cuenta_existencia', 'Cuenta de existencia', '241101'], ['cuenta_consumo', 'Cuenta de consumo', '621101'], ['cuenta_variacion', 'Cuenta de variación', '612101'], ['cuenta_venta', 'Cuenta de venta', '702111']]
           .map(([campo, titulo, ejemplo]) => ({ campo, titulo, ejemplo, patron: '[0-9]{6}' }))]} />
     case 'unidades': return <Maestro nombre="unidades" titulo="Unidades de medida" columnas={[c('codigo', 'Código'), c('nombre', 'Nombre'), c('magnitud', 'Magnitud')]} />

@@ -51,6 +51,10 @@ def test_la_distribuidora_enterprise_cuadra_el_kardex_con_la_contabilidad_y_deja
     assert [x['diferencia'] for x in cliente.get('/api/conciliacion', params={'periodo': '2026-12'}, headers=h).json() if x['clave'] == '201111'] == ['0.00']
     assert cliente.get('/api/controles/cartera', params={'fecha': '2026-12-19', 'solo_diferencias': 'true'}, headers=h).json()['diferencias'] == 0
     assert [(x['numero'], x['estado']) for x in cliente.get('/api/compras/ordenes', headers=h).json()][:2] == [('OCP-000009', 'emitida'), ('OCP-000008', 'en_curso')]
+    # D-247: el 13.1 de los tres meses sale sin observaciones; el precio_mas sin cantidad va como ajuste (99)
+    for p in ('2026-10', '2026-11', '2026-12'):
+        v = cliente.get(f'/api/contabilidad/ple/{p}/130100/validacion', headers=h).json()
+        assert (v['observaciones'], v['registros'] > 0) == ([], True), (p, v['observaciones'][:3])
     monkeypatch.setenv('NEXIA_MIGRACION_URL', url_admin_bd)
     monkeypatch.setenv('NEXIA_DEMO_CLAVE', clave)
     monkeypatch.setattr(sys, 'argv', ['demo_empresa.py', '--edicion', 'enterprise'])

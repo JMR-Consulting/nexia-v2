@@ -362,7 +362,7 @@ export function Diario() {
   const [revisando, setRevisando] = useState(false)
   const validarPle = async () => {
     setRevisando(true); setErrPle(null); setPle(null)
-    try { setPle(await Promise.all(['050100', '050300', '060100'].map((l) => api(`/contabilidad/ple/${periodo}/${l}/validacion`)))) } catch (ex) { setErrPle(ex) } finally { setRevisando(false) }
+    try { setPle(await Promise.all(['050100', '050300', '060100', '130100'].map((l) => api(`/contabilidad/ple/${periodo}/${l}/validacion`)))) } catch (ex) { setErrPle(ex) } finally { setRevisando(false) }
   }
   return (
     <>
@@ -370,7 +370,7 @@ export function Diario() {
       <div className="fila"><label>Periodo<input type="month" value={periodo} onChange={(e) => { setPeriodo(e.target.value); setPle(null) }} /></label>
         <Exportar ruta="/contabilidad/diario" params={{ periodo }} />
         {/* D-192 (P-54): archivos de texto para el PLE de SUNAT */}
-        {[['050100', 'PLE 5.1 Diario'], ['050300', 'PLE 5.3 Plan'], ['060100', 'PLE 6.1 Mayor']].map(([l, t]) => (
+        {[['050100', 'PLE 5.1 Diario'], ['050300', 'PLE 5.3 Plan'], ['060100', 'PLE 6.1 Mayor'], ['130100', 'PLE 13.1 Inventario']].map(([l, t]) => (
           <button key={l} className="secundario" onClick={() => descargar(`/contabilidad/ple/${periodo}/${l}`).catch(() => {})}>{t}</button>))}
         <button className="secundario" onClick={validarPle} disabled={revisando}>{revisando ? 'Revisando…' : 'Validar PLE'}</button></div>
       <Error error={error || errPle} />

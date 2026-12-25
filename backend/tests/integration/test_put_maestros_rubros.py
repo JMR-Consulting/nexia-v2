@@ -17,7 +17,7 @@ def test_cambia_nombre_y_cuentas_sin_tocar_codigo_ni_valuacion(cliente, url_admi
                     json={'nombre': 'Hilados de algodón', 'cuenta_compra': '602101', 'cuenta_existencia': '241101', 'cuenta_consumo': '621101',
                           'cuenta_venta': '702111'})
     assert r.status_code == 200
-    assert r.json() == {'id': rid, 'codigo': 'HIL', 'nombre': 'Hilados de algodón', 'afecta_almacen': True, 'metodo_valuacion': 'promedio',
+    assert r.json() == {'id': rid, 'codigo': 'HIL', 'nombre': 'Hilados de algodón', 'afecta_almacen': True, 'metodo_valuacion': 'promedio', 'tipo_existencia': None,
                         'cuenta_compra': '602101', 'cuenta_existencia': '241101', 'cuenta_consumo': '621101', 'cuenta_variacion': None, 'cuenta_venta': '702111', 'cuenta_costo_venta': None}
     assert ejecutar(url_admin_bd, 'SELECT cuenta_compra, cuenta_existencia, cuenta_consumo, cuenta_variacion, cuenta_venta FROM rubro_cuenta WHERE rubro_id = %s', (rid,)) == [
         ('602101', '241101', '621101', None, '702111')]

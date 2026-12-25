@@ -262,3 +262,26 @@ def movimientos(conn: Connection, activo_id: str) -> list[dict]:
                           LEFT JOIN centro_costo ca ON ca.empresa_id = m.empresa_id AND ca.id = m.centro_costo_anterior_id
                           LEFT JOIN centro_costo cn ON cn.empresa_id = m.empresa_id AND cn.id = m.centro_costo_id
                           WHERE m.activo_id = CAST(:a AS uuid) ORDER BY m.fecha, m.registrado_en""", a=activo_id)
+
+
+def registro_ple(conn: Connection, anio: str) -> list[dict]:
+    """D-247, PLE 7.1: cada bien con vida en el ejercicio, con sus mejoras, su retiro y su depreciación contable antes y durante el año."""
+    return filas(conn, """SELECT a.id::text AS id, a.codigo, a.descripcion, a.marca, a.modelo, coalesce(a.serie, a.placa) AS serie, a.adquisicion, a.inicio,
+                                 a.costo, a.metodo, a.vida_util_meses, a.estado, a.retiro, k.cuenta_activo, a.acumulada_inicial, a.corte,
+                                 coalesce((SELECT sum(m.importe) FROM af_movimiento m WHERE m.empresa_id = a.empresa_id AND m.activo_id = a.id
+                                           AND m.tipo = 'mejora' AND to_char(m.fecha, 'YYYY') = :y), 0.00) AS mejoras_anio,
+                                 coalesce((SELECT sum(m.importe) FROM af_movimiento m WHERE m.empresa_id = a.empresa_id AND m.activo_id = a.id
+                                           AND m.tipo = 'mejora' AND to_char(m.fecha, 'YYYY') > :y), 0.00) AS mejoras_despues,
+                                 coalesce((SELECT sum(l.contable) FROM af_depreciacion_linea l JOIN af_depreciacion p ON p.empresa_id = l.empresa_id
+                                           AND p.documento_id = l.documento_id AND NOT p.anulada
+                                           WHERE l.empresa_id = a.empresa_id AND l.activo_id = a.id AND p.periodo < :y || '-01'), 0.00) AS depreciacion_previa,
+                                 coalesce((SELECT sum(l.contable) FROM af_depreciacion_linea l JOIN af_depreciacion p ON p.empresa_id = l.empresa_id
+                                           AND p.documento_id = l.documento_id AND NOT p.anulada
+                                           WHERE l.empresa_id = a.empresa_id AND l.activo_id = a.id AND substr(p.periodo, 1, 4) = :y), 0.00) AS depreciacion_anio
+                          FROM af_activo a JOIN af_clase k ON k.empresa_id = a.empresa_id AND k.id = a.clase_id
+                          WHERE to_char(a.adquisicion, 'YYYY') <= :y AND (a.retiro IS NULL OR to_char(a.retiro, 'YYYY') >= :y)
+                          ORDER BY a.codigo""", y=anio)
+
+
+def empresa_ruc(conn: Connection) -> str:
+    return valor(conn, 'SELECT ruc FROM empresa WHERE id = app_empresa_id()')

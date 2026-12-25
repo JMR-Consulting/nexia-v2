@@ -70,3 +70,47 @@ def test_nombre_del_archivo():
         'el indicador de contenido del nombre no coincide con el archivo']
     assert v.validar_nombre('LE2051234567120261100050100001111.txt', '20512345671', '2026-11', '050100', True) == [
         'el nombre «LE2051234567120261100050100001111.txt» no sigue la estructura LE + RUC + AAAA + MM + 00 + libro + 00 + O + I + M + 1 .TXT']
+
+
+def _inv(**cambios) -> str:
+    """Registro 13.1 válido de 27 campos: compra de 5 a 120 sobre un saldo de 10 a 100."""
+    f = ['20261100', 'a-1', 'M2', '0000001', '9', '01', 'MOC-01', '', '', '05/11/2026', '01', 'F001', '2', '02', 'Mochila', 'NIU', '1',
+         '5.00000000', '120.00000000', '600.00', '0.00000000', '0.00000000', '0.00', '15.00000000', '106.66666667', '1600.00', '1']
+    for k, x in cambios.items():
+        f[int(k[1:]) - 1] = x
+    return '|'.join(f) + '|\r\n'
+
+
+SALDO = '20261100|SI|A1|0000001|9|01|MOC-01|||01/11/2026|00|0|0|16|Mochila|NIU|1|10.00000000|100.00000000|1000.00|0.00000000|0.00000000|0.00|10.00000000|100.00000000|1000.00|1|\r\n'
+
+
+def test_inventario_13_1_valido_y_sus_reglas():
+    assert v.validar_inventario(SALDO + _inv(), '2026-11') == []
+    assert v.validar_inventario(SALDO + _inv(c6=''), '2026-11') == [(2, 6, 'la existencia MOC-01 no tiene tipo de existencia de la tabla 5: asígnelo en su rubro (Maestros › Rubros)')]
+    assert v.validar_inventario(SALDO + _inv(c11='00'), '2026-11') == [(2, 11, 'la operación 02 exige el comprobante o la guía que la sustenta (no puede ser 00)')]
+    assert v.validar_inventario(SALDO + _inv(c16='UND'), '2026-11') == [(2, 16, 'la unidad UND no está en la tabla 6')]
+    assert v.validar_inventario(SALDO + _inv(c14='40'), '2026-11') == [(2, 14, 'el tipo de operación debe ser de la tabla 12')]
+    assert v.validar_inventario(SALDO + _inv(c20='700.00', c26='1700.00'), '2026-11') == [(2, 20, 'el costo total no es la cantidad por el costo unitario'),
+                                                                                       (2, 26, 'el costo total no es la cantidad por el costo unitario')]
+    assert v.validar_inventario(SALDO + _inv(c24='16.00000000', c25='100.00000000'), '2026-11') == [
+        (2, 24, 'el saldo final no es el saldo anterior más la entrada y menos la salida')]
+    assert v.validar_inventario(SALDO + _inv(c10='01/12/2026'), '2026-11') == [(2, 10, 'la fecha debe tener el formato DD/MM/AAAA y estar dentro del periodo')]
+
+
+def _af(**cambios) -> str:
+    f = ['20260000', 'a-1', 'M1', '9', 'VEH-001', '', '', '1', '334101', '9', 'Camión', 'Volvo', 'FH', 'ABC-123', '360000.00', *['0.00'] * 8,
+         '10/01/2025', '10/01/2025', '1', '-', '20.00', '65000.00', '10000.00', *['0.00'] * 6, '1']
+    for k, x in cambios.items():
+        f[int(k[1:]) - 1] = x
+    return '|'.join(f) + '|\r\n'
+
+
+def test_activos_7_1_valido_y_sus_reglas():
+    assert v.validar_activos(_af(), '2026') == []
+    assert v.validar_activos(_af(c1='20261200'), '2026') == [(1, 1, 'el periodo del registro anual debe ser 20260000')]
+    assert v.validar_activos(_af(c12=''), '2026') == [(1, 12, 'es obligatorio')]
+    assert v.validar_activos(_af(c26='3', c28='120.00'), '2026') == [(1, 26, 'el método de depreciación debe ser de la tabla 20'),
+                                                                     (1, 28, 'el porcentaje debe ser ###.## entre 0 y 100')]
+    assert v.validar_activos(_af(c25='01/01/2027'), '2026') == [(1, 25, 'la fecha debe tener el formato DD/MM/AAAA y no ser posterior al ejercicio')]
+    assert v.validar_activos(_af() + _af(), '2026') == [(2, 0, 'repite la llave única (periodo, CUO, correlativo, catálogo y código del activo)')]
+    assert v.validar_nombre('LE2051234567120260000070100001111.TXT', '20512345671', '2026', '070100', True) == []

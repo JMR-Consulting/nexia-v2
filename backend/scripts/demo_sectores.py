@@ -25,6 +25,26 @@ def ruc_sector(mod) -> str:
     return ruc(10 + mod.N)        # 0 y 1 son la demo Contable y la distribuidora (D-231, D-238)
 
 
+# D-247: tipo de existencia (tabla 5 del PLE) según la divisionaria del PCGE de la cuenta de existencia del rubro
+EXISTENCIA = {'20': '01', '21': '02', '221': '09', '222': '10', '223': '10', '24': '03', '251': '05', '252': '06', '253': '07', '261': '04', '262': '08'}
+
+
+def tipo_existencia(cuenta: str | None) -> str | None:
+    if not cuenta:
+        return None
+    return EXISTENCIA.get(cuenta[:3]) or EXISTENCIA.get(cuenta[:2]) or '99'
+
+
+def clasificar_existencias(cliente, h) -> None:
+    """Fija el tipo de existencia de los rubros que afectan al almacén, como lo haría el usuario en Maestros > Rubros."""
+    campos = ('nombre', 'cuenta_compra', 'cuenta_existencia', 'cuenta_consumo', 'cuenta_variacion', 'cuenta_venta', 'cuenta_costo_venta')
+    for r in cliente.get('/api/maestros/rubros', headers=h).json():
+        if r['afecta_almacen'] and not r['tipo_existencia']:
+            x = cliente.put(f"/api/maestros/rubros/{r['id']}", headers=h,
+                            json={**{k: r[k] for k in campos if k in r}, 'tipo_existencia': tipo_existencia(r.get('cuenta_existencia'))})
+            assert x.status_code == 200, x.text
+
+
 def cargar_sector(cliente, url: str, sector: str, clave: str) -> str | None:
     """Carga un sector; devuelve el correo de su usuario, o None si la empresa ya existía."""
     from tests.integration.utils.datos import cabecera, empresa, ejecutar, token
@@ -45,6 +65,7 @@ def cargar_sector(cliente, url: str, sector: str, clave: str) -> str | None:
         r = cliente.post('/api/contabilidad/apertura', headers=cabecera(token(cliente, e['admin'])), json={'fecha': min(x[0] for x in ini), 'lineas': [
             *({'cuenta': x[1], 'cargo': x[2]} for x in ini), {'cuenta': '591101', 'abono': str(total)}]})
         assert r.status_code == 201, r.text
+    clasificar_existencias(cliente, cabecera(token(cliente, e['admin'])))
     rotular(url, e, mod.RAZON, ruc_sector(mod), 300 + mod.N * 20, ejecutar)
     correo = f'demo.{sector}@nexia.pe'
     ejecutar(url, "UPDATE usuario SET correo = %s, nombre = 'Jefe de operaciones', clave_hash = crypt(%s, gen_salt('bf')) WHERE correo = %s RETURNING 1",

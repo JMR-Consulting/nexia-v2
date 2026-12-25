@@ -7,7 +7,7 @@ VENTA = """SELECT v.documento_id::text AS id, td.codigo AS tipo_interno, v.tipo_
                   d.serie || '-' || d.numero AS registro, v.serie, v.numero, v.fecha_emision::text AS fecha_emision,
                   v.fecha_vencimiento::text AS fecha_vencimiento, d.fecha_operativa::text AS fecha_contable, d.moneda, d.tipo_cambio,
                   d.estado, v.origen, v.base_gravada, v.base_exonerada, v.base_inafecta, v.base_exportacion, v.igv, v.total,
-                  v.detraccion_codigo, v.detraccion_importe, v.referencia_documento_id::text AS referencia_id, v.motivo,
+                  v.detraccion_codigo, v.detraccion_importe, v.detraccion_valor_referencial, v.referencia_documento_id::text AS referencia_id, v.motivo,
                   t.id::text AS cliente_id, t.numero_documento AS cliente_documento, t.nombre AS cliente_nombre, v.embarque_id::text AS embarque_id
            FROM venta v JOIN documento d ON d.empresa_id = v.empresa_id AND d.id = v.documento_id
            JOIN tipo_documento td ON td.empresa_id = d.empresa_id AND td.id = d.tipo_documento_id
@@ -80,10 +80,10 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                        RETURNING id::text""", f=cab['fecha_contable'], m=cab['moneda'], tc=cab['tipo_cambio'], c=cab['cliente_id'], t=tipo_interno)
     valor(conn, """INSERT INTO venta (empresa_id, documento_id, cliente_id, tipo_comprobante, serie, numero, fecha_emision, fecha_vencimiento,
                                       base_gravada, base_exonerada, base_inafecta, base_exportacion, igv, total, detraccion_codigo, detraccion_importe,
-                                      referencia_documento_id, motivo, origen, embarque_id)
+                                      detraccion_valor_referencial, referencia_documento_id, motivo, origen, embarque_id)
                    VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:cliente_id AS uuid), :tipo, :serie, :numero, CAST(:fecha_emision AS date),
                            CAST(:fecha_vencimiento AS date), :base_gravada, :base_exonerada, :base_inafecta, :base_exportacion, :igv, :total,
-                           :detraccion_codigo, :detraccion_importe, CAST(:referencia_id AS uuid), :motivo, :origen, CAST(:embarque_id AS uuid))
+                           :detraccion_codigo, :detraccion_importe, :detraccion_valor_referencial, CAST(:referencia_id AS uuid), :motivo, :origen, CAST(:embarque_id AS uuid))
                    RETURNING documento_id""", d=d, **cab)
     for n, x in enumerate(lineas, 1):
         valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id,

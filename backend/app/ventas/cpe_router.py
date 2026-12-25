@@ -90,6 +90,9 @@ def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None) -> dict:
     if origen == '01' and v['cliente_tipo_documento'] != '6' and not exporta:
         raise ErrorNegocio(422, 'DATOS', 'la factura exige que el cliente tenga RUC (salvo la exportación al cliente no domiciliado)')
     detraccion = None
+    if v['detraccion_codigo'] == '027':
+        # P-113: el transporte de carga se emite con el tipo de operación 1004 y los datos del traslado (origen, destino, valores referenciales)
+        raise ErrorNegocio(422, 'DATOS', 'la factura con detracción del transporte de carga (027) aún no se emite electrónicamente desde NEX.IA: emítala en SUNAT y regístrela aquí')
     if v['detraccion_codigo']:
         if not cuenta_detracciones:
             raise ErrorNegocio(422, 'DATOS', 'la venta tiene detracción: registre la cuenta de detracciones del Banco de la Nación en «Emisión electrónica»')

@@ -79,7 +79,7 @@ def crear_almacen(conn: Connection, d: dict) -> dict:
 
 
 CENTRO = "SELECT id::text AS id, codigo, nombre, destino, cuenta_destino, cif FROM centro_costo"
-RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion,
+RUBRO = """SELECT r.id::text AS id, r.codigo, r.nombre, r.afecta_almacen, r.metodo_valuacion, r.tipo_existencia,
                   c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta, c.cuenta_costo_venta
            FROM rubro r LEFT JOIN rubro_cuenta c ON c.empresa_id = r.empresa_id AND c.rubro_id = r.id"""
 ITEM = """SELECT i.id::text AS id, i.codigo, i.descripcion, i.tipo, i.unidad_base, i.rubro_id::text AS rubro_id, r.codigo AS rubro
@@ -132,15 +132,16 @@ def _cuentas_rubro(conn: Connection, rubro_id: str, d: dict) -> None:
 
 
 def crear_rubro(conn: Connection, d: dict) -> dict:
-    n = fila(conn, """INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion)
-                      VALUES (app_empresa_id(), :codigo, :nombre, :afecta_almacen, :metodo_valuacion) RETURNING id::text AS id""",
-             **{k: d[k] for k in ('codigo', 'nombre', 'afecta_almacen', 'metodo_valuacion')})
+    n = fila(conn, """INSERT INTO rubro (empresa_id, codigo, nombre, afecta_almacen, metodo_valuacion, tipo_existencia)
+                      VALUES (app_empresa_id(), :codigo, :nombre, :afecta_almacen, :metodo_valuacion, :tipo_existencia) RETURNING id::text AS id""",
+             **{k: d.get(k) for k in ('codigo', 'nombre', 'afecta_almacen', 'metodo_valuacion', 'tipo_existencia')})
     _cuentas_rubro(conn, n['id'], d)
     return rubro(conn, n['id'])
 
 
 def cambiar_rubro(conn: Connection, rubro_id: str, d: dict) -> dict | None:
-    n = fila(conn, "UPDATE rubro SET nombre = :nombre WHERE id = CAST(:i AS uuid) RETURNING id::text AS id", i=rubro_id, nombre=d['nombre'])
+    n = fila(conn, "UPDATE rubro SET nombre = :nombre, tipo_existencia = :te WHERE id = CAST(:i AS uuid) RETURNING id::text AS id", i=rubro_id,
+             nombre=d['nombre'], te=d.get('tipo_existencia'))
     if not n:
         return None
     _cuentas_rubro(conn, rubro_id, d)

@@ -145,7 +145,7 @@ export function VentaNueva({ ir, embarque }) {
   const almacenes = useDatos('/maestros/almacenes', null, []).datos || []
   const ventas = useDatos('/ventas', { periodo: periodoActual() }, []).datos || []
   const [f, setF] = useState({ tipo: '01', cliente_id: '', serie: '', numero: '', fecha_emision: hoy(), fecha_vencimiento: '', moneda: 'PEN', tipo_cambio: '',
-    detraccion_codigo: '', referencia_id: '', motivo: '', borrador: false })
+    detraccion_codigo: '', detraccion_valor_referencial: '', referencia_id: '', motivo: '', borrador: false })
   const [lineas, setLineas] = useState([{ ...lineaVacia }])
   const [err, setErr] = useState(null)
   const [hecha, setHecha] = useState(null)
@@ -164,7 +164,7 @@ export function VentaNueva({ ir, embarque }) {
   const enviar = async (e) => {
     e.preventDefault(); setErr(null)
     const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null))
-    const cuerpo = limpio({ ...f, detraccion_codigo: f.tipo === '01' ? f.detraccion_codigo : '', referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
+    const cuerpo = limpio({ ...f, detraccion_codigo: f.tipo === '01' ? f.detraccion_codigo : '', detraccion_valor_referencial: f.tipo === '01' && f.detraccion_codigo === '027' ? f.detraccion_valor_referencial : '', referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
     cuerpo.lineas = lineas.map(limpio)
     try { setHecha(await api('/ventas', { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) }
   }
@@ -202,6 +202,8 @@ export function VentaNueva({ ir, embarque }) {
         {f.moneda === 'USD' && <label>Tipo de cambio<input required value={f.tipo_cambio} placeholder="3.750" onChange={set('tipo_cambio')} /></label>}
         {f.tipo === '01' && <label>Detracción<select value={f.detraccion_codigo} onChange={set('detraccion_codigo')}><option value="">—</option>
           {(cat?.detracciones || []).map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} · {d.descripcion} ({Number(d.tasa) * 100} %)</option>)}</select></label>}
+        {f.tipo === '01' && f.detraccion_codigo === '027' && <label title="Carga efectiva por el valor por TM de la ruta (D.S. 020-2021-MTC); la detracción va sobre el mayor entre este y el importe">
+          Valor referencial S/<input inputMode="decimal" placeholder="opcional" value={f.detraccion_valor_referencial} onChange={set('detraccion_valor_referencial')} /></label>}
       </div>
       {nota && (
         <div className="fila">

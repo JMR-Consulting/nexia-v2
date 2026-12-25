@@ -220,7 +220,7 @@ def cargar_distribuidora(api: Api, hasta: date) -> dict:
     for m in ms:
         if f'{m:%Y-%m}' not in abiertos:
             api('POST', '/contabilidad/periodos', json={'periodo': f'{m:%Y-%m}'})
-    rm = api('POST', '/maestros/rubros', json={'codigo': 'MERC', 'nombre': 'Mercaderías', 'afecta_almacen': True, 'cuenta_compra': '601111',
+    rm = api('POST', '/maestros/rubros', json={'codigo': 'MERC', 'nombre': 'Mercaderías', 'afecta_almacen': True, 'tipo_existencia': '01', 'cuenta_compra': '601111',
                                                'cuenta_existencia': '201111', 'cuenta_variacion': '611111', 'cuenta_venta': '701111', 'cuenta_costo_venta': '691111'})['id']
     item = {c: api('POST', '/maestros/items', json={'codigo': c, 'descripcion': d, 'tipo': 'otro', 'unidad_base': 'NIU', 'rubro_id': rm})['id'] for c, d, *_ in PRODUCTOS}
     gasto = []

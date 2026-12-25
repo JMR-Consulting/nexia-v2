@@ -20,7 +20,8 @@ from app.db import transaccion
 from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/contabilidad/ple', tags=['contabilidad'])
-LIBROS = {'050100': 'Libro Diario', '050300': 'Libro Diario - Detalle del Plan Contable', '060100': 'Libro Mayor'}
+LIBROS = {'050100': 'Libro Diario', '050300': 'Libro Diario - Detalle del Plan Contable', '060100': 'Libro Mayor',
+          '130100': 'Registro del Inventario Permanente Valorizado'}
 PREFIJO = {'saldo_inicial': 'A', 'cierre': 'C'}                  # campo 3: A apertura, M movimientos o ajustes, C cierre
 
 
@@ -71,6 +72,72 @@ def plan(x: dict, periodo: str) -> list[str]:
     return [periodo.replace('-', '') + '00', x['codigo'], texto(x['nombre'], 100), '01', '', '', '', '1']
 
 
+# ---- 13.1 Registro del Inventario Permanente Valorizado (D-247) ----
+COMPRA = ('FC', 'BC', 'RCP', 'LQA', 'IHL')              # ingresos que son compras (tabla 12: 02)
+PRODUCCION = ('CSA', 'CPA', 'LOP', 'LTX')                # ingresos que son producción terminada (19): cosecha, cierre de proceso, OP, liquidación textil
+METODO = {'promedio': '1', 'identificacion_especifica': '5'}   # tabla 14
+COMPROBANTE_OPERACION = ('01', '02', '03', '04', '05', '06')
+
+
+def operacion(x: dict) -> str:
+    """Tabla 12 del anexo 3: tipo de operación del movimiento del kárdex según su tipo y el documento que lo originó."""
+    t, td = x['tipo'], x['tipo_documento']
+    if t == 'transferencia':
+        return '21' if x['entra'] else '11'
+    if t == 'ingreso':
+        return '16' if td == 'SII' else '02' if td in COMPRA else '19' if td in PRODUCCION else '24' if td == 'NCV' else '99'
+    return {'venta': '01', 'consumo': '10', 'ajuste_mas': '28', 'ajuste_menos': '28', 'perdida': '13', 'compensacion': '25',
+            'devolucion': '20', 'custodia': '31' if x['entra'] else '32'}.get(t, '99')
+
+
+def cantidad(v) -> str:
+    return format(Decimal(v).quantize(Decimal('0.00000001')), 'f')
+
+
+def inventario(movimientos: list[dict], almacenes: list[str], periodo: str) -> list[list[str]]:
+    """Registros 13.1 del periodo: por almacén y bien con saldo o movimiento, la primera tupla es el saldo inicial y luego cada movimiento
+    del mes con el saldo que deja. Campo 4: 0000 (domicilio fiscal) más el correlativo del almacén. Salidas en negativo (campos 21 y 23)."""
+    p, desde, inicio = periodo.replace('-', '') + '00', periodo + '-01', f'01/{periodo[5:]}/{periodo[:4]}'
+    grupos: dict[tuple, list[dict]] = {}
+    for x in movimientos:
+        grupos.setdefault((x['almacen'], x['item']), []).append(x)
+    filas_, n = [], 0
+    unitario = lambda c, q: (c / q).quantize(Decimal('0.00000001')) if q else Decimal('0')
+    for (almacen, item), movs in sorted(grupos.items()):
+        previos = [x for x in movs if x['fecha'].isoformat() < desde]
+        q = sum((x['cantidad'] if x['entra'] else -x['cantidad'] for x in previos), Decimal('0'))
+        c = sum((x['costo'] if x['entra'] else -x['costo'] for x in previos), Decimal('0.00'))
+        del_mes = [x for x in movs if x['fecha'].isoformat() >= desde]
+        if not del_mes and not q and not c:
+            continue
+        b, establecimiento = movs[0], '0000' + f'{almacenes.index(almacen) + 1:03d}'
+        comun = ['9', b['tipo_existencia'] or '', alfanumerico(item, 24), '', '']
+        bien = [texto(b['descripcion'], 80), b['unidad'], METODO.get(b['metodo_valuacion'], '1')]
+        n += 1
+        filas_.append([p, f'SI-{periodo}-{alfanumerico(almacen, 10)}', f'A{n}', establecimiento, *comun, inicio, '00', '0', '0', '16', *bien,
+                       cantidad(q), cantidad(unitario(c, q)), importe(c), cantidad(0), cantidad(0), importe(0), cantidad(q), cantidad(unitario(c, q)),
+                       importe(c), '1'])
+        for x in del_mes:
+            n += 1
+            op = operacion(x)
+            if x.get('comprobante'):
+                tipo, (serie, _, numero) = x['comprobante_tipo'], x['comprobante'].partition('-')
+            elif x.get('guia') and op in COMPROBANTE_OPERACION:
+                tipo, (serie, _, numero) = '09', x['guia'].partition('-')
+            else:
+                tipo, serie, numero = '00', x['serie'] or '0', x['numero'] or '0'
+            unit = unitario(x['costo'], x['cantidad'])
+            if x['entra']:
+                q, c = q + x['cantidad'], c + x['costo']
+                mov = [cantidad(x['cantidad']), cantidad(unit), importe(x['costo']), cantidad(0), cantidad(0), importe(0)]
+            else:
+                q, c = q - x['cantidad'], c - x['costo']
+                mov = [cantidad(0), cantidad(0), importe(0), cantidad(-x['cantidad']), cantidad(unit), importe(-x['costo'])]
+            filas_.append([p, x['asiento_id'] or x['documento_id'], f'M{n}', establecimiento, *comun, fecha(x['fecha']), tipo,
+                           alfanumerico(serie) or '0', alfanumerico(numero) or '0', op, *bien, *mov, cantidad(q), cantidad(unitario(c, q)), importe(c), '1'])
+    return filas_
+
+
 def contenido(filas: list[list[str]]) -> str:
     return ''.join('|'.join(f) + '|\r\n' for f in filas)
 
@@ -84,6 +151,9 @@ def _libro(conn, periodo: str, libro: str) -> tuple[list[list[str]], str]:
         raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
     if libro == '050300':
         filas = [plan(x, periodo) for x in repo.plan_ple(conn)]
+    elif libro == '130100':
+        a, m = int(periodo[:4]), int(periodo[5:])
+        filas = inventario(repo.kardex_ple(conn, f'{a + (m == 12)}-{m % 12 + 1:02d}-01'), repo.almacenes_ple(conn), periodo)
     else:
         lineas = repo.lineas_ple(conn, periodo)
         if libro == '060100':
@@ -93,21 +163,22 @@ def _libro(conn, periodo: str, libro: str) -> tuple[list[list[str]], str]:
 
 
 @router.get('/{periodo}/{libro}/validacion')
-def validacion(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100'] = Path(),
+def validacion(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100', '130100'] = Path(),
                token: str = Depends(token_actual)) -> dict:
     """Revisa el libro con las reglas del Anexo 2 antes de llevarlo al PLE de SUNAT (D-244): lo que el programa de SUNAT rechazaría."""
     with transaccion(token) as conn:
         filas, ruc = _libro(conn, periodo, libro)
         cuentas = {x['codigo'] for x in repo.plan_ple(conn)} if libro != '050300' else set()
     texto_libro, archivo = contenido(filas), nombre(ruc, periodo, libro, bool(filas))
-    obs = validacion_ple.validar_plan(texto_libro, periodo) if libro == '050300' else validacion_ple.validar_diario(texto_libro, periodo, cuentas)
+    obs = (validacion_ple.validar_plan(texto_libro, periodo) if libro == '050300' else validacion_ple.validar_inventario(texto_libro, periodo)
+           if libro == '130100' else validacion_ple.validar_diario(texto_libro, periodo, cuentas))
     return {'libro': libro, 'nombre_libro': LIBROS[libro], 'periodo': periodo, 'archivo': archivo, 'registros': len(filas),
             'observaciones': [{'registro': 0, 'campo': 0, 'mensaje': m} for m in validacion_ple.validar_nombre(archivo, ruc, periodo, libro, bool(filas))]
             + [{'registro': n, 'campo': c, 'mensaje': m} for n, c, m in obs]}
 
 
 @router.get('/{periodo}/{libro}')
-def libro_electronico(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100'] = Path(),
+def libro_electronico(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'), libro: Literal['050100', '050300', '060100', '130100'] = Path(),
                       token: str = Depends(token_actual)):
     """Archivo de texto del libro electrónico del periodo para validarlo en el PLE de SUNAT."""
     with transaccion(token) as conn:

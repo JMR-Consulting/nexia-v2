@@ -32,6 +32,8 @@ def test_factura_del_acopiador_gravada_con_detraccion_cartera_y_asiento(cliente,
                                                     'descuento': None, 'importe': '1200.00'}]})
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('602101', '22200.00', '0.00', None), ('401111', '3996.00', '0.00', None), ('421201', '0.00', '26196.00', None)]
     assert ejecutar(url_admin_bd, 'SELECT comprobante, total::text, detraccion::text FROM tes_documento WHERE documento_id = %s', (x['id'],)) == [('E001-125', '26196.00', '2619.60')]
+    # D-247: la factura del productor entra al índice de comprobantes de compra (sustento del 13.1)
+    assert ejecutar(url_admin_bd, 'SELECT lado, tipo, comprobante, total::text FROM ctb_comprobante WHERE documento_id = %s', (x['id'],)) == [('compra', '01', 'E001-125', '26196.00')]
     assert cliente.get(f"/api/agro/recepciones/{rec['id']}", headers=cabecera(t)).json()['liquidacion'] == 'LQA-1'
 
 
@@ -47,6 +49,7 @@ def test_liquidacion_de_compra_retiene_el_igv_y_se_paga_el_neto(cliente, url_adm
     assert lineas_asiento(url_admin_bd, x['asiento_id']) == [('602101', '22200.00', '0.00', None), ('401111', '3996.00', '0.00', None), ('401113', '0.00', '3996.00', None),
                                                              ('421201', '0.00', '22200.00', None)]
     assert ejecutar(url_admin_bd, 'SELECT total::text, detraccion::text FROM tes_documento WHERE documento_id = %s', (x['id'],)) == [('22200.00', '2619.60')]
+    assert ejecutar(url_admin_bd, 'SELECT lado, tipo, comprobante, total::text FROM ctb_comprobante WHERE documento_id = %s', (x['id'],)) == [('compra', '04', 'E001-31', '26196.00')]
 
 
 def test_descuento_por_calidad_rebaja_el_precio_exonerado_con_detraccion_035(cliente, url_admin_bd):

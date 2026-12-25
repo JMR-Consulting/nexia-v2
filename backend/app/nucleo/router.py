@@ -155,6 +155,8 @@ class RubroCambio(Estricto):
     cuenta_variacion: str | None = CUENTA
     cuenta_venta: str | None = CUENTA
     cuenta_costo_venta: str | None = CUENTA
+    # D-247: tabla 5 del PLE para el registro de inventario permanente valorizado (13.1)
+    tipo_existencia: Literal['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '91', '92', '93', '94', '95', '96', '97', '98', '99'] | None = None
 
 
 class RubroNuevo(RubroCambio):

@@ -284,3 +284,35 @@ def lineas_ple(conn: Connection, periodo: str) -> list[dict]:
 def plan_ple(conn: Connection) -> list[dict]:
     """Cuentas del plan desde tres dígitos, como pide la estructura 5.3."""
     return filas(conn, 'SELECT codigo, nombre FROM cuenta WHERE length(codigo) >= 3 ORDER BY codigo')
+
+
+def kardex_ple(conn: Connection, hasta: str) -> list[dict]:
+    """D-247, PLE 13.1: movimientos del kárdex (plataforma) anteriores a `hasta` (el primer día del mes siguiente), por almacén y bien, con el rubro (tipo de existencia
+    y método), el comprobante del índice de Contabilidad, el asiento del documento y la guía que traiga el evento. Una salida y una
+    entrada de la misma transferencia van como dos filas, una por almacén."""
+    return filas(conn, """SELECT x.almacen, x.entra, m.id::text AS movimiento_id, m.fecha, m.tipo, m.cantidad_base AS cantidad, m.costo_total AS costo,
+                                 i.codigo AS item, i.descripcion, i.unidad_base AS unidad, r.tipo_existencia, r.metodo_valuacion, r.codigo AS rubro,
+                                 td.codigo AS tipo_documento, d.serie, d.numero::text AS numero, d.id::text AS documento_id,
+                                 k.tipo AS comprobante_tipo, k.comprobante, k.fecha AS comprobante_fecha,
+                                 (SELECT a.id::text FROM asiento a WHERE a.empresa_id = m.empresa_id AND a.documento_id = m.documento_id
+                                    AND a.estado = 'contabilizado' ORDER BY a.fecha LIMIT 1) AS asiento_id,
+                                 (SELECT e.datos ->> 'guia' FROM evento e WHERE e.empresa_id = m.empresa_id AND e.documento_id = m.documento_id
+                                    AND e.datos ? 'guia' LIMIT 1) AS guia
+                          FROM movimiento_inventario m JOIN lote l ON l.empresa_id = m.empresa_id AND l.id = m.lote_id
+                          JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
+                          JOIN rubro r ON r.empresa_id = i.empresa_id AND r.id = i.rubro_id
+                          JOIN documento d ON d.empresa_id = m.empresa_id AND d.id = m.documento_id
+                          JOIN tipo_documento td ON td.empresa_id = d.empresa_id AND td.id = d.tipo_documento_id
+                          LEFT JOIN ctb_comprobante k ON k.empresa_id = m.empresa_id AND k.documento_id = m.documento_id
+                          CROSS JOIN LATERAL (SELECT a.codigo AS almacen, false AS entra FROM ubicacion u JOIN almacen a ON a.empresa_id = u.empresa_id AND a.id = u.almacen_id
+                                              WHERE u.empresa_id = m.empresa_id AND u.id = m.ubicacion_origen_id
+                                              UNION ALL
+                                              SELECT a.codigo, true FROM ubicacion u JOIN almacen a ON a.empresa_id = u.empresa_id AND a.id = u.almacen_id
+                                              WHERE u.empresa_id = m.empresa_id AND u.id = m.ubicacion_destino_id) x
+                          WHERE m.fecha < CAST(:h AS date) AND m.tipo NOT IN ('precio_costo', 'precio_costo_menos')
+                          ORDER BY x.almacen, i.codigo, m.fecha, m.registrado_en, x.entra""", h=hasta)
+
+
+def almacenes_ple(conn: Connection) -> list[str]:
+    """Almacenes en orden de código: su posición da el correlativo del campo 4 (posiciones 5 a 7)."""
+    return [x['codigo'] for x in filas(conn, 'SELECT codigo FROM almacen ORDER BY codigo')]

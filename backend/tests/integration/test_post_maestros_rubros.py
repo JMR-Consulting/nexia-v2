@@ -9,7 +9,7 @@ def test_crea_el_rubro_con_sus_cuentas(cliente, url_admin_bd):
                      json={'codigo': 'HIL', 'nombre': 'Hilados', 'afecta_almacen': True, **CUENTAS})
     cuerpo = r.json()
     assert r.status_code == 201
-    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'HIL', 'nombre': 'Hilados', 'afecta_almacen': True, 'metodo_valuacion': 'promedio', **CUENTAS}
+    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'HIL', 'nombre': 'Hilados', 'afecta_almacen': True, 'metodo_valuacion': 'promedio', 'tipo_existencia': None, **CUENTAS}
     assert ejecutar(url_admin_bd, """SELECT r.empresa_id::text, c.cuenta_compra, c.cuenta_existencia, c.cuenta_consumo, c.cuenta_variacion, c.cuenta_venta, c.cuenta_costo_venta
                                      FROM rubro r JOIN rubro_cuenta c ON c.rubro_id = r.id WHERE r.id = %s""", (cuerpo['id'],)) == [(e['id'], *CUENTAS.values())]
 
@@ -19,9 +19,20 @@ def test_rubro_de_servicios_sin_cuentas_no_crea_fila_de_cuentas(cliente, url_adm
     r = cliente.post('/api/maestros/rubros', headers=cabecera(token(cliente, e['admin'])), json={'codigo': 'SRV', 'nombre': 'Servicios', 'afecta_almacen': False})
     cuerpo = r.json()
     assert r.status_code == 201
-    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'SRV', 'nombre': 'Servicios', 'afecta_almacen': False, 'metodo_valuacion': 'promedio',
+    assert cuerpo == {'id': cuerpo['id'], 'codigo': 'SRV', 'nombre': 'Servicios', 'afecta_almacen': False, 'metodo_valuacion': 'promedio', 'tipo_existencia': None,
                       'cuenta_compra': None, 'cuenta_existencia': None, 'cuenta_consumo': None, 'cuenta_variacion': None, 'cuenta_venta': None, 'cuenta_costo_venta': None}
     assert ejecutar(url_admin_bd, 'SELECT count(*) FROM rubro_cuenta WHERE rubro_id = %s', (cuerpo['id'],)) == [(0,)]
+
+
+def test_rubro_con_su_tipo_de_existencia_para_el_ple(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/maestros/rubros', headers=cabecera(t), json={'codigo': 'TEL', 'nombre': 'Telas', 'afecta_almacen': True, 'tipo_existencia': '03', **CUENTAS})
+    assert (r.status_code, r.json()['tipo_existencia']) == (201, '03')
+    assert ejecutar(url_admin_bd, 'SELECT tipo_existencia FROM rubro WHERE id = %s', (r.json()['id'],)) == [('03',)]
+    r = cliente.post('/api/maestros/rubros', headers=cabecera(t), json={'codigo': 'ZZ', 'nombre': 'Otro', 'afecta_almacen': True, 'tipo_existencia': '11'})
+    assert r.status_code == 422
+    assert ejecutar(url_admin_bd, "SELECT count(*) FROM rubro WHERE empresa_id = %s AND codigo = 'ZZ'", (e['id'],)) == [(0,)]
 
 
 def test_cuenta_inexistente_no_deja_rubro(cliente, url_admin_bd):

@@ -22,7 +22,7 @@ def test_factura_registra_la_venta_y_su_asiento_con_la_cuenta_de_venta_del_rubro
     assert v == {'id': v['id'], 'tipo_interno': 'FV', 'tipo': '01', 'tipo_nombre': 'Factura', 'registro': 'FV-1', 'serie': 'F001', 'numero': '123',
                  'fecha_emision': '2026-11-10', 'fecha_vencimiento': '2026-12-10', 'fecha_contable': '2026-11-10', 'moneda': 'PEN', 'tipo_cambio': None,
                  'estado': 'confirmado', 'origen': 'registro', 'base_gravada': '1000.00', 'base_exonerada': '0.00', 'base_inafecta': '0.00',
-                 'base_exportacion': '0.00', 'igv': '180.00', 'total': '1180.00', 'detraccion_codigo': None, 'detraccion_importe': None,
+                 'base_exportacion': '0.00', 'igv': '180.00', 'total': '1180.00', 'detraccion_codigo': None, 'detraccion_importe': None, 'detraccion_valor_referencial': None,
                  'referencia_id': None, 'motivo': None, 'embarque_id': None, 'cliente_id': m['cliente'], 'cliente_documento': '20131312955', 'cliente_nombre': 'Cliente S.A.C.',
                  'lineas': [{'linea': 1, 'item_id': m['polo'], 'item': 'POL-01', 'descripcion': 'Polo de algodón', 'cantidad': '100.000000',
                              'afectacion': '10', 'base': '1000.00', 'igv': '180.00', 'centro_costo': None, 'objeto': None}],
@@ -61,6 +61,41 @@ def test_en_dolares_el_centimo_de_redondeo_lo_absorbe_el_ingreso_de_mayor_import
     assert ejecutar(url_admin_bd, """SELECT c.codigo, l.importe_me::text, l.tipo_cambio::text FROM asiento_linea l JOIN cuenta c ON c.id = l.cuenta_id
                                      WHERE l.asiento_id = %s ORDER BY c.codigo""", (v['asiento_id'],)) == [
         ('121201', '1298.03', '3.750000'), ('401111', '198.00', '3.750000'), ('702111', '1000.02', '3.750000'), ('703201', '100.01', '3.750000')]
+
+
+def test_detraccion_del_transporte_de_carga_sobre_el_mayor_entre_importe_y_valor_referencial(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    # flete de S/ 1,180.00 con valor referencial de S/ 30,000.00: 4 % del valor referencial (R.S. 073-2006/SUNAT)
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, detraccion_codigo='027', detraccion_valor_referencial='30000.00'))
+    assert (r.status_code, r.json()['detraccion_codigo'], r.json()['detraccion_importe'], r.json()['detraccion_valor_referencial']) == (201, '027', '1200.00', '30000.00')
+    assert ejecutar(url_admin_bd, 'SELECT detraccion_importe::text, detraccion_valor_referencial::text FROM venta WHERE documento_id = %s', (r.json()['id'],)) == [('1200.00', '30000.00')]
+    # el importe es mayor que el valor referencial: 4 % del importe
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='124', detraccion_codigo='027', detraccion_valor_referencial='900.00'))
+    assert (r.status_code, r.json()['detraccion_importe'], r.json()['detraccion_valor_referencial']) == (201, '47.20', '900.00')
+    # sin valor referencial (ruta sin tabla): 4 % del importe
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='125', detraccion_codigo='027'))
+    assert (r.status_code, r.json()['detraccion_importe'], r.json()['detraccion_valor_referencial']) == (201, '47.20', None)
+    # hasta S/ 400 no corresponde, salvo que el valor referencial lo supere
+    chica = [{'item_id': m['polo'], 'cantidad': '1', 'base': '300.00'}]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='126', detraccion_codigo='027', lineas=chica))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la operación no supera S/ 400.00: no corresponde detracción'})
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='127', detraccion_codigo='027', detraccion_valor_referencial='1500.00', lineas=chica))
+    assert (r.status_code, r.json()['detraccion_importe']) == (201, '60.00')
+
+
+def test_el_valor_referencial_va_solo_con_la_detraccion_027(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, detraccion_codigo='037', detraccion_valor_referencial='30000.00'))
+    assert r.status_code == 422
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, detraccion_valor_referencial='30000.00'))
+    assert r.status_code == 422
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, detraccion_codigo='027', detraccion_valor_referencial='0'))
+    assert r.status_code == 422
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta WHERE empresa_id = %s', (e['id'],)) == [(0,)]
 
 
 def test_detraccion_informativa_sobre_el_minimo(cliente, url_admin_bd):

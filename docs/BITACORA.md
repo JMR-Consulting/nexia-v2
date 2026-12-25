@@ -1290,3 +1290,9 @@
 - Hecho: MAN-NX-07 Contabilidad v1.2 y MAN-NX-09 Taller v1.1 (pantallazos nuevos solo de lo nuevo; los demás se reusan del manual anterior). Octava demo, transporte con activo fijo y planillas, con sus fletes facturados ligados al viaje; demostración HTML con las ocho empresas, 122 pantallas cada una sin consultas faltantes ni errores.
 - Falló: la demo de transporte mostraba el margen contra lo facturado en negativo porque el escenario no facturaba los fletes; se agregaron las facturas. Al facturarlos apareció que NEX.IA no tiene la detracción 027 del transporte de carga: P-112.
 - Sigue: P-112 con Pablo.
+
+## 2026-12-24 · Detracción 027, PLE 13.1 y PLE 7.1 (D-247)
+
+- Hecho: migración 0106 (027 al 4 % con mínimo S/ 400 y valor referencial; tipo de existencia del rubro; tipo 04 en el índice de comprobantes). 13.1 por periodo y 7.1 anual con sus validaciones según el Anexo 2 y las tablas del Anexo 3. Pantallas de Ventas, Rubros, Libro diario y Cuadro de depreciación. Las demos fijan el tipo de existencia de sus rubros y sus 13.1 salen sin observaciones.
+- Falló: en las bases de demo ya cargadas el 13.1 observó compras sin sustento: las recepciones con OC no publicaban su guía y las liquidaciones de Agro no entraban al índice de comprobantes; el cierre de proceso de Agro se tomaba como compra cuando es entrada de producción. Corregido los tres; los datos cargados antes de este bloque conservan la observación de la guía.
+- Sigue: P-113 (emisión UBL 1004 del 027), P-114 (7.1 contable o tributaria) y P-115 (establecimiento anexo del almacén) con Pablo; siguiente bloque propuesto: comunicación de baja de facturas.

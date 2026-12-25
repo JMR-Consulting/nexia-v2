@@ -52,6 +52,8 @@ class VentaNueva(Estricto):
     tipo_cambio: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=6)
     lineas: list[Linea] = Field(min_length=1, max_length=200)
     detraccion_codigo: str | None = Field(default=None, pattern=r'^[0-9]{3}$')
+    # D-247: transporte de carga (027): valor referencial del servicio en soles, carga efectiva × valor por TM de la ruta (D.S. 020-2021-MTC)
+    detraccion_valor_referencial: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     referencia_id: str | None = Field(default=None, pattern=UUID_RE)
     motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
     embarque_id: str | None = Field(default=None, pattern=UUID_RE)   # D-195: factura de exportación del embarque de Comercial
@@ -71,6 +73,8 @@ class VentaNueva(Estricto):
             raise ValueError('la nota de crédito por corrección de descripción o ajuste de fechas no tiene importe: no se registra aquí')
         if self.detraccion_codigo and self.tipo != '01':
             raise ValueError('la detracción solo va en una factura')
+        if self.detraccion_valor_referencial is not None and self.detraccion_codigo != '027':
+            raise ValueError('el valor referencial va solo con la detracción 027 del transporte de carga')
         if self.embarque_id and (self.tipo != '01' or any(x.afectacion != '40' for x in self.lineas)):
             raise ValueError('el embarque se factura con una factura de exportación: todas sus líneas con afectación 40')
         if self.fecha_vencimiento and self.fecha_vencimiento < self.fecha_emision:
@@ -176,16 +180,19 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
     cab = {'cliente_id': d.cliente_id, 'tipo': d.tipo, 'serie': d.serie, 'numero': numero, 'fecha_emision': fecha,
            'fecha_vencimiento': d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else None,
            'fecha_contable': (d.fecha_contable or d.fecha_emision).isoformat(), 'moneda': d.moneda, 'tipo_cambio': d.tipo_cambio,
-           **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen,
+           **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'detraccion_valor_referencial': None, 'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen,
            'embarque_id': d.embarque_id}
     if d.detraccion_codigo:
         t = repo.tasa(conn, 'detraccion', d.detraccion_codigo, fecha)
         if t is None:
             raise ErrorNegocio(422, 'DATOS', f'el código de detracción {d.detraccion_codigo} no existe o no está vigente')
-        importe = calculo.detraccion(tot['total'] * (d.tipo_cambio or 1), t['tasa'], t['monto_minimo'])
+        # D-247: en el transporte de carga la base es el mayor entre el importe y el valor referencial (R.S. 073-2006/SUNAT)
+        base = max(tot['total'] * (d.tipo_cambio or 1), d.detraccion_valor_referencial or 0)
+        importe = calculo.detraccion(base, t['tasa'], t['monto_minimo'])
         if importe is None:
             raise ErrorNegocio(422, 'DATOS', f'la operación no supera S/ {t["monto_minimo"]}: no corresponde detracción')
         cab['detraccion_codigo'], cab['detraccion_importe'] = d.detraccion_codigo, importe
+        cab['detraccion_valor_referencial'] = d.detraccion_valor_referencial
     if d.tipo in ('07', '08'):
         if not repo.catalogo(conn, 'cat09' if d.tipo == '07' else 'cat10', d.motivo):
             raise ErrorNegocio(422, 'DATOS', f'motivo {d.motivo} inexistente en el catálogo SUNAT')

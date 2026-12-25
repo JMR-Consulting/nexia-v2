@@ -1,5 +1,6 @@
 import uuid
 
+from tests.integration.utils import almacenes
 from tests.integration.utils.contable import asiento
 from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 from tests.integration.utils.ventas import maestros
@@ -84,3 +85,39 @@ def test_libro_o_periodo_invalido_responde_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.get(URL.format('2026-11', '050100'))
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_registro_del_inventario_permanente_valorizado_13_1(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    ejecutar(url_admin_bd, "UPDATE rubro SET tipo_existencia = '01' WHERE empresa_id = %s AND codigo = 'MERC' RETURNING 1", (e['id'],))
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '10', '1000.00', numero='1', fecha='2026-10-20')
+    b = almacenes.comprar(cliente, t, m, '5', '600.00', numero='2', fecha='2026-11-05')
+    v = cliente.post('/api/ventas', headers=cabecera(t), json={'tipo': '01', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '7', 'fecha_emision': '2026-11-10',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '3', 'base': '450.00', 'almacen': 'PRINCIPAL'}]}).json()
+    r = cliente.get(URL.format('2026-11', '130100'), headers=cabecera(t))
+    # primera tupla: saldo inicial de octubre (16); compra con su factura (02); venta con su factura y la salida en negativo (01)
+    assert (r.status_code, r.headers['content-disposition'], r.text) == (200, f'attachment; filename="LE{e["ruc"]}20261100130100001111.TXT"',
+        '20261100|SI-2026-11-PRINCIPAL|A1|0000001|9|01|MOC-01|||01/11/2026|00|0|0|16|Mochila escolar|NIU|1|10.00000000|100.00000000|1000.00|0.00000000|0.00000000|0.00|'
+        '10.00000000|100.00000000|1000.00|1|\r\n'
+        f"20261100|{b['asiento_id']}|M2|0000001|9|01|MOC-01|||05/11/2026|01|F001|2|02|Mochila escolar|NIU|1|5.00000000|120.00000000|600.00|0.00000000|0.00000000|"
+        '0.00|15.00000000|106.66666667|1600.00|1|\r\n'
+        f"20261100|{v['asiento_id']}|M3|0000001|9|01|MOC-01|||10/11/2026|01|F001|7|01|Mochila escolar|NIU|1|0.00000000|0.00000000|0.00|-3.00000000|106.66666667|"
+        '-320.00|12.00000000|106.66666667|1280.00|1|\r\n')
+
+
+def test_la_transferencia_sale_de_un_almacen_y_entra_al_otro(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = almacenes.maestros(url_admin_bd, e)
+    almacenes.almacen(url_admin_bd, e, 'TIENDA')
+    t = token(cliente, e['admin'])
+    almacenes.comprar(cliente, t, m, '10', '1000.00', numero='1', fecha='2026-11-02')
+    r = cliente.post('/api/almacenes/transferencias', headers=cabecera(t), json={'fecha': '2026-11-03', 'origen': 'PRINCIPAL', 'destino': 'TIENDA',
+                     'lineas': [{'item_id': m['mochila'], 'cantidad': '4'}]})
+    assert r.status_code == 201, r.text
+    filas = [x.split('|') for x in cliente.get(URL.format('2026-11', '130100'), headers=cabecera(t)).text.split('\r\n') if x]
+    assert [(f[3], f[13], f[17], f[20], f[23], f[25]) for f in filas] == [
+        ('0000001', '16', '0.00000000', '0.00000000', '0.00000000', '0.00'), ('0000001', '02', '10.00000000', '0.00000000', '10.00000000', '1000.00'),
+        ('0000001', '11', '0.00000000', '-4.00000000', '6.00000000', '600.00'),
+        ('0000002', '16', '0.00000000', '0.00000000', '0.00000000', '0.00'), ('0000002', '21', '4.00000000', '0.00000000', '4.00000000', '400.00')]
