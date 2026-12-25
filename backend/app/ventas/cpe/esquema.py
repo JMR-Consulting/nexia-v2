@@ -1,5 +1,5 @@
 """Validación del comprobante contra los esquemas oficiales UBL 2.1 de OASIS (carpeta xsd, copia sin cambios de
-docs.oasis-open.org/ubl/os-UBL-2.1/xsd). La firma va dentro de ext:ExtensionContent, que el esquema valida en modo «lax»: el
+docs.oasis-open.org/ubl/os-UBL-2.1/xsd; DespatchAdvice en su versión runtime, xsdrt, D-250). La firma va dentro de ext:ExtensionContent, que el esquema valida en modo «lax»: el
 esquema de firmas de UBL no se incluye (se resuelve vacío) y la firma se comprueba aparte, criptográficamente."""
 import os
 from functools import lru_cache
@@ -29,7 +29,7 @@ def errores(xml: bytes) -> list[str]:
     """Lista vacía si el XML cumple el esquema UBL 2.1 de su tipo de documento."""
     raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
     documento = etree.QName(raiz).localname
-    if documento not in ('Invoice', 'CreditNote', 'DebitNote'):
+    if documento not in ('Invoice', 'CreditNote', 'DebitNote', 'DespatchAdvice'):
         return [f'documento UBL no soportado: {documento}']
     e = _esquema(documento)
     if e.validate(raiz):

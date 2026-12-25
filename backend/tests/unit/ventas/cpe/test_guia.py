@@ -1,0 +1,67 @@
+from cryptography.hazmat.primitives.asymmetric import rsa
+from lxml import etree
+from signxml import XMLVerifier
+
+from app.ventas.cpe import esquema, firma, guia
+from tests.unit.ventas.cpe.test_firma import SHA1, _pfx
+
+NS = {'cbc': 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2', 'cac': 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2'}
+DATOS = {'serie': 'T001', 'numero': 7, 'fecha_emision': '2026-12-25', 'hora_emision': '10:15:00', 'motivo': '01', 'descripcion_motivo': None, 'observacion': None,
+         'emisor': {'ruc': '20608231359', 'razon_social': 'Empresa Emisora S.A.C.'}, 'destinatario': {'tipo': '6', 'numero': '20131312955', 'nombre': 'Cliente S.A.C.'},
+         'relacionado': {'tipo': '01', 'comprobante': 'F001-12', 'ruc': '20608231359'}, 'peso_bruto': '25.500', 'unidad_peso': 'KGM', 'modalidad': '02',
+         'fecha_traslado': '2026-12-26', 'transportista': None, 'placa': 'ABC123',
+         'conductor': {'tipo': '1', 'numero': '45678912', 'nombres': 'Juan Carlos', 'apellidos': 'Pérez Soto', 'licencia': 'Q45678912'},
+         'partida': {'ubigeo': '150101', 'direccion': 'Av. Argentina 1234', 'establecimiento': None},
+         'llegada': {'ubigeo': '150132', 'direccion': 'Jr. Los Pinos 456', 'establecimiento': None},
+         'lineas': [{'descripcion': 'Polo de algodón', 'cantidad': '10', 'unidad': 'NIU', 'codigo': 'POL-01'}]}
+
+
+def _t(r, ruta):
+    return r.findtext(ruta, namespaces=NS)
+
+
+def test_nombre_del_archivo():
+    assert guia.nombre('20608231359', 'T001', 7) == '20608231359-09-T001-7'
+
+
+def test_construye_el_traslado_privado_con_conductor_y_placa():
+    r = guia.construir(DATOS)
+    assert [_t(r, c) for c in ('cbc:ID', 'cbc:DespatchAdviceTypeCode', 'cac:AdditionalDocumentReference/cbc:ID', 'cac:Shipment/cbc:HandlingCode',
+                               'cac:Shipment/cbc:GrossWeightMeasure', 'cac:Shipment/cac:ShipmentStage/cbc:TransportModeCode',
+                               'cac:Shipment/cac:ShipmentStage/cac:DriverPerson/cbc:FirstName', 'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cbc:ID',
+                               'cac:DespatchLine/cac:Item/cac:SellersItemIdentification/cbc:ID')] == [
+        'T001-7', '09', 'F001-12', '01', '25.500', '02', 'Juan Carlos', 'ABC123', 'POL-01']
+    assert r.find('cac:Shipment/cac:ShipmentStage/cac:CarrierParty', NS) is None
+
+
+def test_firmada_cumple_el_esquema_ubl_despatch_advice():
+    pfx, cert = _pfx(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    contenido, resumen = firma.firmar(guia.construir(DATOS), firma.leer_pfx(pfx, 'clave')['pem'])
+    assert esquema.errores(contenido) == [] and len(resumen) >= 20
+    XMLVerifier().verify(contenido, x509_cert=cert, expect_config=SHA1)
+    publico = {**DATOS, 'modalidad': '01', 'conductor': None, 'placa': None, 'transportista': {'ruc': '20100070970', 'nombre': 'Transportes del Sur S.A.C.', 'mtc': '1500123CNG'}}
+    contenido, _ = firma.firmar(guia.construir(publico), firma.leer_pfx(pfx, 'clave')['pem'])
+    assert esquema.errores(contenido) == []
+
+
+def test_reglas_de_la_guia_de_elaboracion():
+    assert guia.errores(DATOS, '2026-12-25') == []
+    casos = [({'fecha_emision': '2026-12-24'}, ['la guía se emite con la fecha del día']),
+             ({'fecha_traslado': '2026-12-24'}, ['el traslado no puede empezar antes de la emisión de la guía']),
+             ({'motivo': '13'}, ['el motivo 13 (otros) exige describir el motivo del traslado']),
+             ({'motivo': '04'}, ['el traslado entre establecimientos (04) va a la propia empresa y lleva el código de establecimiento anexo de partida y de llegada']),
+             ({'destinatario': {'tipo': '6', 'numero': '20608231359', 'nombre': 'x'}}, ['el destinatario no puede ser el propio remitente salvo en el traslado entre establecimientos']),
+             ({'llegada': DATOS['partida']}, ['el punto de partida y el de llegada no pueden ser el mismo']),
+             ({'modalidad': '01', 'transportista': {'ruc': '20608231359', 'nombre': 'x', 'mtc': None}},
+              ['en el transporte público el transportista es un tercero: si la empresa traslada con sus vehículos, la modalidad es privada (02)']),
+             ({'placa': 'AB-1'}, ['la placa del vehículo debe tener de 6 a 8 letras o números, sin guion']),
+             ({'destinatario': {'tipo': '6', 'numero': '30131312955', 'nombre': 'x'}}, ['el RUC del destinatario no es válido']),
+             ({'lineas': []}, ['la guía lleva al menos un bien'])]
+    for extra, esperado in casos:
+        assert guia.errores({**DATOS, **extra}, '2026-12-25') == esperado, extra
+
+
+def test_no_resuelve_entidades_externas():
+    datos = {**DATOS, 'observacion': '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]>&e;'}
+    x = etree.tostring(guia.construir(datos))
+    assert b'root:' not in x and b'&lt;!DOCTYPE' in x

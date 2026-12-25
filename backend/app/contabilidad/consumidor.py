@@ -35,6 +35,14 @@ def _indexar(conn: Connection, evento_id: str, tipo: str) -> None:
 
 @suscribir('contabilidad')
 def proyectar(conn: Connection, evento_id: str, tipo: str) -> dict:
+    if tipo == 'ventas.guia_remision':
+        # D-250: la guía de remisión aceptada por SUNAT entra al registro de guías del remitente para su cruce con las ventas (D-223)
+        g = valor(conn, """INSERT INTO ctb_guia (empresa_id, guia, fecha, motivo, destinatario, nombre)
+                             SELECT app_empresa_id(), e.datos ->> 'guia', CAST(e.datos ->> 'fecha' AS date), e.datos ->> 'motivo', e.datos ->> 'destinatario',
+                                    e.datos ->> 'nombre' FROM evento e WHERE e.id = CAST(:e AS uuid)
+                             ON CONFLICT (empresa_id, guia) DO NOTHING RETURNING id::text""", e=evento_id)
+        valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'contabilidad')", e=evento_id)
+        return {'asiento_id': None, 'guia_id': g}
     _indexar(conn, evento_id, tipo)
     # la glosa la propone el módulo que publica (p. ej. «Factura F001-123 · Proveedor S.A.C.»)
     a = valor(conn, "SELECT asiento_proyectar(CAST(:e AS uuid), (SELECT datos ->> 'glosa' FROM evento WHERE id = CAST(:e AS uuid)))::text", e=evento_id)

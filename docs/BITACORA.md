@@ -1314,3 +1314,8 @@
 - Falló: el detalle de la 12 listaba la factura y su cobranza manual por separado (el asiento manual no lleva la referencia del comprobante); ahora el tercero sin saldo en la cuenta no se detalla. En las demos cargadas antes, el 3.11 y el 3.13 observan la AFP por pagar y las cuentas de construcción civil sin trabajador (P-117).
 - Sigue: P-116 y P-117 con Pablo; resto del libro 3 (3.2, 3.6, 3.8, 3.9, 3.15, 3.16, 3.18, 3.19, 3.24, 3.25) cuando el piloto lo pida; siguiente bloque propuesto: guía de remisión electrónica.
 
+## 2026-12-25 · Guía de remisión electrónica remitente (D-250)
+
+- Hecho: migración 0109 (guías, sus líneas y las credenciales de API de SUNAT cifradas); XML DespatchAdvice UBL 2.1 firmado y validado con el XSD; envío y consulta de ticket por la API REST de la plataforma nueva GRE; aceptada, Contabilidad la registra para el cruce con las ventas; pantalla Ventas › Guías de remisión.
+- Falló: el abridor global de urllib fija su contexto TLS en el primer pedido del proceso; el envío GRE crea ahora un contexto por pedido. El envío real a SUNAT no se probó: faltan las credenciales de API (P-118).
+- Sigue: P-116, P-117 y P-118 con Pablo; guía del transportista (31) y factura con el código 1004 (P-113).

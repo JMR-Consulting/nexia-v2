@@ -3,6 +3,7 @@ import { OrdenesCompra } from './ordenes_compra.jsx'
 import { SireConciliacion, SireCredenciales } from './sire.jsx'
 import { EstadosFinancieros, RubrosEeff } from './eeff.jsx'
 import { ComunicacionesBaja, EmisionElectronica, VentaNueva, Ventas } from './ventas.jsx'
+import { GuiasRemision } from './guias.jsx'
 import { Existencias, InventarioFisico, InventarioInicial, KardexValorizado, TransferenciaAlmacen, ValeSalida } from './almacen.jsx'
 import { ManoObraCif, OrdenDetalle, Ordenes } from './costos.jsx'
 import { ModeloFicha, Modelos, Operaciones, Operarios, OrdenServicioDetalle, OrdenServicioNueva, OrdenesServicio, ParametrosTaller, RecepcionNueva, RegistroCupones, HorasDia, Destajo, Calidad, PlanillaDestajo, PlanillaDetalle, RiesgoLaboral, TableroTaller, RequerimientosComercial } from './confeccion.jsx'
@@ -50,7 +51,7 @@ const MENU = [
   { grupo: 'Manufactura · Costura', icono: 'taller', modulo: 'confeccion', items: [['tablero-taller', 'Tablero del taller'], ['pedidos-por-producir', 'Pedidos por producir'], ['ordenes-servicio', 'Órdenes de servicio'], ['cupones', 'Registro de cupones'], ['horas', 'Horas del día'], ['destajo', 'Destajo de la semana'], ['planilla-destajo', 'Planilla del destajo'], ['riesgo-laboral', 'Riesgo laboral del destajo'], ['calidad', 'Calidad interna'], ['modelos', 'Modelos'], ['operaciones', 'Operaciones de costura'], ['operarios', 'Operarios y líneas'], ['parametros-taller', 'Parámetros del taller']] },
   { grupo: 'Agroexportación', icono: 'agro', modulo: 'agro', items: [['tablero-agro', 'Tablero de agroexportación'], ['recepcion-balanza', 'Recepción en balanza'], ['liquidacion-productor', 'Liquidación al productor'], ['proceso-packing', 'Proceso y empaque'], ['pallets-despacho', 'Pallets y despacho'], ['fundos', 'Fundos, lotes y campañas'], ['campo-cosecha', 'Campo y cosecha propia'], ['ficha-producto', 'Ficha, precios y defectos'], ['presentaciones', 'Presentaciones de caja']] },
   { grupo: 'Comercial y exportación', icono: 'comercial', modulo: 'comercial', items: [['tablero-comercial', 'Tablero comercial'], ['pedidos', 'Pedidos de clientes'], ['tolerancias-embarque', 'Tolerancia de embarque'], ['rectificaciones-dam', 'Rectificación de la DAM'], ['drawback', 'Drawback']] },
-  { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE'], ['emision-electronica', 'Emisión electrónica'], ['bajas', 'Comunicaciones de baja']] },
+  { grupo: 'Ventas', icono: 'ventas', modulo: 'ventas', items: [['venta-nueva', 'Registrar venta'], ['ventas', 'Comprobantes de venta'], ['sire-ventas', 'Conciliación con SIRE'], ['emision-electronica', 'Emisión electrónica'], ['bajas', 'Comunicaciones de baja'], ['guias', 'Guías de remisión']] },
   { grupo: 'Compras', icono: 'compras', modulo: 'compras', items: [['ordenes-compra', 'Órdenes de compra'], ['compra-nueva', 'Registrar compra'], ['compras', 'Comprobantes de compra'], ['sire-compras', 'Conciliación con SIRE']] },
   { grupo: 'Tesorería', icono: 'tesoreria', modulo: 'tesoreria', items: [['por-cobrar', 'Por cobrar'], ['por-pagar', 'Por pagar'], ['caja-bancos', 'Caja y bancos'], ['conciliacion-bancaria', 'Conciliación bancaria'], ['pago-tributos', 'Pago de tributos'], ['control-cartera', 'Cartera contra contabilidad'], ['bancarizacion', 'Bancarización']] },
   { grupo: 'Planillas', icono: 'planillas', modulo: 'planillas', items: [['planilla-mes', 'Planilla del mes'], ['construccion-civil', 'Construcción civil'], ['beneficios', 'Gratificaciones y CTS'], ['liquidaciones', 'Liquidaciones'], ['descansos-medicos', 'Descansos médicos'], ['trabajadores', 'Trabajadores'], ['t-registro', 'T-Registro'], ['vencimientos', 'Vencimientos de contratos'], ['perfil-laboral', 'Perfil laboral'], ['parametros-planilla', 'Parámetros']] },
@@ -139,6 +140,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'venta-nueva': return <VentaNueva key={id || 'nueva'} ir={ir} embarque={id} />
     case 'emision-electronica': return <EmisionElectronica ir={ir} />
     case 'bajas': return <ComunicacionesBaja />
+    case 'guias': return <GuiasRemision />
     case 'estados-financieros': return <EstadosFinancieros ir={ir} />
     case 'rubros-eeff': return <RubrosEeff />
     case 'sire-ventas': return <SireConciliacion ir={ir} libro="ventas" />
