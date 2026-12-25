@@ -16,7 +16,7 @@ def test_devuelve_tipos_motivos_afectaciones_y_detracciones_vigentes(cliente, ur
                                         {'codigo': '03', 'descripcion': 'Penalidades / otros conceptos'}]
     assert c['detracciones'][1] == {'codigo': '012', 'descripcion': 'Intermediación laboral y tercerización', 'tasa': '0.1200', 'monto_minimo': '700.00'}
     assert [(x['codigo'], x['tasa']) for x in c['detracciones']] == [('011', '0.1000'), ('012', '0.1200'), ('019', '0.1000'), ('020', '0.1200'), ('021', '0.1000'),
-                                                                    ('022', '0.1200'), ('024', '0.1000'), ('025', '0.1000'), ('032', '0.1000'), ('035', '0.0150'),
+                                                                    ('022', '0.1200'), ('024', '0.1000'), ('025', '0.1000'), ('027', '0.0400'), ('032', '0.1000'), ('035', '0.0150'),
                                                                     ('037', '0.1200')]
     assert set(c) == {'tipos', 'afectaciones', 'motivos_nota_credito', 'motivos_nota_debito', 'detracciones'}
 

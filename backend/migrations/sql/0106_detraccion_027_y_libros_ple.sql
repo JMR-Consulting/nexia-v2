@@ -1,8 +1,8 @@
 -- 0106 · D-247 (P-112): detracción del transporte de bienes por vía terrestre (código 027 del catálogo 54) y tipo de existencia del rubro para el PLE 13.1.
 -- R.S. 073-2006/SUNAT: 4 % sobre el importe de la operación o el valor referencial (D.S. 020-2021-MTC), el que resulte mayor,
--- siempre que supere S/ 400. Tasa vigente desde la R.S. 343-2014/SUNAT (01/01/2015).
+-- siempre que supere S/ 400. Tasa de la R.S. 343-2014/SUNAT (01/01/2015); en la tabla rige desde el 01/04/2018, como el resto del catálogo de detracciones.
 INSERT INTO tasa_tributaria (concepto, codigo, descripcion, tasa, monto_minimo, vigencia, base_legal) VALUES
- ('detraccion','027','Servicio de transporte de bienes realizado por vía terrestre',0.04,400,'[2015-01-01,)',
+ ('detraccion','027','Servicio de transporte de bienes realizado por vía terrestre',0.04,400,'[2018-04-01,)',
   'R.S. 073-2006/SUNAT; R.S. 343-2014/SUNAT; valores referenciales D.S. 020-2021-MTC');
 INSERT INTO catalogo_sunat (catalogo, codigo, descripcion) VALUES
  ('cat54','027','Servicio de transporte de carga');
