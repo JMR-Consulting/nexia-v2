@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microapp Taxis</title>
+<meta name="claude:search" content="App de cobranza diaria para una empresa de taxis con paraderos: cada día se marca con un toque quién pagó su cuota, por qué medio, quién tiene su día libre y si el chofer y el auto pasaron la revisión de presentación. Muestra la semana de cada asociado y el resumen del día para copiar. Reemplaza el cuaderno de control con cruces.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: cuaderno de cobranza del paradero, directo, un toque por chofer
+   IDEA: la hoja de control con cruces, pero que suma sola
+   PICTURE: el tablero amarillo "Cobrado hoy" y la lista de choferes con su botón de cobro
+   COLOUR and TYPE: amarillo taxi #ffc400, tinta casi negra, verde pagado, rojo pendiente; Archivo + Inter
+   LAYOUT: una columna en el celular; en pantalla ancha, cobranza a la izquierda y semana/resumen a la derecha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--card:light-dark(#f5f5f4,#1c1d21);--ink:light-dark(#141414,#f2f2f3);--mut:light-dark(#5d5d63,#a6a8b0);--y:#ffc400;--ok:light-dark(#0f7a43,#55d38f);--bad:light-dark(#c62828,#ff8a80);--line:light-dark(#e4e4e7,#2d2e33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Archivo,system-ui,sans-serif}
+button,input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.check{height:12px;background:repeating-linear-gradient(90deg,#141414 0 12px,var(--y) 12px 24px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px max(4vw,14px) 4px;max-width:1150px;margin:auto}
+header h1{margin:0;font-size:clamp(22px,5vw,32px);line-height:1.05;outline:none}
+.sample{max-width:1150px;margin:0 auto;padding:0 max(4vw,14px);font-size:13px;color:var(--mut)}
+.bar1{max-width:1150px;margin:8px auto 0;padding:0 max(4vw,14px);display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.tabs button{min-height:44px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:#141414;color:var(--y);border-color:#141414}
+label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+input,select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+</style>
+<div class="check"></div>
+<header><h1 id="emp" contenteditable="true" spellcheck="false" aria-label="Nombre de la empresa (toca para editar)">Empresa de Taxis</h1>
+ <label style="width:170px">Día de cobro<input type="date" id="fecha"></label></header>
+<p class="sample">Desarrollado por JMR Consulting · los datos se guardan en este celular · haz tu respaldo cada semana (en "Hoja de control y resumen")</p>
+<div class="bar1"><div class="tabs" id="tabs" role="group" aria-label="Paradero"></div></div>
+<div class="bar1"><div class="tabs vw" id="views" role="group" aria-label="Pantalla"><button data-v="c" aria-pressed="true">💰 Cobrar</button><button data-v="h" aria-pressed="false">📋 Hoja de control y resumen</button></div></div>
+
+<style>
+main{max-width:1150px;margin:auto;padding:12px max(4vw,14px) 40px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+.col{display:grid;gap:18px;align-content:start}
+.card{background:var(--card);border-radius:16px;padding:14px}
+.board{background:var(--y);color:#141414;border-radius:18px;padding:16px}
+.board .lbl{font-size:14px;opacity:.8}
+.board .big{font-size:clamp(38px,9vw,56px);font-weight:800;line-height:1}
+.prog{height:12px;border-radius:6px;background:rgba(0,0,0,.15);margin:10px 0 6px;overflow:hidden}.prog i{display:block;height:100%;background:#141414}
+.trio{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.trio b{display:block;font:800 19px Archivo,sans-serif;white-space:nowrap}
+.trio span{font-size:12.5px}
+h2{font-size:18px;margin:2px 0 10px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;white-space:nowrap}
+.seg button[aria-pressed=true]{border-color:#141414;background:var(--y);color:#141414}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;margin-bottom:10px}
+.ch{display:grid;gap:6px}
+.r{background:var(--bg);border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;border-left:5px solid var(--line)}
+.r.pag{border-left-color:var(--ok)}.r.lib{border-left-color:#8a8f99}
+.r .n{font-weight:600;line-height:1.2}
+.r small{color:var(--mut);font-size:12.5px;display:block}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts button{min-height:44px;min-width:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);font-weight:700;cursor:pointer;padding:0 10px;white-space:nowrap}
+.acts .cob{background:#141414;color:var(--y);border-color:#141414}
+.acts .cob.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.acts .lb[aria-pressed=true]{background:#8a8f99;color:#fff;border-color:#8a8f99}
+.rev{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.rev button{min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;padding:0 10px;cursor:pointer}
+.rev button[aria-pressed=true]{background:var(--ok);color:#fff;border-color:var(--ok)}
+.rev button.no[aria-pressed=true]{background:var(--bad);border-color:var(--bad)}
+.go{width:100%;min-height:48px;margin-top:10px;border:0;border-radius:12px;background:#141414;color:var(--y);font:800 16px Archivo,sans-serif;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,h1:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:5px 4px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+td.p{color:var(--ok);font-weight:700}td.l{color:var(--mut)}td.f{color:var(--bad);font-weight:700}
+.debe{color:var(--bad);font-weight:700}
+textarea{width:100%;min-height:150px;border-radius:10px;border:1px solid var(--line);padding:10px;font:14px/1.45 Inter,sans-serif;background:var(--bg);color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+</style>
+<main id="vC">
+ <div class="col">
+  <section class="board" aria-label="Cobranza del día">
+   <div class="lbl" id="bl">Cobrado hoy</div><div class="big" id="cob">S/ 0</div>
+   <div class="prog"><i id="bar"></i></div>
+   <div class="trio"><div><span>Pagaron</span><b id="kP">0</b></div><div><span>Libres</span><b id="kL">0</b></div><div><span>Faltan</span><b id="kF">0</b></div><div><span>Obs. revisión</span><b id="kR">0</b></div></div>
+  </section>
+  <section class="card">
+   <div class="tools"><label>Buscar por apellido o nombre<input id="q" placeholder="Ej.: Meza" autocomplete="off"></label><label>Cuota diaria S/<input id="cuota" inputmode="decimal"></label></div>
+   <div style="margin-bottom:10px"><div style="font-size:13px;color:var(--mut);margin-bottom:4px">Medio con el que cobras ahora</div><div class="seg" id="med" role="group" aria-label="Medio de pago"></div></div>
+   <div class="ch" id="lista"></div>
+   <details style="margin-top:10px"><summary>Agregar chofer a este paradero</summary>
+    <div class="row"><label>Nombre y apellido<input id="nN"></label><label>Placa<input id="nP" placeholder="ABC-123"></label><label>Celular<input id="nC" inputmode="tel"></label></div>
+    <button class="go" id="addA">Agregar</button></details>
+  </section>
+ </div>
+ <div class="col">
+  <section class="card"><h2>Semana de cobro</h2><p style="margin:-6px 0 8px;font-size:13px;color:var(--mut)">Pagan 6 días y tienen 1 libre. ✓ pagó · L libre · ✕ no pagó</p><div class="scroll"><table id="sem"></table></div></section>
+ </div>
+</main>
+<style>
+.vw button[aria-pressed=true]{background:var(--y);color:#141414;border-color:#141414}
+#vH{max-width:1150px;margin:auto;padding:12px max(4vw,14px) 40px;display:grid;gap:18px}
+.hoja table{font-size:13px}
+.hoja th,.hoja td{padding:5px 6px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+.hoja td.nm,.hoja th.nm{position:sticky;left:0;background:var(--card);text-align:left;z-index:1}
+.hoja td.p{color:var(--ok);font-weight:700}.hoja td.l{color:var(--mut);font-weight:700}.hoja td.f{color:var(--bad)}
+.hoja tfoot td{background:var(--y);color:#141414;font-weight:700}
+.hbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.hbar .seg{flex:1;min-width:200px}
+@media print{@page{size:A4 landscape;margin:8mm}body *{visibility:hidden}.hoja,.hoja *{visibility:visible}.hoja{position:absolute;left:0;top:0;width:100%;background:#fff;color:#000}.hoja .hbar,.hoja #xMsg{display:none}.hoja .scroll{overflow:visible}.hoja table{font-size:8px}.hoja th,.hoja td{padding:2px 3px;border:1px solid #999}.hoja td.nm,.hoja th.nm{position:static;background:#fff}.hoja tfoot td{background:#ffc400}}
+</style>
+<div id="vH" hidden>
+ <section class="card hoja"><h2 id="hTit">Hoja de control</h2>
+  <div class="hbar"><div class="seg" role="group" aria-label="Periodo"><button data-per="s">Semana</button><button data-per="m">Mes</button></div></div>
+  <div class="hbar"><a class="go" id="wspA" href="https://wa.me/" target="_blank" rel="noopener" style="margin:0;flex:1;background:#0f7a43;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none">📤 WhatsApp</a><button class="go" id="wsp" style="margin:0;flex:1;background:#25d366;color:#fff">📎 Excel por WhatsApp</button><button class="go" id="pdf" style="margin:0;flex:1">🖨 PDF</button><button class="go" id="xls" style="margin:0;flex:1;background:var(--card);color:var(--ink);border:2px solid var(--line)">⬇ Excel</button></div>
+  <p id="xMsg" style="font-size:13px;color:var(--mut);margin:0 0 8px">Cobro en soles · L = libre · ✕ = no pagó</p>
+  <div class="scroll"><table id="hojaT"></table></div></section>
+  <section class="card"><h2>Resumen del día</h2><textarea id="res" readonly aria-label="Resumen del día"></textarea><button class="go" id="copy">Copiar resumen</button></section>
+  <section class="card"><h2>Respaldo</h2><p style="margin:-6px 0 8px;font-size:13px;color:var(--mut)">Copia el respaldo y mándatelo por WhatsApp. Si cambias de celular o se borra el navegador, pégalo aquí y toca Restaurar.</p>
+   <textarea id="bk" aria-label="Respaldo" placeholder="Aquí aparece o se pega el respaldo"></textarea>
+   <div class="row" style="margin-top:8px"><button class="go" id="bkCopy" style="margin:0">Copiar respaldo</button><button class="go" id="bkLoad" style="margin:0;background:var(--card);color:var(--ink);border:2px solid var(--line)">Restaurar</button></div><p id="bkMsg" style="font-size:13px;color:var(--mut);margin:6px 0 0"></p></section>
+</div>
+
+
+<script>
+{
+const PAR=["Paradero A","Paradero B","Paradero C","Paradero D"];
+const MED=["Efectivo","Yape","Plin"];
+const LISTA=["Chofer 01","Chofer 02","Chofer 03","Chofer 04","Chofer 05","Chofer 06","Chofer 07","Chofer 08","Chofer 09","Chofer 10","Chofer 11","Chofer 12","Chofer 13","Chofer 14","Chofer 15","Chofer 16","Chofer 17","Chofer 18","Chofer 19","Chofer 20","Chofer 21","Chofer 22","Chofer 23","Chofer 24","Chofer 25","Chofer 26","Chofer 27","Chofer 28","Chofer 29","Chofer 30","Chofer 31","Chofer 32","Chofer 33","Chofer 34","Chofer 35"];
+const KEY="jmr-taxis-v2";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parse=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const sol=n=>"S/ "+n.toLocaleString("es-PE",{maximumFractionDigits:2});
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const uid=()=>Math.random().toString(36).slice(2);
+let st={emp:"Empresa de Taxis",cuota:15,par:0,med:0,ch:[],reg:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&s.ch)st={...st,...s}}catch(e){}
+if(!st.ch.length)st.ch=LISTA.map(n=>({id:uid(),n,par:"Paradero A",pl:"",c:""}));
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+let fecha=iso(new Date());
+$("fecha").value=fecha;$("emp").textContent=st.emp;$("cuota").value=st.cuota;
+const R=(f,id)=>(st.reg[f]||{})[id];
+const setR=(f,id,v)=>{st.reg[f]=st.reg[f]||{};if(v)st.reg[f][id]=v;else delete st.reg[f][id];keep()};
+function week(f){const d=parse(f),dw=(d.getDay()+6)%7,m=new Date(d);m.setDate(d.getDate()-dw);return Array.from({length:7},(_,i)=>{const x=new Date(m);x.setDate(m.getDate()+i);return iso(x)})}
+const DN=["L","M","M","J","V","S","D"];
+
+const DL=["D","L","M","M","J","V","S"];
+st.per=st.per||"m";st.view="c";
+function dias(){if(st.per==="s")return week(fecha);const d=parse(fecha),n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return Array.from({length:n},(_,i)=>iso(new Date(d.getFullYear(),d.getMonth(),i+1)))}
+function hoja(){const par=PAR[st.par],chs=st.ch.filter(c=>c.par===par),D=dias(),hoy=iso(new Date()),ini=Object.keys(st.reg).sort()[0]||hoy;const colT=D.map(()=>0);let gran=0;
+ const rows=chs.map((c,i)=>{let tot=0;const cells=D.map((d,j)=>{const r=R(d,c.id)||{};if(r.pago){tot+=r.pago.v;colT[j]+=r.pago.v;return {t:String(r.pago.v),k:"p"}}if(r.libre)return {t:"L",k:"l"};return d<=hoy&&d>=ini?{t:"✕",k:"f"}:{t:"",k:""}});gran+=tot;return {n:i+1,c,cells,tot}});
+ const d0=parse(D[0]),per=st.per==="s"?`semana del ${d0.toLocaleDateString("es-PE",{day:"numeric",month:"short"})}`:d0.toLocaleDateString("es-PE",{month:"long",year:"numeric"});
+ return {par,D,rows,colT,gran,per}}
+function renderHoja(){const h=hoja();const wa=$("wspA");if(wa)wa.href="https://wa.me/?text="+encodeURIComponent(textoHoja());
+ document.querySelectorAll("[data-per]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.per===st.per));
+ $("hTit").textContent=`Hoja de control · ${h.par} · ${h.per}`;
+ $("hojaT").innerHTML=`<thead><tr><th>N°</th><th class="nm">Nombre</th>${h.D.map(d=>{const x=parse(d);return `<th>${DL[x.getDay()]}${x.getDate()}</th>`}).join("")}<th>Total</th></tr></thead><tbody>${h.rows.map(r=>`<tr><td>${r.n}</td><td class="nm">${esc(r.c.n)}</td>${r.cells.map(c=>`<td class="${c.k}">${c.t}</td>`).join("")}<td><b>${sol(r.tot)}</b></td></tr>`).join("")||`<tr><td colspan="3">Sin choferes en este paradero.</td></tr>`}</tbody><tfoot><tr><td></td><td class="nm">Total</td>${h.colT.map(v=>`<td>${v||""}</td>`).join("")}<td>${sol(h.gran)}</td></tr></tfoot>`}
+function aoaHoja(h){return [[`${st.emp} · ${h.par} · ${h.per}`],[],["N°","Nombre",...h.D.map(d=>{const x=parse(d);return DL[x.getDay()]+x.getDate()}),"Total S/"],...h.rows.map(r=>[r.n,r.c.n,...r.cells.map(c=>c.k==="p"?Number(c.t):c.t),r.tot]),["","Total",...h.colT.map(v=>v||""),h.gran]]}
+function cargarXLSX(){if(window.XLSX||window._xl)return;window._xl=1;const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";document.head.appendChild(sc)}
+cargarXLSX();
+function archivo(){const h=hoja(),name=`Control_${h.par}_${h.D[0]}`.replace(/[^A-Za-z0-9_-]/g,"_"),aoa=aoaHoja(h);
+ if(window.XLSX){const ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();ws["!cols"]=[{wch:4},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,h.par);const buf=XLSX.write(wb,{bookType:"xlsx",type:"array"});return new File([buf],name+".xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+ const csv="\ufeff"+aoa.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");return new File([csv],name+".csv",{type:"text/csv"})}
+function textoHoja(){const h=hoja();return `*${st.emp} · ${h.par} · ${h.per}*\n`+h.rows.map(r=>{const p=r.cells.filter(c=>c.k==="p").length,l=r.cells.filter(c=>c.k==="l").length,f=r.cells.filter(c=>c.k==="f").length;return `${r.n}. ${r.c.n}: ${sol(r.tot)} · ${p} pagos${l?` · ${l} libre`:""}${f?` · ${f} sin pagar`:""}`}).join("\n")+`\n*Total: ${sol(h.gran)}*`}
+function excel(){const f=archivo();try{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();$("xMsg").textContent=`Se descargó ${f.name}: búscalo en Descargas.`}catch(e){$("xMsg").textContent="Este navegador no permite descargar. Ábrelo con Chrome."}}
+function enviar(){const f=archivo();
+ if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:f.name}).then(()=>{$("xMsg").textContent="Listo."}).catch(e=>{$("xMsg").textContent=e&&e.name==="AbortError"?"Envío cancelado.":"No se pudo adjuntar. Usa ⬇ Excel y adjúntalo desde WhatsApp."});return}
+ $("xMsg").textContent="Aquí no se puede adjuntar el archivo. Usa 📤 WhatsApp (va en texto) o abre la app con Chrome en Android."}
+function setView(v){st.view=v;$("vC").hidden=v!=="c";$("vH").hidden=v!=="h";document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));window.scrollTo(0,0)}
+function render(){
+ const par=PAR[st.par],q=norm($("q").value.trim());
+ $("tabs").innerHTML=PAR.map((p,i)=>`<button aria-pressed="${st.par===i}" data-p="${i}">${p} · ${st.ch.filter(c=>c.par===p).length}</button>`).join("");
+ $("med").innerHTML=MED.map((m,i)=>`<button aria-pressed="${st.med===i}" data-m="${i}">${m}</button>`).join("");
+ const chs=st.ch.filter(c=>c.par===par);
+ const vis=chs.filter(c=>!q||norm(c.n).includes(q)||norm(c.pl).includes(q));
+ const regs=chs.map(c=>R(fecha,c.id)||{});
+ const pag=regs.filter(r=>r.pago),lib=regs.filter(r=>r.libre).length,obs=regs.filter(r=>r.chofer==="no"||r.auto==="no").length;
+ const tot=pag.reduce((s,r)=>s+r.pago.v,0),falt=chs.length-pag.length-lib;
+ $("bl").textContent=`Cobrado ${fecha===iso(new Date())?"hoy":parse(fecha).toLocaleDateString("es-PE",{weekday:"long",day:"numeric",month:"short"})} · ${par}`;
+ $("cob").textContent=sol(tot);$("kP").textContent=pag.length;$("kL").textContent=lib;$("kF").textContent=Math.max(0,falt);$("kR").textContent=obs;
+ $("bar").style.width=(chs.length-lib?pag.length/(chs.length-lib)*100:0)+"%";
+ $("lista").innerHTML=vis.map((c,i)=>{const r=R(fecha,c.id)||{};const n=chs.indexOf(c)+1;
+  return `<div class="r ${r.pago?"pag":r.libre?"lib":""}"><div><div class="n">${n}. ${esc(c.n)}</div><small>${c.pl?esc(c.pl)+" · ":""}${r.pago?`Pagó ${sol(r.pago.v)} · ${esc(r.pago.me)}`:r.libre?"Día libre":"Pendiente"}</small></div>
+  <div class="acts"><button class="cob ${r.pago?"done":""}" data-cob="${c.id}" aria-label="Cobrar a ${esc(c.n)}">${r.pago?"✓ Pagó":"Cobrar "+st.cuota}</button><button class="lb" data-lib="${c.id}" aria-pressed="${!!r.libre}" aria-label="Día libre">L</button></div>
+  <div class="rev"><button data-rv="${c.id}|chofer|si" aria-pressed="${r.chofer==="si"}">Chofer presentable</button><button class="no" data-rv="${c.id}|chofer|no" aria-pressed="${r.chofer==="no"}">Chofer ✕</button><button data-rv="${c.id}|auto|si" aria-pressed="${r.auto==="si"}">Auto en orden</button><button class="no" data-rv="${c.id}|auto|no" aria-pressed="${r.auto==="no"}">Auto ✕</button></div></div>`}).join("")||`<div class="r"><div>${chs.length?"Nadie coincide con la búsqueda.":"Aún no hay choferes en "+par+". Agrégalos abajo o envía la foto de la hoja."}</div></div>`;
+ const W=week(fecha),hoyI=W.indexOf(fecha);
+ $("sem").innerHTML=`<thead><tr><th>Chofer</th>${W.map((d,i)=>`<th>${DN[i]}${parse(d).getDate()}</th>`).join("")}<th>Debe</th></tr></thead><tbody>`+chs.map(c=>{let p=0,l=0;const cells=W.map((d,i)=>{const r=R(d,c.id)||{};if(r.pago){p++;return '<td class="p">✓</td>'}if(r.libre){l++;return '<td class="l">L</td>'}return i<=hoyI?'<td class="f">✕</td>':'<td></td>'}).join("");const deb=Math.max(0,Math.min(6,hoyI+1-Math.min(l,1))-p);return `<tr><td>${esc(c.n.split(" ").slice(-1)[0])}, ${esc(c.n.split(" ")[0])}</td>${cells}<td class="${deb?"debe":""}">${deb?sol(deb*st.cuota):"—"}</td></tr>`}).join("")+"</tbody>";
+ const porMed=MED.map(m=>`· ${m}: ${sol(pag.filter(r=>r.pago.me===m).reduce((s,r)=>s+r.pago.v,0))}`).join("\n");
+ const faltan=chs.filter(c=>{const r=R(fecha,c.id)||{};return !r.pago&&!r.libre}).map(c=>c.n);
+ const obsL=chs.filter(c=>{const r=R(fecha,c.id)||{};return r.chofer==="no"||r.auto==="no"}).map(c=>{const r=R(fecha,c.id);return `${c.n} (${[r.chofer==="no"?"chofer":"",r.auto==="no"?"auto":""].filter(Boolean).join(" y ")})`});
+ renderHoja();
+ $("res").value=`${st.emp} · ${par} · ${parse(fecha).toLocaleDateString("es-PE")}\nCobrado: ${sol(tot)} (${pag.length} choferes)\n${porMed}\nDía libre: ${lib}\nFaltan pagar (${faltan.length}): ${faltan.join(", ")||"nadie"}\nObservados en revisión: ${obsL.join(", ")||"ninguno"}`;
+}
+document.addEventListener("click",e=>{
+ const t=e.target.closest("button");if(!t)return;
+ if(t.dataset.v){setView(t.dataset.v)}
+ else if(t.dataset.per){st.per=t.dataset.per;keep();renderHoja()}
+ else if(t.id==="xls"){excel()}
+ else if(t.id==="wsp"){enviar()}
+ else if(t.id==="pdf"){if(st.per!=="s"&&$("hojaT").rows[0]&&$("hojaT").rows[0].cells.length>20)$("xMsg").textContent="Tip: en el mes completo la letra sale pequeña; usa Semana para un PDF más legible.";setTimeout(()=>window.print(),50)}
+ else if(t.dataset.p){st.par=+t.dataset.p;$("q").value="";keep();render()}
+ else if(t.dataset.m){st.med=+t.dataset.m;keep();render()}
+ else if(t.dataset.cob){const id=t.dataset.cob,r={...(R(fecha,id)||{})};if(r.pago)delete r.pago;else{r.pago={v:st.cuota,me:MED[st.med],t:Date.now()};delete r.libre}setR(fecha,id,Object.keys(r).length?r:null);render()}
+ else if(t.dataset.lib){const id=t.dataset.lib,r={...(R(fecha,id)||{})};if(r.libre)delete r.libre;else{r.libre=true;delete r.pago}setR(fecha,id,Object.keys(r).length?r:null);render()}
+ else if(t.dataset.rv){const [id,k,v]=t.dataset.rv.split("|"),r={...(R(fecha,id)||{})};r[k]=r[k]===v?undefined:v;if(!r[k])delete r[k];setR(fecha,id,Object.keys(r).length?r:null);render()}
+ else if(t.id==="addA"){const n=$("nN").value.trim();if(!n){$("nN").focus();return}st.ch.push({id:uid(),n,par:PAR[st.par],pl:$("nP").value.trim().toUpperCase(),c:$("nC").value.replace(/\D/g,"").slice(-9)});["nN","nP","nC"].forEach(i=>$(i).value="");keep();render()}
+ else if(t.id==="bkCopy"){$("bk").value=JSON.stringify(st);navigator.clipboard?.writeText($("bk").value).then(()=>{$("bkMsg").textContent="Respaldo copiado. Pégalo en un chat de WhatsApp contigo mismo."}).catch(()=>{$("bk").select();$("bkMsg").textContent="Selecciona el texto y cópialo."})}
+ else if(t.id==="bkLoad"){try{const s2=JSON.parse($("bk").value);if(!s2||!Array.isArray(s2.ch))throw 0;st={...st,...s2};keep();$("emp").textContent=st.emp;$("cuota").value=st.cuota;render();$("bkMsg").textContent="Respaldo restaurado."}catch(err){$("bkMsg").textContent="Ese texto no es un respaldo válido."}}
+ else if(t.id==="copy"){navigator.clipboard?.writeText($("res").value).then(()=>{t.textContent="Copiado";setTimeout(()=>t.textContent="Copiar resumen",1500)}).catch(()=>$("res").select())}
+});
+$("q").addEventListener("input",render);
+$("fecha").addEventListener("change",()=>{fecha=$("fecha").value||iso(new Date());render()});
+$("cuota").addEventListener("change",()=>{const v=parseFloat($("cuota").value.replace(",","."));if(v>0){st.cuota=v;keep()}else $("cuota").value=st.cuota;render()});
+$("emp").addEventListener("blur",()=>{st.emp=$("emp").textContent.trim()||"Empresa de Taxis";$("emp").textContent=st.emp;keep();render()});
+$("emp").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("emp").blur()}});
+render();
+}
+</script>
+</body></html>

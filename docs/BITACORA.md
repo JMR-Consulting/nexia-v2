@@ -1361,3 +1361,4 @@
 - Hecho: empresa de demostración completada con extras_tributos.py (retención, percepción, guía, capital, intangible, avisos); 46 pantallazos nuevos; contenido de MAN-NX-04 v2.0, 07 v1.3, 10 v1.2, 11 v1.1 y 13 v1.1; los cinco .docx generados y revisados página por página. Página comercial de NEX.IA 2.1 con microapps.
 - Falló: el intangible no se creaba porque su corte era anterior a la última depreciación registrada (corregido a 2026-11); la captura automática del panel electrónico de la venta no abría el panel (tomada aparte); procesar.py recorre todos los manuales, se filtró el contenido a los cinco del bloque.
 - Sigue: edición de microapps en 2.1 (D-258): diseño de los módulos Caja del negocio y Cobranza de cuotas.
+- Hecho (microapps): los cinco prototipos y sus tres manuales traídos a docs/microapps como referencia funcional de D-258, con los nombres reales reemplazados por genéricos; cargan sin errores.

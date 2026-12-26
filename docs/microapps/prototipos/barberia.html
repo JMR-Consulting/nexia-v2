@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microapp Barbería de ejemplo</title>
+<meta name="claude:search" content="Prototipo de app móvil para barberías: registra cortes y gastos con un toque, muestra la caja del día por medio de pago y por barbero, y avisa qué clientes ya deben volver con un mensaje de WhatsApp listo. Parece una app de caja y agenda de bolsillo con botones grandes.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: rápida, de mostrador, cero contabilidad a la vista
+   IDEA: la caja registradora del barbero en el bolsillo
+   PICTURE: el gran tablero "Quedó hoy" con la franja del poste de barbero
+   COLOUR and TYPE: blanco, tinta casi negra, rojo poste #c8102e, azul poste #1d4ed8; Archivo + Inter
+   LAYOUT: una columna móvil; en pantalla ancha, caja a la izquierda y clientes a la derecha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--card:light-dark(#f4f4f5,#1c1d21);--ink:light-dark(#16171a,#f2f2f3);--mut:light-dark(#5b5f6a,#a5a9b4);--red:#c8102e;--blue:light-dark(#1d4ed8,#7aa2ff);--ok:light-dark(#0f7a43,#55d38f);--line:light-dark(#e3e4e8,#2c2e34)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Archivo,system-ui,sans-serif}
+button,input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.pole{height:10px;background:repeating-linear-gradient(-45deg,var(--red) 0 14px,#fff 14px 28px,var(--blue) 28px 42px,#fff 42px 56px)}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px max(4vw,16px) 6px;max-width:1100px;margin:auto}
+header h1{margin:0;font-size:clamp(24px,5vw,34px);line-height:1.05}
+header small{color:var(--mut)}
+.sample{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px);font-size:13px;color:var(--mut)}
+</style>
+<div class="pole"></div>
+<header><h1 id="shop">Barbería de ejemplo</h1><small id="hoy"></small></header>
+<p class="sample">Prototipo JMR Consulting · datos de ejemplo · se guardan solo en este navegador</p>
+
+<style>
+main{max-width:1100px;margin:auto;padding:8px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:16px;padding:16px}
+.board{background:var(--ink);color:var(--bg);border-radius:18px;padding:18px}
+.board .lbl{font-size:14px;opacity:.75}
+.board .big{font-size:clamp(40px,10vw,60px);font-weight:800;line-height:1}
+.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.trio b{display:block;font:800 22px Archivo,sans-serif;white-space:nowrap}
+.bars{margin-top:14px;display:grid;gap:6px;font-size:14px}
+.bar{display:grid;grid-template-columns:70px minmax(0,1fr) 78px;gap:8px;align-items:center}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--red)}
+.bar span:last-child{text-align:right;white-space:nowrap}
+h2{font-size:18px;margin:4px 0 10px}
+.svc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.svc button{min-height:64px;border:0;border-radius:12px;background:var(--bg);text-align:left;padding:10px 12px;cursor:pointer;border:2px solid var(--line)}
+.svc button b{display:block;font-family:Archivo,sans-serif}
+.svc button[aria-pressed=true]{border-color:var(--red)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+input,select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.seg button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.go{width:100%;min-height:52px;margin-top:12px;border:0;border-radius:12px;background:var(--red);color:#fff;font:800 18px Archivo,sans-serif;cursor:pointer}
+.go.alt{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.list{display:grid;gap:6px;font-size:15px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--bg);border-radius:10px;padding:8px 10px}
+.it small{display:block;color:var(--mut);font-size:13px}
+.it .m{font-weight:600;white-space:nowrap}
+.x{border:0;background:none;color:var(--mut);cursor:pointer;min-width:44px;min-height:44px}
+.neg{color:var(--red)}
+.wa{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:var(--ok);color:#fff;text-decoration:none;font-weight:600;white-space:nowrap}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--red);color:#fff;white-space:nowrap}
+.tag.ok{background:var(--line);color:var(--mut)}
+textarea{width:100%;min-height:150px;border-radius:10px;border:1px solid var(--line);padding:10px;font:14px/1.45 Inter,sans-serif;background:var(--bg);color:var(--ink)}
+.side{display:grid;gap:18px;align-content:start}
+.colL{display:grid;gap:18px;align-content:start}
+</style>
+<main>
+ <div class="colL">
+  <section class="board" aria-label="Caja del día">
+   <div class="lbl">Quedó hoy</div><div class="big" id="neto">S/ 0</div>
+   <div class="trio"><div><span class="lbl">Entró</span><b id="ent">S/ 0</b></div><div><span class="lbl">Salió</span><b id="sal">S/ 0</b></div></div>
+   <div class="bars" id="medios"></div>
+  </section>
+
+  <section class="card" aria-label="Registrar">
+   <div class="seg" role="group" aria-label="Tipo"><button id="tV" aria-pressed="true">Vendí</button><button id="tG" aria-pressed="false">Gasté</button></div>
+   <div id="fV">
+    <h2 style="margin-top:14px">¿Qué hiciste?</h2>
+    <div class="svc" id="svc"></div>
+    <div class="row">
+     <label>Cliente<input id="cli" list="clis" placeholder="Nombre" autocomplete="off"></label>
+     <label>Celular (opcional)<input id="cel" inputmode="tel" placeholder="9XX XXX XXX"></label>
+     <label>Barbero<select id="barb"></select></label>
+    </div>
+    <datalist id="clis"></datalist>
+   </div>
+   <div id="fG" hidden>
+    <h2 style="margin-top:14px">¿En qué gastaste?</h2>
+    <div class="svc" id="gas"></div>
+    <div class="row"><label>Monto S/<input id="mg" inputmode="decimal" placeholder="0.00"></label><label>Detalle<input id="dg" placeholder="Opcional"></label></div>
+   </div>
+   <div style="margin-top:12px"><div class="lbl" style="font-size:13px;color:var(--mut);margin-bottom:4px">Medio de pago</div><div class="seg" id="med" role="group" aria-label="Medio de pago"></div></div>
+   <button class="go" id="save">Registrar</button>
+  </section>
+
+  <section class="card"><h2>Movimientos de hoy</h2><div class="list" id="movs"></div></section>
+ </div>
+
+ <div class="side">
+  <section class="card"><h2>Por barbero</h2><div class="list" id="porB"></div></section>
+  <section class="card"><h2>Clientes que ya deben volver</h2><div class="list" id="vuelven"></div>
+   <p style="font-size:13px;color:var(--mut);margin:8px 0 0">La app calcula cada cuánto viene cada cliente y arma el mensaje de WhatsApp. Tú solo tocas enviar.</p></section>
+  <section class="card"><h2>Cerrar el día</h2><textarea id="res" readonly aria-label="Resumen del día"></textarea><button class="go alt" id="copy">Copiar resumen</button></section>
+ </div>
+</main>
+
+<script>
+{
+const SVC=[["Corte",25],["Corte + barba",35],["Barba",15],["Corte niño",20]];
+const GAS=["Alquiler","Luz y agua","Insumos","Otros"];
+const MED=["Efectivo","Yape","Plin"];
+const BARB=["Lucho","Kevin"];
+const KEY="jmr-barberia-v1";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const day=d=>{const x=new Date(d);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+const today=day(Date.now());
+const sol=n=>"S/ "+n.toLocaleString("es-PE",{minimumFractionDigits:0,maximumFractionDigits:2});
+const ago=n=>Date.now()-n*864e5;
+let st={tipo:"V",svc:0,gas:0,med:0,movs:[],tel:{}};
+function seed(){
+ const m=[],add=(d,c,s,b,me)=>m.push({id:Math.random().toString(36).slice(2),t:ago(d),k:"V",c,s:SVC[s][0],v:SVC[s][1],b,me});
+ [["Pablo",[80,45,10]],["Jorge",[30,23,16,9]],["Rafa",[50,29]],["Miguel",[21,14,7]]].forEach(([c,ds],i)=>ds.forEach(d=>add(d,c,i%2,BARB[i%2],MED[i%3])));
+ add(0,"Rafa",0,"Lucho","Yape");add(0,"Carlos",1,"Kevin","Efectivo");add(0,"Andrés",3,"Lucho","Plin");
+ m.push({id:"g1",t:Date.now(),k:"G",s:"Insumos",v:18,d:"Navajas",me:"Efectivo"});
+ return {...st,movs:m,tel:{Jorge:"987654321",Pablo:"912345678"}};
+}
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");st=s&&s.movs?s:seed()}catch(e){st=seed()}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+$("hoy").textContent=new Date().toLocaleDateString("es-PE",{weekday:"long",day:"numeric",month:"long"});
+$("barb").innerHTML=BARB.map(b=>`<option>${b}</option>`).join("");
+function pills(){
+ $("svc").innerHTML=SVC.map((s,i)=>`<button aria-pressed="${st.svc===i}" data-s="${i}"><b>${s[0]}</b>${sol(s[1])}</button>`).join("");
+ $("gas").innerHTML=GAS.map((g,i)=>`<button aria-pressed="${st.gas===i}" data-g="${i}"><b>${g}</b></button>`).join("");
+ $("med").innerHTML=MED.map((m,i)=>`<button aria-pressed="${st.med===i}" data-m="${i}">${m}</button>`).join("");
+ $("tV").setAttribute("aria-pressed",st.tipo==="V");$("tG").setAttribute("aria-pressed",st.tipo==="G");
+ $("fV").hidden=st.tipo!=="V";$("fG").hidden=st.tipo!=="G";
+ $("save").textContent=st.tipo==="V"?"Registrar venta":"Registrar gasto";
+}
+function render(){
+ const hoy=st.movs.filter(m=>day(m.t)===today);
+ const ent=hoy.filter(m=>m.k==="V").reduce((a,m)=>a+m.v,0),sal=hoy.filter(m=>m.k==="G").reduce((a,m)=>a+m.v,0);
+ $("ent").textContent=sol(ent);$("sal").textContent=sol(sal);$("neto").textContent=sol(ent-sal);
+ const pm=MED.map(me=>[me,hoy.filter(m=>m.k==="V"&&m.me===me).reduce((a,m)=>a+m.v,0)]),mx=Math.max(1,...pm.map(p=>p[1]));
+ $("medios").innerHTML=pm.map(([me,v])=>`<div class="bar"><span>${me}</span><i style="width:${v/mx*100}%"></i><span>${sol(v)}</span></div>`).join("");
+ $("movs").innerHTML=hoy.length?hoy.slice().sort((a,b)=>b.t-a.t).map(m=>`<div class="it"><div>${esc(m.k==="V"?m.s+" · "+m.c:m.s+(m.d?" · "+m.d:""))}<small>${new Date(m.t).toLocaleTimeString("es-PE",{hour:"2-digit",minute:"2-digit"})} · ${esc(m.me)}${m.b?" · "+esc(m.b):""}</small></div><span class="m ${m.k==="G"?"neg":""}">${m.k==="G"?"−":""}${sol(m.v)}</span><button class="x" data-del="${esc(m.id)}" aria-label="Borrar">✕</button></div>`).join(""):`<div class="it"><div>Aún no hay movimientos hoy.</div></div>`;
+ $("porB").innerHTML=BARB.map(b=>{const c=hoy.filter(m=>m.k==="V"&&m.b===b);return `<div class="it"><div>${b}<small>${c.length} servicio${c.length===1?"":"s"} hoy</small></div><span class="m">${sol(c.reduce((a,m)=>a+m.v,0))}</span><span></span></div>`}).join("");
+ const by={};st.movs.filter(m=>m.k==="V"&&m.c).forEach(m=>(by[m.c]=by[m.c]||[]).push(m.t));
+ $("clis").innerHTML=Object.keys(by).map(c=>`<option value="${esc(c)}">`).join("");
+ const due=Object.entries(by).map(([c,ts])=>{ts.sort((a,b)=>a-b);const last=ts.at(-1);let f=null;if(ts.length>1){f=Math.round((last-ts[0])/864e5/(ts.length-1))}const since=Math.floor((Date.now()-last)/864e5);return {c,f,since,ok:f!==null&&since>=f}}).filter(x=>x.f!==null).sort((a,b)=>(b.since-b.f)-(a.since-a.f));
+ $("vuelven").innerHTML=due.length?due.map(x=>{const tel=st.tel[x.c];const msg=encodeURIComponent(`Hola ${x.c}, ya van ${x.since} días desde tu último corte. ¿Te separo un turno esta semana? Responde con el día y la hora. Barbería de ejemplo`);return `<div class="it"><div>${esc(x.c)}<small>Viene cada ${x.f} días · hace ${x.since}</small></div>${x.ok?'<span class="tag">Le toca</span>':'<span class="tag ok">Aún no</span>'}${x.ok&&tel?`<a class="wa" href="https://wa.me/51${esc(tel)}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a>`:'<span></span>'}</div>`}).join(""):`<div class="it"><div>Con dos visitas de un cliente, aquí aparece cuándo le toca volver.</div></div>`;
+ $("res").value=`Cierre ${new Date().toLocaleDateString("es-PE")} · ${$("shop").textContent}\nEntró: ${sol(ent)}\nSalió: ${sol(sal)}\nQuedó: ${sol(ent-sal)}\n`+pm.map(([me,v])=>`· ${me}: ${sol(v)}`).join("\n")+"\n"+BARB.map(b=>{const c=hoy.filter(m=>m.k==="V"&&m.b===b);return `${b}: ${c.length} servicios, ${sol(c.reduce((a,m)=>a+m.v,0))}`}).join("\n")+`\nClientes que deben volver: ${due.filter(x=>x.ok).map(x=>x.c).join(", ")||"ninguno"}`;
+}
+document.addEventListener("click",e=>{
+ const t=e.target.closest("button");if(!t)return;
+ if(t.dataset.s){st.svc=+t.dataset.s;pills()}
+ else if(t.dataset.g){st.gas=+t.dataset.g;pills()}
+ else if(t.dataset.m){st.med=+t.dataset.m;pills()}
+ else if(t.id==="tV"||t.id==="tG"){st.tipo=t.id==="tV"?"V":"G";pills()}
+ else if(t.dataset.del){st.movs=st.movs.filter(m=>m.id!==t.dataset.del);keep();render()}
+ else if(t.id==="save"){
+  const me=MED[st.med];
+  if(st.tipo==="V"){const c=$("cli").value.trim()||"Cliente";const s=SVC[st.svc];st.movs.push({id:Math.random().toString(36).slice(2),t:Date.now(),k:"V",c,s:s[0],v:s[1],b:$("barb").value,me});const cel=$("cel").value.replace(/\D/g,"");if(cel.length===9)st.tel[c]=cel;$("cli").value="";$("cel").value=""}
+  else{const v=parseFloat($("mg").value.replace(",","."));if(!(v>0)){$("mg").focus();return}st.movs.push({id:Math.random().toString(36).slice(2),t:Date.now(),k:"G",s:GAS[st.gas],v,d:$("dg").value.trim(),me});$("mg").value="";$("dg").value=""}
+  keep();render();
+ }
+ else if(t.id==="copy"){navigator.clipboard?.writeText($("res").value).then(()=>{t.textContent="Copiado"; setTimeout(()=>t.textContent="Copiar resumen",1500)}).catch(()=>{$("res").select()})}
+});
+pills();render();
+}
+</script>
+</body></html>

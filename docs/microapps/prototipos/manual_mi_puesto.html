@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manual — Mi Puesto</title>
+<meta name="claude:search" content="Manual breve de uso de la microapp Mi Puesto para comerciantes de mercado: elegir el rubro, cerrar el día con un toque, el dato propio de cada rubro (merma, lo botado, platos vendidos), fiado de clientes, deudas con proveedores y lista de lo que se acaba. Hoja de instrucciones paso a paso, imprimible.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: de tú a tú, para el dueño del puesto, sin palabras de contador
+   IDEA: la hoja de instrucciones pegada bajo el mostrador
+   PICTURE: la pantalla de cierre del día con sus tres números
+   COLOUR/TYPE: toldo rojo-naranja, mostaza, blanco; Archivo + Inter
+   LAYOUT: una columna de pasos numerados y una tabla por rubro, imprimible en A4 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141110);--ink:light-dark(#1b1614,#f3ece8);--mut:light-dark(#6d625d,#a99d97);--line:light-dark(#eadfd9,#2e2724);--card:light-dark(#fbf6f3,#1d1816);--toldo:#c9401f;--mos:#f2b134}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{body{font-size:12pt}.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}section{break-inside:avoid}}
+</style></head><body>
+<style>
+.top{background:var(--toldo);color:#fff;padding:28px max(5vw,16px) 30px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:var(--toldo);-webkit-mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x;mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x}
+.top div{max-width:760px;margin:0 auto}
+.top h1{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.05;font-weight:800;text-wrap:balance}
+.top p{margin:10px 0 0;font-size:17px;opacity:.92;max-width:60ch}
+main{max-width:760px;margin:0 auto;padding:28px max(5vw,16px) 40px}
+</style>
+<header class="top"><div>
+  <h1>Mi Puesto: manual de uso</h1>
+  <p>Un toque al día para saber cuánto ganaste, quién te debe, a quién le debes y qué se te está acabando.</p>
+</div></header>
+<main>
+
+<style>
+.shot{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:22px;align-items:center;margin:0 0 28px}
+.ph{border:3px solid var(--ink);border-radius:24px;padding:14px 12px;display:grid;gap:8px;background:var(--bg)}
+.ph .f{border:2px solid var(--line);border-radius:10px;padding:4px 10px}
+.ph .f small{display:block;font-size:11px;color:var(--mut);font-weight:600}
+.ph .f b{font-family:Archivo,Inter,sans-serif;font-size:20px}
+.ph .g{background:var(--ink);color:var(--bg);border-radius:10px;text-align:center;padding:9px;font-weight:700;font-size:14px}
+.ph .r{font-family:Archivo,Inter,sans-serif;font-size:14px}
+.shot ul{margin:0;padding-left:20px}.shot li{margin:6px 0}
+@media(max-width:560px){.shot{grid-template-columns:minmax(0,1fr)}.ph{max-width:250px;margin:0 auto}}
+</style>
+<div class="shot">
+  <div class="ph" aria-label="Pantalla de cierre del día">
+    <div class="f"><small>Vendí en efectivo</small><b>S/ 600</b></div>
+    <div class="f"><small>Vendí por Yape / Plin</small><b>S/ 250</b></div>
+    <div class="f"><small>Compré y gastos</small><b>S/ 620</b></div>
+    <div class="r">Ganancia del día: S/ 230</div>
+    <div class="g">Guardar el día</div>
+  </div>
+  <ul>
+    <li>Se usa <b>una vez al día</b>, al cerrar el puesto.</li>
+    <li>Son <b>tres números</b> que ya conoces: lo que entró en efectivo, lo que entró por Yape o Plin, y lo que compraste o gastaste.</li>
+    <li>El fiado y la lista de compras se tocan <b>solo cuando hace falta</b>.</li>
+  </ul>
+</div>
+
+<style>
+section{margin:0 0 26px}
+h2{font-size:24px;line-height:1.15;margin:0 0 10px}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+ol.steps li::before{content:counter(s);font-family:Archivo,Inter,sans-serif;font-weight:800;font-size:18px;width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.tip{background:var(--card);border-left:5px solid var(--mos);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:16px}
+.k{display:inline-block;background:var(--card);border:1.5px solid var(--line);border-radius:7px;padding:0 7px;font-weight:600;white-space:nowrap}
+</style>
+
+<section>
+  <h2>Antes de empezar (una sola vez)</h2>
+  <ol class="steps">
+    <li><span>Arriba a la derecha, elige tu <b>rubro</b>: pollería, carnes, verduras, frutas, abarrotes, especería, menú o juguería, o bazar.</span></li>
+    <li><span>En <span class="k">Ajustes</span>, pon el nombre de tu puesto. Si la app trae datos de ejemplo, toca dos veces <span class="k">Empezar en limpio</span>.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Cada día, al cerrar: un toque</h2>
+  <ol class="steps">
+    <li><span>Toca <span class="k">Cerrar el día</span>.</span></li>
+    <li><span>Escribe lo que vendiste en efectivo, lo que vendiste por Yape o Plin, y lo que compraste o gastaste. Debajo te aparecen en gris los números de ayer, como guía.</span></li>
+    <li><span>Si quieres, llena el dato de tu rubro (ver la tabla). Toca <span class="k">Guardar el día</span>.</span></li>
+  </ol>
+  <div class="tip">¿Te equivocaste? Entra otra vez a <span class="k">Cerrar el día</span>, corrige el número y guarda. Lo nuevo reemplaza a lo anterior.</div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{text-align:left;font-size:14px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+td:first-child{font-weight:700;white-space:nowrap}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-weight:500;font-size:13px}}
+</style>
+<section>
+  <h2>El dato de tu rubro</h2>
+  <table class="stack">
+    <thead><tr><th>Rubro</th><th>Qué anotas al cerrar</th><th>Qué te muestra</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Rubro">Pollería y carnes</td><td data-l="Anotas">Kilos que compraste, precio por kilo, kilos de merma (pellejo, grasa, hueso) y cuánto vendiste en menudencia, patas o recortes</td><td data-l="Te muestra">% de merma, cuánto te cuesta de verdad cada kilo que vendes y si mejoraste respecto a la semana pasada</td></tr>
+      <tr><td data-l="Rubro">Verduras y frutas</td><td data-l="Anotas">Lo que botaste o remataste barato, en soles</td><td data-l="Te muestra">Qué parte de tu compra se perdió</td></tr>
+      <tr><td data-l="Rubro">Especería</td><td data-l="Anotas">La merma al fraccionar o por humedad, en soles</td><td data-l="Te muestra">Qué parte de tu compra se perdió</td></tr>
+      <tr><td data-l="Rubro">Menú y juguería</td><td data-l="Anotas">Cuántos platos o jugos vendiste</td><td data-l="Te muestra">Cuánto te cuesta cada plato, en cuánto lo vendes y cuánto ganas por cada uno</td></tr>
+      <tr><td data-l="Rubro">Abarrotes y bazar</td><td data-l="Anotas">Nada más que los tres números</td><td data-l="Te muestra">Quién te debe, a quién debes y qué se te acaba</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Deudas: fiado y proveedores</h2>
+  <ol class="steps">
+    <li><span>Toca <span class="k">Deudas</span>. En <span class="k">Me deben</span> están tus clientes con fiado; en <span class="k">Le debo</span>, tus proveedores.</span></li>
+    <li><span>Para agregar a alguien, escribe su nombre y su celular, y toca <span class="k">Agregar</span>.</span></li>
+    <li><span>Toca el nombre, escribe el monto y toca <span class="k">Fió</span> o <span class="k">Pagó</span>. Con un proveedor, los botones son <span class="k">Compré fiado</span> y <span class="k">Le pagué</span>.</span></li>
+    <li><span>Con el botón <span class="k">Recordar</span> se abre WhatsApp con el mensaje de cobro ya escrito.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Lo que se acaba (abarrotes, especería, menú, bazar)</h2>
+  <ol class="steps">
+    <li><span>En <span class="k">Inicio</span>, toca un producto para marcarlo. Cada toque cambia su estado: <b>Hay</b>, luego <b>Queda poco</b> y luego <b>Se acabó</b>.</span></li>
+    <li><span>Toca <span class="k">Enviar lista de compras</span> y se manda por WhatsApp antes de ir al mayorista.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Resumen y respaldo</h2>
+  <p>En <span class="k">Inicio</span> ves lo que vendiste, compraste y ganaste en la semana o el mes, día por día. Con <span class="k">Enviar por WhatsApp</span> mandas el cierre a tu socio o a tu contador. Una vez por semana, en <span class="k">Ajustes</span>, toca <span class="k">Copiar respaldo</span> y guárdalo en un chat de WhatsApp contigo mismo.</p>
+  <p style="color:var(--mut);font-size:15px">En esta versión de prueba los datos se guardan solo en tu celular. En la versión final irán en el servidor de JMR Consulting, con tu usuario y tu clave.</p>
+</section>
+
+<style>.foot{border-top:2px solid var(--line);margin-top:30px;padding-top:16px;font-size:15px;color:var(--mut)}.foot b{color:var(--ink)}</style>
+<p class="foot"><b>JMR Consulting</b> · Mi Puesto, S/ 30 al mes · WhatsApp 963 962 919</p>
+</main>
+</body></html>

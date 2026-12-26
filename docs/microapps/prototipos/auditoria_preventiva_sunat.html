@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditoría preventiva SUNAT — JMR Consulting</title>
+<meta name="claude:search" content="Prototipo de herramienta de auditoría tributaria preventiva para pymes peruanas: compara el TXT del libro electrónico presentado en el PLE con el generado hoy por el sistema contable (Diario, Mayor, Compras, Ventas y registros del SIRE) y lista las diferencias con su indicador de estado; analiza los libros reales del PLE (cuadre Diario–Mayor, bancarización, proveedores, notas de crédito de exportación, ventas contra la cuenta 70, abonos bancarios contra ventas y contabilidad); además cruza los libros electrónicos, los bancos y las exportaciones y muestra un semáforo de riesgo ante una fiscalización, con proveedores observados, cuadre de libros, abonos sin sustento, bancarización, notas de crédito de exportación, el expediente de fehaciencia por proveedor y un informe para copiar. Parece el tablero de un papel de trabajo de auditoría.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico, sobrio, de papel de trabajo firmado por CPC
+   IDEA: el tablero de una auditoría preventiva: cada revisión es una luz de semáforo con su monto en riesgo
+   PICTURE: la columna de cinco luces con la barra de exposición de cada revisión
+   COLOUR/TYPE: verde JMR profundo, blanco, oro de acento, rojo y ámbar solo para riesgo; Sofia Sans Condensed + Inter
+   LAYOUT: cabecera verde con el veredicto y la exposición, pestañas por revisión, tablas densas */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1412);--ink:light-dark(#14201b,#e8efeb);--mut:light-dark(#5c6b64,#9aaba3);--line:light-dark(#dfe7e3,#26322d);--card:light-dark(#f5f8f6,#16201c);--jmr:#14533b;--oro:#c9a227;--rojo:light-dark(#c0362c,#ff7b6e);--amb:light-dark(#c98a00,#f2c14e);--ver:light-dark(#1f8a55,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.F{font-family:"Sofia Sans Condensed",Inter,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--jmr);color:#fff;padding:22px max(5vw,16px) 26px}
+.wrap{max-width:1100px;margin:0 auto}
+.brand{font-size:13px;opacity:.8;letter-spacing:.02em}
+.top h1{margin:4px 0 0;font-size:clamp(30px,6vw,46px);line-height:1.05;font-weight:800;text-wrap:balance}
+.emp{opacity:.9;margin-top:6px;font-size:15px}
+.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.hk{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:12px 14px}
+.hk span{font-size:13px;opacity:.85}.hk b{display:block;font-family:"Sofia Sans Condensed",Inter,sans-serif;font-size:clamp(26px,5vw,36px);line-height:1.1;white-space:nowrap}
+.ver{display:inline-flex;align-items:center;gap:8px}.dot{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
+.sample{font-size:13px;color:var(--mut);margin:14px auto 0;max-width:1100px;padding:0 max(5vw,16px)}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="brand">JMR Consulting · Consultoría en costos, tributación, finanzas y auditoría</div>
+  <h1>Auditoría preventiva SUNAT</h1>
+  <div class="emp" id="emp"></div>
+  <div class="hero" id="hero"></div>
+</div></header>
+<p class="sample">Datos de ejemplo de una empresa inventada: proveedores, montos y RUC no son reales. La versión final carga los TXT del SIRE/PLE, el Diario, el Mayor y el extracto bancario de la empresa.</p>
+
+<style>
+.tabs{display:flex;gap:6px;padding:14px max(5vw,16px) 0;max-width:1100px;margin:0 auto;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:none;border:1.5px solid var(--line);background:none;border-radius:20px;padding:8px 14px;min-height:42px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:16px max(5vw,16px) 48px}
+.view{display:none}.view.on{display:block}
+h2{font-size:28px;line-height:1.1;margin:8px 0 6px}
+.lead{color:var(--mut);margin:0 0 16px;max-width:75ch}
+</style>
+<nav class="tabs" id="tabs"></nav>
+<main>
+
+<style>
+.lights{display:grid;gap:10px}
+.lt{display:grid;grid-template-columns:44px minmax(0,1.3fr) minmax(0,1fr) 130px;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);text-align:left;width:100%}
+.lamp{width:40px;height:40px;border-radius:50%;box-shadow:inset 0 -6px 10px rgba(0,0,0,.18),0 0 0 4px color-mix(in srgb,currentColor 18%,transparent)}
+.lt h3{margin:0;font-size:20px;line-height:1.15}.lt p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.ex{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.ex i{display:block;height:100%;border-radius:6px}
+.amt{text-align:right;font-family:"Sofia Sans Condensed",Inter,sans-serif;font-size:22px;white-space:nowrap}.amt small{display:block;font-family:Inter,sans-serif;font-size:12px;color:var(--mut)}
+@media(max-width:700px){.lt{grid-template-columns:40px minmax(0,1fr) auto}.lt .exw{grid-column:2/-1;order:4}}
+.note{font-size:13px;color:var(--mut);margin-top:12px}
+</style>
+<style>
+.drops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:16px;background:var(--card);display:grid;gap:6px;position:relative}
+.drop.ok{border-style:solid;border-color:var(--jmr)}
+.drop b{font-size:15px}.drop .hint{min-height:20px}
+.drop input[type=file]{font-size:14px;max-width:100%}
+.opts{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:4px 0 14px}
+.opts label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+.opts input{height:46px;border:2px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px;width:150px}
+.verdict{border-radius:16px;padding:18px 20px;margin:16px 0;display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center}
+.verdict .lamp{width:52px;height:52px}
+.verdict h3{margin:0;font-size:clamp(24px,5vw,32px);line-height:1.05}.verdict p{margin:4px 0 0;font-size:14.5px}
+.v-ok{background:color-mix(in srgb,var(--ver) 14%,var(--bg))}.v-bad{background:color-mix(in srgb,var(--rojo) 11%,var(--bg))}
+.dl{font-size:13px}.dl s{color:var(--rojo)}.dl ins{color:var(--ver);text-decoration:none;font-weight:600}
+#tFil td:first-child,#tFil td:nth-child(2){white-space:nowrap}
+pre.lines{font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:260px;overflow:auto;white-space:pre}
+@media(max-width:640px){.drops{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view on" id="v-ple">
+  <h2>Validar libros electrónicos (PLE)</h2>
+  <p class="lead">Sube el TXT que se presentó a SUNAT y el TXT que genera hoy el sistema contable para el mismo libro y periodo. La herramienta compara asiento por asiento (periodo, CUO y correlativo) y te dice si todo coincide o qué cambió. Las diferencias salen como líneas listas con indicador <b>8</b> (no estaba anotado) o <b>9</b> (estaba anotado y se modifica).</p>
+  <div class="drops">
+    <div class="drop" id="dA"><b>1. TXT presentado en el PLE</b><input type="file" id="fA" accept=".txt,text/plain"><span class="hint" id="iA">El archivo LE… que se envió a SUNAT</span></div>
+    <div class="drop" id="dB"><b>2. TXT generado hoy en el sistema</b><input type="file" id="fB" accept=".txt,text/plain"><span class="hint" id="iB">El mismo libro y periodo, generado a la fecha de la auditoría</span></div>
+  </div>
+  <div class="opts">
+    <label>Periodo donde se anotan los ajustes (AAAAMM)<input id="pAj" inputmode="numeric" maxlength="6"></label>
+    <label>Columnas de importe (opcional)<input id="cI" placeholder="Automático" style="width:170px"></label>
+    <button class="btn" id="cmp">Comparar</button><button class="btn alt" id="demo">Probar con un ejemplo</button>
+  </div>
+  <div id="res"></div>
+</section>
+
+<section class="view" id="v-ana">
+  <h2>Analizar libros reales</h2>
+  <p class="lead">Sube los TXT del PLE de uno o varios meses: Libro Diario (5.1), Libro Mayor (6.1), Registro de Compras (8.1) y Registro de Ventas (14.1). La herramienta reconoce cada libro por el nombre del archivo y corre las revisiones de riesgo sobre tus datos.</p>
+  <div class="drop" id="dX"><b>Libros del PLE (puedes elegir varios a la vez)</b><input type="file" id="fX" accept=".txt,text/plain" multiple><span class="hint" id="iX">Ningún archivo cargado</span></div>
+  <div class="drop" id="dY" style="margin-top:10px"><b>Extracto bancario (CSV o TXT con encabezado)</b><input type="file" id="fY" accept=".csv,.txt,text/plain,text/csv" multiple><span class="hint" id="iY">Columnas que reconoce: Fecha, Descripción, Cargo, Abono (o un solo Monto con signo) y N.° de operación</span></div>
+  <div class="opts">
+    <label>Moneda del extracto<select id="bMon" style="height:46px;border:2px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px"><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>
+    <label>Tipo de cambio (si es en dólares)<input id="bTc" type="number" step="0.001" value="3.700" style="width:130px"></label>
+    <label>RUC 10 con compras desde (S/)<input id="u10" type="number" value="100000" style="width:150px"></label>
+    <label>Concentración en un proveedor desde (%)<input id="uCon" type="number" value="20" style="width:120px"></label>
+    <button class="btn" id="anaGo">Analizar</button><button class="btn alt" id="anaDemo">Probar con un ejemplo</button><button class="btn alt" id="anaClr">Quitar archivos</button>
+  </div>
+  <div id="anaRes"></div>
+</section>
+
+<section class="view" id="v-resumen">
+  <h2 id="vered"></h2>
+  <p class="lead">Cada luz es una revisión que SUNAT suele hacer en una fiscalización. El monto es la exposición estimada si la observa: IGV del crédito fiscal y 29.5% de Impuesto a la Renta sobre la base reparada.</p>
+  <div class="lights" id="lights"></div>
+  <p class="note">Estimación preliminar, sin multas ni intereses moratorios. No reemplaza la revisión del CPC sobre los documentos fuente.</p>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;font-size:12.5px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin:1px 4px 1px 0;white-space:nowrap}
+.t-r{background:color-mix(in srgb,var(--rojo) 16%,transparent);color:var(--rojo)}.t-a{background:color-mix(in srgb,var(--amb) 20%,transparent);color:light-dark(#8a5d00,var(--amb))}.t-v{background:color-mix(in srgb,var(--ver) 16%,transparent);color:var(--ver)}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+.hint{font-size:13px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mut);font-size:12px;white-space:normal}.stack td:empty{display:none}.stack tr.tot{border-top:2px solid var(--ink)}}
+</style>
+<section class="view" id="v-prov">
+  <h2>Proveedores observados</h2>
+  <p class="lead">Cruce del registro de compras con el estado del RUC y señales de falta de fehaciencia: alta reciente, persona natural con compras altas, baja o no habido, y titulares distintos en el mismo domicilio (sustitución de titular del mismo taller).</p>
+  <table class="stack" id="tProv"></table>
+</section>
+
+<section class="view" id="v-libros">
+  <h2>Cuadre de libros por periodo</h2>
+  <p class="lead">Diario contra Mayor, y registros de compras y ventas contra lo declarado en el PDT 621. Una diferencia entre Diario y Mayor es la que dio lugar a las multas del art. 175 num. 10 del Código Tributario.</p>
+  <div class="scroll"><table id="tLib"></table></div>
+</section>
+
+<section class="view" id="v-bancos">
+  <h2>Abonos bancarios sin sustento</h2>
+  <p class="lead">Depósitos del extracto bancario que no se pudieron cruzar con una venta o una cobranza registrada. SUNAT los pide sustentar uno por uno y, si no se sustentan, puede tratarlos como ingresos omitidos.</p>
+  <div class="card2" id="bankKpi"></div>
+  <table class="stack" id="tBan"></table>
+</section>
+
+<section class="view" id="v-banc">
+  <h2>Bancarización</h2>
+  <p class="lead">Pagos desde S/ 2,000 o US$ 500 hechos sin medio de pago (Ley 28194). Sin medio de pago no se puede usar el crédito fiscal ni deducir el gasto.</p>
+  <table class="stack" id="tBz"></table>
+</section>
+
+<section class="view" id="v-exp">
+  <h2>Notas de crédito de exportación</h2>
+  <p class="lead">Notas de crédito sobre facturas de exportación cruzadas con la DAM. Si la DAM no se rectifica, la nota de crédito no queda reflejada en Aduanas y SUNAT multa.</p>
+  <table class="stack" id="tNc"></table>
+</section>
+
+<style>
+.card2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.card2 div{background:var(--card);border-radius:12px;padding:12px 14px}.card2 span{font-size:13px;color:var(--mut)}.card2 b{display:block;font-family:"Sofia Sans Condensed",Inter,sans-serif;font-size:26px;white-space:nowrap}
+@media(max-width:600px){.card2{grid-template-columns:minmax(0,1fr)}}
+.exps{display:grid;gap:12px}
+.xp{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card)}
+.xh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.xh h3{margin:0;font-size:21px}.pb{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0}.pb i{display:block;height:100%;background:var(--jmr);border-radius:5px}
+.chk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.chk label{display:flex;gap:10px;align-items:flex-start;min-height:36px;font-size:14.5px;cursor:pointer}
+.chk input{width:22px;height:22px;flex:none;accent-color:var(--jmr);margin-top:1px}
+@media(max-width:600px){.chk{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-expe">
+  <h2>Expediente de fehaciencia</h2>
+  <p class="lead">Lo que hay que reunir por cada proveedor observado <b>antes</b> de que llegue el requerimiento. Marca lo que ya está en el archivo; lo marcado se recuerda en este navegador.</p>
+  <div class="exps" id="exps"></div>
+</section>
+
+<style>
+pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;font:14px/1.55 Inter,system-ui,sans-serif;margin:0 0 12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--jmr);color:#fff;font-weight:600;text-decoration:none;margin:0 8px 8px 0}
+.btn.alt{background:none;color:var(--ink);border:2px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}
+</style>
+<section class="view" id="v-inf">
+  <h2>Informe preliminar</h2>
+  <p class="lead">Resumen listo para revisar, completar y firmar.</p>
+  <pre id="inf"></pre>
+  <button class="btn" id="cp">Copiar informe</button><a class="btn alt" id="wa" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+var REAL=null,REAL_OBS=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sol=n=>'S/ '+Math.round(n).toLocaleString('es-PE');
+const IGV=.18,IR=.295;
+const COL={r:'var(--rojo)',a:'var(--amb)',v:'var(--ver)'},TXT={r:'Riesgo alto',a:'Revisar',v:'Conforme'};
+const EMP={n:'Confecciones del Sur S.A.C. (ejemplo)',ej:2025,ventas:8420000};
+
+/* ---------- Datos de ejemplo ---------- */
+const PROV=[
+ {id:'p1',n:'Taller de Confección R. Ccahua',tipo:'10',alta:'03/2025',est:'Activo · Habido',base:412800,dom:'Jr. Los Telares 245, SJL',baseR:412800,
+  tags:[['r','Alta reciente'],['r','RUC 10 con compras altas'],['r','Mismo domicilio que proveedor de baja']],nota:'Posible sustitución de titular del mismo taller (ver M. Ccahua).'},
+ {id:'p2',n:'Taller de Confección M. Ccahua',tipo:'10',alta:'05/2021',est:'Baja de oficio desde 02/2025',base:96300,dom:'Jr. Los Telares 245, SJL',baseR:96300,
+  tags:[['r','Baja de oficio'],['r','Mismo domicilio que proveedor nuevo']],nota:'Compras de ene–feb 2025; el titular se dio de baja y el taller sigue con otro RUC.'},
+ {id:'p3',n:'Avíos y Etiquetas Lima E.I.R.L.',tipo:'20',alta:'11/2016',est:'No habido desde 08/2025',base:58900,dom:'Av. Aviación 1820, La Victoria',baseR:21400,
+  tags:[['r','No habido'],['a','Compras después de no habido: S/ 21,400']],nota:'Solo se observa lo comprado desde que pasó a no habido.'},
+ {id:'p4',n:'Transportes Quispe',tipo:'10',alta:'09/2019',est:'Activo · Habido',base:38500,dom:'Calle 8 Mz F Lt 3, Ate',baseR:0,
+  tags:[['a','Sin guía de remisión transportista en 14 viajes']],nota:'Riesgo de fehaciencia del servicio; no se estima reparo hasta revisar las guías.'},
+ {id:'p5',n:'Servicios Generales Pacheco',tipo:'10',alta:'01/2022',est:'Activo · Habido',base:72000,dom:'Psje. Los Olivos 120, SMP',baseR:0,
+  tags:[['a','Pagos en efectivo (ver bancarización)']],nota:'El reparo se estima en la pestaña de bancarización.'},
+ {id:'p6',n:'Hilandería Andina S.A.',tipo:'20',alta:'04/2004',est:'Activo · Habido',base:1240000,dom:'Av. Argentina 3050, Callao',baseR:0,
+  tags:[['v','Sin observaciones']],nota:''}
+];
+const MESES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Set','Oct','Nov','Dic'];
+const LIB=MESES.map((m,i)=>{const d=Math.round(610000+((i*7919)%140000)),rc=Math.round(380000+((i*4271)%90000)),rv=Math.round(650000+((i*6113)%110000));
+  return{m,diario:d,mayor:d-(i===2?12450:0),rc,pdtC:rc-(i===6?3180:0),rv,pdtV:rv+(i===9?820:0)}});
+const BAN=[
+ ['14/02/2025','BCP','Depósito en efectivo en ventanilla',48500,'Identificar al cliente y la factura que cancela'],
+ ['03/04/2025','BBVA','Transferencia de persona natural',120000,'Si es préstamo de socio: contrato de mutuo con fecha cierta y registro contable'],
+ ['22/05/2025','BCP','Depósito en efectivo en ventanilla',19800,'Identificar al cliente y la factura que cancela'],
+ ['18/06/2025','Interbank','Transferencia sin glosa',36750,'Ubicar el comprobante; si es devolución, la nota de crédito del proveedor'],
+ ['09/08/2025','BBVA','Abono por Yape/Plin acumulado',22600,'Reporte de ventas por Yape/Plin y boletas emitidas'],
+ ['30/09/2025','BCP','Transferencia del exterior',64000,'Si es anticipo de exportación: factura o proforma y DAM posterior'],
+ ['12/11/2025','BCP','Depósito en efectivo en ventanilla',21000,'Identificar al cliente y la factura que cancela'],
+ ['19/12/2025','Interbank','Transferencia de empresa vinculada',15000,'Contrato o acuerdo entre vinculadas y precio de transferencia']];
+const BZ=[
+ ['Servicios Generales Pacheco','F001-000412','15/03/2025',12500,'Efectivo'],
+ ['Servicios Generales Pacheco','F001-000455','20/06/2025',9800,'Efectivo'],
+ ['Servicios Generales Pacheco','F001-000501','11/10/2025',8200,'Efectivo'],
+ ['Ferretería El Progreso (ejemplo)','F002-003318','02/05/2025',6300,'Efectivo'],
+ ['Reparaciones Textiles JR (ejemplo)','E001-88','27/08/2025',4500,'Cheque endosado a tercero']];
+const NC=[
+ ['FC01-0102','F001-002210','DAM 118-2025-40-001233',8420,'Rectificada','v'],
+ ['FC01-0107','F001-002245','DAM 118-2025-40-001410',12600,'Sin rectificar','r'],
+ ['FC01-0115','F001-002301','DAM 118-2025-40-001588',5150,'Sin rectificar','r'],
+ ['FC01-0121','F001-002356','DAM 118-2025-40-001702',3900,'Rectificación en trámite','a']];
+const EXPED=['Comprobante de pago y su registro','Orden de compra o de servicio','Contrato o cotización aceptada','Guía de remisión (remitente y transportista)','Ingreso a almacén o kardex','Medio de pago bancarizado','Correos o mensajes de coordinación','Evidencia de la prestación (fotos, informes, fichas de producción)'];
+
+/* ---------- Cálculo de revisiones ---------- */
+const libDif=LIB.filter(x=>x.diario!==x.mayor||x.rc!==x.pdtC||x.rv!==x.pdtV);
+const banTot=BAN.reduce((a,x)=>a+x[3],0),bzTot=BZ.reduce((a,x)=>a+x[3],0);
+const ncPend=NC.filter(x=>x[5]!=='v');
+const provBase=PROV.reduce((a,p)=>a+p.baseR,0);
+const CHECKS=[
+ {id:'prov',t:'Proveedores observados',st:'r',f:PROV.filter(p=>p.tags.some(t=>t[0]!=='v')).length+' de '+PROV.length+' proveedores con señales; 3 en rojo',base:provBase,igv:true},
+ {id:'libros',t:'Cuadre de libros',st:libDif.some(x=>x.diario!==x.mayor)?'r':'a',f:libDif.length+' periodos con diferencia (uno entre Diario y Mayor)',base:0,igv:false,nota:'Riesgo de multa, no de reparo'},
+ {id:'bancos',t:'Abonos sin sustento',st:'r',f:BAN.length+' abonos por '+sol(banTot)+' sin venta o cobranza que los explique',base:banTot,igv:true},
+ {id:'banc',t:'Bancarización',st:'a',f:BZ.length+' pagos por '+sol(bzTot)+' sin medio de pago',base:bzTot,igv:true},
+ {id:'exp',t:'Notas de crédito de exportación',st:ncPend.some(x=>x[5]==='r')?'r':'a',f:ncPend.length+' de '+NC.length+' notas sin DAM rectificada',base:0,igv:false,nota:'Riesgo de multa aduanera'}];
+CHECKS.forEach(c=>{c.exp=c.base*(c.igv?IGV:0)+c.base*IR});
+const expTot=CHECKS.reduce((a,c)=>a+c.exp,0),rojos=CHECKS.filter(c=>c.st==='r').length,amb=CHECKS.filter(c=>c.st==='a').length;
+const glob=rojos?'r':amb?'a':'v';
+
+/* ---------- Pintado ---------- */
+$('emp').textContent=EMP.n+' · Ejercicio '+EMP.ej+' · Ventas netas '+sol(EMP.ventas);
+$('hero').innerHTML='<div class="hk"><span>Resultado</span><b class="ver"><i class="dot" style="background:'+COL[glob]+'"></i>'+TXT[glob]+'</b></div><div class="hk"><span>Exposición estimada</span><b>'+esc(sol(expTot))+'</b></div><div class="hk"><span>Revisiones</span><b>'+rojos+' rojas · '+amb+' ámbar</b></div>';
+$('vered').textContent=rojos?rojos+' de 5 revisiones en rojo: preparar el expediente antes de cualquier requerimiento':'Sin alertas rojas';
+const TABS=[['ple','Validar PLE',''],['ana','Analizar libros',''],['resumen','Riesgos (ejemplo)',glob],['prov','Proveedores','r'],['libros','Libros',CHECKS[1].st],['bancos','Bancos','r'],['banc','Bancarización','a'],['exp','Exportación',CHECKS[4].st],['expe','Expediente',''],['inf','Informe','']];
+$('tabs').innerHTML=TABS.map((t,i)=>'<button data-v="'+t[0]+'"'+(i?'':' class="on"')+'>'+(t[2]?'<i class="dot" style="width:10px;height:10px;background:'+COL[t[2]]+'"></i>':'')+t[1]+'</button>').join('');
+const mx=Math.max(...CHECKS.map(c=>c.exp),1);
+$('lights').innerHTML=CHECKS.map(c=>'<button class="lt" data-go="'+c.id+'"><i class="lamp" style="background:'+COL[c.st]+';color:'+COL[c.st]+'"></i><span><h3>'+esc(c.t)+'</h3><p>'+esc(c.f)+'</p></span><span class="exw"><span class="ex"><i style="width:'+(c.exp/mx*100)+'%;background:'+COL[c.st]+'"></i></span></span><span class="amt">'+(c.exp?esc(sol(c.exp)):'—')+'<small>'+(c.exp?'base '+esc(sol(c.base)):esc(c.nota||''))+'</small></span></button>').join('');
+
+$('tProv').innerHTML='<thead><tr><th>Proveedor</th><th>RUC</th><th>Estado</th><th>Señales</th><th class="n">Compras '+EMP.ej+'</th><th class="n">Base observada</th></tr></thead><tbody>'+
+ PROV.map(p=>'<tr><td data-l="Proveedor"><b>'+esc(p.n)+'</b><br><span class="hint">'+esc(p.dom)+'</span></td><td data-l="RUC">Tipo '+p.tipo+' · alta '+esc(p.alta)+'</td><td data-l="Estado">'+esc(p.est)+'</td><td data-l="Señales">'+p.tags.map(t=>'<span class="tag t-'+t[0]+'">'+esc(t[1])+'</span>').join('')+(p.nota?'<br><span class="hint">'+esc(p.nota)+'</span>':'')+'</td><td data-l="Compras" class="n">'+esc(sol(p.base))+'</td><td data-l="Observado" class="n">'+(p.baseR?esc(sol(p.baseR)):'—')+'</td></tr>').join('')+
+ '<tr class="tot"><td data-l="Total">Total</td><td></td><td></td><td data-l="IGV en riesgo">IGV en riesgo '+esc(sol(provBase*IGV))+'</td><td data-l="Compras" class="n">'+esc(sol(PROV.reduce((a,p)=>a+p.base,0)))+'</td><td data-l="Observado" class="n">'+esc(sol(provBase))+'</td></tr></tbody>';
+
+const dc=(a,b)=>a===b?'<span class="tag t-v">0</span>':'<span class="tag t-r">'+esc(sol(a-b))+'</span>';
+$('tLib').innerHTML='<thead><tr><th>Periodo</th><th class="n">Diario</th><th class="n">Mayor</th><th class="n">Dif.</th><th class="n">Reg. compras</th><th class="n">PDT compras</th><th class="n">Dif.</th><th class="n">Reg. ventas</th><th class="n">PDT ventas</th><th class="n">Dif.</th></tr></thead><tbody>'+
+ LIB.map(x=>'<tr><td>'+x.m+'</td><td class="n">'+sol(x.diario)+'</td><td class="n">'+sol(x.mayor)+'</td><td class="n">'+dc(x.diario,x.mayor)+'</td><td class="n">'+sol(x.rc)+'</td><td class="n">'+sol(x.pdtC)+'</td><td class="n">'+dc(x.rc,x.pdtC)+'</td><td class="n">'+sol(x.rv)+'</td><td class="n">'+sol(x.pdtV)+'</td><td class="n">'+dc(x.rv,x.pdtV)+'</td></tr>').join('')+'</tbody>';
+
+const abTot=Math.round(EMP.ventas*1.18*1.0)+banTot;
+$('bankKpi').innerHTML='<div><span>Abonos del año</span><b>'+esc(sol(abTot))+'</b></div><div><span>Cruzados con ventas y cobranzas</span><b>'+esc(sol(abTot-banTot))+'</b></div><div><span>Sin sustento</span><b style="color:var(--rojo)">'+esc(sol(banTot))+'</b></div>';
+$('tBan').innerHTML='<thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th class="n">Monto</th><th>Sustento que falta</th></tr></thead><tbody>'+BAN.map(b=>'<tr><td data-l="Fecha">'+b[0]+'</td><td data-l="Banco">'+b[1]+'</td><td data-l="Glosa">'+esc(b[2])+'</td><td data-l="Monto" class="n">'+esc(sol(b[3]))+'</td><td data-l="Falta" class="hint">'+esc(b[4])+'</td></tr>').join('')+'<tr class="tot"><td data-l="Total">Total</td><td></td><td></td><td data-l="Monto" class="n">'+esc(sol(banTot))+'</td><td></td></tr></tbody>';
+
+$('tBz').innerHTML='<thead><tr><th>Proveedor</th><th>Comprobante</th><th>Fecha</th><th class="n">Base</th><th>Forma de pago</th><th class="n">IGV no usable</th></tr></thead><tbody>'+BZ.map(b=>'<tr><td data-l="Proveedor">'+esc(b[0])+'</td><td data-l="Comprobante">'+b[1]+'</td><td data-l="Fecha">'+b[2]+'</td><td data-l="Base" class="n">'+esc(sol(b[3]))+'</td><td data-l="Pago"><span class="tag t-a">'+esc(b[4])+'</span></td><td data-l="IGV" class="n">'+esc(sol(b[3]*IGV))+'</td></tr>').join('')+'<tr class="tot"><td data-l="Total">Total</td><td></td><td></td><td data-l="Base" class="n">'+esc(sol(bzTot))+'</td><td></td><td data-l="IGV" class="n">'+esc(sol(bzTot*IGV))+'</td></tr></tbody>';
+
+$('tNc').innerHTML='<thead><tr><th>Nota de crédito</th><th>Factura de exportación</th><th>DAM</th><th class="n">Monto (US$)</th><th>Estado de la DAM</th></tr></thead><tbody>'+NC.map(x=>'<tr><td data-l="NC">'+x[0]+'</td><td data-l="Factura">'+x[1]+'</td><td data-l="DAM">'+x[2]+'</td><td data-l="Monto" class="n">'+x[3].toLocaleString('es-PE')+'</td><td data-l="Estado"><span class="tag t-'+x[5]+'">'+esc(x[4])+'</span></td></tr>').join('')+'</tbody>';
+
+const KEY='jmr_auditoria_exped_v1';let EX={};try{EX=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const obs=PROV.filter(p=>p.tags.some(t=>t[0]!=='v'));
+function expe(){$('exps').innerHTML=obs.map(p=>{const m=EX[p.id]||[];const n=m.filter(Boolean).length;
+  return '<div class="xp"><div class="xh"><h3>'+esc(p.n)+'</h3><span class="hint">'+n+' de '+EXPED.length+' documentos · compras '+esc(sol(p.base))+'</span></div><div class="pb"><i style="width:'+(n/EXPED.length*100)+'%"></i></div><div class="chk">'+EXPED.map((d,i)=>'<label><input type="checkbox" data-p="'+p.id+'" data-i="'+i+'"'+(m[i]?' checked':'')+'>'+esc(d)+'</label>').join('')+'</div></div>'}).join('')}
+$('exps').addEventListener('change',e=>{const c=e.target.closest('[data-p]');if(!c)return;(EX[c.dataset.p]=EX[c.dataset.p]||[])[+c.dataset.i]=c.checked;try{localStorage.setItem(KEY,JSON.stringify(EX))}catch(_){}expe();inf()});
+
+function inf(){if(REAL){const fs=n=>'S/ '+Math.round(n).toLocaleString('es-PE');
+  const t='INFORME PRELIMINAR DE AUDITORÍA TRIBUTARIA PREVENTIVA\nLibros analizados: periodos '+REAL.pers.join(', ')+'\n\nResultado: '+TXT[REAL.g].toUpperCase()+' ('+REAL.rj+' revisiones en rojo, '+REAL.am+' en ámbar)\nExposición estimada: '+fs(REAL.ex)+' (IGV y 29.5% de Impuesto a la Renta; sin multas ni intereses)\n\nHALLAZGOS\n'+REAL.C.map((c,i)=>(i+1)+'. '+c.t+' ['+TXT[c.st]+']: '+c.f+(c.exp?'. Exposición: '+fs(c.exp):c.nota?'. '+c.nota:'')).join('\n')+(REAL_OBS&&REAL_OBS.length?'\n\nPROVEEDORES CON EXPEDIENTE DE FEHACIENCIA POR ARMAR\n'+REAL_OBS.slice(0,15).map(x=>'- '+(x.n||x.r)+' (RUC '+x.r+'): '+x.t.map(t=>t[1]).join('; ')).join('\n'):'')+'\n\nPablo Quiroz Aquino\nCPC · Mg. Finanzas ESAN\nJMR Consulting';
+  $('inf').textContent=t;$('wa').href='https://wa.me/?text='+encodeURIComponent(t);return}
+  const pend=obs.map(p=>{const m=EX[p.id]||[];const f=EXPED.filter((d,i)=>!m[i]);return '- '+p.n+': faltan '+f.length+' documentos'+(f.length?' ('+f.slice(0,3).join('; ')+(f.length>3?'…':'')+')':'')}).join('\n');
+ const t='INFORME PRELIMINAR DE AUDITORÍA TRIBUTARIA PREVENTIVA\n'+EMP.n+' — Ejercicio '+EMP.ej+'\n\nResultado: '+TXT[glob].toUpperCase()+' ('+rojos+' revisiones en rojo, '+amb+' en ámbar)\nExposición estimada: '+sol(expTot)+' (IGV y 29.5% de Impuesto a la Renta; sin multas ni intereses)\n\nHALLAZGOS\n'+
+ CHECKS.map((c,i)=>(i+1)+'. '+c.t+' ['+TXT[c.st]+']: '+c.f+(c.exp?'. Exposición: '+sol(c.exp):'. '+(c.nota||''))).join('\n')+
+ '\n\nEXPEDIENTE DE FEHACIENCIA PENDIENTE\n'+pend+
+ '\n\nRECOMENDACIONES\n1. Completar el expediente de los proveedores en rojo antes de cualquier requerimiento.\n2. Sustentar uno por uno los abonos sin venta identificada; formalizar los préstamos de socios con contrato de fecha cierta.\n3. Cuadrar el Diario con el Mayor en el periodo observado y rectificar los libros antes de una fiscalización.\n4. Pedir al agente de aduana la rectificación de las DAM de las notas de crédito pendientes.\n5. Pagar todo desde S/ 2,000 o US$ 500 con medio de pago bancarizado.\n\nPablo Quiroz Aquino\nCPC · Mg. Finanzas ESAN\nJMR Consulting';
+ $('inf').textContent=t;$('wa').href='https://wa.me/?text='+encodeURIComponent(t)}
+expe();inf();
+
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),1800)};
+function ir(v){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  const b=document.querySelector('#tabs [data-v="'+v+'"]');b&&b.scrollIntoView({inline:'nearest',block:'nearest'})}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)ir(b.dataset.v)});
+$('lights').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)ir(b.dataset.go)});
+/* ---------- Validación PLE: presentado vs. sistema ---------- */
+const LIBROS={'050100':'Libro Diario (5.1)','050200':'Libro Diario simplificado (5.2)','060100':'Libro Mayor (6.1)','080100':'Registro de Compras (8.1)','080200':'Registro de Compras no domiciliados (8.2)','140100':'Registro de Ventas e Ingresos (14.1)','010100':'Libro Caja y Bancos – efectivo (1.1)','010200':'Libro Caja y Bancos – cuenta corriente (1.2)','030100':'Inventarios y Balances (3.1)'};
+/* Estructuras del Anexo 2 (RS 286-2009/SUNAT y modificatorias). Índices desde 0. */
+const FMT={
+ '050100':{campos:['Periodo','CUO','Correlativo','Cuenta contable','Unidad de operación','Centro de costos','Moneda','Tipo doc. emisor','N.° doc. emisor','Tipo de comprobante','Serie','Número','Fecha contable','Fecha de vencimiento','Fecha de operación','Glosa','Glosa referencial','Debe','Haber','Dato estructurado','Estado'],
+   imp:[[17,'Debe'],[18,'Haber']],det:[3,15],nuevo:()=>'8'},
+ '080100':{campos:['Periodo','CUO','Correlativo','Fecha de emisión','Fecha de vencimiento o pago','Tipo de comprobante','Serie','Año DUA/DSI','Número','Número final','Tipo doc. proveedor','RUC/doc. proveedor','Proveedor','Base gravada con crédito','IGV (base gravada)','Base mixta','IGV (base mixta)','Base sin derecho a crédito','IGV (sin derecho)','No gravadas','ISC','ICBPER','Otros conceptos','Importe total','Moneda','Tipo de cambio','Fecha comp. que se modifica','Tipo comp. que se modifica','Serie comp. que se modifica','Dependencia aduanera','Número comp. que se modifica','Fecha constancia detracción','N.° constancia detracción','Marca de retención','Clasificación de bienes y servicios','Contrato o proyecto','Error 1: tipo de cambio','Error 2: proveedor no habido','Error 3: renuncia a exoneración','Error 4: DNI con RUC','Cancelado con medio de pago','Estado'],
+   imp:[[13,'Base gravada'],[14,'IGV'],[23,'Total']],det:[5,6,8,11,12],
+   /* En 8.1 no existe el 8: lo no anotado de un periodo anterior va con 6 (dentro de 12 meses) o 7 (fuera) */
+   nuevo:(f,per)=>{const m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(f[3]||'');if(!m||per.length!==6)return '6';const em=(+m[3])*12+(+m[2]),an=(+per.slice(0,4))*12+(+per.slice(4));return an-em<=12?'6':'7'}},
+ '140100':{campos:['Periodo','CUO','Correlativo','Fecha de emisión','Fecha de vencimiento o pago','Tipo de comprobante','Serie','Número','Número final','Tipo doc. cliente','N.° doc. cliente','Cliente','Valor de exportación','Base gravada','Descuento de la base','IGV o IPM','Descuento del IGV','Exonerada','Inafecta','ISC','Base IVAP','IVAP','ICBPER','Otros conceptos','Importe total','Moneda','Tipo de cambio','Fecha comp. que se modifica','Tipo comp. que se modifica','Serie comp. que se modifica','Número comp. que se modifica','Contrato o proyecto','Error 1: tipo de cambio','Cancelado con medio de pago','Estado'],
+   imp:[[12,'Exportación'],[13,'Base gravada'],[15,'IGV'],[24,'Total']],det:[5,6,7,10,11],nuevo:()=>'8'}
+};
+FMT['050200']={...FMT['050100'],campos:null};
+/* 6.1 Libro Mayor: misma estructura de 21 campos que el Diario (Debe 18, Haber 19, estado 1/8/9) */
+FMT['060100']={...FMT['050100']};
+const FILES={A:null,B:null};
+const d=new Date();$('pAj').value=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0');
+function infoNombre(n){const m=/^LE(\d{11})(\d{4})(\d{2})(\d{2})(\d{6})/i.exec(n||'');return m?{ruc:m[1],per:m[2]+m[3],lib:m[5],nom:LIBROS[m[5]]||'Libro '+m[5]}:null}
+function leer(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>{const buf=fr.result;let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\uFFFD'))t=new TextDecoder('latin1').decode(buf);r(t)};fr.readAsArrayBuffer(f)})}
+/* Detecta archivos con encabezado (SIRE u otras exportaciones) y su separador */
+function modo(t){const l=(t.split(/\r?\n/).find(x=>x.trim())||'');const sep=['|','\t',';',','].map(c=>[c,l.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];const f=l.split(sep);const hdr=!/^\d{6,8}$/.test((f[0]||'').trim())&&f.some(x=>/[a-záéíóúñ]{3,}/i.test(x));return{sep,hdr,names:hdr?f.map(x=>x.trim().replace(/^"|"$/g,'')):null}}
+function parse(t,M,key){M=M||{sep:'|',hdr:false};const rows=[],seen={};let first=true;t.split(/\r?\n/).forEach((l,i)=>{if(!l.trim())return;if(M.hdr&&first){first=false;return}first=false;let f=l.split(M.sep).map(x=>M.sep==='|'?x:x.replace(/^"|"$/g,''));if(f.length>1&&f[f.length-1]==='')f.pop();let k=key?key.map(j=>(f[j]||'').trim()).join('|'):f.slice(0,3).join('|');seen[k]=(seen[k]||0)+1;if(seen[k]>1)k+='#'+seen[k];rows.push({k,f,ln:i+1})});return rows}
+['A','B'].forEach(x=>$('f'+x).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;FILES[x]={name:f.name,text:await leer(f)};
+  const inf=infoNombre(f.name),M=modo(FILES[x].text),n=parse(FILES[x].text,M).length;$('i'+x).textContent=(inf?inf.nom+' · RUC '+inf.ruc+' · '+inf.per+' · ':'')+n+' líneas';$('d'+x).classList.add('ok')}));
+function comparar(){
+  if(!FILES.A||!FILES.B){$('res').innerHTML='<p class="hint">Sube los dos archivos, o toca "Probar con un ejemplo".</p>';return}
+  const iA=infoNombre(FILES.A.name),iB=infoNombre(FILES.B.name);
+  const warn=[];if(iA&&iB){if(iA.lib!==iB.lib)warn.push('Los archivos son de libros distintos ('+iA.nom+' y '+iB.nom+').');if(iA.per!==iB.per)warn.push('Los periodos no coinciden ('+iA.per+' y '+iB.per+').');if(iA.ruc!==iB.ruc)warn.push('Los RUC no coinciden.')}
+  const MA=modo(FILES.A.text),MB=modo(FILES.B.text),HDR=MA.hdr&&MB.hdr;
+  if(MA.hdr!==MB.hdr)warn.push('Un archivo tiene encabezado y el otro no: revisa que sean del mismo tipo.');
+  const lib=(iA||iB||{}).lib,F=HDR?null:FMT[lib];
+  let KEY=null,HIMP=null,HDET=null;
+  if(HDR){const N=MA.names,fi=re=>N.findIndex(n=>re.test(n));const car=fi(/^CAR/i);
+    KEY=car>=0?[car]:[fi(/tipo\s*(cp|comp)/i),fi(/serie/i),fi(/(nro|n[uú]m).*(cp|comp|inicial)/i),fi(/(nro|n[uú]m).*doc.*ident|^ruc.*(prov|client)/i)].filter(x=>x>=0);
+    HDET=[fi(/tipo\s*(cp|comp)/i),fi(/serie/i),fi(/(nro|n[uú]m).*(cp|comp|inicial)/i),fi(/(nro|n[uú]m).*doc.*ident/i),N.map((n,i)=>[i,n]).filter(x=>/raz[oó]n|nombre/i.test(x[1])).map(x=>x[0]).pop()??-1].filter(x=>x>=0);
+    HIMP=N.map((n,i)=>[i,n]).filter(x=>/^(BI|Base)|IGV|^Total|Valor\s*Fact/i.test(x[1]));
+    warn.push('Archivo con encabezado (SIRE u otra exportación): se compara por '+(car>=0?'el CAR SUNAT':'tipo, serie y número de comprobante y documento')+'. Las correcciones del SIRE se hacen en el portal, por eso aquí no se generan líneas.')}
+  if(!F&&!HDR)warn.push('Este libro todavía no está mapeado campo por campo: se compara igual, pero las diferencias salen como "Campo N". Indica las columnas de importe abajo.');
+  const man=($('cI').value||'').split(/[,\s;]+/).map(x=>parseInt(x)).filter(x=>x>0);
+  const IMP=man.length?man.map((c,i)=>[c-1,HDR&&MA.names[c-1]?MA.names[c-1]:'Importe col. '+c]):(HDR?HIMP:(F?F.imp:[[17,'Debe'],[18,'Haber']]));
+  const impIdx=new Set(IMP.map(x=>x[0]));
+  const num=v=>parseFloat(String(v??'').replace(/,/g,''))||0,fm=n=>n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const nom=i=>HDR&&MA.names[i]?MA.names[i]:F&&F.campos&&F.campos[i]?F.campos[i]:'Campo '+(i+1);
+  const det=f=>(HDR?(HDET.length?HDET:KEY):(F?F.det:[3,4,5])).map(i=>f[i]).filter(Boolean).join(' · ');
+  const lab=f=>HDR?KEY.map(i=>f[i]).join(' · '):f[1]+' · '+f[2];
+  const A=parse(FILES.A.text,MA,KEY),B=parse(FILES.B.text,MB,KEY),mA=new Map(A.map(r=>[r.k,r])),mB=new Map(B.map(r=>[r.k,r]));
+  const nuevos=[],mods=[],solo=[];
+  B.forEach(r=>{const a=mA.get(r.k);if(!a){nuevos.push(r);return}
+    const n=Math.max(a.f.length,r.f.length)-1,dif=[];
+    for(let i=0;i<n;i++){if(impIdx.has(i)){if(Math.abs(num(a.f[i])-num(r.f[i]))>=.005)dif.push({c:nom(i),a:fm(num(a.f[i])),b:fm(num(r.f[i]))});continue}
+      if((a.f[i]??'')!==(r.f[i]??''))dif.push({c:nom(i),a:a.f[i]??'',b:r.f[i]??''})}
+    if(dif.length)mods.push({r,dif})});
+  A.forEach(r=>{if(!mB.has(r.k))solo.push(r)});
+  const filas=[];B.forEach(r=>filas.push({f:r.f,a:mA.get(r.k),b:r}));A.forEach(r=>{if(!mB.has(r.k))filas.push({f:r.f,a:r,b:null})});
+  filas.forEach(x=>{x.vA=IMP.map(c=>x.a?num(x.a.f[c[0]]):0);x.vB=IMP.map(c=>x.b?num(x.b.f[c[0]]):0);x.ok=!!(x.a&&x.b)&&x.vA.every((v,i)=>Math.abs(v-x.vB[i])<.005);x.st=!x.a?'n':!x.b?'s':x.ok?'v':'m'});
+  const filDif=filas.filter(x=>!x.ok),tA=IMP.map((c,i)=>filas.reduce((s,x)=>s+x.vA[i],0)),tB=IMP.map((c,i)=>filas.reduce((s,x)=>s+x.vB[i],0));
+  const ok=!nuevos.length&&!mods.length&&!solo.length;
+  let h=warn.length?'<p class="tag t-a" style="white-space:normal;padding:8px 10px">'+warn.map(esc).join(' ')+'</p>':'';
+  h+='<div class="verdict '+(ok?'v-ok':'v-bad')+'"><i class="lamp" style="background:'+(ok?COL.v:COL.r)+';color:'+(ok?COL.v:COL.r)+'"></i><div><h3>'+(ok?'Validado: todo coincide':'Se encontraron diferencias')+'</h3><p>'+esc((iA?iA.nom+' · periodo '+iA.per+' · ':'')+A.length+' líneas presentadas, '+B.length+' generadas hoy')+(ok?'':' · <b>'+nuevos.length+'</b> por agregar · <b>'+mods.length+'</b> por modificar (9) · <b>'+solo.length+'</b> solo en el PLE')+'</p></div></div>';
+  h+='<div class="scroll"><table style="margin:6px 0 18px"><thead><tr><th>Totales</th>'+IMP.map(c=>'<th class="n">'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody><tr><td>Presentado en el PLE</td>'+tA.map(v=>'<td class="n">'+fm(v)+'</td>').join('')+'</tr><tr><td>Generado hoy</td>'+tB.map(v=>'<td class="n">'+fm(v)+'</td>').join('')+'</tr><tr class="tot"><td>Diferencia</td>'+tB.map((v,i)=>'<td class="n">'+fm(v-tA[i])+'</td>').join('')+'</tr></tbody></table></div>';
+  if(!ok){
+    const per=($('pAj').value||'').replace(/\D/g,'').slice(0,6);
+    const fix=(r,ind)=>{const f=r.f.slice();if(per.length===6)f[0]=per+'00';f[f.length-1]=ind;return f.join('|')+'|'};
+    const indN=r=>HDR?'—':F?F.nuevo(r.f,per):'8';
+    if(mods.length)h+='<h3 style="font-size:21px;margin:18px 0 6px">Modificados: se anotan con indicador 9</h3><table class="stack"><thead><tr><th>Línea (CUO · correlativo)</th><th>Qué cambió</th></tr></thead><tbody>'+mods.map(m=>'<tr><td data-l="Línea">'+esc(lab(m.r.f))+'</td><td data-l="Cambio" class="dl">'+m.dif.map(x=>'<b>'+esc(x.c)+':</b> <s>'+esc(x.a||'(vacío)')+'</s> → <ins>'+esc(x.b||'(vacío)')+'</ins>').join('<br>')+'</td></tr>').join('')+'</tbody></table>';
+    if(nuevos.length)h+='<h3 style="font-size:21px;margin:18px 0 6px">'+(HDR?'No estaban en el archivo presentado':'No estaban en el PLE: se agregan con indicador '+(lib==='080100'?'6 o 7':'8'))+'</h3>'+(lib==='080100'?'<p class="hint">En el Registro de Compras no existe el indicador 8: lo no anotado de un periodo anterior va con 6 si se emitió dentro de los 12 meses anteriores al periodo de anotación, o 7 si es más antiguo.</p>':'')+'<table class="stack"><thead><tr><th>Línea (CUO · correlativo)</th><th>Detalle</th><th>Indicador</th></tr></thead><tbody>'+nuevos.map(r=>'<tr><td data-l="Línea">'+esc(lab(r.f))+'</td><td data-l="Detalle" class="hint">'+esc(det(r.f))+'</td><td data-l="Indicador"><span class="tag t-a">'+indN(r)+'</span></td></tr>').join('')+'</tbody></table>';
+    if(solo.length)h+='<h3 style="font-size:21px;margin:18px 0 6px">Solo en el PLE presentado (ya no están en el sistema)</h3><p class="hint">'+(HDR?'Revisar caso por caso en el SIRE.':'Revisar caso por caso: si se anuló en el sistema, el ajuste se anota con indicador 9. No se generan automáticamente.')+'</p><table class="stack"><thead><tr><th>Línea (CUO · correlativo)</th><th>Detalle</th></tr></thead><tbody>'+solo.map(r=>'<tr><td data-l="Línea">'+esc(lab(r.f))+'</td><td data-l="Detalle" class="hint">'+esc(det(r.f))+'</td></tr>').join('')+'</tbody></table>';
+    const lines=HDR?[]:[...mods.map(m=>fix(m.r,'9')),...nuevos.map(r=>fix(r,indN(r)))];
+    if(lines.length){h+='<h3 style="font-size:21px;margin:18px 0 6px">Líneas listas para el PLE del periodo '+esc(per||'(indicar)')+'</h3><p class="hint">Mismo formato del sistema, con el periodo de anotación y el indicador en el campo de estado. Revisar antes de presentar.</p><pre class="lines" id="outL">'+esc(lines.join('\n'))+'</pre><button class="btn" id="cpL">Copiar líneas</button>'}
+  }
+  if(filas.length){const ST={v:['t-v','Coincide'],m:['t-r','Importe distinto'],n:['t-a','Nuevo'],s:['t-a','Solo en PLE']};
+    const df=(x,y)=>Math.abs(x-y)<.005?'<span class="tag t-v">0.00</span>':'<span class="tag t-r">'+fm(y-x)+'</span>';
+    const row=x=>'<tr data-ok="'+(x.ok?1:0)+'"><td>'+esc(lab(x.f))+'</td>'+IMP.map((c,i)=>'<td class="n">'+(x.a?fm(x.vA[i]):'—')+'</td><td class="n">'+(x.b?fm(x.vB[i]):'—')+'</td><td class="n">'+df(x.vA[i],x.vB[i])+'</td>').join('')+'<td><span class="tag '+ST[x.st][0]+'">'+ST[x.st][1]+'</span></td></tr>';
+    const MAXF=800,list=filas.slice(0,MAXF);
+    h+='<h3 style="font-size:21px;margin:22px 0 4px">Importes fila por fila</h3><p class="hint">'+filas.length+' filas comparadas · <b>'+filDif.length+'</b> con importe distinto, nuevas o eliminadas'+(filas.length>MAXF?' · se muestran las primeras '+MAXF:'')+'</p><label style="display:flex;gap:8px;align-items:center;margin:6px 0 8px;font-size:14px"><input type="checkbox" id="soloDif"'+(filDif.length?' checked':'')+' style="width:20px;height:20px;accent-color:var(--jmr)">Ver solo las filas con diferencia</label><div class="scroll"><table id="tFil"><thead><tr><th>Línea</th>'+IMP.map(c=>'<th class="n">'+esc(c[1])+' PLE</th><th class="n">'+esc(c[1])+' hoy</th><th class="n">Dif.</th>').join('')+'<th>Estado</th></tr></thead><tbody>'+list.map(row).join('')+'</tbody></table></div>'}
+  $('res').innerHTML=h;const c=$('cpL');if(c)c.addEventListener('click',()=>navigator.clipboard.writeText($('outL').textContent).then(()=>toast('Líneas copiadas'),()=>toast('No se pudo copiar')));
+  const sd=$('soloDif');if(sd){const ap=()=>document.querySelectorAll('#tFil tbody tr').forEach(t=>{t.hidden=sd.checked&&t.dataset.ok==='1'});sd.addEventListener('change',ap);ap()}
+}
+$('cmp').addEventListener('click',comparar);
+$('demo').addEventListener('click',()=>{
+  const L=(cuo,c,cta,gl,de,ha,fe)=>['20250300',cuo,c,cta,'','','PEN','6','20999999991','01','F001',String(1000+parseInt(cuo.slice(-3))),fe,'',fe,gl,'','' ,'','','1'].map((v,i)=>i===17?de.toFixed(2):i===18?ha.toFixed(2):v);
+  const base=[L('M001','M0001','601101','Compra de tela',12500,0,'05/03/2025'),L('M001','M0002','401111','IGV compra de tela',2250,0,'05/03/2025'),L('M001','M0003','421201','Proveedor tela',0,14750,'05/03/2025'),
+    L('M002','M0001','701211','Venta exportación FC01-0107',0,38600,'12/03/2025'),L('M002','M0002','121201','Cliente exterior',38600,0,'12/03/2025'),
+    L('M003','M0001','631201','Servicio de transporte',1800,0,'20/03/2025'),L('M003','M0002','401111','IGV transporte',324,0,'20/03/2025'),L('M003','M0003','421201','Transportes Quispe',0,2124,'20/03/2025'),
+    L('M004','M0001','621101','Planilla marzo',45200,0,'31/03/2025'),L('M004','M0002','411101','Remuneraciones por pagar',0,45200,'31/03/2025')];
+  const sis=base.map(f=>f.slice());
+  sis[5][17]='2100.00';sis[6][17]='378.00';sis[7][18]='2478.00';
+  sis[3][15]='Venta exportación FC01-0107 (neto de NC)';
+  sis.splice(8,2);
+  sis.push(L('M005','M0001','681401','Depreciación marzo',3150,0,'31/03/2025'),L('M005','M0002','391311','Depreciación acumulada',0,3150,'31/03/2025'));
+  const txt=R=>R.map(f=>f.join('|')+'|').join('\r\n');
+  const nm='LE20999999991202503000501000011111.txt';
+  FILES.A={name:nm,text:txt(base)};FILES.B={name:nm,text:txt(sis)};
+  $('iA').textContent='Ejemplo: Libro Diario (5.1) · marzo 2025 · '+base.length+' líneas';$('iB').textContent='Ejemplo: generado hoy · '+sis.length+' líneas';$('dA').classList.add('ok');$('dB').classList.add('ok');
+  comparar()});
+
+/* ---------- Análisis de riesgo con libros reales ---------- */
+const ANA={dia:[],may:[],com:[],ven:[],ign:[],ban:[]};REAL=null;
+const CLS={'050100':'dia','050200':'dia','060100':'may','080100':'com','140100':'ven'};
+const NOMC={dia:'Diario',may:'Mayor',com:'Compras',ven:'Ventas'};
+function anaInfo(){const p=['dia','may','com','ven'].filter(k=>ANA[k].length).map(k=>NOMC[k]+': '+ANA[k].length+' archivo'+(ANA[k].length>1?'s':'')+' ('+ANA[k].reduce((s,x)=>s+x.rows.length,0)+' líneas)');
+  $('iX').textContent=(p.join(' · ')||'Ningún archivo cargado')+(ANA.ign.length?' · No reconocidos: '+ANA.ign.join(', '):'');$('dX').classList.toggle('ok',p.length>0)}
+$('fX').addEventListener('change',async e=>{for(const f of e.target.files){const t=await leer(f),inf=infoNombre(f.name),k=inf&&CLS[inf.lib];
+  if(!k){ANA.ign.push(f.name);continue}ANA[k].push({name:f.name,per:inf.per,rows:parse(t)})}anaInfo();e.target.value=''});
+/* Extracto bancario: detecta encabezado y columnas */
+const nP=v=>{let t=String(v??'').trim().replace(/[S$/\s]|US/g,'');if(!t)return 0;let neg=/^\(.*\)$/.test(t)||/-$/.test(t);t=t.replace(/[()]/g,'').replace(/-$/,'');if(/,\d{2}$/.test(t)&&!/\.\d{2}$/.test(t))t=t.replace(/\./g,'').replace(',','.');else t=t.replace(/,/g,'');const n=parseFloat(t)||0;return neg?-Math.abs(n):n};
+const fD=v=>{const t=String(v||'').trim();let m=/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/.exec(t);if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1])}m=/^(\d{4})-(\d{2})-(\d{2})/.exec(t);return m?new Date(+m[1],+m[2]-1,+m[3]):null};
+function parseBanco(t){const ls=t.split(/\r?\n/).filter(x=>x.trim());const hi=ls.findIndex(l=>/fecha/i.test(l));if(hi<0)return null;const h=ls[hi];const sep=['|','\t',';',','].map(c=>[c,h.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const sp=l=>{if(sep!==',')return l.split(sep).map(x=>x.trim().replace(/^"|"$/g,''));const o=[];let c='',q=false;for(const ch of l){if(ch==='"'){q=!q;continue}if(ch===','&&!q){o.push(c.trim());c='';continue}c+=ch}o.push(c.trim());return o};
+  const H=sp(h),fi=re=>H.findIndex(x=>re.test(x));const iF=fi(/fecha/i),iDs=fi(/descr|glosa|concepto|detalle|referencia/i),iA=fi(/abono|haber|cr[eé]dito|ingreso|dep[oó]sito/i),iC=fi(/cargo|debe|d[eé]bito|egreso|retiro/i),iM=fi(/^monto|importe/i),iO=fi(/operaci|n[uú]m.*op|nro.*op/i);
+  const R=[];ls.slice(hi+1).forEach(l=>{const f=sp(l);const fe=fD(f[iF]);if(!fe)return;let m=iA>=0?nP(f[iA]):iM>=0?nP(f[iM]):0;if(iA<0&&iM<0)return;if(iA>=0&&iC>=0&&!m)m=-Math.abs(nP(f[iC]));if(m<=0)return;R.push({fe,d:iDs>=0?f[iDs]:'',m,op:iO>=0?f[iO]:''})});return R}
+$('fY').addEventListener('change',async e=>{for(const f of e.target.files){const R=parseBanco(await leer(f));if(!R){ANA.ign.push(f.name+' (sin columna Fecha)');continue}ANA.ban.push({name:f.name,rows:R})}const n=ANA.ban.reduce((s,x)=>s+x.rows.length,0);$('iY').textContent=ANA.ban.length?ANA.ban.length+' extracto(s) · '+n+(n===1?' abono leído':' abonos leídos'):'Ningún extracto';$('dY').classList.toggle('ok',ANA.ban.length>0);anaInfo();e.target.value=''});
+$('anaClr').addEventListener('click',()=>{['dia','may','com','ven','ban'].forEach(k=>ANA[k]=[]);$('iY').textContent='Ningún extracto';$('dY').classList.remove('ok');ANA.ign=[];REAL=null;anaInfo();$('anaRes').innerHTML='';inf()});
+function analizar(){
+  const num=v=>parseFloat(String(v??'').replace(/,/g,''))||0,fm=n=>n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}),fs=n=>'S/ '+Math.round(n).toLocaleString('es-PE');
+  const L=k=>ANA[k].flatMap(x=>x.rows.map(r=>r.f));
+  const dia=L('dia'),may=L('may'),com=L('com'),ven=L('ven');
+  const ban=ANA.ban.flatMap(x=>x.rows);
+  if(!dia.length&&!may.length&&!com.length&&!ven.length&&!ban.length){$('anaRes').innerHTML='<p class="hint">Sube al menos un libro, o toca "Probar con un ejemplo".</p>';return}
+  const C=[],T={};
+  /* A. Cuadre Diario–Mayor por periodo y cuenta, y Debe = Haber en el Diario */
+  if(dia.length){const ag=R=>{const m=new Map();R.forEach(f=>{const k=f[0]+'|'+f[3];const o=m.get(k)||{d:0,h:0,n:0};o.d+=num(f[17]);o.h+=num(f[18]);o.n++;m.set(k,o)});return m};
+    const bal={};dia.forEach(f=>{const o=bal[f[0]]=bal[f[0]]||{d:0,h:0};o.d+=num(f[17]);o.h+=num(f[18])});
+    const desc=Object.entries(bal).filter(([p,o])=>Math.abs(o.d-o.h)>=.005);
+    let difs=[];if(may.length){const mD=ag(dia),mM=ag(may);new Set([...mD.keys(),...mM.keys()]).forEach(k=>{const a=mD.get(k)||{d:0,h:0,n:0},b=mM.get(k)||{d:0,h:0,n:0};if(Math.abs(a.d-b.d)>=.005||Math.abs(a.h-b.h)>=.005||a.n!==b.n)difs.push({k,a,b})})}
+    const st=difs.length||desc.length?'r':may.length?'v':'a';
+    C.push({id:'cuadre',t:'Cuadre Diario – Mayor',st,f:may.length?(difs.length?difs.length+' cuentas-periodo con diferencia entre Diario y Mayor':'Diario y Mayor coinciden cuenta por cuenta')+(desc.length?' · '+desc.length+' periodo(s) con Debe ≠ Haber en el Diario':''):'Falta el Mayor para cruzar'+(desc.length?' · '+desc.length+' periodo(s) con Debe ≠ Haber':' · el Diario cuadra Debe = Haber'),exp:0,nota:'Riesgo de multa (art. 175 num. 10)'});
+    T.cuadre=(desc.length?'<p class="hint"><b>Diario descuadrado:</b> '+desc.map(([p,o])=>esc(p.slice(0,6))+' (Debe '+fm(o.d)+' · Haber '+fm(o.h)+')').join(' · ')+'</p>':'')+(difs.length?'<div class="scroll"><table><thead><tr><th>Periodo</th><th>Cuenta</th><th class="n">Debe Diario</th><th class="n">Debe Mayor</th><th class="n">Haber Diario</th><th class="n">Haber Mayor</th><th class="n">Líneas D/M</th></tr></thead><tbody>'+difs.slice(0,300).map(x=>{const[p,c]=x.k.split('|');return '<tr><td>'+esc(p.slice(0,6))+'</td><td>'+esc(c)+'</td><td class="n">'+fm(x.a.d)+'</td><td class="n">'+fm(x.b.d)+'</td><td class="n">'+fm(x.a.h)+'</td><td class="n">'+fm(x.b.h)+'</td><td class="n">'+x.a.n+' / '+x.b.n+'</td></tr>'}).join('')+'</tbody></table></div>':'')}
+  /* B. Bancarización y C. Proveedores (Registro de Compras) */
+  if(com.length){const base=f=>num(f[13])+num(f[15])+num(f[17])+num(f[19]),igv=f=>num(f[14])+num(f[16]);
+    const bz=com.filter(f=>{const tot=Math.abs(num(f[23])),tc=num(f[25]);const usd=(f[24]||'').toUpperCase()==='USD'&&tc>0;return (usd?tot/tc>=500:tot>=2000)&&(f[40]||'').trim()!=='1'&&f[5]!=='07'});
+    const bzB=bz.reduce((s,f)=>s+base(f),0),bzI=bz.reduce((s,f)=>s+igv(f),0);
+    C.push({id:'banc',t:'Bancarización',st:bz.length?'a':'v',f:bz.length?bz.length+' comprobantes desde S/ 2,000 o US$ 500 sin indicador de medio de pago':'Todos los comprobantes desde el umbral tienen medio de pago',exp:bzI+bzB*IR,base:bzB});
+    T.banc=bz.length?'<p class="hint">El campo 41 del registro no indica pago con medio bancarizado. Verificar el pago antes de usar el crédito fiscal: IGV en riesgo '+fs(bzI)+'.</p><table class="stack"><thead><tr><th>Proveedor</th><th>Comprobante</th><th>Fecha</th><th class="n">Total</th><th class="n">IGV</th></tr></thead><tbody>'+bz.slice(0,300).map(f=>'<tr><td data-l="Proveedor">'+esc(f[12]||f[11])+'</td><td data-l="Comprobante">'+esc(f[5]+' '+f[6]+'-'+f[8])+'</td><td data-l="Fecha">'+esc(f[3])+'</td><td data-l="Total" class="n">'+fm(num(f[23]))+(f[24]&&f[24]!=='PEN'?' '+esc(f[24]):'')+'</td><td data-l="IGV" class="n">'+fm(igv(f))+'</td></tr>').join('')+'</tbody></table>':'';
+    const pv=new Map();com.forEach(f=>{const k=f[11]||'(sin RUC)';const o=pv.get(k)||{n:f[12],b:0,i:0,c:0,nh:false};o.b+=base(f);o.i+=igv(f);o.c++;if((f[37]||'').trim()==='1')o.nh=true;pv.set(k,o)});
+    const totC=[...pv.values()].reduce((s,o)=>s+o.b,0),u10=+$('u10').value||100000,uC=(+$('uCon').value||20)/100;
+    const L2=[...pv.entries()].map(([r,o])=>{const t=[];if(o.nh)t.push(['r','Marcado no habido (error tipo 2)']);if(/^10/.test(r)&&o.b>=u10)t.push(['a','RUC 10 con compras altas']);if(totC&&o.b/totC>=uC)t.push(['a','Concentra '+Math.round(o.b/totC*100)+'% de las compras']);return{r,...o,t}}).sort((a,b)=>b.b-a.b);
+    const obsP=L2.filter(x=>x.t.length),nhB=L2.filter(x=>x.nh).reduce((s,x)=>s+x.b,0),nhI=L2.filter(x=>x.nh).reduce((s,x)=>s+x.i,0);
+    C.push({id:'prov',t:'Proveedores observados',st:L2.some(x=>x.nh)?'r':obsP.length?'a':'v',f:obsP.length?obsP.length+' de '+L2.length+' proveedores con señales':'Sin señales en '+L2.length+' proveedores',exp:nhI+nhB*IR,base:nhB});
+    T.prov='<p class="hint">Compras del periodo: '+fs(totC)+' (base imponible). La exposición estimada considera solo a los proveedores marcados como no habidos; el estado actual de cada RUC se confirma en la Consulta RUC de SUNAT.</p><table class="stack"><thead><tr><th>Proveedor</th><th>RUC</th><th class="n">Comprobantes</th><th class="n">Base</th><th class="n">IGV</th><th>Señales</th></tr></thead><tbody>'+L2.slice(0,300).map(x=>'<tr><td data-l="Proveedor"><b>'+esc(x.n||'')+'</b></td><td data-l="RUC">'+esc(x.r)+'</td><td data-l="Comprob." class="n">'+x.c+'</td><td data-l="Base" class="n">'+fm(x.b)+'</td><td data-l="IGV" class="n">'+fm(x.i)+'</td><td data-l="Señales">'+(x.t.map(t=>'<span class="tag t-'+t[0]+'">'+esc(t[1])+'</span>').join('')||'<span class="tag t-v">Sin señales</span>')+'</td></tr>').join('')+'</tbody></table>';
+    REAL_OBS=obsP}
+  /* D. Notas de crédito de exportación y E. Ventas contra Diario (Registro de Ventas) */
+  if(ven.length){const nc=ven.filter(f=>f[5]==='07'&&num(f[12])!==0);
+    C.push({id:'nc',t:'Notas de crédito de exportación',st:nc.length?'a':'v',f:nc.length?nc.length+(nc.length>1?' notas':' nota')+' de crédito sobre exportaciones: confirmar la rectificación de la DAM':'Sin notas de crédito sobre exportaciones',exp:0,nota:'Riesgo de multa aduanera'});
+    T.nc=nc.length?'<table class="stack"><thead><tr><th>Nota de crédito</th><th>Fecha</th><th>Comprobante que modifica</th><th>Cliente</th><th class="n">Valor exportación</th></tr></thead><tbody>'+nc.slice(0,300).map(f=>'<tr><td data-l="NC">'+esc(f[6]+'-'+f[7])+'</td><td data-l="Fecha">'+esc(f[3])+'</td><td data-l="Modifica">'+esc((f[28]||'')+' '+(f[29]||'')+'-'+(f[30]||''))+'</td><td data-l="Cliente">'+esc(f[11]||f[10])+'</td><td data-l="Valor" class="n">'+fm(num(f[12]))+'</td></tr>').join('')+'</tbody></table>':'';
+    if(dia.length){const vp={},dp={};ven.forEach(f=>{const p=f[0].slice(0,6);vp[p]=(vp[p]||0)+num(f[12])+num(f[13])+num(f[14])+num(f[17])+num(f[18])});dia.filter(f=>/^70/.test(f[3])).forEach(f=>{const p=f[0].slice(0,6);dp[p]=(dp[p]||0)+num(f[18])-num(f[17])});
+      const ps=[...new Set([...Object.keys(vp),...Object.keys(dp)])].sort(),rows=ps.map(p=>({p,v:vp[p]||0,d:dp[p]||0})),bad=rows.filter(x=>Math.abs(x.v-x.d)>Math.max(1,Math.abs(x.v)*.01));
+      C.push({id:'vd',t:'Ventas registradas contra cuenta 70',st:bad.length?'a':'v',f:bad.length?bad.length+' periodo(s) donde el Registro de Ventas y la cuenta 70 del Diario difieren más de 1%':'El Registro de Ventas coincide con la cuenta 70 del Diario',exp:0,nota:'Referencial: depende del plan de cuentas'});
+      T.vd='<table class="stack"><thead><tr><th>Periodo</th><th class="n">Registro de Ventas (base)</th><th class="n">Cuenta 70 neta</th><th class="n">Diferencia</th></tr></thead><tbody>'+rows.map(x=>'<tr><td data-l="Periodo">'+esc(x.p)+'</td><td data-l="Ventas" class="n">'+fm(x.v)+'</td><td data-l="Cta. 70" class="n">'+fm(x.d)+'</td><td data-l="Dif." class="n">'+(Math.abs(x.v-x.d)>Math.max(1,Math.abs(x.v)*.01)?'<span class="tag t-r">'+fm(x.d-x.v)+'</span>':'<span class="tag t-v">'+fm(x.d-x.v)+'</span>')+'</td></tr>').join('')+'</tbody></table>'}}
+  /* F. Abonos bancarios contra ventas y contra la cuenta 10 del Diario */
+  if(ban.length){const usd=$('bMon').value==='USD',tc=+$('bTc').value||1,tol=usd?.02:.005;
+    const dd=(a,b)=>(a-b)/864e5;
+    const VV=ven.filter(f=>f[5]!=='07').map(f=>({fe:fD(f[3]),t:Math.abs(num(f[24])),f,u:false})).filter(x=>x.fe);
+    const DB=dia.filter(f=>/^10[1-9]/.test(f[3])&&num(f[17])>0).map(f=>({fe:fD(f[14]||f[12]),t:num(f[17]),f,u:false})).filter(x=>x.fe);
+    const ok=(a,b)=>Math.abs(a-b)<=Math.max(.5,a*tol);
+    const res=ban.slice().sort((a,b)=>a.fe-b.fe).map(a=>{const s=usd?a.m*tc:a.m;
+      const v=VV.find(x=>!x.u&&ok(s,x.t)&&dd(a.fe,x.fe)>=-10&&dd(a.fe,x.fe)<=120);if(v){v.u=true;return{...a,s,c:'v',ref:(v.f[5]+' '+v.f[6]+'-'+v.f[7])+' · '+(v.f[11]||'')}}
+      const d=DB.find(x=>!x.u&&ok(s,x.t)&&Math.abs(dd(a.fe,x.fe))<=5);if(d){d.u=true;return{...a,s,c:'a',ref:'Asiento '+d.f[1]+' · cuenta '+d.f[3]+' · '+(d.f[15]||'')}}
+      return{...a,s,c:'r',ref:''}});
+    const sin=res.filter(x=>x.c==='r'),reg=res.filter(x=>x.c==='a'),tS=sin.reduce((s,x)=>s+x.s,0),tT=res.reduce((s,x)=>s+x.s,0),bS=tS/1.18;
+    C.push({id:'ban',t:'Abonos bancarios',st:sin.length?'r':reg.length?'a':'v',f:res.length+(res.length>1?' abonos':' abono')+' por '+fs(tT)+': '+(res.length-sin.length-reg.length)+' cruzan con ventas, '+reg.length+' solo con la contabilidad, '+sin.length+' sin sustento ('+fs(tS)+')',exp:bS*IGV+bS*IR,base:bS});
+    const SL={v:['t-v','Cruza con venta'],a:['t-a','Solo en contabilidad'],r:['t-r','Sin sustento']};
+    const fe=x=>x.fe.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'});
+    T.ban='<p class="hint">Cada abono se cruza primero con un comprobante del Registro de Ventas (mismo importe, emitido hasta 10 días después o 120 días antes del abono) y luego con un cargo a la cuenta 10 del Diario (mismo importe, ±5 días). Los "solo en contabilidad" necesitan sustento del origen: préstamo, aporte, devolución, anticipo. Los "sin sustento" son los que SUNAT puede tratar como ingresos omitidos; la exposición los toma como precio con IGV incluido.'+(usd?' Abonos en dólares convertidos a S/ '+tc.toFixed(3)+'.':'')+(!ven.length?' <b>Falta el Registro de Ventas para el cruce principal.</b>':'')+'</p><table class="stack"><thead><tr><th>Fecha</th><th>Descripción</th><th>Operación</th><th class="n">Abono'+(usd?' (US$)':'')+'</th><th>Resultado</th><th>Con qué cruzó</th></tr></thead><tbody>'+res.slice(0,400).map(x=>'<tr><td data-l="Fecha">'+fe(x)+'</td><td data-l="Descripción">'+esc(x.d)+'</td><td data-l="Operación">'+esc(x.op)+'</td><td data-l="Abono" class="n">'+fm(x.m)+'</td><td data-l="Resultado"><span class="tag '+SL[x.c][0]+'">'+SL[x.c][1]+'</span></td><td data-l="Cruce" class="hint">'+esc(x.ref)+'</td></tr>').join('')+'</tbody></table>'}
+  const ex=C.reduce((s,c)=>s+(c.exp||0),0),rj=C.filter(c=>c.st==='r').length,am=C.filter(c=>c.st==='a').length,g=rj?'r':am?'a':'v';
+  const pers=[...new Set(['dia','may','com','ven'].flatMap(k=>ANA[k].map(x=>x.per)))].sort();if(!pers.length&&ban.length)pers.push('según extracto');
+  REAL={C,ex,rj,am,g,pers};
+  const mx=Math.max(1,...C.map(c=>c.exp||0));
+  let h='<div class="verdict '+(g==='v'?'v-ok':'v-bad')+'"><i class="lamp" style="background:'+COL[g]+';color:'+COL[g]+'"></i><div><h3>'+TXT[g]+'</h3><p>Periodos: '+esc(pers.join(', '))+' · '+rj+' revisiones en rojo, '+am+' en ámbar · Exposición estimada '+fs(ex)+' (IGV y 29.5% de IR, sin multas ni intereses)</p></div></div><div class="lights">'+
+    C.map(c=>'<button class="lt" data-a="'+c.id+'"><i class="lamp" style="background:'+COL[c.st]+';color:'+COL[c.st]+'"></i><span><h3>'+esc(c.t)+'</h3><p>'+esc(c.f)+'</p></span><span class="exw"><span class="ex"><i style="width:'+((c.exp||0)/mx*100)+'%;background:'+COL[c.st]+'"></i></span></span><span class="amt">'+(c.exp?esc(fs(c.exp)):'—')+'<small>'+esc(c.exp?'base '+fs(c.base||0):(c.nota||''))+'</small></span></button>').join('')+'</div>'+
+    C.map(c=>T[c.id]?'<h3 id="a-'+c.id+'" style="font-size:22px;margin:24px 0 8px">'+esc(c.t)+'</h3>'+T[c.id]:'').join('')+
+    (!com.length||!ven.length||!may.length||!dia.length||!ban.length?'<p class="note">Para un análisis completo sube también: '+[!dia.length&&'Diario',!may.length&&'Mayor',!com.length&&'Compras',!ven.length&&'Ventas',!ban.length&&'extracto bancario'].filter(Boolean).join(', ')+'.</p>':'');
+  $('anaRes').innerHTML=h;
+  $('anaRes').querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{const t=$('a-'+b.dataset.a);t&&t.scrollIntoView({behavior:'smooth'})}));
+  inf();
+}
+$('anaGo').addEventListener('click',analizar);
+$('anaDemo').addEventListener('click',()=>{
+  const P='20250300',dl=(cuo,c,cta,gl,de,ha)=>[P,cuo,c,cta,'','','PEN','6','20999999991','01','F001','1001','15/03/2025','','15/03/2025',gl,'',de.toFixed(2),ha.toFixed(2),'','1'];
+  const D=[dl('M001','M0001','601101','Compra de tela',12500,0),dl('M001','M0002','401111','IGV',2250,0),dl('M001','M0003','421201','Proveedor',0,14750),dl('M002','M0001','121201','Cliente',38600,0),dl('M002','M0002','701211','Venta exportación',0,38600),dl('M003','M0001','631201','Transporte',2100,0),dl('M003','M0002','401111','IGV',378,0),dl('M003','M0003','421201','Proveedor',0,2478)];
+  const dB=(cuo,c,cta,gl,de,ha,fe)=>{const f=dl(cuo,c,cta,gl,de,ha);f[12]=fe;f[14]=fe;return f};
+  D.push(dB('M004','M0001','104101','Cobranza exportación FC01-0107',41200,0,'25/03/2025'),dB('M004','M0002','121201','Cliente exterior',0,41200,'25/03/2025'),dB('M005','M0001','104101','Préstamo de socio',30000,0,'27/03/2025'),dB('M005','M0002','469901','Préstamo de socio por pagar',0,30000,'27/03/2025'),dB('M006','M0001','121201','Venta local F001-0451',11800,0,'10/03/2025'),dB('M006','M0002','701211','Venta local',0,10000,'10/03/2025'),dB('M006','M0003','401111','IGV ventas',0,1800,'10/03/2025'),dB('M007','M0001','121201','Venta local F001-0452',5900,0,'20/03/2025'),dB('M007','M0002','701211','Venta local',0,5000,'20/03/2025'),dB('M007','M0003','401111','IGV ventas',0,900,'20/03/2025'));
+  const M=D.map(f=>f.slice());M[5][17]='1800.00';M[7][18]='2178.00';
+  const cl=(cuo,fe,tp,num,ruc,rz,b,mp,nh)=>{const f=Array(42).fill('');f[0]=P;f[1]=cuo;f[2]='M0001';f[3]=fe;f[5]=tp;f[6]='F001';f[8]=num;f[10]=ruc.startsWith('10')?'6':'6';f[11]=ruc;f[12]=rz;f[13]=b.toFixed(2);f[14]=(b*.18).toFixed(2);f[23]=(b*1.18).toFixed(2);f[24]='PEN';f[25]='1.000';f[37]=nh?'1':'';f[40]=mp?'1':'';f[41]='1';return f};
+  const Cm=[cl('C001','05/03/2025','01','101','20999999991','Hilandería Ejemplo S.A.',62500,true),cl('C002','08/03/2025','01','55','10999999992','Taller de Confección Ejemplo',118000,true),cl('C003','12/03/2025','01','9','20999999993','Avíos Ejemplo E.I.R.L.',4800,true,true),cl('C004','20/03/2025','01','77','10999999994','Servicios Generales Ejemplo',3900,false),cl('C005','25/03/2025','01','12','20999999995','Ferretería Ejemplo',2600,false)];
+  const vl=(cuo,tp,ser,num,cli,exp,b,mod)=>{const f=Array(35).fill('');f[0]=P;f[1]=cuo;f[2]='M0001';f[3]='18/03/2025';f[5]=tp;f[6]=ser;f[7]=num;f[9]='0';f[10]='EXT001';f[11]=cli;f[12]=exp.toFixed(2);f[13]=b.toFixed(2);f[24]=(exp+b).toFixed(2);f[25]='USD';f[26]='3.700';if(mod){f[28]='01';f[29]='FC01';f[30]=mod}f[34]='1';return f};
+  const V=[vl('V001','01','FC01','0107','Cliente Exterior Ejemplo',41200,0),vl('V002','07','FC01','0003','Cliente Exterior Ejemplo',-2600,0,'0107')];
+  const vL=(cuo,num,fe,b)=>{const f=vl(cuo,'01','F001',num,'Cliente Local Ejemplo S.A.C.',0,b);f[3]=fe;f[9]='6';f[10]='20999999996';f[15]=(b*.18).toFixed(2);f[24]=(b*1.18).toFixed(2);f[25]='PEN';f[26]='';return f};
+  V.push(vL('V003','0451','10/03/2025',10000),vL('V004','0452','20/03/2025',5000));
+  const mk=(lib,R)=>[{name:'LE20999999991202503000'+lib+'00011111.txt',per:'202503',rows:R.map((f,i)=>({k:String(i),f}))}];
+  ANA.dia=mk('5010',D);ANA.may=mk('6010',M);ANA.com=mk('8010',Cm);ANA.ven=mk('14010',V);ANA.ign=[];
+  const csv='Fecha,Descripción,N° Operación,Cargo,Abono,Saldo\n12/03/2025,ABONO TRANSF CLIENTE LOCAL,00123456,,"11,800.00","95,300.00"\n22/03/2025,DEPOSITO EN VENTANILLA,00123499,,"5,900.00","101,200.00"\n25/03/2025,TRANSF DEL EXTERIOR CLIENTE,00124001,,"41,200.00","142,400.00"\n27/03/2025,TRANSF DE PERSONA NATURAL,00124100,,"30,000.00","172,400.00"\n28/03/2025,DEPOSITO EFECTIVO VENTANILLA,00124150,,"8,500.00","180,900.00"\n29/03/2025,PAGO A PROVEEDOR,00124200,"14,750.00",,"166,150.00"';
+  $('bMon').value='PEN';ANA.ban=[{name:'Extracto_banco_ejemplo.csv',rows:parseBanco(csv)}];$('iY').textContent='Ejemplo: extracto en soles de marzo 2025 · '+ANA.ban[0].rows.length+' abonos';$('dY').classList.add('ok');
+  anaInfo();analizar()});
+
+$('cp').addEventListener('click',()=>navigator.clipboard.writeText($('inf').textContent).then(()=>toast('Informe copiado'),()=>toast('No se pudo copiar')));
+}
+</script>
+</body></html>

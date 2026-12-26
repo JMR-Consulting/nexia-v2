@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manual — Cobranza de la junta</title>
+<meta name="claude:search" content="Manual breve de uso de la microapp de cobranza para la junta o asociación de un mercado de abastos: configuración, padrón de puestos, cobro en dos toques, morosos con recordatorio por WhatsApp, gastos y rendición de cuentas del mes. Hoja de instrucciones paso a paso, imprimible.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: claro, paso a paso, para el tesorero de la junta
+   IDEA: la hoja de instrucciones pegada en la caja de cobranza
+   PICTURE: los dos toques del cobro dibujados como pantallas de celular
+   COLOUR/TYPE: toldo rojo-naranja, mostaza, blanco; Archivo + Inter
+   LAYOUT: una columna de pasos numerados, imprimible en A4 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141110);--ink:light-dark(#1b1614,#f3ece8);--mut:light-dark(#6d625d,#a99d97);--line:light-dark(#eadfd9,#2e2724);--card:light-dark(#fbf6f3,#1d1816);--toldo:#c9401f;--mos:#f2b134}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.n{font-family:Archivo,Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{body{font-size:12pt}.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}section{break-inside:avoid}}
+</style></head><body>
+<style>
+.top{background:var(--toldo);color:#fff;padding:28px max(5vw,16px) 30px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:var(--toldo);-webkit-mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x;mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x}
+.top div{max-width:760px;margin:0 auto}
+.top h1{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.05;font-weight:800;text-wrap:balance}
+.top p{margin:10px 0 0;font-size:17px;opacity:.92;max-width:60ch}
+main{max-width:760px;margin:0 auto;padding:28px max(5vw,16px) 40px}
+</style>
+<header class="top"><div>
+  <h1>Cobranza de la junta: manual de uso</h1>
+  <p>Para el tesorero o cobrador. Cobras la cuota de cada puesto en dos toques, ves quién debe y sacas la rendición del mes para la asamblea.</p>
+</div></header>
+<main>
+
+<style>
+.phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 28px}
+.ph{border:3px solid var(--ink);border-radius:22px;padding:12px 10px 14px;background:var(--bg);display:grid;gap:7px;align-content:start;min-height:200px}
+.ph .bar{height:30px;border-radius:8px;background:var(--toldo)}
+.ph .ln{min-height:30px;line-height:1.2;padding-block:4px;border-radius:8px;background:var(--card);display:flex;align-items:center;gap:6px;padding:0 6px;font-size:12px;font-weight:600}
+.ph .ln b{background:var(--line);border-radius:5px;padding:0 5px;font-family:Archivo,Inter,sans-serif}
+.ph .hit{outline:3px solid var(--mos);outline-offset:1px}
+.ph .pay{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.ph .pay i{height:34px;border-radius:7px;display:grid;place-items:center;font-style:normal;color:#fff;font-size:11px;font-weight:700}
+.cap{font-size:14px;color:var(--mut);text-align:center;margin-top:4px;line-height:1.3}
+.cap b{color:var(--ink);display:block}
+@media(max-width:480px){.phones{gap:8px}.ph .pay i{font-size:9px}.ph{min-height:170px;border-radius:16px;padding:8px 6px}.ph .ln{font-size:10px}}
+</style>
+<div class="phones" aria-label="Cómo se cobra en dos toques">
+  <div><div class="ph"><div class="bar"></div><div class="ln">Buscar: 12</div><div class="ln hit"><b>12</b> Percy R.</div><div class="ln"><b>13</b> Yolanda C.</div></div><p class="cap"><b>1. Busca</b>número o nombre</p></div>
+  <div><div class="ph"><div class="bar" style="opacity:.4"></div><div class="ln" style="font-size:15px;font-family:Archivo,Inter,sans-serif">S/ 3</div><div class="pay"><i style="background:#5a4a42">Efect.</i><i class="hit" style="background:#6a1b9a">Yape</i><i style="background:#0d7fbf">Plin</i></div></div><p class="cap"><b>2. Toca el medio</b>efectivo, Yape o Plin</p></div>
+  <div><div class="ph"><div class="bar"></div><div class="ln"><b>12</b> Pagó hoy ✓</div><div class="ln"><b>13</b> Debe S/ 6</div></div><p class="cap"><b>Listo</b>queda anotado</p></div>
+</div>
+
+<style>
+section{margin:0 0 26px}
+h2{font-size:24px;line-height:1.15;margin:0 0 10px}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+ol.steps li::before{content:counter(s);font-family:Archivo,Inter,sans-serif;font-weight:800;font-size:18px;width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.tip{background:var(--card);border-left:5px solid var(--mos);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:16px}
+.k{display:inline-block;background:var(--card);border:1.5px solid var(--line);border-radius:7px;padding:0 7px;font-weight:600;white-space:nowrap}
+</style>
+
+<section>
+  <h2>Antes de empezar (una sola vez)</h2>
+  <ol class="steps">
+    <li><span>Abre la pestaña <span class="k">Padrón</span>. Escribe el nombre del mercado, si la cuota es <b>diaria</b> o <b>mensual</b> y cuánto es.</span></li>
+    <li><span>Registra cada puesto: número, titular, giro (verduras, pollería, abarrotes…) y celular. El celular sirve para mandar recordatorios.</span></li>
+    <li><span>Si la app trae datos de ejemplo, borra todo con <span class="k">Empezar en limpio</span> antes de cargar tu padrón. Hay que tocarlo dos veces, para que no se borre por error.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Cobrar cada día: dos toques</h2>
+  <ol class="steps">
+    <li><span>En <span class="k">Cobrar</span>, escribe el número del puesto o el apellido. También puedes filtrar por giro.</span></li>
+    <li><span>Toca el puesto. El monto de la cuota ya aparece puesto.</span></li>
+    <li><span>Toca <span class="k">Efectivo</span>, <span class="k">Yape</span> o <span class="k">Plin</span>. El cobro queda anotado y el puesto pasa a "Pagó hoy ✓".</span></li>
+  </ol>
+  <div class="tip">Si el socio paga varios días juntos, cambia el monto antes de tocar el medio de pago. Arriba ves en grande cuánto llevas cobrado hoy, separado por efectivo, Yape y Plin. Al final del día te sirve para cuadrar la caja.</div>
+</section>
+
+<section>
+  <h2>Ver quién debe</h2>
+  <ol class="steps">
+    <li><span>Abre <span class="k">Deben</span>. Aparecen los puestos con deuda en el mes, de mayor a menor, con los días que deben.</span></li>
+    <li><span>Toca <span class="k">Recordar</span> y se abre WhatsApp con el mensaje escrito para ese socio. Tú solo lo envías.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Gastos y rendición del mes</h2>
+  <ol class="steps">
+    <li><span>En <span class="k">Junta</span>, anota cada gasto apenas se paga: luz, agua, vigilancia, limpieza. Escribe el concepto y el monto, y toca <span class="k">Anotar</span>.</span></li>
+    <li><span>Ahí mismo ves las cuotas cobradas, los gastos, el saldo y lo que falta cobrar.</span></li>
+    <li><span>El texto de la rendición sale listo. Con <span class="k">Copiar</span> lo pegas en un acta, y con <span class="k">Enviar por WhatsApp</span> va al grupo de socios.</span></li>
+  </ol>
+</section>
+
+<section>
+  <h2>Respaldo</h2>
+  <p>Una vez por semana, en <span class="k">Padrón</span>, toca <span class="k">Copiar respaldo</span> y pégalo en un chat de WhatsApp contigo mismo. Si cambias de celular, lo pegas en "Restaurar". Con <span class="k">Copiar pagos del mes</span> se lleva la lista de cobros a Excel.</p>
+</section>
+
+<style>
+dl{margin:0}dt{font-weight:600;margin-top:12px}dd{margin:2px 0 0}
+.foot{border-top:2px solid var(--line);margin-top:30px;padding-top:16px;font-size:15px;color:var(--mut)}
+.foot b{color:var(--ink)}
+</style>
+<section>
+  <h2>Preguntas frecuentes</h2>
+  <dl>
+    <dt>¿Me equivoqué en un cobro?</dt><dd>En esta versión de prueba un cobro todavía no se puede anular desde la app. Anótalo y avisa a JMR Consulting para corregirlo.</dd>
+    <dt>¿Un socio cambió de celular o de titular?</dt><dd>En <span class="k">Padrón</span>, toca el puesto, corrige el dato y toca <span class="k">Guardar puesto</span>.</dd>
+    <dt>¿Dónde se guardan los datos?</dt><dd>En esta versión de prueba, solo en el celular donde se usa. En la versión final irán en el servidor de JMR Consulting, con usuario y clave para la junta.</dd>
+  </dl>
+</section>
+
+<p class="foot"><b>JMR Consulting</b> · Microapps para negocios del mercado · WhatsApp 963 962 919</p>
+</main>
+</body></html>

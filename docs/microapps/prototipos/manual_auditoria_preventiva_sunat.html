@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manual — Auditoría preventiva SUNAT</title>
+<meta name="claude:search" content="Manual breve de uso de la herramienta de auditoría preventiva SUNAT de JMR Consulting: validar el libro electrónico presentado en el PLE frente al generado hoy por el sistema contable (Diario, Mayor, Compras, Ventas y registros del SIRE), leer las diferencias, analizar los libros reales y el extracto bancario con seis revisiones de riesgo, indicadores de estado por libro, importes fila por fila, semáforo de riesgos, expediente de fehaciencia e informe. Hoja de instrucciones paso a paso, imprimible.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico y directo, para el contador o auditor que la usa
+   IDEA: la hoja de procedimiento que acompaña al papel de trabajo de auditoría
+   PICTURE: los dos archivos que entran y el veredicto que sale, dibujados como fichas
+   COLOUR/TYPE: verde JMR, blanco, oro de acento; Sofia Sans Condensed + Inter
+   LAYOUT: una columna de pasos numerados y tablas de referencia, imprimible en A4 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1412);--ink:light-dark(#14201b,#e8efeb);--mut:light-dark(#5c6b64,#9aaba3);--line:light-dark(#dfe7e3,#26322d);--card:light-dark(#f5f8f6,#16201c);--jmr:#14533b;--oro:#c9a227;--rojo:light-dark(#c0362c,#ff7b6e);--ver:light-dark(#1f8a55,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed",Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{body{font-size:11pt}.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}section{break-inside:avoid}}
+</style></head><body>
+<style>
+.top{background:var(--jmr);color:#fff;padding:28px max(5vw,16px) 30px}
+.top div{max-width:780px;margin:0 auto}
+.brand{font-size:13px;opacity:.8}
+.top h1{margin:4px 0 0;font-size:clamp(32px,7vw,46px);line-height:1.05;font-weight:800;text-wrap:balance}
+.top p{margin:10px 0 0;opacity:.92;max-width:62ch}
+main{max-width:780px;margin:0 auto;padding:28px max(5vw,16px) 40px}
+</style>
+<header class="top"><div>
+  <div class="brand">JMR Consulting · Consultoría en costos, tributación, finanzas y auditoría</div>
+  <h1>Auditoría preventiva SUNAT: manual de uso</h1>
+  <p>Para el contador o auditor. Valida que el libro electrónico presentado en el PLE coincida con lo que hoy tiene el sistema contable y, si no coincide, te dice qué cambió y te deja las líneas listas con su indicador.</p>
+</div></header>
+<main>
+
+<style>
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1.2fr);gap:8px;align-items:center;margin:0 0 30px}
+.fc{border:2px solid var(--line);border-radius:12px;padding:12px;background:var(--card);font-size:14px;line-height:1.3}
+.fc b{display:block;font-size:15px;margin-bottom:2px}
+.fc.ok{border-color:var(--ver)}.fc.bad{border-color:var(--rojo)}
+.ar{text-align:center;font-size:22px;color:var(--mut)}
+.res2{display:grid;gap:8px}
+@media(max-width:600px){.flow{grid-template-columns:minmax(0,1fr)}.ar{transform:rotate(90deg)}}
+</style>
+<div class="flow" aria-label="Cómo funciona">
+  <div class="fc"><b>TXT presentado</b>El archivo LE… enviado a SUNAT por el PLE</div>
+  <div class="ar">+</div>
+  <div class="fc"><b>TXT de hoy</b>El mismo libro y periodo, generado hoy en el sistema</div>
+  <div class="ar">→</div>
+  <div class="res2"><div class="fc ok"><b>Validado</b>Todo coincide</div><div class="fc bad"><b>Diferencias</b>Qué cambió + líneas con indicador</div></div>
+</div>
+
+<style>
+section{margin:0 0 28px}
+h2{font-size:26px;line-height:1.1;margin:0 0 10px}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+ol.steps li::before{content:counter(s);font-family:"Sofia Sans Condensed",Inter,sans-serif;font-weight:800;font-size:19px;width:40px;height:40px;border-radius:50%;background:var(--jmr);color:#fff;display:grid;place-items:center}
+.tip{background:var(--card);border-left:5px solid var(--oro);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:15.5px}
+.k{display:inline-block;background:var(--card);border:1.5px solid var(--line);border-radius:7px;padding:0 7px;font-weight:600;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+td:first-child{font-weight:700}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-weight:500;font-size:13px}}
+</style>
+
+<section>
+  <h2>Validar un libro, paso a paso</h2>
+  <ol class="steps">
+    <li><span>Abre la pestaña <span class="k">Validar PLE</span>.</span></li>
+    <li><span>En la casilla 1, sube el TXT que se presentó a SUNAT. En la casilla 2, el TXT del mismo libro y periodo generado hoy en el sistema contable. Debajo de cada una se ve el libro, el RUC, el periodo y el número de líneas, que la herramienta lee del nombre del archivo.</span></li>
+    <li><span>Revisa el <b>periodo donde se anotan los ajustes</b> (AAAAMM). Por defecto es el mes actual. Es el periodo del PLE en el que vas a anotar las correcciones.</span></li>
+    <li><span>Toca <span class="k">Comparar</span>.</span></li>
+  </ol>
+  <div class="tip">Si los archivos son de libros, periodos o RUC distintos, aparece un aviso en amarillo antes del resultado. Para practicar, usa <span class="k">Probar con un ejemplo</span>.</div>
+</section>
+
+<section>
+  <h2>Cómo leer el resultado</h2>
+  <table class="stack">
+    <thead><tr><th>Bloque</th><th>Qué te dice</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Bloque">Veredicto</td><td data-l="Qué dice">Verde: <b>Validado, todo coincide</b>. Rojo: <b>Se encontraron diferencias</b>, con cuántas líneas hay por agregar, por modificar y solo en el PLE.</td></tr>
+      <tr><td data-l="Bloque">Totales</td><td data-l="Qué dice">Importes del archivo presentado, del de hoy y la diferencia: Debe y Haber en el Diario; base, IGV y total en Compras y Ventas.</td></tr>
+      <tr><td data-l="Bloque">Modificados</td><td data-l="Qué dice">Líneas que están en ambos archivos pero cambiaron. Muestra el campo exacto y el valor de antes y de ahora.</td></tr>
+      <tr><td data-l="Bloque">No estaban en el PLE</td><td data-l="Qué dice">Líneas que el sistema tiene y no se presentaron.</td></tr>
+      <tr><td data-l="Bloque">Solo en el PLE</td><td data-l="Qué dice">Líneas presentadas que ya no están en el sistema. Se revisan una por una; no se generan solas.</td></tr>
+      <tr><td data-l="Bloque">Líneas listas</td><td data-l="Qué dice">Las correcciones en formato PLE, con el periodo de anotación y el indicador en el campo de estado. Se copian con <span class="k">Copiar líneas</span>.</td></tr>
+      <tr><td data-l="Bloque">Importes fila por fila</td><td data-l="Qué dice">Cada línea con sus importes del PLE, de hoy y la diferencia. La casilla <b>Ver solo las filas con diferencia</b> esconde las que coinciden.</td></tr>
+    </tbody>
+  </table>
+  <div class="tip">Los importes se comparan como números: 100, 100.0 y 100.00 son iguales. Así no salen diferencias falsas por el formato de cada sistema.</div>
+</section>
+
+<section>
+  <h2>Indicadores que pone la herramienta</h2>
+  <table class="stack">
+    <thead><tr><th>Libro</th><th>Línea modificada</th><th>Línea que no estaba anotada</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Libro">Libro Diario (5.1)</td><td data-l="Modificada"><b>9</b></td><td data-l="No anotada"><b>8</b></td></tr>
+      <tr><td data-l="Libro">Libro Mayor (6.1)</td><td data-l="Modificada"><b>9</b></td><td data-l="No anotada"><b>8</b></td></tr>
+      <tr><td data-l="Libro">Registro de Ventas (14.1)</td><td data-l="Modificada"><b>9</b></td><td data-l="No anotada"><b>8</b></td></tr>
+      <tr><td data-l="Libro">Registro de Compras (8.1)</td><td data-l="Modificada"><b>9</b></td><td data-l="No anotada"><b>6</b> si se emitió dentro de los 12 meses anteriores al periodo de anotación; <b>7</b> si es más antiguo (sin derecho a crédito fiscal). En este registro no existe el 8.</td></tr>
+    </tbody>
+  </table>
+  <div class="tip">Las líneas listas son una propuesta. El CPC las revisa antes de presentarlas.</div>
+</section>
+
+<section>
+  <h2>Registros del SIRE y otras exportaciones con encabezado</h2>
+  <p>Si el archivo trae una primera fila con nombres de columna (como las propuestas y registros descargados del SIRE), la herramienta lo detecta sola. Compara por el <b>CAR SUNAT</b>; si no lo hay, por tipo, serie y número de comprobante y documento del proveedor o cliente. Los importes se toman de las columnas de base imponible, IGV y total. No genera líneas con indicador, porque en el SIRE las correcciones se hacen en el portal de SUNAT.</p>
+  <h2 style="margin-top:22px">Otros libros</h2>
+  <p>Caja y Bancos, Inventarios y Balances y otros libros se comparan igual, pero las diferencias salen como "Campo N" mientras no estén mapeados. Para comparar sus importes, escribe las columnas en <span class="k">Columnas de importe</span>, por ejemplo <b>18,19</b>.</p>
+</section>
+
+<section>
+  <h2>Analizar libros reales</h2>
+  <ol class="steps">
+    <li><span>Abre <span class="k">Analizar libros</span> y elige los TXT del PLE: Diario (5.1), Mayor (6.1), Compras (8.1) y Ventas (14.1). Puedes elegir varios archivos y varios meses a la vez; la herramienta reconoce cada libro por el nombre del archivo.</span></li>
+    <li><span>Si vas a cruzar bancos, sube también el <b>extracto bancario</b> en CSV o TXT con encabezado. Reconoce las columnas Fecha, Descripción, Cargo, Abono (o un solo Monto con signo) y N.° de operación, con importes como 1,234.56 o 1.234,56. Si el extracto es en dólares, elige la moneda e indica el tipo de cambio.</span></li>
+    <li><span>Ajusta, si quieres, los umbrales: compras desde las que un RUC 10 se marca (S/ 100,000 por defecto) y el porcentaje de concentración en un solo proveedor (20%).</span></li>
+    <li><span>Toca <span class="k">Analizar</span>. Sale el veredicto general, la exposición estimada y una luz por revisión. Toca una luz para bajar a su detalle.</span></li>
+  </ol>
+  <table class="stack" style="margin-top:14px">
+    <thead><tr><th>Revisión</th><th>Libros que usa</th><th>Qué marca</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Revisión">Cuadre Diario – Mayor</td><td data-l="Libros">Diario y Mayor</td><td data-l="Marca">Cuentas con Debe, Haber o número de líneas distinto por periodo, y meses donde el Diario no cuadra Debe = Haber. Es el riesgo de multa del art. 175 num. 10.</td></tr>
+      <tr><td data-l="Revisión">Bancarización</td><td data-l="Libros">Compras</td><td data-l="Marca">Comprobantes desde S/ 2,000 o US$ 500 sin indicador de pago con medio bancarizado (campo 41). Muestra el IGV en riesgo.</td></tr>
+      <tr><td data-l="Revisión">Proveedores</td><td data-l="Libros">Compras</td><td data-l="Marca">Proveedores marcados como no habidos (campo 38), RUC 10 con compras altas y concentración en un solo proveedor. El estado actual de cada RUC se confirma en la Consulta RUC.</td></tr>
+      <tr><td data-l="Revisión">Notas de crédito de exportación</td><td data-l="Libros">Ventas</td><td data-l="Marca">Notas de crédito con valor de exportación, para confirmar que la DAM se rectificó.</td></tr>
+      <tr><td data-l="Revisión">Abonos bancarios</td><td data-l="Libros">Extracto + Ventas + Diario</td><td data-l="Marca">Cada abono se cruza con un comprobante de venta del mismo importe (emitido hasta 120 días antes o 10 días después) y, si no hay venta, con un cargo a la cuenta 10 del Diario (±5 días). Resultado: <b>cruza con venta</b>, <b>solo en contabilidad</b> (sustentar el origen: préstamo, aporte, devolución, anticipo) o <b>sin sustento</b> (lo que SUNAT puede tratar como ingreso omitido).</td></tr>
+      <tr><td data-l="Revisión">Ventas contra cuenta 70</td><td data-l="Libros">Ventas y Diario</td><td data-l="Marca">Meses donde el Registro de Ventas y la cuenta 70 del Diario difieren más de 1%. Es referencial: depende del plan de cuentas.</td></tr>
+    </tbody>
+  </table>
+  <div class="tip">Cuando hay un análisis real, la pestaña <span class="k">Informe</span> se arma con esos resultados. La pestaña <span class="k">Riesgos (ejemplo)</span> sigue mostrando la empresa de ejemplo, como demostración.</div>
+  <div class="tip">El cruce bancario empareja un abono con un comprobante. Los cobros parciales o los depósitos que juntan varias facturas salen como "sin sustento" hasta revisarlos a mano.</div>
+</section>
+
+<section>
+  <h2>Las demás pestañas</h2>
+  <ol class="steps">
+    <li><span><span class="k">Riesgos (ejemplo)</span>: demostración con una empresa inventada del semáforo de las cinco revisiones (proveedores, cuadre de libros, abonos sin sustento, bancarización y notas de crédito de exportación), con la exposición estimada. Toca una luz para ver el detalle.</span></li>
+    <li><span><span class="k">Expediente</span>: lista de documentos por proveedor observado. Marca lo que ya está archivado.</span></li>
+    <li><span><span class="k">Informe</span>: resumen listo con tu firma. Se copia o se envía por WhatsApp.</span></li>
+  </ol>
+  <div class="tip">Proveedores, Libros, Bancos, Bancarización, Exportación y Expediente forman parte de la demostración. Con tus archivos reales usa <span class="k">Validar PLE</span> y <span class="k">Analizar libros</span>.</div>
+</section>
+
+<section>
+  <h2>Confidencialidad</h2>
+  <p>En esta versión, los TXT se leen dentro de tu navegador y no se suben a ningún servidor. En la versión para estudios contables, cada estudio entrará con su usuario y clave.</p>
+</section>
+
+<style>.foot{border-top:2px solid var(--line);margin-top:30px;padding-top:16px;font-size:15px;color:var(--mut)}.foot b{color:var(--ink)}</style>
+<p class="foot"><b>Pablo Quiroz Aquino</b> · CPC · Mg. Finanzas ESAN · JMR Consulting · WhatsApp 963 962 919</p>
+</main>
+</body></html>

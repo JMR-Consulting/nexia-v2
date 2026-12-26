@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microapp Mercado — Cobranza de la junta</title>
+<meta name="claude:search" content="Prototipo de app móvil para la junta o asociación de un mercado de abastos: cobra la cuota de cada puesto con dos toques, muestra quién debe, arma el recordatorio por WhatsApp y la rendición de cuentas del mes con ingresos y gastos. Parece un cuaderno de cobranza bajo un toldo de mercado.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: práctico, de mostrador, cero adorno
+   IDEA: el cuaderno de cobranza del tesorero de la junta, bajo el toldo del mercado
+   PICTURE: el medidor grande de "cobrado hoy" y la lista de puestos con su estado
+   COLOUR/TYPE: toldo rojo-naranja, mostaza, blanco; Archivo + Inter
+   LAYOUT: cabecera-toldo con el total, pestañas abajo, una columna */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141110);--ink:light-dark(#1b1614,#f3ece8);--mut:light-dark(#6d625d,#a99d97);--line:light-dark(#eadfd9,#2e2724);--card:light-dark(#fbf6f3,#1d1816);--toldo:#c9401f;--mos:#f2b134;--ok:light-dark(#1f7a4a,#5fcf8f);--bad:light-dark(#b3261e,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,.big{font-family:Archivo,Inter,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--mos);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--toldo);color:#fff;padding:18px max(5vw,16px) 22px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:repeating-linear-gradient(90deg,var(--toldo) 0 22px,#fff 22px 44px);-webkit-mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x;mask:radial-gradient(circle at 11px 0,#000 10px,transparent 11px) 0 0/22px 10px repeat-x}
+.top h1{margin:0;font-size:20px;line-height:1.15;font-weight:800}
+.top .sub{opacity:.85;font-size:14px}
+.big{font-size:clamp(38px,11vw,56px);font-weight:800;line-height:1;margin-top:12px;white-space:nowrap}
+.big small{font-size:18px;font-weight:600;opacity:.85}
+.meter{height:12px;background:rgba(255,255,255,.28);border-radius:6px;margin-top:10px;overflow:hidden}.meter i{display:block;height:100%;background:var(--mos);border-radius:6px;transition:width .4s}
+.medios{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:14px}
+.sample{font-size:13px;color:var(--mut);padding:16px max(5vw,16px) 0}
+</style>
+<header class="top">
+  <h1 id="tNom">Mercado</h1>
+  <div class="sub" id="tSub">Cobranza de la junta</div>
+  <div class="big" id="tHoy">S/ 0</div>
+  <div class="meter"><i id="tBar" style="width:0"></i></div>
+  <div class="medios" id="tMed"></div>
+</header>
+<p class="sample" id="sampleNote">Datos de ejemplo: 40 puestos inventados para mostrar la app. Se borran en Padrón → "Empezar en limpio".</p>
+<style>
+main{padding:12px max(5vw,16px);max-width:720px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.search{width:100%;height:52px;border:2px solid var(--line);border-radius:12px;padding:0 14px;font-size:17px;background:var(--card)}
+.filt{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:none;border-radius:20px;padding:8px 14px;min-height:40px;font-size:14px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none;border-inline:0;border-top:0;min-height:64px}
+.num{font-family:Archivo,Inter,system-ui,sans-serif;font-weight:800;font-size:20px;background:var(--card);border-radius:10px;height:48px;display:grid;place-items:center}
+.nm{font-weight:600;line-height:1.25}.gi{font-size:13px;color:var(--mut)}
+.st{font-size:14px;font-weight:600;white-space:nowrap;text-align:right}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+</style>
+<main>
+<section class="view on" id="v-cobrar">
+  <input class="search" id="q" placeholder="N° de puesto o nombre" inputmode="search" autocomplete="off">
+  <div class="filt" id="fGiro"></div>
+  <div id="lista"></div>
+</section>
+
+<style>
+.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kpi b{display:block;font-family:Archivo,Inter,system-ui,sans-serif;font-size:24px;white-space:nowrap}.kpi span{font-size:13px;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-weight:600}
+.btn.alt{background:none;color:var(--ink);border:2px solid var(--line)}
+.btn.wa{background:#1f8f4e;color:#fff;text-decoration:none;min-height:40px;font-size:14px;padding:0 12px}
+.gr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}.gr #gC{grid-column:1/-1}
+.gr input,.fld input,.fld select{height:48px;border:2px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px;width:100%}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:8px 4px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;white-space:nowrap}
+pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+.fld{display:grid;gap:4px;margin:10px 0}.fld label{font-size:14px;color:var(--mut)}
+h2{font-size:22px;margin:18px 0 6px}
+</style>
+<section class="view" id="v-morosos">
+  <h2>Quién debe este mes</h2>
+  <p class="gi" id="morInfo"></p>
+  <div id="morLista"></div>
+</section>
+
+<section class="view" id="v-junta">
+  <h2 id="jTit">Rendición del mes</h2>
+  <div class="card kpis" id="jKpi"></div>
+  <div class="card"><b>Gastos de la junta</b>
+    <div class="gr"><input id="gC" placeholder="Concepto (luz, agua, vigilancia…)"><input id="gM" type="number" inputmode="decimal" placeholder="S/"><button class="btn" id="gAdd">Anotar</button></div>
+    <table id="gTab"></table>
+  </div>
+  <div class="card"><b>Texto para la asamblea o el grupo</b><pre id="rText"></pre><button class="btn" id="rCopy">Copiar</button> <a class="btn wa" id="rWa" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
+</section>
+
+<section class="view" id="v-padron">
+  <h2>Configuración</h2>
+  <div class="card">
+    <div class="fld"><label for="cNom">Nombre del mercado</label><input id="cNom"></div>
+    <div class="fld"><label for="cFre">Cuota</label><select id="cFre"><option value="diaria">Diaria (todos los días)</option><option value="mensual">Mensual</option></select></div>
+    <div class="fld"><label for="cMon">Monto de la cuota (S/)</label><input id="cMon" type="number" inputmode="decimal"></div>
+  </div>
+  <h2>Puestos</h2>
+  <div class="card">
+    <div class="fld"><label for="pN">N° de puesto</label><input id="pN"></div>
+    <div class="fld"><label for="pT">Titular</label><input id="pT"></div>
+    <div class="fld"><label for="pG">Giro</label><input id="pG" list="giros"><datalist id="giros"></datalist></div>
+    <div class="fld"><label for="pC">Celular</label><input id="pC" inputmode="tel"></div>
+    <button class="btn" id="pAdd">Guardar puesto</button> <button class="btn alt" id="pCan" hidden>Cancelar</button>
+  </div>
+  <div id="padLista"></div>
+  <h2>Respaldo</h2>
+  <div class="card"><p class="gi">Los datos de este prototipo viven solo en este celular. Copia el respaldo y guárdalo en WhatsApp o en un correo.</p>
+    <button class="btn" id="bkCopy">Copiar respaldo</button> <button class="btn alt" id="bkCsv">Copiar pagos del mes (Excel)</button>
+    <div class="fld"><label for="bkIn">Pegar respaldo para restaurar</label><input id="bkIn"></div>
+    <button class="btn alt" id="bkLoad">Restaurar</button> <button class="btn alt" id="reset">Empezar en limpio</button>
+    <p class="gi" id="bkMsg"></p>
+  </div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;min-height:64px;font-size:13px;font-weight:600;color:var(--mut);display:grid;place-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--toldo)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:5}
+.sheet.on{display:flex}
+.pane{background:var(--bg);width:100%;max-width:720px;margin:0 auto;border-radius:18px 18px 0 0;padding:20px max(5vw,16px) calc(20px + env(safe-area-inset-bottom))}
+.pane h3{margin:0;font-family:Archivo,Inter,system-ui,sans-serif;font-size:22px}
+.amt{display:flex;align-items:center;gap:8px;margin:14px 0}.amt input{font-family:Archivo,Inter,system-ui,sans-serif;font-size:36px;font-weight:800;width:100%;border:0;border-bottom:3px solid var(--line);background:none;padding:4px 0}
+.pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pay button{min-height:64px;border-radius:14px;border:0;font-weight:700;font-size:17px;color:#fff}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:6}.toast.on{opacity:1}
+</style>
+<nav id="nav">
+  <button data-v="cobrar" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Cobrar</button>
+  <button data-v="morosos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Deben</button>
+  <button data-v="junta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Junta</button>
+  <button data-v="padron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Padrón</button>
+</nav>
+<div class="sheet" id="sheet"><div class="pane">
+  <h3 id="shT"></h3><div class="gi" id="shS"></div>
+  <div class="amt"><span class="big" style="font-size:28px;margin:0">S/</span><input id="shM" type="number" inputmode="decimal"></div>
+  <div class="pay"><button data-m="Efectivo" style="background:#5a4a42">Efectivo</button><button data-m="Yape" style="background:#6a1b9a">Yape</button><button data-m="Plin" style="background:#0d7fbf">Plin</button></div>
+  <p class="gi" id="shH"></p>
+  <button class="btn alt" id="shX" style="width:100%">Cerrar</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY='jmr_mercado_junta_v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const HOY=ymd(new Date());const MES=HOY.slice(0,7);const DIA=new Date().getDate();
+const sol=n=>(n<0?'-':'')+'S/ '+(Math.abs(Math.round(n*100)/100)).toLocaleString('es-PE',{minimumFractionDigits:0,maximumFractionDigits:2});
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','setiembre','octubre','noviembre','diciembre'];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function demo(){
+  const giros=['Verduras','Verduras','Frutas','Abarrotes','Abarrotes','Pollería','Carnes','Pescados','Especería','Menú','Juguería','Bazar'];
+  const nom=['Rosa Huamán','Juan Quispe','Marleni Torres','Elmer Ccahua','Delia Ramos','Wilber Soto','Nelly Paucar','Teófilo Inga','Carmen Vílchez','Hilda Mamani','Percy Rojas','Yolanda Cruz','Fermín Apaza','Gladys Ñaupari','Edith Salas','Raúl Chumpitaz','Norma Yupanqui','Luis Condori','Maribel Ayala','Santos Pariona'];
+  const puestos=[];for(let i=1;i<=40;i++)puestos.push({id:uid()+i,n:String(i),t:nom[i%20]+(i>20?' (2)':''),g:giros[i%giros.length],c:'9'+String(10000000+i*7919).slice(0,8)});
+  const pagos=[];const ini=new Date();ini.setDate(1);
+  puestos.forEach((p,k)=>{const r=k%7;for(let d=1;d<=DIA;d++){if(r===6&&d>DIA-6)continue;if(r===5&&d%3===0)continue;if(d===DIA&&k%3)continue;pagos.push({id:uid(),p:p.id,f:MES+'-'+pad(d),m:3,medio:['Efectivo','Efectivo','Yape','Plin'][(k+d)%4]})}});
+  return{nom:'Mercado de ejemplo (ejemplo)',fre:'diaria',cuota:3,puestos,pagos,gastos:[{id:uid(),f:MES+'-02',c:'Vigilancia nocturna (1.ª quincena)',m:450},{id:uid(),f:MES+'-05',c:'Recibo de luz áreas comunes',m:280},{id:uid(),f:MES+'-08',c:'Limpieza de pasadizos',m:120}],demo:true};
+}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.puestos)S=demo();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),1800)};
+
+const pagMes=p=>S.pagos.filter(x=>x.p===p&&x.f.startsWith(MES)).reduce((a,x)=>a+x.m,0);
+const pagHoy=p=>S.pagos.filter(x=>x.p===p&&x.f===HOY).reduce((a,x)=>a+x.m,0);
+const debeMes=()=>S.fre==='diaria'?S.cuota*DIA:S.cuota;
+const deuda=p=>Math.max(0,debeMes()-pagMes(p));
+
+function top(){
+  $('tNom').textContent=S.nom;
+  const hoyP=S.pagos.filter(x=>x.f===HOY);const tot=hoyP.reduce((a,x)=>a+x.m,0);
+  if(S.fre==='diaria'){const meta=S.cuota*S.puestos.length;$('tSub').textContent='Cobrado hoy · cuota S/ '+S.cuota+' diaria';$('tHoy').innerHTML=esc(sol(tot))+' <small>de '+esc(sol(meta))+'</small>';$('tBar').style.width=(meta?Math.min(100,tot/meta*100):0)+'%'}
+  else{const mes=S.pagos.filter(x=>x.f.startsWith(MES)).reduce((a,x)=>a+x.m,0);const meta=S.cuota*S.puestos.length;$('tSub').textContent='Cobrado en '+MESES[new Date().getMonth()]+' · cuota S/ '+S.cuota+' mensual';$('tHoy').innerHTML=esc(sol(mes))+' <small>de '+esc(sol(meta))+'</small>';$('tBar').style.width=(meta?Math.min(100,mes/meta*100):0)+'%'}
+  const src=S.fre==='diaria'?hoyP:S.pagos.filter(x=>x.f.startsWith(MES));
+  $('tMed').innerHTML=['Efectivo','Yape','Plin'].map(m=>'<span>'+m+': <b>'+esc(sol(src.filter(x=>x.medio===m).reduce((a,x)=>a+x.m,0)))+'</b></span>').join('');
+  $('sampleNote').hidden=!S.demo;
+}
+let giroF='Todos';
+function lista(){
+  const giros=['Todos',...new Set(S.puestos.map(p=>p.g).filter(Boolean))];
+  $('fGiro').innerHTML=giros.map(g=>'<button class="chip'+(g===giroF?' on':'')+'" data-g="'+esc(g)+'">'+esc(g)+'</button>').join('');
+  $('giros').innerHTML=giros.slice(1).map(g=>'<option value="'+esc(g)+'">').join('');
+  const q=$('q').value.trim().toLowerCase();
+  const L=S.puestos.filter(p=>(giroF==='Todos'||p.g===giroF)&&(!q||p.n.toLowerCase()===q||p.n.toLowerCase().startsWith(q)||p.t.toLowerCase().includes(q)))
+   .sort((a,b)=>(+a.n||0)-(+b.n||0)||a.n.localeCompare(b.n));
+  $('lista').innerHTML=L.length?L.map(p=>{const h=pagHoy(p.id),d=deuda(p.id);
+    const st=S.fre==='diaria'?(h?'<span class="st ok">Pagó hoy ✓</span>':'<span class="st bad">Debe '+esc(sol(d))+'</span>'):(d?'<span class="st bad">Debe '+esc(sol(d))+'</span>':'<span class="st ok">Al día ✓</span>');
+    return '<button class="row" data-p="'+esc(p.id)+'"><span class="num">'+esc(p.n)+'</span><span><span class="nm">'+esc(p.t)+'</span><br><span class="gi">'+esc(p.g)+'</span></span>'+st+'</button>'}).join(''):'<p class="empty">No hay puestos con ese número o nombre.</p>';
+}
+let cur=null;
+function abrir(id){cur=S.puestos.find(p=>p.id===id);if(!cur)return;
+  const d=deuda(cur.id);$('shT').textContent='Puesto '+cur.n+' · '+cur.t;
+  $('shS').textContent=cur.g+' · debe en el mes: '+sol(d);
+  $('shM').value=S.fre==='diaria'?S.cuota:(d||S.cuota);
+  const ult=S.pagos.filter(x=>x.p===cur.id).slice(-3).reverse();
+  $('shH').textContent=ult.length?'Últimos pagos: '+ult.map(x=>x.f.slice(8)+'/'+x.f.slice(5,7)+' '+sol(x.m)+' '+x.medio).join(' · '):'Aún no tiene pagos.';
+  $('sheet').classList.add('on')}
+function cobrar(medio){const m=parseFloat($('shM').value);if(!cur||!(m>0)){toast('Pon el monto');return}
+  S.pagos.push({id:uid(),p:cur.id,f:HOY,m,medio,ts:Date.now()});save();$('sheet').classList.remove('on');toast('Puesto '+cur.n+': '+sol(m)+' por '+medio);all()}
+
+function wa(cel,txt){const c=String(cel||'').replace(/\D/g,'');return 'https://wa.me/'+(c.length===9?'51'+c:c)+'?text='+encodeURIComponent(txt)}
+function morosos(){
+  const L=S.puestos.map(p=>({p,d:deuda(p.id)})).filter(x=>x.d>0).sort((a,b)=>b.d-a.d);
+  const tot=L.reduce((a,x)=>a+x.d,0);
+  $('morInfo').textContent=L.length?L.length+' puestos deben '+sol(tot)+' en total.':'';
+  $('morLista').innerHTML=L.length?L.map(({p,d})=>{const dias=S.fre==='diaria'?' ('+Math.round(d/S.cuota)+' días)':'';
+    const msg='Hola '+p.t.split(' ')[0]+', le saluda la junta del '+S.nom+'. Su puesto '+p.n+' tiene pendiente '+sol(d)+dias+' de la cuota de '+MESES[new Date().getMonth()]+'. Puede pagar en efectivo, Yape o Plin. Gracias.';
+    return '<div class="row" style="cursor:default"><span class="num">'+esc(p.n)+'</span><span><span class="nm">'+esc(p.t)+'</span><br><span class="st bad">'+esc(sol(d))+esc(dias)+'</span></span>'+(p.c?'<a class="btn wa" href="'+esc(wa(p.c,msg))+'" target="_blank" rel="noopener">Recordar</a>':'<span class="gi">Sin celular</span>')+'</div>'}).join(''):'<p class="empty">Nadie debe este mes.</p>';
+}
+function junta(){
+  const mesN=MESES[new Date().getMonth()];
+  $('jTit').textContent='Rendición de '+mesN;
+  const ing=S.pagos.filter(x=>x.f.startsWith(MES)).reduce((a,x)=>a+x.m,0);
+  const gas=S.gastos.filter(x=>x.f.startsWith(MES));const tg=gas.reduce((a,x)=>a+x.m,0);
+  const pend=S.puestos.reduce((a,p)=>a+deuda(p.id),0);
+  const alDia=S.puestos.filter(p=>!deuda(p.id)).length;
+  $('jKpi').innerHTML=[['Cuotas cobradas',sol(ing)],['Gastos',sol(tg)],['Saldo',sol(ing-tg)],['Por cobrar',sol(pend)]].map(k=>'<div class="kpi"><span>'+k[0]+'</span><b>'+esc(k[1])+'</b></div>').join('');
+  $('gTab').innerHTML=gas.map(g=>'<tr><td>'+esc(g.f.slice(8))+'/'+esc(g.f.slice(5,7))+' · '+esc(g.c)+'</td><td>'+esc(sol(g.m))+' <button class="chip" data-del="'+esc(g.id)+'" aria-label="Borrar">✕</button></td></tr>').join('')||'<tr><td class="gi">Sin gastos anotados este mes.</td><td></td></tr>';
+  const por=m=>sol(S.pagos.filter(x=>x.f.startsWith(MES)&&x.medio===m).reduce((a,x)=>a+x.m,0));
+  const t=S.nom+' — Rendición de cuentas de '+mesN+' (al '+DIA+')\n\nINGRESOS por cuotas: '+sol(ing)+'\n  Efectivo '+por('Efectivo')+' · Yape '+por('Yape')+' · Plin '+por('Plin')+'\n\nGASTOS: '+sol(tg)+'\n'+gas.map(g=>'  - '+g.c+': '+sol(g.m)).join('\n')+'\n\nSALDO DEL MES: '+sol(ing-tg)+'\nPuestos al día: '+alDia+' de '+S.puestos.length+'\nPor cobrar: '+sol(pend);
+  $('rText').textContent=t;$('rWa').href='https://wa.me/?text='+encodeURIComponent(t);
+}
+let edit=null;
+function padron(){
+  $('cNom').value=S.nom;$('cFre').value=S.fre;$('cMon').value=S.cuota;
+  $('padLista').innerHTML=S.puestos.slice().sort((a,b)=>(+a.n||0)-(+b.n||0)).map(p=>'<button class="row" data-e="'+esc(p.id)+'"><span class="num">'+esc(p.n)+'</span><span><span class="nm">'+esc(p.t)+'</span><br><span class="gi">'+esc(p.g)+(p.c?' · '+esc(p.c):'')+'</span></span><span class="gi">Editar</span></button>').join('');
+}
+function all(){top();lista();morosos();junta();padron()}
+
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0)});
+$('q').addEventListener('input',lista);
+$('fGiro').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){giroF=b.dataset.g;lista()}});
+$('lista').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)abrir(b.dataset.p)});
+document.querySelector('.pay').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)cobrar(b.dataset.m)});
+$('shX').addEventListener('click',()=>$('sheet').classList.remove('on'));
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').classList.remove('on')});
+$('gAdd').addEventListener('click',()=>{const c=$('gC').value.trim(),m=parseFloat($('gM').value);if(!c||!(m>0)){toast('Pon concepto y monto');return}
+  S.gastos.push({id:uid(),f:HOY,c,m});$('gC').value='';$('gM').value='';save();junta();toast('Gasto anotado')});
+$('gTab').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){S.gastos=S.gastos.filter(g=>g.id!==b.dataset.del);save();junta()}});
+const copy=(t,msg)=>{navigator.clipboard.writeText(t).then(()=>toast(msg),()=>toast('No se pudo copiar'))};
+$('rCopy').addEventListener('click',()=>copy($('rText').textContent,'Rendición copiada'));
+['cNom','cFre','cMon'].forEach(id=>$(id).addEventListener('change',()=>{S.nom=$('cNom').value.trim()||'Mercado';S.fre=$('cFre').value;S.cuota=parseFloat($('cMon').value)||0;save();all()}));
+$('pAdd').addEventListener('click',()=>{const n=$('pN').value.trim(),t=$('pT').value.trim();if(!n||!t){toast('Falta N° o titular');return}
+  if(S.puestos.some(p=>p.n===n&&p.id!==edit)){toast('Ese N° ya existe');return}
+  const o={n,t,g:$('pG').value.trim(),c:$('pC').value.trim()};
+  if(edit)Object.assign(S.puestos.find(p=>p.id===edit),o);else S.puestos.push({id:uid(),...o});
+  edit=null;$('pCan').hidden=true;['pN','pT','pG','pC'].forEach(i=>$(i).value='');save();all();toast('Puesto guardado')});
+$('padLista').addEventListener('click',e=>{const b=e.target.closest('[data-e]');if(!b)return;const p=S.puestos.find(x=>x.id===b.dataset.e);edit=p.id;
+  $('pN').value=p.n;$('pT').value=p.t;$('pG').value=p.g;$('pC').value=p.c;$('pCan').hidden=false;$('pN').scrollIntoView({behavior:'smooth',block:'center'})});
+$('pCan').addEventListener('click',()=>{edit=null;$('pCan').hidden=true;['pN','pT','pG','pC'].forEach(i=>$(i).value='')});
+$('bkCopy').addEventListener('click',()=>copy(JSON.stringify(S),'Respaldo copiado'));
+$('bkCsv').addEventListener('click',()=>{const by=Object.fromEntries(S.puestos.map(p=>[p.id,p]));
+  copy('Fecha\tPuesto\tTitular\tGiro\tMonto\tMedio\n'+S.pagos.filter(x=>x.f.startsWith(MES)).map(x=>[x.f,by[x.p]?.n,by[x.p]?.t,by[x.p]?.g,x.m,x.medio].join('\t')).join('\n'),'Copiado: pégalo en Excel')});
+$('bkLoad').addEventListener('click',()=>{try{const o=JSON.parse($('bkIn').value);if(!o.puestos||!o.pagos)throw 0;S=o;save();all();$('bkMsg').textContent='Respaldo restaurado.'}catch(e){$('bkMsg').textContent='Ese texto no es un respaldo válido.'}});
+let rs=0;$('reset').addEventListener('click',()=>{if(!rs){rs=1;$('reset').textContent='Toca otra vez para borrar todo';setTimeout(()=>{rs=0;$('reset').textContent='Empezar en limpio'},3000);return}
+  S={nom:'Mi mercado',fre:'diaria',cuota:3,puestos:[],pagos:[],gastos:[]};save();all();rs=0;$('reset').textContent='Empezar en limpio';toast('Listo: padrón vacío')});
+all();
+}
+</script>
+</body></html>
