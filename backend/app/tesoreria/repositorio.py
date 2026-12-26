@@ -35,7 +35,7 @@ def crear_cuenta(conn: Connection, d: dict) -> str:
 
 
 CARTERA = """WITH n AS (SELECT referencia_id, sum(signo * total) AS notas FROM tes_documento WHERE referencia_id IS NOT NULL GROUP BY referencia_id),
-                  m AS (SELECT cancelado_id, sum(importe + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado,
+                  m AS (SELECT cancelado_id, sum(importe - coalesce(percepcion, 0) + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado,
                                coalesce(sum(coalesce(detraccion, 0) * coalesce(tipo_cambio, 1)) FILTER (WHERE tipo = 'cobro'), 0)
                                + coalesce(sum(importe * coalesce(tipo_cambio, 1)) FILTER (WHERE concepto = 'detraccion'), 0) AS detraccion_pagada
                         FROM tes_movimiento GROUP BY cancelado_id)
@@ -66,7 +66,7 @@ def bloquear(conn: Connection, i: str) -> None:
 
 
 MOVIMIENTO = """SELECT m.documento_id::text AS id, x.serie || '-' || x.numero AS registro, m.tipo, m.concepto, c.codigo AS cuenta, m.fecha::text AS fecha,
-                       d.comprobante, t.nombre AS tercero, c.moneda, m.importe, m.detraccion, m.retencion, m.tipo_cambio, m.operacion
+                       d.comprobante, t.nombre AS tercero, c.moneda, m.importe, m.detraccion, m.retencion, m.percepcion, m.tipo_cambio, m.operacion
                 FROM tes_movimiento m JOIN documento x ON x.empresa_id = m.empresa_id AND x.id = m.documento_id
                 JOIN tes_cuenta c ON c.empresa_id = m.empresa_id AND c.id = m.cuenta_id
                 LEFT JOIN tes_documento d ON d.empresa_id = m.empresa_id AND d.id = m.cancelado_id          -- D-203: el cargo del banco no cancela nada
@@ -87,9 +87,9 @@ def crear_movimiento(conn: Connection, codigo: str, doc: dict, d: dict) -> str:
                        SELECT app_empresa_id(), id, CAST(:f AS date), :m, :tc, CAST(:t AS uuid) FROM tipo_documento WHERE codigo = :c RETURNING id::text""",
               f=d['fecha'], m=doc['moneda'], tc=d['tipo_cambio'], t=doc['tercero_id'], c=codigo)
     valor(conn, 'SELECT documento_transicionar(CAST(:d AS uuid), \'confirmado\', :c)', d=i, c=codigo)
-    valor(conn, """INSERT INTO tes_movimiento (empresa_id, documento_id, tipo, concepto, cuenta_id, cancelado_id, fecha, importe, detraccion, retencion, tipo_cambio, operacion)
+    valor(conn, """INSERT INTO tes_movimiento (empresa_id, documento_id, tipo, concepto, cuenta_id, cancelado_id, fecha, importe, detraccion, retencion, percepcion, tipo_cambio, operacion)
                    VALUES (app_empresa_id(), CAST(:i AS uuid), :tipo, :concepto, CAST(:cuenta_id AS uuid), CAST(:cancelado AS uuid), CAST(:fecha AS date), :importe,
-                           :detraccion, :retencion, :tipo_cambio, :operacion) RETURNING documento_id""", i=i, cancelado=doc['id'], **d)
+                           :detraccion, :retencion, :percepcion, :tipo_cambio, :operacion) RETURNING documento_id""", i=i, cancelado=doc['id'], **d)
     return i
 
 
@@ -101,7 +101,7 @@ def saldos_cartera(conn: Connection, fecha: str) -> list[dict]:
     """Saldo de la cartera de comprobantes (no remuneraciones ni destajo) a la fecha de corte por tercero, lado y moneda, en la moneda
     de los comprobantes (D-187)."""
     return filas(conn, """
-        WITH m AS (SELECT cancelado_id, sum(importe + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado FROM tes_movimiento
+        WITH m AS (SELECT cancelado_id, sum(importe - coalesce(percepcion, 0) + coalesce(detraccion, 0) + coalesce(retencion, 0)) AS cancelado FROM tes_movimiento
                    WHERE fecha <= CAST(:f AS date) GROUP BY cancelado_id)
         SELECT d.tercero_id::text AS tercero_id, d.lado, d.moneda, CAST(sum(d.signo * d.total - coalesce(m.cancelado, 0)) AS numeric(14,2)) AS saldo
         FROM tes_documento d LEFT JOIN m ON m.cancelado_id = d.id

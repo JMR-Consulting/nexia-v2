@@ -1,5 +1,6 @@
-"""Ventas como suscriptor de eventos (D-013, D-252): Tesorería informa cada pago con retención del IGV y Ventas lo guarda para emitir el
-comprobante de retención electrónico, sin leer las tablas de Tesorería. Recibe solo ese tipo de evento."""
+"""Ventas como suscriptor de eventos (D-013, D-252, D-255): Tesorería informa cada pago con retención del IGV y cada cobro con percepción,
+y Ventas los guarda para emitir el comprobante de retención o de percepción electrónico, sin leer las tablas de Tesorería. Recibe solo
+esos tipos de evento."""
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.engine import Connection
@@ -8,8 +9,14 @@ from app.db import fila, valor
 from app.plataforma.eventos import suscribir
 
 
-@suscribir('ventas', tipos=('tesoreria.retencion_igv',))
-def retencion_igv(conn: Connection, evento_id: str, tipo: str) -> dict:
+@suscribir('ventas', tipos=('tesoreria.retencion_igv', 'tesoreria.percepcion_igv'))
+def consumir(conn: Connection, evento_id: str, tipo: str) -> dict:
+    r = percepcion_igv(conn, evento_id) if tipo == 'tesoreria.percepcion_igv' else retencion_igv(conn, evento_id)
+    valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'ventas')", e=evento_id)
+    return r
+
+
+def retencion_igv(conn: Connection, evento_id: str) -> dict:
     e = fila(conn, "SELECT documento_id::text AS movimiento, datos -> 'retencion_igv' AS r FROM evento WHERE id = CAST(:e AS uuid)", e=evento_id)
     r = e['r']
     tc = Decimal(r['tipo_cambio']) if r.get('tipo_cambio') else None
@@ -22,5 +29,18 @@ def retencion_igv(conn: Connection, evento_id: str, tipo: str) -> dict:
                            CAST(:fp AS date), :retenido, :tc) RETURNING 1""",
           m=e['movimiento'], e=evento_id, p=r['proveedor_id'], t=r['tipo'], c=r['comprobante'], fe=r['fecha_emision'], total=r['total'], moneda=r['moneda'],
           n=numero, pagado=r['pagado'], fp=r['fecha_pago'], retenido=retenido, tc=tc)
-    valor(conn, "SELECT evento_marcar_procesado(CAST(:e AS uuid), 'ventas')", e=evento_id)
+    return {'movimiento': e['movimiento']}
+
+
+def percepcion_igv(conn: Connection, evento_id: str) -> dict:
+    e = fila(conn, "SELECT documento_id::text AS movimiento, datos -> 'percepcion_igv' AS r FROM evento WHERE id = CAST(:e AS uuid)", e=evento_id)
+    r = e['r']
+    numero = valor(conn, 'SELECT count(*) + 1 FROM venta_percepcion_cobro WHERE tipo = :t AND comprobante = :c AND cliente_id = CAST(:p AS uuid)',
+                   t=r['tipo'], c=r['comprobante'], p=r['cliente_id'])
+    valor(conn, """INSERT INTO venta_percepcion_cobro (empresa_id, movimiento_id, evento_id, cliente_id, tipo, comprobante, fecha_emision, total, numero_cobro,
+                                                       cobrado, fecha_cobro, percibido)
+                   VALUES (app_empresa_id(), CAST(:m AS uuid), CAST(:e AS uuid), CAST(:p AS uuid), :t, :c, CAST(:fe AS date), :total, :n, :cobrado,
+                           CAST(:fc AS date), :percibido) RETURNING 1""",
+          m=e['movimiento'], e=evento_id, p=r['cliente_id'], t=r['tipo'], c=r['comprobante'], fe=r['fecha_emision'], total=r['total'], n=numero,
+          cobrado=r['cobrado'], fc=r['fecha_cobro'], percibido=r['percepcion'])
     return {'movimiento': e['movimiento']}

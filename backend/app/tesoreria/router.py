@@ -56,6 +56,7 @@ class Movimiento(Estricto):
 
 class Cobro(Movimiento):
     detraccion: Decimal | None = Field(default=None, gt=0, **IMPORTE)   # la que el cliente depositó en nuestra cuenta del Banco de la Nación
+    percepcion: Decimal | None = Field(default=None, gt=0, **IMPORTE)   # D-255: la percepción del IGV que cobramos como agente, incluida en el importe
 
 
 class Pago(Movimiento):
@@ -102,8 +103,10 @@ def listar_movimientos(desde: date, hasta: date, cuenta_id: str | None = Query(d
 
 # D-252: comprobantes de compra en que se retiene el IGV y su tipo en el comprobante de retención
 RETENIBLE = {'compras.factura': '01', 'compras.factura_orden': '01', 'compras.nota_debito': '08'}
+# D-255: comprobantes de venta en que el agente de percepción cobra la percepción del IGV y su tipo en el comprobante de percepción
+PERCEPTIBLE = {'ventas.factura': '01', 'ventas.boleta': '03', 'ventas.nota_debito': '08'}
 
-def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: Decimal | None, concepto: str) -> dict:
+def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: Decimal | None, concepto: str, percepcion: Decimal | None = None) -> dict:
     repo.exigir_permiso(conn, 'tesoreria.movimiento.registrar')
     repo.bloquear(conn, d.documento_id)
     repo.bloquear_cuenta(conn, d.cuenta_id)
@@ -122,7 +125,16 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
         raise ErrorNegocio(422, 'DATOS', f"el comprobante es en {doc['moneda']} y la cuenta {c['codigo']} en {c['moneda']}")
     if (doc['moneda'] != 'PEN') != (d.tipo_cambio is not None):
         raise ErrorNegocio(422, 'DATOS', 'el tipo de cambio va solo, y siempre, con comprobantes en moneda extranjera')
-    total = d.importe + (detraccion or 0) + (d.retencion or 0)
+    if percepcion:
+        if doc['tipo_evento'] not in PERCEPTIBLE:
+            raise ErrorNegocio(422, 'DATOS', 'la percepción se cobra con una factura, boleta o nota de débito de venta')
+        if doc['moneda'] != 'PEN':
+            raise ErrorNegocio(422, 'DATOS', 'la percepción se registra en cobros de comprobantes en soles')
+        if detraccion or d.retencion:
+            raise ErrorNegocio(422, 'DATOS', 'la percepción no va con detracción ni con retención en el mismo cobro')
+        if percepcion >= d.importe:
+            raise ErrorNegocio(422, 'DATOS', 'el importe del cobro incluye la percepción: debe ser mayor que ella')
+    total = d.importe - (percepcion or 0) + (detraccion or 0) + (d.retencion or 0)
     if total == 0:
         raise ErrorNegocio(422, 'DATOS', 'el cobro o pago no tiene importe')
     if total > doc['saldo']:
@@ -149,10 +161,10 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
         raise ErrorNegocio(422, 'DATOS', 'registre primero la cuenta de detracciones del Banco de la Nación, con su cuenta contable')
     i = repo.crear_movimiento(conn, 'COB' if tipo == 'cobro' else 'PAG', doc, {
         'tipo': tipo, 'concepto': concepto, 'cuenta_id': d.cuenta_id, 'fecha': d.fecha.isoformat(), 'importe': d.importe, 'detraccion': detraccion,
-        'retencion': d.retencion, 'tipo_cambio': d.tipo_cambio, 'operacion': d.operacion})
+        'retencion': d.retencion, 'percepcion': percepcion, 'tipo_cambio': d.tipo_cambio, 'operacion': d.operacion})
     s = lambda v: format(v, 'f') if v else None
     datos = {k: v for k, v in {'banco': s(d.importe), 'cuenta_banco': c['cuenta_contable'], 'detraccion': s(detraccion),
-                               'cuenta_detraccion': bn['cuenta_contable'] if bn else None, 'retencion': s(d.retencion),
+                               'cuenta_detraccion': bn['cuenta_contable'] if bn else None, 'retencion': s(d.retencion), 'percepcion': s(percepcion),
                                'cancelado': s(total), 'documento_cancelado': doc['documento_id']}.items() if v is not None}
     nombre = {'cobro': 'Cobro', 'pago': 'Pago'}[tipo] + (' de la detracción' if concepto == 'detraccion' else '')
     evento = ('tesoreria.cobro_drawback' if doc['clase'] == 'drawback' else 'tesoreria.cobro') if tipo == 'cobro' else ('tesoreria.pago_honorarios' if doc['honorarios'] else {
@@ -168,15 +180,22 @@ def _registrar(conn, tipo: Literal['cobro', 'pago'], d: Movimiento, detraccion: 
             'proveedor_id': doc['tercero_id'], 'tipo': RETENIBLE[doc['tipo_evento']], 'comprobante': doc['comprobante'], 'fecha_emision': doc['fecha'],
             'total': format(doc['total'], 'f'), 'moneda': doc['moneda'], 'pagado': format(d.importe + d.retencion, 'f'), 'fecha_pago': d.fecha.isoformat(),
             'retencion': format(d.retencion, 'f'), 'tipo_cambio': format(d.tipo_cambio, 'f') if d.tipo_cambio else None}}, d.fecha.isoformat(), solo=('ventas',))
+    if percepcion:
+        # D-255: el cobro con percepción va a Ventas, que emite el comprobante de percepción (sin leer las tablas de Tesorería)
+        eventos.publicar(conn, 'tesoreria.percepcion_igv', i, {'percepcion_igv': {
+            'cliente_id': doc['tercero_id'], 'tipo': PERCEPTIBLE[doc['tipo_evento']], 'comprobante': doc['comprobante'], 'fecha_emision': doc['fecha'],
+            'total': format(doc['total'], 'f'), 'cobrado': format(d.importe - percepcion, 'f'), 'fecha_cobro': d.fecha.isoformat(),
+            'percepcion': format(percepcion, 'f')}}, d.fecha.isoformat(), solo=('ventas',))
     return {**repo.movimiento(conn, i), 'asiento_id': r.get('contabilidad', {}).get('asiento_id'), 'documento': repo.documento(conn, d.documento_id), 'alerta': alerta}
 
 
 @router.post('/cobros', status_code=201)
 def registrar_cobro(d: Cobro, token: str = Depends(token_actual)):
     """Cobro de un comprobante de venta: lo que entra a la caja o banco, la detracción que el cliente depositó en nuestra cuenta del
-    Banco de la Nación y la retención del IGV que nos hizo. Asiento: caja o banco, 107101 y 401141 contra 121201 a su valor en libros."""
+    Banco de la Nación y la retención del IGV que nos hizo. Asiento: caja o banco, 107101 y 401141 contra 121201 a su valor en libros. Con
+    percepción (D-255), el importe la incluye y va a 401132 (IGV - percepciones por pagar)."""
     with transaccion(token) as conn:
-        return _registrar(conn, 'cobro', d, d.detraccion, 'cancelacion')
+        return _registrar(conn, 'cobro', d, d.detraccion, 'cancelacion', d.percepcion)
 
 
 @router.post('/pagos', status_code=201)

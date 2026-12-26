@@ -45,7 +45,7 @@ def test_comision_itf_e_interes_quedan_registrados_con_su_asiento_y_conciliados(
     r = cliente.get('/api/tesoreria/movimientos', headers=cabecera(t), params={'desde': '2026-11-01', 'hasta': '2026-11-30', 'cuenta_id': bcp})
     assert (r.status_code, r.json()[0]) == (200, {'id': ids[0], 'registro': 'MBA-1', 'tipo': 'pago', 'concepto': 'comision', 'cuenta': 'BCP', 'fecha': '2026-11-03',
                                                   'comprobante': None, 'tercero': None, 'moneda': 'PEN', 'importe': '12.50', 'detraccion': None, 'retencion': None,
-                                                  'tipo_cambio': None, 'operacion': '9001'})
+                                                  'percepcion': None, 'tipo_cambio': None, 'operacion': '9001'})
     assert [c['saldo'] for c in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json() if c['id'] == bcp] == ['990.65']
 
 

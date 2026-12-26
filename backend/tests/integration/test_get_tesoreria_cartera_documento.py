@@ -16,7 +16,7 @@ def test_muestra_el_comprobante_con_sus_cobros(cliente, url_admin_bd):
     r = cliente.get(f"/api/tesoreria/cartera/{f['id']}", headers=cabecera(t))
     assert (r.status_code, r.json()['saldo'], r.json()['movimientos']) == (200, '680.00', [{'id': c['id'], 'registro': 'COB-1', 'tipo': 'cobro', 'concepto': 'cancelacion',
         'cuenta': 'BCP', 'fecha': '2026-11-20', 'comprobante': 'F001-45', 'tercero': 'Cliente S.A.C.', 'moneda': 'PEN', 'importe': '500.00', 'detraccion': None,
-        'retencion': None, 'tipo_cambio': None, 'operacion': '1234'}])
+        'retencion': None, 'percepcion': None, 'tipo_cambio': None, 'operacion': '1234'}])
 
 
 def test_comprobante_de_otra_empresa_responde_404(cliente, url_admin_bd):

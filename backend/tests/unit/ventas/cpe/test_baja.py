@@ -56,3 +56,19 @@ def test_errores_de_la_guia():
 def test_no_resuelve_entidades_externas():
     xml = b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><VoidedDocuments xmlns="' + baja.RAIZ_NS.encode() + b'"><x>&x;</x></VoidedDocuments>'
     assert 'root' not in ' '.join(baja.errores(xml))
+
+
+def test_resumen_de_reversiones_rr_de_retencion_y_percepcion():
+    rr = {**DATOS, 'prefijo': 'RR', 'lineas': [{'tipo': '20', 'serie': 'R001', 'numero': '7', 'motivo': 'Tasa mal aplicada'},
+                                              {'tipo': '40', 'serie': 'P001', 'numero': '4', 'motivo': 'Cliente equivocado'}]}
+    assert (baja.identificador('2026-12-24', 3, 'RR'), baja.nombre('20608231359', '2026-12-24', 3, 'RR')) == ('RR-20261224-3', '20608231359-RR-20261224-3')
+    r = baja.construir(rr)
+    assert _t(r, 'cbc:ID') == 'RR-20261224-3'
+    contenido = etree.tostring(r)
+    assert baja.errores(contenido, 'RR') == []
+    assert baja.errores(contenido) == ['ID debe ser RA-AAAAMMDD-correlativo', 'línea 1: solo factura (01) y notas (07, 08) se dan de baja con esta comunicación',
+                                       'línea 1: la serie debe ser de factura (F y tres caracteres)', 'línea 2: solo factura (01) y notas (07, 08) se dan de baja con esta comunicación',
+                                       'línea 2: la serie debe ser de factura (F y tres caracteres)']
+    malo = {**rr, 'lineas': [{'tipo': '20', 'serie': 'P001', 'numero': '7', 'motivo': 'x'}, {'tipo': '01', 'serie': 'F001', 'numero': '1', 'motivo': 'x'}]}
+    assert baja.errores(etree.tostring(baja.construir(malo)), 'RR') == ['línea 1: la serie del tipo 20 empieza con R y tiene tres caracteres más',
+                                                                       'línea 2: solo el comprobante de retención (20) y el de percepción (40) se revierten con este resumen']

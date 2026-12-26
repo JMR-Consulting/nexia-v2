@@ -22,7 +22,7 @@ def test_cobro_con_detraccion_cancela_la_factura_y_genera_su_asiento(cliente, ur
                      'detraccion': '118.00', 'operacion': '00451287'})
     c = r.json()
     assert (r.status_code, c) == (201, {'id': c['id'], 'registro': 'COB-1', 'tipo': 'cobro', 'concepto': 'cancelacion', 'cuenta': 'BCP', 'fecha': '2026-11-20',
-        'comprobante': 'F001-45', 'tercero': 'Cliente S.A.C.', 'moneda': 'PEN', 'importe': '1062.00', 'detraccion': '118.00', 'retencion': None, 'tipo_cambio': None,
+        'comprobante': 'F001-45', 'tercero': 'Cliente S.A.C.', 'moneda': 'PEN', 'importe': '1062.00', 'detraccion': '118.00', 'retencion': None, 'percepcion': None, 'tipo_cambio': None,
         'operacion': '00451287', 'asiento_id': c['asiento_id'], 'documento': {'id': f['id'], 'documento_id': f['id'], 'clase': 'comprobante', 'lado': 'cobrar', 'comprobante': 'F001-45', 'tipo_evento': 'ventas.factura',
         'tercero_id': m['cliente'], 'tercero_documento': '20131312955', 'tercero': 'Cliente S.A.C.', 'fecha': '2026-11-10', 'vencimiento': None, 'moneda': 'PEN', 'signo': 1,
         'total': '1180.00', 'notas': '0.00', 'cancelado': '1180.00', 'saldo': '0.00', 'detraccion': '118.00', 'detraccion_pendiente': '0.00', 'honorarios': False}, 'alerta': None})
@@ -107,3 +107,40 @@ def test_datos_invalidos_responden_422(cliente, url_admin_bd):
 def test_sin_token_responde_401(cliente):
     r = cliente.post('/api/tesoreria/cobros', json={})
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_cobro_con_percepcion_cancela_la_factura_y_la_percepcion_va_a_401132(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    f = _factura(cliente, t, m)
+    r = cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={'cuenta_id': bcp, 'documento_id': f['id'], 'fecha': '2026-11-20', 'importe': '1203.60',
+                                                                          'percepcion': '23.60'})
+    c = r.json()
+    assert (r.status_code, c['importe'], c['percepcion'], c['documento']['cancelado'], c['documento']['saldo']) == (201, '1203.60', '23.60', '1180.00', '0.00')
+    assert lineas_asiento(url_admin_bd, c['asiento_id']) == [('104101', '1203.60', '0.00', None), ('121201', '0.00', '1180.00', None), ('401132', '0.00', '23.60', None)]
+    # Tesorería informa el cobro a Ventas para el comprobante de percepción
+    assert ejecutar(url_admin_bd, """SELECT tipo, comprobante, total::text, cobrado::text, percibido::text, fecha_cobro::text, numero_cobro FROM venta_percepcion_cobro
+                                     WHERE movimiento_id = %s""", (c['id'],)) == [('01', 'F001-45', '1180.00', '1180.00', '23.60', '2026-11-20', 1)]
+    assert [(x['codigo'], x['saldo']) for x in cliente.get('/api/tesoreria/cuentas', headers=cabecera(t)).json()] == [('BCP', '1203.60')]
+
+
+def test_percepcion_solo_en_soles_sin_detraccion_ni_retencion_y_menor_que_el_cobro(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    bcp = tesoreria.cuenta(url_admin_bd, e)
+    f = _factura(cliente, t, m)
+    base = {'cuenta_id': bcp, 'documento_id': f['id'], 'fecha': '2026-11-20', 'importe': '600.00', 'percepcion': '12.00'}
+    for extra, mensaje in (({'retencion': '35.40'}, 'la percepción no va con detracción ni con retención en el mismo cobro'),
+                           ({'importe': '12.00'}, 'el importe del cobro incluye la percepción: debe ser mayor que ella')):
+        r = cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={**base, **extra})
+        assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': mensaje})
+    usd = tesoreria.cuenta(url_admin_bd, e, 'BCPUSD', moneda='USD', contable='104102')
+    g = _factura(cliente, t, m, numero='46', moneda='USD', tipo_cambio='3.750')
+    r = cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={**base, 'cuenta_id': usd, 'documento_id': g['id'], 'tipo_cambio': '3.750'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la percepción se registra en cobros de comprobantes en soles'})
+    r = cliente.post('/api/tesoreria/cobros', headers=cabecera(t), json={**base, 'percepcion': '0'})
+    assert (r.status_code, [x['campo'] for x in r.json()['detalle']]) == (422, ['percepcion'])
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM tes_movimiento WHERE cancelado_id IN (%s, %s)', (f['id'], g['id'])) == [(0,)]

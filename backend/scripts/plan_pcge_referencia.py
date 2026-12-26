@@ -105,6 +105,7 @@ AGRUPADORES = {
 CUENTAS_FASE3 = [
     ('107101', 'Fondos sujetos a restricción - cuenta de detracciones', 'deudora', None, False),
     ('401131', 'IGV - régimen de percepciones', 'deudora', None, False),
+    ('401132', 'IGV - percepciones por pagar (agente de percepción)', 'acreedora', None, False),   # D-255
     ('401141', 'IGV - régimen de retenciones', 'acreedora', None, False),
     ('401113', 'IGV - liquidaciones de compra', 'acreedora', None, False),          # D-180: la empresa retiene y paga el IGV
     ('401721', 'Renta de cuarta categoría - retenciones', 'acreedora', None, False),

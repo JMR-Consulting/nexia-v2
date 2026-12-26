@@ -62,7 +62,8 @@ export function CajaBancos() {
         { campo: 'moneda', titulo: 'Mon.' }, { campo: 'importe', titulo: 'Entra', num: true, ver: (m) => (m.tipo === 'cobro' ? soles(m.importe) : '') },
         { campo: 'salida', titulo: 'Sale', num: true, ver: (m) => (m.tipo === 'pago' ? soles(m.importe) : '') },
         { campo: 'detraccion', titulo: 'Detracción', num: true, ver: (m) => (m.detraccion ? soles(m.detraccion) : '') },
-        { campo: 'retencion', titulo: 'Retención', num: true, ver: (m) => (m.retencion ? soles(m.retencion) : '') }, { campo: 'operacion', titulo: 'Operación' }]} />
+        { campo: 'retencion', titulo: 'Retención', num: true, ver: (m) => (m.retencion ? soles(m.retencion) : '') },
+        { campo: 'percepcion', titulo: 'Percepción', num: true, ver: (m) => (m.percepcion ? soles(m.percepcion) : '') }, { campo: 'operacion', titulo: 'Operación' }]} />
     </>
   )
 }
@@ -81,14 +82,14 @@ export function Cartera({ lado }) {
   const elegir = (d) => {
     setErr(null); setAviso(null); setSel(d)
     const det = cobrar && d.detraccion_pendiente ? d.detraccion_pendiente : ''
-    setF({ cuenta_id: '', fecha: hoyLocal(), concepto: 'cancelacion', importe: (Number(d.saldo) - Number(det || 0)).toFixed(2), detraccion: det, retencion: '', tipo_cambio: '', operacion: '' })
+    setF({ cuenta_id: '', fecha: hoyLocal(), concepto: 'cancelacion', importe: (Number(d.saldo) - Number(det || 0)).toFixed(2), detraccion: det, retencion: '', percepcion: '', tipo_cambio: '', operacion: '' })
   }
   const registrar = async (e) => {
     e.preventDefault(); setErr(null)
     try {
       const r = await api(cobrar ? '/tesoreria/cobros' : '/tesoreria/pagos', { metodo: 'POST', cuerpo: { cuenta_id: f.cuenta_id, documento_id: sel.id, fecha: f.fecha, importe: f.importe,
         ...(cobrar && f.detraccion ? { detraccion: f.detraccion } : {}), ...(!cobrar ? { concepto: f.concepto } : {}), ...(f.retencion ? { retencion: f.retencion } : {}),
-        ...(sel.moneda !== 'PEN' ? { tipo_cambio: f.tipo_cambio } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
+        ...(cobrar && f.percepcion ? { percepcion: f.percepcion } : {}), ...(sel.moneda !== 'PEN' ? { tipo_cambio: f.tipo_cambio } : {}), ...(f.operacion ? { operacion: f.operacion } : {}) } })
       setAviso(`${r.registro} registrado: saldo de ${sel.comprobante} ${mon(sel.moneda, r.documento.saldo)}`); setAlerta(r.alerta); setSel(null); setF(null); cargar()
     } catch (ex) { setErr(ex) }
   }
@@ -129,6 +130,7 @@ export function Cartera({ lado }) {
         <div className="fila">
           {cobrar && <label style={{ maxWidth: 200 }}>Detracción depositada<input value={f.detraccion} placeholder="0.00" onChange={(e) => setF({ ...f, detraccion: e.target.value })} /></label>}
           <label style={{ maxWidth: 200 }}>Retención del IGV<input value={f.retencion} placeholder="0.00" onChange={(e) => setF({ ...f, retencion: e.target.value })} /></label>
+          {cobrar && sel.moneda === 'PEN' && <label style={{ maxWidth: 230 }} title="Como agente de percepción: incluida en el importe; va a 401132">Percepción cobrada (incluida en el importe)<input value={f.percepcion} placeholder="0.00" onChange={(e) => setF({ ...f, percepcion: e.target.value })} /></label>}
           {sel.moneda !== 'PEN' && <label style={{ maxWidth: 160 }}>Tipo de cambio<input required value={f.tipo_cambio} onChange={(e) => setF({ ...f, tipo_cambio: e.target.value })} /></label>}
           <label style={{ maxWidth: 220 }}>N.° de operación o constancia<input value={f.operacion} onChange={(e) => setF({ ...f, operacion: e.target.value })} /></label>
           <button>Registrar</button><button type="button" className="secundario" onClick={() => { setSel(null); setF(null) }}>Cancelar</button></div>

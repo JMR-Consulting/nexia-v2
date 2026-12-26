@@ -1343,3 +1343,9 @@
 - Hecho: estructuras de 3.6, 3.8, 3.9, 3.15 y 3.16 verificadas en el Anexo 2 (versión 3.0) y cruzadas con los formatos vigentes (correlativo después del CUO); migración 0113 (títulos, capital y accionistas); generación y validación de los cinco formatos; 3.9 desde Activo fijo con clases de intangibles (cuenta 34) fuera del 7.1; endpoints, pantalla y pruebas.
 - Falló: Activo fijo no aceptaba clases de la cuenta 34 (el 3.9 habría salido vacío siempre); la cuenta de desvalorización salía como cuenta sin título; mi validador de comprobante pisaba otro del mismo nombre; el 3.15 sumaba en la 37 cualquier cuenta de la clase 3. Corregidos con prueba.
 - Sigue: P-119 con Pablo; validar los formatos nuevos en el programa PLE con datos del piloto.
+
+## 2026-12-25 · Comprobante de percepción y reversión (D-255)
+
+- Hecho: migración 0114 (percepción en el cobro, tasa del 1 % de combustible, comprobantes de percepción, resúmenes de reversiones); cobro con percepción y asiento a 401132; evento tesoreria.percepcion_igv a Ventas; comprobante de percepción UBL 2.0 validado con el XSD de SUNAT; resumen de reversiones RR con el constructor de la baja generalizado; aplicación de la reversión que libera pagos y cobros; pantallas y pruebas.
+- Falló: en mis utilidades de prueba el rubro SRV se repetía al usar los maestros de compras y de ventas en la misma empresa, y un parámetro chocaba con el del emisor; una expectativa unitaria omitía la segunda observación. Corregidos.
+- Sigue: P-120 con Pablo; PDT 697 y PDT 626 cuando un piloto agente los pida.

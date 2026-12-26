@@ -258,8 +258,9 @@ PLANTILLAS_COMPRAS['compras.nota_credito_precio'] = (PLANTILLAS_COMPRAS['compras
                                                       + [_K('cargo', 'rubro_variacion', 'precio_menos'), _K('abono', 'rubro_existencia', 'precio_menos'),
                                                          _K('cargo', 'rubro_variacion', 'precio_costo_menos'), _K('abono', 'rubro_costo_venta', 'precio_costo_menos')])
 PLANTILLAS_TESORERIA = {
+    # D-255: la percepción cobrada como agente de percepción va a 401132 (IGV - percepciones por pagar), incluida en el banco
     'tesoreria.cobro': [_T('cargo', 'cuenta_dato', 'banco'), _T('cargo', 'cuenta_dato', 'detraccion'), _T('cargo', 'fija', 'retencion', '401141'),
-                        _T('abono', 'fija', 'cancelado', '121201', 'valor_libros')] + _DIFERENCIA,
+                        _T('abono', 'fija', 'cancelado', '121201', 'valor_libros'), _T('abono', 'fija', 'percepcion', '401132')] + _DIFERENCIA,
     # D-208: el abono en cuenta del drawback cancela la cuenta por cobrar a SUNAT
     'tesoreria.cobro_drawback': [_T('cargo', 'cuenta_dato', 'banco'), _T('abono', 'fija', 'cancelado', '169902', 'valor_libros')] + _DIFERENCIA,
     'tesoreria.pago': [_T('cargo', 'fija', 'cancelado', '421201', 'valor_libros'), _T('abono', 'cuenta_dato', 'banco'),

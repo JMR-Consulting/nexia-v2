@@ -19,3 +19,7 @@ urn:sunat:names:specification:ubl:peru:schema:xsd:Retention-1) con los módulos 
 (`common/UBLPE-SunatAggregateComponents-1.0.xsd`), tomados el 25/12/2026 de github.com/thegreenter/ubl-validator (src/xsd/2.0) con sus
 avisos de copyright. SHA-256 de UBL-Retention-2.0.xsd: 4a46d98444723888b4a0e04097b863c189cc425a1489875a4747a98922550955; de
 UBLPE-SunatAggregateComponents-1.0.xsd: 26c6d09d7bfeb2f918181f6cf9c4b59ff30cfe190b19660396da1f682bc32f50.
+
+D-255: `v20/maindoc/UBL-Perception-2.0.xsd` (comprobante de percepción electrónico, espacio de nombres
+urn:sunat:names:specification:ubl:peru:schema:xsd:Perception-1), de la misma fuente y fecha, con sus avisos de copyright; usa los módulos
+comunes ya copiados. SHA-256: 00954c0499551493fd512f4c44aed42f3434d8a824b0f727ba5047dca1a3a552.
