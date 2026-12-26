@@ -185,3 +185,11 @@ label.casilla { flex-direction: row; align-items: center; gap: 6px; }
   .botones-grandes { grid-template-columns: 1fr 1fr; }
 }
 .caja-negocio td button { padding: 4px 10px; font-size: 13px; }
+/* D-260: enlace con forma de botón (recordatorio por WhatsApp) */
+a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1px solid #25a35a; background: #25a35a; color: #fff; padding: 4px 10px; font-size: 13px; text-decoration: none; }
+/* En el celular la barra superior se acomoda en dos líneas: el botón «Salir» ya no se sale de la pantalla */
+@media (max-width: 600px) {
+  .cabecera { flex-wrap: wrap; padding: 8px 14px; gap: 6px; }
+  .cabecera .sesion { flex-wrap: wrap; gap: 6px; width: 100%; justify-content: flex-end; }
+  .cabecera .empresa-chip { display: none; }
+}

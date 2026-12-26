@@ -6,7 +6,7 @@ def test_caja_del_negocio_en_el_catalogo_con_su_edicion_tablas_y_permisos(url_ad
     assert ejecutar(url_admin_bd, "SELECT codigo, nombre, capa, padre FROM modulo WHERE codigo = 'caja_negocio'") == [('caja_negocio', 'Caja del negocio', 'modulo', None)]
     assert ejecutar(url_admin_bd, "SELECT edicion FROM edicion_modulo WHERE modulo = 'caja_negocio' AND incluido ORDER BY edicion") == [('enterprise',), ('micro',)]
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM edicion_modulo WHERE modulo = 'caja_negocio'") == ejecutar(url_admin_bd, 'SELECT count(*) FROM edicion')
-    assert ejecutar(url_admin_bd, "SELECT modulo FROM edicion_modulo WHERE edicion = 'micro' AND incluido") == [('caja_negocio',)]
+    assert ejecutar(url_admin_bd, "SELECT modulo FROM edicion_modulo WHERE edicion = 'micro' AND incluido ORDER BY modulo") == [('caja_negocio',), ('cobranza_cuotas',)]
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM edicion_modulo WHERE edicion = 'micro'") == ejecutar(url_admin_bd, "SELECT count(*) FROM modulo WHERE capa = 'modulo'")
     assert ejecutar(url_admin_bd, """SELECT count(*), count(*) FILTER (WHERE obj_description(c.oid) = 'capa=modulo;modulo=caja_negocio' AND c.relforcerowsecurity)
                                      FROM pg_class c WHERE left(c.relname, 4) = 'cjn_' AND c.relkind = 'r'""") == [(5, 5)]

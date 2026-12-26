@@ -31,3 +31,7 @@ Base: empresa de demostración contable (sectores/demo_empresa.py hasta el 24/12
 
 Primera microapp. Pantallazos de una empresa de la edición NEXIA Microapps con un negocio de servicios de ejemplo; el pantallazo de celular
 (nombre terminado en «_movil») se toma a 390 px y procesar.py no le quita menú lateral. Además del .docx se entrega una versión HTML breve.
+
+## MAN-NX-20 Cobranza de cuotas (26/12/2026, D-260)
+
+Segunda microapp. Pantallazos de una junta de mercado de ejemplo de la edición NEXIA Microapps; los de celular («_movil») se toman a 390 px.

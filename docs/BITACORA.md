@@ -1368,3 +1368,9 @@
 - Hecho: migración 0116 (edición NEXIA Microapps, módulo y cinco tablas cjn_*), repositorio y 13 endpoints, plantillas caja_negocio.venta y venta_anulada con 101101 / 104101 contra 701201 / 703203, cuenta 703203 en el plan de referencia, pantallas Caja del día y Configurar mi negocio (botones grandes para celular), manual MAN-NX-19 (docx y HTML), DDL v1.24 y diccionario.
 - Falló: (1) las cuentas propuestas a Pablo (704101, 759901, 701111) no correspondían al plan del sistema; se corrigieron antes de programar y quedan por confirmar (P-121). (2) El evento de la venta llegaba a Transporte, que lee la clave «servicio» con otro sentido; el evento va ahora solo a Contabilidad. (3) Una prueba creaba dos veces el mismo concepto.
 - Sigue: P-121 con Pablo; bloque Cobranza de cuotas (juntas de mercado y taxis) y auditoría preventiva del PLE en Contabilidad.
+
+## 2026-12-26 · Cobranza de cuotas, segunda microapp (D-260)
+
+- Hecho: CI de la Caja del negocio en verde (2,412 pruebas); migración 0117 (siete tablas cbc_*), 15 endpoints, plantillas del cobro y su anulación a 759101, pantallas Cobranza del día y Configurar la cobranza con recordatorio por WhatsApp, manual MAN-NX-20 (docx y HTML), DDL v1.25 y diccionario. Presentación comercial: arranca sola dentro del visor y muestra todo el contenido cuando el archivo se abre sin JavaScript (WhatsApp).
+- Falló: en el celular la barra superior desbordaba la pantalla (el botón «Salir»), en todas las pantallas; se acomoda en dos líneas.
+- Sigue: P-121 b y c con Pablo; auditoría preventiva del PLE en Contabilidad; revisión diaria de choferes de taxis.
