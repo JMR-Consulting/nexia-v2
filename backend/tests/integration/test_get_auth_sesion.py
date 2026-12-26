@@ -2,7 +2,7 @@ from tests.integration.utils.datos import cabecera, ejecutar, empresa, token
 
 MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plataforma'), ('documentos', 'Documentos y eventos', 'plataforma'),
            ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('activo_fijo', 'Activo fijo', 'modulo'), ('agro', 'Agroexportación', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
-           ('calidad', 'Manufactura · Calidad', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
+           ('caja_negocio', 'Caja del negocio', 'modulo'), ('calidad', 'Manufactura · Calidad', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('corte', 'Manufactura · Corte', 'modulo'), ('estudio', 'Estudio contable', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
            ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('transporte', 'Transporte', 'modulo'), ('ventas', 'Ventas', 'modulo')]
@@ -17,6 +17,7 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'agro.maestro.administrar', 'agro.recepcion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'ventas.cpe.administrar',
                          'activo_fijo.activo.administrar', 'activo_fijo.depreciacion.registrar', 'transporte.unidad.administrar', 'transporte.viaje.registrar',
                          'estudio.cartera.administrar', 'estudio.declaracion.registrar', 'estudio.clave_sol.administrar',
+                         'caja_negocio.movimiento.registrar', 'caja_negocio.movimiento.anular', 'caja_negocio.maestro.administrar',   # D-259
                          'planillas.planilla.consultar', 'nucleo.auditoria.consultar'})  # D-229
 
 
