@@ -1355,3 +1355,9 @@
 - Hecho: migración 0115 (configuración, números de los responsables y registro de avisos); cálculo de avisos sobre el mismo panel del estudio con la empresa explícita; envío por WhatsApp Cloud API con plantilla y por correo; tarea diaria; endpoints de configuración y vista previa; pantalla; manual MAN-NX-11 v1.1; despliegue §9.1 con la plantilla a registrar; pruebas con un servicio de prueba de Meta por HTTPS.
 - Falló: dos expectativas mías de la tarea (Beta entra a «por vencer» el día 12, no el 16; la tarea recorre todos los estudios de la base) y el nombre de la obligación en el texto. Corregidas.
 - Sigue: P-103 con Pablo (cuenta de Meta, número, plantilla y token); P-74 (cuenta de correo de alertas).
+
+## 2026-12-26 · Manuales actualizados (D-257) y microapps en 2.1 (D-258)
+
+- Hecho: empresa de demostración completada con extras_tributos.py (retención, percepción, guía, capital, intangible, avisos); 46 pantallazos nuevos; contenido de MAN-NX-04 v2.0, 07 v1.3, 10 v1.2, 11 v1.1 y 13 v1.1; los cinco .docx generados y revisados página por página. Página comercial de NEX.IA 2.1 con microapps.
+- Falló: el intangible no se creaba porque su corte era anterior a la última depreciación registrada (corregido a 2026-11); la captura automática del panel electrónico de la venta no abría el panel (tomada aparte); procesar.py recorre todos los manuales, se filtró el contenido a los cinco del bloque.
+- Sigue: edición de microapps en 2.1 (D-258): diseño de los módulos Caja del negocio y Cobranza de cuotas.
