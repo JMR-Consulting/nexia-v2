@@ -53,13 +53,15 @@ def test_avisa_por_correo_y_whatsapp_una_sola_vez_y_el_mismo_dia_otra_vez(url_ad
         (['equipo@estudio.pe'], f"ALERTA · NEX.IA · 1 declaración(es) por vencer o vencidas · {e['razon_social']}")]
     assert f'- Alfa S.A.C. (RUC {estudio.RUC[0]}) · PLAME (PDT 601) 2026-10 · vence 16/11/2026 · por vencer' in correos[0][2]
     assert 'Beta S.A.C.' in correos[1][2] and 'VENCE HOY' in correos[2][2] and 'VENCIDA' in correos[3][2] and 'VENCE HOY' in correos[4][2]
-    w = meta.recibido[0]
+    # la tarea recorre todos los estudios de la base: aquí se miran los mensajes de este
+    propios = [x for x in meta.recibido if x['cuerpo']['template']['components'][0]['parameters'][1]['text'] == e['razon_social']]
+    w = propios[0]
     assert (w['ruta'], w['cabeceras']['Authorization'], w['cuerpo']) == ('/v26.0/106540352242922/messages', 'Bearer token-de-prueba', {
         'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': '51987654321', 'type': 'template',
         'template': {'name': 'nexia_vencimientos', 'language': {'code': 'es'}, 'components': [{'type': 'body', 'parameters': [
             {'type': 'text', 'text': w['cuerpo']['template']['components'][0]['parameters'][0]['text']}, {'type': 'text', 'text': e['razon_social']},
             {'type': 'text', 'text': '1'}, {'type': 'text', 'text': f'Alfa S.A.C. (RUC {estudio.RUC[0]}) · PLAME (PDT 601) 2026-10 · vence 16/11/2026 · por vencer'}]}]}})
-    assert len(meta.recibido) == 3
+    assert len(propios) == 3
     assert ejecutar(url_admin_bd, 'SELECT tipo, canal, count(*) FROM est_aviso_enviado WHERE empresa_id = %s GROUP BY 1, 2 ORDER BY 1, 2', (e['id'],)) == [
         ('por_vencer', 'correo', 2), ('por_vencer', 'whatsapp', 1), ('vence_hoy', 'correo', 2), ('vence_hoy', 'whatsapp', 1), ('vencida', 'correo', 1),
         ('vencida', 'whatsapp', 1)]
