@@ -532,7 +532,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 11
 M.append({
-    'codigo': 'MAN-NX-11', 'archivo': '11_Estudio_contable', 'titulo': 'Estudio contable', 'modulo': 'Estudio contable', 'version': '1.0', 'fecha': '15 de diciembre de 2026',
+    'codigo': 'MAN-NX-11', 'archivo': '11_Estudio_contable', 'titulo': 'Estudio contable', 'modulo': 'Estudio contable', 'version': '1.1', 'fecha': '26 de diciembre de 2026',
     'para_que': 'Llevar la cartera de clientes del estudio: sus declaraciones del mes contra el cronograma de SUNAT, el calendario de vencimientos, las tareas del equipo, sus claves SOL cifradas y la cobranza de honorarios.',
     'quien': 'Contador y asistentes del estudio; el administrador para las claves SOL.',
     'antes': ['Cada cliente del estudio registrado con su RUC (el último dígito define su vencimiento).'],
@@ -551,11 +551,16 @@ M.append({
          'pasos': ['Elija el mes: lista día por día los vencimientos de cada cliente y las tareas del equipo, con su estado. Exporte a Excel con el botón de la tabla.']},
         {'titulo': 'Tareas', 'img': 'tareas-estudio', 'recorte': 0.35,
          'pasos': ['«Nueva tarea»: título, cliente, responsable y fecha.', 'Marque «hecha» al terminar; el filtro muestra pendientes, hechas o todas.']},
+        {'titulo': 'Avisos de vencimiento', 'img': 'avisos-estudio', 'recorte': 0.6,
+         'pasos': ['Estudio contable › Avisos de vencimiento. Marque si avisa por correo, por WhatsApp o por ambos, y los correos generales que reciben las declaraciones de clientes sin responsable.',
+                   'Agregue el WhatsApp de cada responsable: su correo de usuario y el número con código de país, sin «+» (por ejemplo 51987654321).',
+                   '«Avisos de hoy» muestra, por destinatario, lo que la tarea diaria enviará: declaraciones por vencer (3 días hábiles o menos), que vencen hoy y vencidas sin presentar, y cuáles ya se enviaron.']},
     ],
     'reglas': [['Cronograma', 'Vencimientos según la R. S. 281-2022/SUNAT: del 11.° al 17.° día hábil del mes siguiente (registros: del 10.° al 16.°).'],
                ['Claves SOL', 'Se guardan cifradas en el servidor; solo el administrador las registra y nunca se muestran.'],
                ['Honorarios', 'Se facturan en Ventas al cliente del estudio y su cobranza aparece sola en el panel.']],
-    'mensajes': COMUN_MSG + [['«sin cronograma»', 'El periodo no tiene cronograma cargado: avise al equipo de NEX.IA.']],
+    'mensajes': COMUN_MSG + [['«sin cronograma»', 'El periodo no tiene cronograma cargado: avise al equipo de NEX.IA.'],
+                             ['«usuario del estudio inexistente»', 'El correo del responsable no es de un usuario de este estudio: súmelo en Seguridad antes de registrar su WhatsApp.']],
 })
 
 # ======================================================================================= edición por sector (20/12/2026)

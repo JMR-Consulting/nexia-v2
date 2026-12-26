@@ -1349,3 +1349,9 @@
 - Hecho: migración 0114 (percepción en el cobro, tasa del 1 % de combustible, comprobantes de percepción, resúmenes de reversiones); cobro con percepción y asiento a 401132; evento tesoreria.percepcion_igv a Ventas; comprobante de percepción UBL 2.0 validado con el XSD de SUNAT; resumen de reversiones RR con el constructor de la baja generalizado; aplicación de la reversión que libera pagos y cobros; pantallas y pruebas.
 - Falló: en mis utilidades de prueba el rubro SRV se repetía al usar los maestros de compras y de ventas en la misma empresa, y un parámetro chocaba con el del emisor; una expectativa unitaria omitía la segunda observación. Corregidos.
 - Sigue: P-120 con Pablo; PDT 697 y PDT 626 cuando un piloto agente los pida.
+
+## 2026-12-26 · Avisos del Estudio contable por correo y WhatsApp (D-256)
+
+- Hecho: migración 0115 (configuración, números de los responsables y registro de avisos); cálculo de avisos sobre el mismo panel del estudio con la empresa explícita; envío por WhatsApp Cloud API con plantilla y por correo; tarea diaria; endpoints de configuración y vista previa; pantalla; manual MAN-NX-11 v1.1; despliegue §9.1 con la plantilla a registrar; pruebas con un servicio de prueba de Meta por HTTPS.
+- Falló: dos expectativas mías de la tarea (Beta entra a «por vencer» el día 12, no el 16; la tarea recorre todos los estudios de la base) y el nombre de la obligación en el texto. Corregidas.
+- Sigue: P-103 con Pablo (cuenta de Meta, número, plantilla y token); P-74 (cuenta de correo de alertas).

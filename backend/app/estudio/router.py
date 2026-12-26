@@ -3,6 +3,7 @@ Cada cliente tiene su régimen y sus obligaciones mensuales (PDT 621 IGV-Renta, 
 último dígito del RUC (o el de buenos contribuyentes). El panel del mes da el estado de cada declaración: presentada, presentada fuera de
 plazo, pendiente, por vencer (tres días hábiles o menos) o vencida. Las tareas del equipo y los vencimientos forman el calendario."""
 import calendar as calendario_mes
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -178,10 +179,10 @@ def _estado(vence: date | None, dec: dict | None, hoy: date) -> str:
     return 'por_vencer' if calendario.habiles_entre(hoy, vence) <= POR_VENCER else 'pendiente'
 
 
-def _panel(conn, periodos: list[str], hoy: date) -> list[dict]:
-    venc, decl, pror = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos), repo.prorrogas(conn, periodos)
+def _panel(conn, periodos: list[str], hoy: date, empresa: str | None = None) -> list[dict]:
+    venc, decl, pror = repo.vencimientos(conn, periodos), repo.declaraciones(conn, periodos, empresa), repo.prorrogas(conn, periodos, empresa)
     r = []
-    for c in repo.clientes(conn, True):
+    for c in repo.clientes(conn, True, empresa):
         g = grupo(c['ruc'], c['buen_contribuyente'])
         for p in periodos:
             for o in c['obligaciones']:
@@ -318,3 +319,58 @@ def prorrogar(d: Prorroga, cliente_id: str = Path(pattern=UUID_RE), token: str =
         repo.prorrogar(conn, cliente_id, d.obligacion, d.periodo, d.vence.isoformat(), d.base_legal)
         return {'cliente_id': cliente_id, 'obligacion': d.obligacion, 'periodo': d.periodo, 'vence_cronograma': normal.isoformat(), 'vence': d.vence.isoformat(),
                 'base_legal': d.base_legal}
+
+
+# ---- D-256: avisos por correo y WhatsApp ----
+class Telefono(Estricto):
+    responsable: str = Field(min_length=5, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+    telefono: str = Field(pattern=r'^[1-9][0-9]{7,14}$')
+
+
+class AvisoConfig(Estricto):
+    por_correo: bool
+    por_whatsapp: bool
+    correos_generales: list[str] = Field(max_length=10)
+    telefonos: list[Telefono] = Field(max_length=100)
+
+
+def _config(conn) -> dict:
+    return {**repo.aviso_config(conn), 'telefonos': [{'responsable': x['correo'], 'nombre': x['nombre'], 'telefono': x['telefono']} for x in repo.telefonos(conn)]}
+
+
+@router.get('/avisos/configuracion')
+def ver_avisos_config(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        return _config(conn)
+
+
+@router.put('/avisos/configuracion')
+def cambiar_avisos_config(d: AvisoConfig, token: str = Depends(token_actual)):
+    """Canales de aviso, correos para clientes sin responsable y el número de WhatsApp de cada responsable."""
+    correo_re = r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    if any(not re.fullmatch(correo_re, c) or len(c) > 120 for c in d.correos_generales):
+        raise ErrorNegocio(422, 'DATOS', 'un correo general no es válido')
+    if len({c.lower() for c in d.correos_generales}) != len(d.correos_generales) or len({t.responsable.lower() for t in d.telefonos}) != len(d.telefonos):
+        raise ErrorNegocio(422, 'DATOS', 'un correo o un responsable está repetido')
+    with transaccion(token) as conn:
+        _abrir(conn, CARTERA)
+        lista = [{'usuario_id': _existe(repo.usuario(conn, t.responsable), 'usuario del estudio')['id'], 'telefono': t.telefono} for t in d.telefonos]
+        repo.guardar_aviso_config(conn, {'por_correo': d.por_correo, 'por_whatsapp': d.por_whatsapp, 'correos_generales': [c.lower() for c in d.correos_generales]}, lista)
+        return _config(conn)
+
+
+@router.get('/avisos')
+def ver_avisos(al: date | None = None, token: str = Depends(token_actual)):
+    """Avisos del día por destinatario y canal, con los ya enviados marcados: lo que enviaría la tarea diaria."""
+    from app.estudio import avisos
+    hoy = al or date.today()
+    with transaccion(token) as conn:
+        _abrir(conn, None)
+        ya = repo.enviados(conn)
+        dest = avisos.destinatarios(avisos.calcular(conn, hoy), repo.aviso_config(conn), repo.telefonos(conn))
+        return {'al': hoy.isoformat(), 'destinatarios': [
+            {'canal': x['canal'], 'destinatario': x['destinatario'],
+             'avisos': [{'cliente_id': a['cliente_id'], 'cliente': a['cliente'], 'obligacion': a['obligacion'], 'periodo': a['periodo'], 'vence': a['vence'],
+                         'tipo': a['tipo'], 'enviado': (a['cliente_id'], a['obligacion'], a['periodo'], a['tipo'], x['canal'], x['destinatario']) in ya}
+                        for a in x['avisos']]} for x in dest]}

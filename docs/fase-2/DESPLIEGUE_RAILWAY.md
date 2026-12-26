@@ -100,6 +100,16 @@ Tarea programada diaria (por ejemplo, a las 07:00) con la misma imagen del backe
 
 Variables: `NEXIA_MIGRACION_URL` y las del correo. Envía a los correos del perfil laboral de cada empresa con Planillas los avisos nuevos (por vencer, vencidos, sin presentar a la AAT, fin del periodo de prueba, tope de cinco años); cada aviso sale una sola vez. El vencimiento del contrato se avisa dos veces: faltando 3 días y, si no se atendió (sin prórroga ni cese), el mismo día con el asunto «ALERTA» (D-173). Si el envío falla, la tarea termina con error y esa empresa queda para la corrida siguiente.
 
+### 9.1 Avisos del Estudio contable por correo y WhatsApp (D-256)
+
+Tarea programada diaria con la misma imagen del backend (por ejemplo, a las 07:10):
+
+    python scripts/enviar_avisos_estudio.py
+
+Variables: `NEXIA_MIGRACION_URL`, las del correo (§9) y las de WhatsApp de NEX.IA (P-103: un solo número para todos los estudios), que van solo en las variables del servicio: `NEXIA_WA_TOKEN` (token permanente de un usuario del sistema de la cuenta de WhatsApp Business de JMR), `NEXIA_WA_TELEFONO_ID` (identificador del número en WhatsApp Manager), `NEXIA_WA_PLANTILLA` (nombre de la plantilla aprobada) y, si cambian, `NEXIA_WA_IDIOMA` (es) y `NEXIA_WA_VERSION` (v26.0). Si falta un canal, la tarea lo omite y lo informa; si Meta rechaza un mensaje, ese estudio queda para la corrida siguiente.
+
+Plantilla a registrar en WhatsApp Manager (categoría utilidad, idioma español, cuatro parámetros posicionales): nombre `nexia_vencimientos`, cuerpo «Hola {{1}}. Estudio {{2}}: tiene {{3}} declaración(es) por vencer o vencidas. La más próxima: {{4}}. Revise el panel del estudio en NEX.IA.». Ejemplos para la revisión de Meta: Ana · Estudio Contable Uno S.A.C. · 2 · Alfa S.A.C. (RUC 20600000030) · PLAME (PDT 601) 2026-10 · vence 16/11/2026 · por vencer.
+
 ## 10. Emisión electrónica (D-194)
 
 No lleva variables nuevas: usa `NEXIA_CLAVE_CIFRADO`. Se configura por empresa en **Ventas › Emisión electrónica**, con el usuario administrador (permiso sensible `ventas.cpe.administrar`):
@@ -135,5 +145,6 @@ guías, un requerimiento de SUNAT y la cartera del estudio). Vive en la misma ba
 | Cabeceras de seguridad y registro técnico | CI (X-Frame-Options, CSP) y §6 | Listo |
 | Cuenta y plan de Railway | P-52, P-68 | Espera a Pablo |
 | Correo de avisos | P-74 y §9 | Espera a Pablo |
+| WhatsApp de avisos del estudio | P-103 y §9.1 | Espera a Pablo: cuenta de WhatsApp Business de JMR, número y plantilla aprobada |
 | Emisión electrónica | P-51, P-96 y §10 | Programada; espera certificado y proveedor |
 | SIRE | P-56, P-59 | Programado; espera credenciales |

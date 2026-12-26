@@ -9,7 +9,7 @@ RUTAS = ['tablero', 'ordenes-servicio', 'orden-servicio/nueva', 'cupones', 'hora
          # edición Contable (15/12/2026): carga inicial, tesorería, controles tributarios y estudio contable
          'carga-inicial', 'datos-empresa', 'emision-electronica', 'expedientes', 'requerimientos-sunat', 'no-habidos', 'guias-sin-factura',
          'por-cobrar', 'por-pagar', 'caja-bancos', 'conciliacion-bancaria', 'control-cartera', 'bancarizacion',
-         'panel-estudio', 'calendario-estudio', 'tareas-estudio', 'clientes-estudio']
+         'panel-estudio', 'calendario-estudio', 'tareas-estudio', 'clientes-estudio', 'avisos-estudio']
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1366, 'height': 860}, device_scale_factor=1.5)
     pg.goto(url); pg.wait_for_timeout(800); pg.screenshot(path='/tmp/man/img/login.png')

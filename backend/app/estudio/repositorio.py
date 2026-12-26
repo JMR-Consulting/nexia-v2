@@ -1,4 +1,5 @@
 """Estudio contable (D-216): SQL de la cartera de clientes, declaraciones y tareas. Lee del núcleo: tercero, usuario y cronograma tributario."""
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from app.db import fila, filas, valor
@@ -18,9 +19,14 @@ def vencimientos(conn: Connection, periodos: list[str]) -> dict:
                                                                                       WHERE periodo = ANY(CAST(:p AS text[]))""", p=periodos)}
 
 
-def prorrogas(conn: Connection, periodos: list[str]) -> dict:
-    return {(x['tercero_id'], x['obligacion'], x['periodo']): x for x in filas(conn, """
-        SELECT tercero_id::text AS tercero_id, obligacion, periodo, vence, base_legal FROM est_prorroga WHERE periodo = ANY(CAST(:p AS text[]))""", p=periodos)}
+# empresa explícita además de RLS: la tarea de avisos (D-256) recorre los estudios con el usuario dueño, sin sesión, como la de contratos
+EMPRESA = 'empresa_id = coalesce(CAST(:e AS uuid), app_empresa_id())'
+
+
+def prorrogas(conn: Connection, periodos: list[str], empresa: str | None = None) -> dict:
+    return {(x['tercero_id'], x['obligacion'], x['periodo']): x for x in filas(conn, f"""
+        SELECT tercero_id::text AS tercero_id, obligacion, periodo, vence, base_legal FROM est_prorroga WHERE periodo = ANY(CAST(:p AS text[])) AND {EMPRESA}""",
+        p=periodos, e=empresa)}
 
 
 def prorrogar(conn: Connection, tercero_id: str, obligacion: str, periodo: str, vence: str, base_legal: str) -> None:
@@ -51,8 +57,8 @@ CLIENTE = """SELECT c.tercero_id::text AS id, t.numero_documento AS ruc, t.nombr
              LEFT JOIN usuario u ON u.id = c.responsable_id"""
 
 
-def clientes(conn: Connection, activos: bool | None) -> list[dict]:
-    return filas(conn, CLIENTE + ' WHERE (CAST(:a AS boolean) IS NULL OR c.activo = :a) ORDER BY t.nombre, t.numero_documento', a=activos)
+def clientes(conn: Connection, activos: bool | None, empresa: str | None = None) -> list[dict]:
+    return filas(conn, CLIENTE + ' WHERE (CAST(:a AS boolean) IS NULL OR c.activo = :a) AND c.' + EMPRESA + ' ORDER BY t.nombre, t.numero_documento', a=activos, e=empresa)
 
 
 def cliente(conn: Connection, tercero_id: str) -> dict | None:
@@ -70,10 +76,10 @@ def guardar_cliente(conn: Connection, tercero_id: str, d: dict, nuevo: bool) -> 
                        WHERE tercero_id = CAST(:t AS uuid) RETURNING 1""", t=tercero_id, **d)
 
 
-def declaraciones(conn: Connection, periodos: list[str]) -> dict:
-    return {(x['tercero_id'], x['obligacion'], x['periodo']): x for x in filas(conn, """
+def declaraciones(conn: Connection, periodos: list[str], empresa: str | None = None) -> dict:
+    return {(x['tercero_id'], x['obligacion'], x['periodo']): x for x in filas(conn, f"""
         SELECT tercero_id::text AS tercero_id, obligacion, periodo, presentada, numero_orden, pagado FROM est_declaracion
-        WHERE periodo = ANY(CAST(:p AS text[]))""", p=periodos)}
+        WHERE periodo = ANY(CAST(:p AS text[])) AND {EMPRESA}""", p=periodos, e=empresa)}
 
 
 def declarada(conn: Connection, tercero_id: str, obligacion: str, periodo: str) -> dict | None:
@@ -140,3 +146,36 @@ def cobranzas(conn: Connection, al: str) -> list[dict]:
         FROM est_honorario h JOIN est_cliente c ON c.empresa_id = h.empresa_id AND c.tercero_id = h.tercero_id
         JOIN tercero t ON t.empresa_id = c.empresa_id AND t.id = c.tercero_id
         GROUP BY c.tercero_id, t.nombre, t.numero_documento, h.moneda ORDER BY t.nombre, h.moneda""", al=al)
+
+
+# ---- D-256: avisos por correo y WhatsApp ----
+def aviso_config(conn: Connection, empresa: str | None = None) -> dict:
+    c = fila(conn, f'SELECT por_correo, por_whatsapp, correos_generales FROM est_aviso_config WHERE {EMPRESA}', e=empresa)
+    return c or {'por_correo': True, 'por_whatsapp': False, 'correos_generales': []}
+
+
+def telefonos(conn: Connection, empresa: str | None = None) -> list[dict]:
+    return filas(conn, f"""SELECT u.correo, u.nombre, x.telefono FROM est_aviso_telefono x JOIN usuario u ON u.id = x.usuario_id
+                           WHERE x.{EMPRESA} ORDER BY u.correo""", e=empresa)
+
+
+def guardar_aviso_config(conn: Connection, d: dict, lista: list[dict]) -> None:
+    valor(conn, """INSERT INTO est_aviso_config (empresa_id, por_correo, por_whatsapp, correos_generales)
+                   VALUES (app_empresa_id(), :por_correo, :por_whatsapp, CAST(:correos_generales AS text[]))
+                   ON CONFLICT (empresa_id) DO UPDATE SET por_correo = EXCLUDED.por_correo, por_whatsapp = EXCLUDED.por_whatsapp,
+                                                          correos_generales = EXCLUDED.correos_generales RETURNING 1""", **d)
+    conn.execute(text('DELETE FROM est_aviso_telefono'))
+    for x in lista:
+        valor(conn, """INSERT INTO est_aviso_telefono (empresa_id, usuario_id, telefono) VALUES (app_empresa_id(), CAST(:u AS uuid), :t) RETURNING 1""",
+              u=x['usuario_id'], t=x['telefono'])
+
+
+def enviados(conn: Connection, empresa: str | None = None) -> set[tuple]:
+    return {(x['tercero_id'], x['obligacion'], x['periodo'], x['tipo'], x['canal'], x['destinatario']) for x in filas(conn, f"""
+        SELECT tercero_id::text AS tercero_id, obligacion, periodo, tipo, canal, destinatario FROM est_aviso_enviado WHERE {EMPRESA}""", e=empresa)}
+
+
+def registrar_envio(conn: Connection, empresa: str, a: dict, canal: str, destinatario: str) -> bool:
+    return bool(valor(conn, """INSERT INTO est_aviso_enviado (empresa_id, tercero_id, obligacion, periodo, tipo, canal, destinatario)
+                               VALUES (CAST(:e AS uuid), CAST(:t AS uuid), :o, :p, :tipo, :c, :d) ON CONFLICT DO NOTHING RETURNING 1""",
+                      e=empresa, t=a['cliente_id'], o=a['obligacion'], p=a['periodo'], tipo=a['tipo'], c=canal, d=destinatario))

@@ -196,3 +196,57 @@ export function CalendarioEstudio() {
     </>
   )
 }
+
+// D-256: avisos de vencimiento por correo y por WhatsApp (un solo número de NEX.IA para todos los estudios, P-103)
+const TIPO_AVISO = { por_vencer: 'Por vencer', vence_hoy: 'Vence hoy', vencida: 'Vencida' }
+
+export function AvisosEstudio() {
+  const conf = useDatos('/estudio/avisos/configuracion', null, [])
+  const hoy = useDatos('/estudio/avisos', null, [])
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ok, setOk] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const c = f ?? (conf.datos && { ...conf.datos, correos: conf.datos.correos_generales.join(', '), telefonos: conf.datos.telefonos.map(({ responsable, telefono }) => ({ responsable, telefono })) })
+  const guardar = async (e) => {
+    e.preventDefault(); setErr(null); setOk(false); setOcupado(true)
+    try {
+      await api('/estudio/avisos/configuracion', { metodo: 'PUT', cuerpo: { por_correo: c.por_correo, por_whatsapp: c.por_whatsapp,
+        correos_generales: c.correos.split(',').map((x) => x.trim()).filter(Boolean), telefonos: c.telefonos } })
+      setF(null); conf.cargar(); hoy.cargar(); setOk(true)
+    } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+  }
+  const setT = (i, k) => (e) => setF({ ...c, telefonos: c.telefonos.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) })
+  return (
+    <>
+      <Encabezado titulo="Avisos de vencimiento" descripcion="Cada día NEX.IA avisa a cada responsable las declaraciones de sus clientes que vencen en tres días hábiles o menos, las que vencen hoy (alerta) y las vencidas sin presentar. Por correo desde la cuenta de alertas de NEX.IA y por WhatsApp desde el número de NEX.IA. Las de clientes sin responsable van a los correos generales. Cada aviso se envía una sola vez." />
+      <Error error={conf.error || hoy.error || err} />
+      {ok && <div className="aviso">Guardado.</div>}
+      {c && <form onSubmit={guardar}>
+        <div className="fila">
+          <label><input type="checkbox" checked={c.por_correo} onChange={(e) => setF({ ...c, por_correo: e.target.checked })} /> Avisar por correo</label>
+          <label><input type="checkbox" checked={c.por_whatsapp} onChange={(e) => setF({ ...c, por_whatsapp: e.target.checked })} /> Avisar por WhatsApp</label>
+          <label style={{ minWidth: 320 }}>Correos generales (separados por coma)<input value={c.correos} onChange={(e) => setF({ ...c, correos: e.target.value })} /></label>
+        </div>
+        <h3 className="titulo-bloque">WhatsApp de los responsables</h3>
+        <Tabla filas={c.telefonos.map((x, i) => ({ ...x, i }))} columnas={[
+          { campo: 'responsable', titulo: 'Correo del responsable', ver: (x) => <input type="email" value={x.responsable} onChange={setT(x.i, 'responsable')} /> },
+          { campo: 'telefono', titulo: 'WhatsApp (código de país y número, sin +)', ver: (x) => <input inputMode="numeric" pattern="[1-9][0-9]{7,14}" placeholder="51987654321" value={x.telefono} onChange={setT(x.i, 'telefono')} /> },
+          { campo: 'quitar', titulo: '', ver: (x) => <button type="button" className="secundario" onClick={() => setF({ ...c, telefonos: c.telefonos.filter((_, j) => j !== x.i) })}>Quitar</button> }]} />
+        <div className="fila">
+          <button type="button" className="secundario" onClick={() => setF({ ...c, telefonos: [...c.telefonos, { responsable: '', telefono: '51' }] })}>Agregar número</button>
+          <button disabled={ocupado}>Guardar configuración</button>
+        </div>
+      </form>}
+      <h3 className="titulo-bloque">Avisos de hoy</h3>
+      {hoy.datos && !hoy.datos.destinatarios.length && <p className="nota">No hay declaraciones por vencer ni vencidas para avisar hoy.</p>}
+      {hoy.datos?.destinatarios.map((d) => (
+        <div key={`${d.canal}-${d.destinatario}`}>
+          <p><b>{d.canal === 'correo' ? 'Correo' : 'WhatsApp'} · {d.destinatario}</b></p>
+          <Tabla filas={d.avisos} columnas={[{ campo: 'cliente', titulo: 'Cliente' }, { campo: 'obligacion', titulo: 'Obligación', ver: (a) => (a.obligacion === 'plame' ? 'PLAME' : 'IGV-Renta') },
+            { campo: 'periodo', titulo: 'Periodo' }, { campo: 'vence', titulo: 'Vence' }, { campo: 'tipo', titulo: 'Aviso', ver: (a) => TIPO_AVISO[a.tipo] },
+            { campo: 'enviado', titulo: 'Estado', ver: (a) => (a.enviado ? 'Enviado' : 'Por enviar') }]} />
+        </div>))}
+    </>
+  )
+}
