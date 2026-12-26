@@ -16,7 +16,7 @@ for m in M:
         if not os.path.exists(origen):
             raise SystemExit(f"falta el pantallazo {origen}")
         im = Image.open(origen)
-        x0 = int(im.width * 0.185) if s['img'] != 'login' else 0
+        x0 = int(im.width * 0.185) if s['img'] != 'login' and not s['img'].endswith('_movil') else 0   # pantallazo de celular: sin menú lateral
         y0, alto = int(im.height * s.get('desde', 0)), int(im.height * s.get('recorte', 1))
         im = im.crop((x0, y0, im.width, alto))
         nombre = s['img'] + (f"_{int(s['desde'] * 100)}" if s.get('desde') else '')

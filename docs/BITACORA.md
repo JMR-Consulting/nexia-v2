@@ -1362,3 +1362,9 @@
 - Falló: el intangible no se creaba porque su corte era anterior a la última depreciación registrada (corregido a 2026-11); la captura automática del panel electrónico de la venta no abría el panel (tomada aparte); procesar.py recorre todos los manuales, se filtró el contenido a los cinco del bloque.
 - Sigue: edición de microapps en 2.1 (D-258): diseño de los módulos Caja del negocio y Cobranza de cuotas.
 - Hecho (microapps): los cinco prototipos y sus tres manuales traídos a docs/microapps como referencia funcional de D-258, con los nombres reales reemplazados por genéricos; cargan sin errores.
+
+## 2026-12-26 · Caja del negocio, primera microapp en 2.1 (D-259)
+
+- Hecho: migración 0116 (edición NEXIA Microapps, módulo y cinco tablas cjn_*), repositorio y 13 endpoints, plantillas caja_negocio.venta y venta_anulada con 101101 / 104101 contra 701201 / 703203, cuenta 703203 en el plan de referencia, pantallas Caja del día y Configurar mi negocio (botones grandes para celular), manual MAN-NX-19 (docx y HTML), DDL v1.24 y diccionario.
+- Falló: (1) las cuentas propuestas a Pablo (704101, 759901, 701111) no correspondían al plan del sistema; se corrigieron antes de programar y quedan por confirmar (P-121). (2) El evento de la venta llegaba a Transporte, que lee la clave «servicio» con otro sentido; el evento va ahora solo a Contabilidad. (3) Una prueba creaba dos veces el mismo concepto.
+- Sigue: P-121 con Pablo; bloque Cobranza de cuotas (juntas de mercado y taxis) y auditoría preventiva del PLE en Contabilidad.

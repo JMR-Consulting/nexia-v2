@@ -26,3 +26,8 @@ captura y se regenera el manual del módulo.
 | MAN-NX-13 Activo fijo | 1.1 | Intangibles (clase de la cuenta 34), PLE 7.1 y origen del 3.9 |
 
 Base: empresa de demostración contable (sectores/demo_empresa.py hasta el 24/12/2026 más sectores/extras_tributos.py), servidor local indicado en NEXIA_MANUAL_URL.
+
+## MAN-NX-19 Caja del negocio (26/12/2026, D-259)
+
+Primera microapp. Pantallazos de una empresa de la edición NEXIA Microapps con un negocio de servicios de ejemplo; el pantallazo de celular
+(nombre terminado en «_movil») se toma a 390 px y procesar.py no le quita menú lateral. Además del .docx se entrega una versión HTML breve.

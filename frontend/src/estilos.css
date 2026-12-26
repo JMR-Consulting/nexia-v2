@@ -172,3 +172,16 @@ table.matriz input { padding: 6px 8px; }
 /* Textil X.3 */
 b.alerta { color: var(--rojo); }
 label.casilla { flex-direction: row; align-items: center; gap: 6px; }
+
+/* D-259: Caja del negocio, pensada para el celular: botones grandes que se tocan con el pulgar */
+.botones-grandes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.botones-grandes button { min-height: 56px; font-size: 16px; font-weight: 700; border-radius: 12px; white-space: normal; }
+.botones-grandes button.venta { background: var(--verde); border-color: var(--verde); color: #fff; }
+.botones-grandes button.gasto { background: var(--superficie); border: 2px solid var(--rojo); color: var(--rojo); }
+.indicador.destacado .valor { color: var(--verde); font-size: 30px; }
+@media (max-width: 600px) {
+  .caja-negocio .grilla { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .caja-negocio .indicador .valor { font-size: 20px; }
+  .botones-grandes { grid-template-columns: 1fr 1fr; }
+}
+.caja-negocio td button { padding: 4px 10px; font-size: 13px; }

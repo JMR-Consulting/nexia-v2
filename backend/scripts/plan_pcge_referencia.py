@@ -141,6 +141,7 @@ CUENTAS_COSTEO = [
     ('693201', 'Costo de ventas - servicios prestados (maquila, local)', 'deudora', None, False),   # D-193: antes 694101 (PCGE 2026: 693 servicios)
     ('693211', 'Costo de ventas - servicios prestados - local - terceros (transporte de carga)', 'deudora', None, False),   # D-212 (P-101): bajo 69321
     ('703202', 'Servicios de maquila - local', 'acreedora', 'tercero', False),
+    ('703203', 'Servicios prestados - local, clientes varios', 'acreedora', None, False),   # D-259: venta de servicios de la caja del negocio
     ('235101', 'Existencias de servicios en proceso (maquila)', 'deudora', 'objeto_costo', False),
     ('215101', 'Existencias de servicios terminados (maquila)', 'deudora', None, False),
     ('591201', 'Utilidades no distribuidas - ingresos de años anteriores', 'acreedora', None, False),

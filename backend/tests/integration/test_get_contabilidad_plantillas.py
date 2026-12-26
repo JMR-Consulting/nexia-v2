@@ -13,6 +13,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('agro.ajuste_campana', ['costo_permanente', 'costo_transitorio'], 4), ('agro.campana_proceso', ['baja_permanente', 'baja_transitorio', 'sube_permanente', 'sube_transitorio'], 8), ('agro.consumo_producto', [], 4), ('agro.consumo_propio', [], 4), ('agro.cosecha', ['costo_permanente', 'costo_transitorio', 'ganancia', 'perdida'], 5), ('agro.ingreso_cajas', [], 2), ('agro.ingreso_descarte', [], 2),
                 ('agro.liquidacion', ['base', 'base_bien', 'igv', 'total'], 5), ('agro.liquidacion_compra', ['base', 'base_bien', 'igv', 'igv_retenido', 'neto'], 6),
                 ('almacenes.inventario', [], 4), ('almacenes.salida', [], 4),
+                ('caja_negocio.venta', ['billetera', 'efectivo', 'mercaderia', 'servicio'], 4), ('caja_negocio.venta_anulada', ['billetera', 'efectivo', 'mercaderia', 'servicio'], 4),
                 ('comercial.drawback', ['restitucion'], 2), ('comercial.drawback_ajuste', ['menor'], 2), ('compras.boleta', ['base_bien', 'base_destino', 'total', 'total_linea'], 6),
                 ('compras.factura', ['base', 'base_bien', 'base_destino', 'igv', 'percepcion', 'total'], 9),
                 ('compras.factura_orden', ['base', 'base_bien', 'base_destino', 'base_menor', 'igv', 'percepcion', 'recibido', 'total'], 21),
@@ -54,7 +55,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 61 and len(ids_b) == 61 and not ids_a & ids_b
+    assert len(ids_a) == 63 and len(ids_b) == 63 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

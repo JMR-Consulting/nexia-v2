@@ -1041,5 +1041,35 @@ M.append({
                              ['«la campaña no puede cerrarse antes de su siembra ni de su última cosecha»', 'Revise la fecha de cierre.']],
 })
 
+# ------------------------------------------------------------------------------------------------ 19
+M.append({
+    'codigo': 'MAN-NX-19', 'archivo': '19_Caja_del_negocio', 'titulo': 'Caja del negocio', 'modulo': 'Caja del negocio (microapp)', 'version': '1.0', 'fecha': F26,
+    'para_que': 'Anotar cada venta y cada gasto del negocio con un toque desde el celular, por medio de pago (efectivo, Yape o Plin) y por quien atendió; ver cuánto entró, salió y quedó en el día, y cerrar la caja contando el efectivo.',
+    'quien': 'El dueño del negocio (configura y anula) y quienes atienden la caja.',
+    'antes': ['Edición NEXIA Microapps (o Enterprise) contratada.', 'Usuario y clave del negocio.'],
+    'secciones': [
+        {'titulo': 'Configurar mi negocio', 'img': 'configurar-caja-negocio', 'recorte': 0.75,
+         'pasos': ['Caja del negocio › Configurar mi negocio.', 'Escriba el nombre del negocio y elija si vende servicios (barbería, peluquería) o mercadería (puesto, bodega). Pulse «Guardar».',
+                   'Agregue los botones de venta y de gasto: tipo, nombre y, si quiere, el precio (por ejemplo, Corte S/ 25). Sin precio, la caja pregunta el importe cada vez.',
+                   'Agregue a quienes atienden (los barberos, los vendedores). Un botón o una persona que ya no se usa se desactiva; no se borra.'],
+         'notas': ['El giro decide la cuenta de la venta en la contabilidad: servicios a 703203 y mercadería a 701201.']},
+        {'titulo': 'Anotar ventas y gastos', 'img': 'caja-negocio', 'recorte': 0.62,
+         'pasos': ['Caja del negocio › Caja del día. Arriba se ve lo que quedó, lo que entró, lo que salió y lo cobrado por Yape y por Plin.',
+                   'Elija cómo le pagaron (Efectivo, Yape o Plin) y, si quiere, quién atendió.',
+                   'Toque el botón de lo que vendió. Si el botón tiene precio, queda anotado al instante; si no, escriba el importe.',
+                   'Para un gasto, toque su botón en «Gasté» y escriba el importe.'],
+         'notas': ['Cada venta tiene su asiento automático si la empresa tiene Contabilidad: lo que entra en efectivo va a 101101 y lo que entra por Yape o Plin a 104101.']},
+        {'titulo': 'Anular y cerrar el día', 'img': 'caja_cierre_movil',
+         'pasos': ['En «Lo anotado», pulse «Anular» en la línea equivocada y escriba el motivo. La línea queda tachada con su motivo y su asiento se revierte.',
+                   'Al terminar el día, cuente el efectivo de la caja y anótelo en «Cerrar el día». El sistema muestra lo que debía haber y la diferencia.'],
+         'notas': ['Un día cerrado ya no admite ventas, gastos ni anulaciones.']},
+    ],
+    'reglas': [['Nada se borra', 'Lo anotado se anula con su motivo; la anulación queda registrada.'], ['Día cerrado', 'No admite movimientos ni anulaciones.'],
+               ['Fecha', 'No se anota con fecha futura.'], ['Colaborador', 'Solo en las ventas; un colaborador desactivado ya no aparece.']],
+    'mensajes': COMUN_MSG + [['«configure primero el nombre y el giro del negocio»', 'Entre a «Configurar mi negocio» y guarde los datos.'],
+                             ['«el concepto … no tiene precio: indique el importe»', 'Escriba el importe al tocar el botón, o póngale precio en la configuración.'],
+                             ['«la caja del … ya está cerrada»', 'Ese día ya se cerró: anote en el día de hoy.']],
+})
+
 json.dump(M, open('/tmp/man/contenido.json', 'w'), ensure_ascii=False, indent=1)
 print(len(M))

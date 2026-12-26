@@ -34,6 +34,7 @@ import { DefectosTextil, IngresoHilo, Partidas, TableroTextil, ToleranciasMerma 
 import { CampoCosecha, FichaProducto, Fundos, LiquidacionesProductor, PalletsDespacho, Presentaciones, ProcesoPacking, RecepcionBalanza, TableroAgro } from './agro.jsx'
 import { Licencias } from './licencias.jsx'
 import { AvisosEstudio, CalendarioEstudio, ClientesEstudio, PanelEstudio, TareasEstudio } from './estudio.jsx'
+import { CajaNegocio, ConfigCajaNegocio } from './caja_negocio.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -44,6 +45,7 @@ const PERMISO_ITEM = { auditoria: 'nucleo.auditoria.consultar', usuarios: 'segur
 
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
+  { grupo: 'Caja del negocio', icono: 'tesoreria', modulo: 'caja_negocio', items: [['caja-negocio', 'Caja del día'], ['configurar-caja-negocio', 'Configurar mi negocio']] },
   { grupo: 'Estudio contable', icono: 'contabilidad', modulo: 'estudio', items: [['panel-estudio', 'Panel de declaraciones'], ['calendario-estudio', 'Calendario'], ['tareas-estudio', 'Tareas'], ['clientes-estudio', 'Clientes del estudio'], ['avisos-estudio', 'Avisos de vencimiento']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
   { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['ordenes-servicio-taller', 'Órdenes de servicio a talleres'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['costo-minuto', 'Costo minuto del mes'], ['productos-proceso', 'Productos en proceso'], ['etapas-produccion', 'Etapas de producción'], ['descuentos-taller', 'Descuentos y cláusulas para talleres']] },
@@ -204,6 +206,8 @@ function Pagina({ ruta, ir, sesion }) {
     case 'calendario-estudio': return <CalendarioEstudio />
     case 'tareas-estudio': return <TareasEstudio />
     case 'avisos-estudio': return <AvisosEstudio />
+    case 'caja-negocio': return <CajaNegocio />
+    case 'configurar-caja-negocio': return <ConfigCajaNegocio />
     case 'clientes-estudio': return <ClientesEstudio />
     case 'costo-kilometro': return <CostoKilometro />
     case 'unidades-transporte': return <UnidadesTransporte />
