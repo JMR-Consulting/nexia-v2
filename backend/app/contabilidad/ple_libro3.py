@@ -9,7 +9,11 @@ del balance de la declaración anual; transferencias y cancelaciones en cero, y 
 diferencia es el resultado del 3.1 y del 3.20. El 3.2 va por cuenta 10 con su entidad financiera (tabla 3), número y moneda (tabla 4) y su
 saldo deudor o acreedor. El 3.18, el 3.24 y el 3.25 tienen los cinco campos del 3.1 (periodo, catálogo, rubro, importe y estado) y el 3.19
 los dieciséis de su estructura (rubro, once columnas del patrimonio, total y estado); sus importes salen de eeff_complementarios. Funciones
-puras salvo los endpoints."""
+puras salvo los endpoints. D-254: el 3.6 (cuenta 19) y el 3.15 (cuentas 37 y 49) van por comprobante pendiente como los demás detalles,
+con el tipo, la serie y el número del comprobante del índice (00 y «-» si no lo hay); el 3.8, por título registrado (cuenta 30 y emisor)
+con su costo y desvalorización de los saldos con ese emisor en el anexo; el 3.16.1, con el saldo acreedor de la cuenta 50 y el valor
+nominal y las acciones registrados, y el 3.16.2, por accionista con su porcentaje sobre las acciones suscritas. El 3.9 (intangibles) lo
+emite Activo fijo (D-013)."""
 import calendar
 from datetime import date
 from decimal import Decimal
@@ -35,10 +39,12 @@ LIBROS = {'030100': 'Estado de Situación Financiera', '030200': 'Detalle del sa
           '031100': 'Detalle del saldo de la cuenta 41 (remuneraciones por pagar)', '031200': 'Detalle del saldo de las cuentas 42 y 43 (cuentas por pagar comerciales)',
           '031300': 'Detalle del saldo de las cuentas 46 y 47 (cuentas por pagar diversas)', '031700': 'Balance de Comprobación', '031800': 'Estado de Flujos de Efectivo - método directo',
           '031900': 'Estado de Cambios en el Patrimonio Neto', '032000': 'Estado de Resultados', '032400': 'Estado de Resultados Integrales',
-          '032500': 'Estado de Flujos de Efectivo - método indirecto'}
-DETALLE = {'030300': ('12', '13'), '030400': ('14',), '030500': ('16', '17'), '031100': ('41',), '031200': ('42', '43'), '031300': ('46', '47')}
+          '032500': 'Estado de Flujos de Efectivo - método indirecto', '030600': 'Detalle del saldo de la cuenta 19 (estimación de cuentas de cobranza dudosa)',
+          '030800': 'Detalle del saldo de la cuenta 30 (inversiones mobiliarias)', '031500': 'Detalle del saldo de las cuentas 37 y 49 (activo y pasivo diferido)',
+          '031601': 'Detalle del saldo de la cuenta 50 (capital)', '031602': 'Estructura de la participación accionaria o de participaciones sociales'}
+DETALLE = {'030600': ('19',), '031500': ('37', '49'), '030300': ('12', '13'), '030400': ('14',), '030500': ('16', '17'), '031100': ('41',), '031200': ('42', '43'), '031300': ('46', '47')}
 LIBRO = Literal['030100', '030200', '030300', '030400', '030500', '030700', '031100', '031200', '031300', '031700', '031800', '031900', '032000',
-                '032400', '032500']
+                '032400', '032500', '030600', '030800', '031500', '031601', '031602']
 EFECTIVO_SIN_BANCO = ('101', '102', '103')                     # caja, fondos fijos y efectivo en tránsito: entidad 99 y «-»
 OPORTUNIDAD = Literal['01', '02', '03', '04', '05', '06', '07']
 FECHA_RE = r'^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
@@ -75,10 +81,17 @@ def detalle(lineas: list[dict], libro: str, f: str) -> list[list[str]]:
         monto = importe(x['saldo'] if x['cuenta'][0] == '1' else -x['saldo'])
         cuo, corr = x['asiento_id'], PREFIJO.get(x['origen'], 'M') + str(x['orden'])
         tipo = x['tipo_documento'] or '0'
+        if libro in ('030600', '031500'):
+            serie, _, num = (x.get('comprobante') or '').partition('-')
+            cp = [x.get('tipo_comprobante') or '00', alfanumerico(serie, 20) or '-', alfanumerico(num, 20) or '-']
         numero = alfanumerico(x['numero_documento'], 15) or '0'
         nombre = texto(x['nombre'], 100) or 'SIN ANEXO'
         emision = ddmmaaaa(x['fecha'])
-        if libro in ('030300', '030400', '030500'):
+        if libro == '030600':
+            r.append([aaaammdd(f), cuo, corr, tipo, numero, nombre, *cp, emision, importe(-x['saldo']), '1'])
+        elif libro == '031500':
+            r.append([aaaammdd(f), cuo, corr, *cp, x['cuenta'], texto(x.get('glosa'), 40) or '-', importe(x['saldo'] if x['cuenta'][0] == '3' else -x['saldo']), '1'])
+        elif libro in ('030300', '030400', '030500'):
             r.append([aaaammdd(f), cuo, corr, tipo, numero, nombre, emision, monto, '1'])
         elif libro == '031100':
             r.append([aaaammdd(f), cuo, corr, x['cuenta'], tipo, numero, numero[:11], nombre, monto, '1'])
@@ -119,6 +132,46 @@ def efectivo(saldos: dict[str, Decimal], cuentas: list[dict], f: str) -> list[li
 def patrimonio(filas: list[dict], f: str) -> list[list[str]]:
     """3.19: rubro, once columnas del patrimonio, total de la fila y estado."""
     return [[aaaammdd(f), '01', x['codigo'], *[importe(x[c]) for c in comp.COLUMNAS], importe(x['total']), '1'] for x in filas]
+
+
+def titulos(registrados: list[dict], saldos: list[dict], f: str) -> tuple[list[list[str]], list[str]]:
+    """3.8: cada título registrado con saldo en su cuenta para su emisor; costo de la cuenta del título y desvalorización de su cuenta
+    (saldo acreedor). Devuelve también las cuentas 30 con saldo de un emisor sin título registrado (o sin emisor en el anexo)."""
+    mapa = {(x['cuenta'], x['anexo_id']): x for x in saldos}
+    r, usados = [], set()
+    for t in registrados:
+        c = mapa.get((t['cuenta'], t['emisor_id']))
+        d = mapa.get((t['cuenta_desvalorizacion'], t['emisor_id'])) if t['cuenta_desvalorizacion'] else None
+        if c is None:
+            continue
+        usados.add((t['cuenta'], t['emisor_id']))
+        if t['cuenta_desvalorizacion']:
+            usados.add((t['cuenta_desvalorizacion'], t['emisor_id']))
+        r.append([aaaammdd(f), c['asiento_id'], PREFIJO.get(c['origen'], 'M') + str(c['orden']), t['tipo_documento'], alfanumerico(t['numero_documento'], 15),
+                  texto(t['nombre'], 60), t['tipo'], importe(t['valor_nominal']), str(int(t['cantidad'])), importe(c['saldo']),
+                  importe(-d['saldo'] if d else 0), '1'])
+    sin = sorted({x['cuenta'] for x in saldos if x['cuenta'].startswith('30') and (x['cuenta'], x['anexo_id']) not in usados})
+    return r, sin
+
+
+def capital(saldo_50: Decimal, datos: dict | None, f: str) -> list[list[str]]:
+    """3.16.1: un registro con el capital (saldo acreedor de la cuenta 50), el valor nominal y las acciones suscritas y pagadas."""
+    if not saldo_50 and not datos:
+        return []
+    d = datos or {'valor_nominal': 0, 'suscritas': 0, 'pagadas': 0}
+    return [[aaaammdd(f), importe(saldo_50), importe(d['valor_nominal']), importe(d['suscritas']), importe(d['pagadas']), '1']]
+
+
+def participacion(lista: list[dict], suscritas, f: str) -> list[list[str]]:
+    """3.16.2: cada accionista o socio con el tipo de acción (tabla 16), sus acciones y el porcentaje sobre las suscritas (8 decimales)."""
+    total = Decimal(suscritas or 0)
+    return [[aaaammdd(f), x['tipo_documento'] or '0', alfanumerico(x['numero_documento'], 15) or '0', x['tipo'], texto(x['nombre'], 60) or '-',
+             str(int(x['acciones'])), format((Decimal(x['acciones']) * 100 / total).quantize(Decimal('0.00000001')) if total else Decimal('0E-8'), 'f'), '1']
+            for x in lista]
+
+
+def capital_50(saldos: dict[str, Decimal]) -> Decimal:
+    return -sum((v for c, v in saldos.items() if c.startswith('50')), CERO)
 
 
 def complementarios(conn, f: str) -> dict:
@@ -170,9 +223,22 @@ def libro3(conn, f: str, libro: str) -> tuple[list[list[str]], str]:
         c = complementarios(conn, f)
         filas = patrimonio(c['cambios_patrimonio'], f) if libro == '031900' else estado(
             c[{'031800': 'flujo_directo', '032400': 'resultados_integrales', '032500': 'flujo_indirecto'}[libro]], f)
+    elif libro == '030800':
+        filas = titulos_de(conn, f)[0]
+    elif libro == '031601':
+        filas = capital(capital_50(repo.saldos_cuentas(conn, f)), repo.capital(conn), f)
+    elif libro == '031602':
+        filas = participacion(repo.accionistas(conn), (repo.capital(conn) or {}).get('suscritas'), f)
     else:
         filas = detalle(repo.detalle_saldos(conn, f, DETALLE[libro]), libro, f)
     return filas, repo.empresa_actual(conn)['ruc']
+
+
+def titulos_de(conn, f: str) -> tuple[list[list[str]], list[str]]:
+    registrados = repo.titulos(conn)
+    cuentas = sorted({c for c, v in repo.saldos_cuentas(conn, f).items() if c.startswith('30') and v}
+                     | {x['cuenta'] for x in registrados} | {x['cuenta_desvalorizacion'] for x in registrados if x['cuenta_desvalorizacion']})
+    return titulos(registrados, repo.saldos_por_anexo(conn, f, cuentas) if cuentas else [], f)
 
 
 @router.get('/{fecha}/{libro}/validacion')
@@ -190,6 +256,15 @@ def validacion(fecha: str = Path(pattern=FECHA_RE), libro: LIBRO = Path(), oport
                      else {'patrimonio': {x['codigo']: x['importe'] for x in e['situacion']}['1D07ST']})
         if libro in ('030200', '031800', '032500'):
             extra = {'saldo_efectivo': sum((v for c, v in repo.saldos_cuentas(conn, f).items() if c.startswith('10')), CERO)}
+        if libro in ('030600', '031500'):
+            saldos = repo.saldos_cuentas(conn, f)
+            extra = {'saldos': {p: sum((v for c, v in saldos.items() if c.startswith(p)), CERO) for p in DETALLE[libro]}}
+        if libro == '030800':
+            extra = {'sin_titulo': titulos_de(conn, f)[1]}
+        if libro == '031601':
+            extra = {'capital': capital_50(repo.saldos_cuentas(conn, f))}
+        if libro == '031602':
+            extra = {'suscritas': (repo.capital(conn) or {}).get('suscritas')}
     archivo = nombre(ruc, f, libro, o, bool(filas))
     obs = validacion_ple.validar_libro3(contenido(filas), libro, f, **extra)
     return {'libro': libro, 'nombre_libro': LIBROS[libro], 'fecha': f, 'oportunidad': o, 'archivo': archivo, 'registros': len(filas),

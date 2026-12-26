@@ -355,7 +355,7 @@ def validar_activos(contenido: str, anio: str) -> list[tuple[int, int, str]]:
 # ---- D-249: Libro de Inventarios y Balances (3.1, 3.3 a 3.5, 3.7, 3.11 a 3.13, 3.17 y 3.20) ----
 NOMBRE_3 = re.compile(r'^LE(\d{11})(\d{8})(03\d{4})(0[1-7])([012])([01])([12])1\.TXT$')
 IMPORTE_3 = re.compile(r'^-?\d{1,12}\.\d{2}$')
-CAMPOS_3 = {'030100': 5, '030200': 8, '031800': 5, '031900': 16, '032400': 5, '032500': 5, '030300': 9, '030400': 9, '030500': 9, '030700': 13, '031100': 10, '031200': 9, '031300': 10, '031700': 19, '032000': 5}
+CAMPOS_3 = {'030600': 12, '030800': 12, '030900': 9, '031500': 10, '031601': 6, '031602': 8, '030100': 5, '030200': 8, '031800': 5, '031900': 16, '032400': 5, '032500': 5, '030300': 9, '030400': 9, '030500': 9, '030700': 13, '031100': 10, '031200': 9, '031300': 10, '031700': 19, '032000': 5}
 DOC_3 = {'030300': (4, 5, 6, 7), '030400': (4, 5, 6, 7), '030500': (4, 5, 6, 7), '031100': (5, 6, 8, None), '031200': (4, 5, 7, 6), '031300': (4, 5, 7, 6)}
 
 
@@ -394,6 +394,124 @@ def _doc(obs: list, n: int, ct: int, cn: int, tipo: str, numero: str) -> None:
 TABLA_3 = {'01', '02', '03', '05', '07', '08', '09', '11', '12', '16', '18', '22', '23', '25', '26', '29', '35', '37', '38', '39', '40', '41', '42',
            '43', '44', '45', '46', '47', '48', '49', '50', '51', '53', '54', '55', '56', '58', '99'}
 TABLA_4 = {'PEN', 'USD', 'EUR'}
+
+
+# ---- D-254: 3.6, 3.8, 3.9, 3.15, 3.16.1 y 3.16.2 ----
+SEGUNDA_PARTE = ('030600', '030800', '030900', '031500', '031601', '031602')
+TABLA_15 = {'01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '99'}
+TABLA_16 = {'01', '02', '03', '04'}
+PORCENTAJE_3 = re.compile(r'^\d{1,3}\.\d{1,8}$')
+
+
+def _comprobante_3(obs: list, n: int, campo: int, tipo: str, serie: str, numero: str) -> None:
+    if not re.fullmatch(r'\d{2}', tipo):
+        obs.append((n, campo, 'el tipo de comprobante va con dos dígitos (tabla 10; 00 si no hay comprobante)'))
+    for c, v in ((campo + 1, serie), (campo + 2, numero)):
+        if not v or len(v) > 20 or not re.fullmatch(r'[0-9A-Za-z-]+', v):
+            obs.append((n, c, 'serie y número hasta 20 caracteres alfanuméricos («-» si no hay comprobante)'))
+
+
+def _segunda_parte(obs: list, regs: list[list[str]], libro: str, limite: date, saldos=None, sin_titulo=None, capital=None, suscritas=None) -> None:
+    """Reglas del 3.6, 3.8, 3.9, 3.15, 3.16.1 y 3.16.2 (campos ya contados y periodo y estado revisados)."""
+    vistos, total, por_clase = set(), Decimal('0'), {'3': Decimal('0'), '4': Decimal('0')}
+    for n, f in enumerate(regs, 1):
+        if len(f) != CAMPOS_3[libro]:
+            continue
+        if libro in ('030600', '030800', '030900', '031500'):
+            _texto(obs, n, 2, f[1], 40, True)
+            if not re.fullmatch(r'[AMC]\d{1,9}', f[2]):
+                obs.append((n, 3, 'el correlativo empieza con A, M o C'))
+        if libro == '030600':
+            _doc(obs, n, 4, 5, f[3], f[4])
+            _texto(obs, n, 6, f[5], 100, True)
+            _comprobante_3(obs, n, 7, f[6], f[7], f[8])
+            d = _fecha(f[9])
+            if d is None or d > limite:
+                obs.append((n, 10, 'fecha DD/MM/AAAA no posterior a la del balance'))
+            if not IMPORTE.match(f[10]):
+                obs.append((n, 11, 'la provisión va positiva con dos decimales'))
+            else:
+                total += Decimal(f[10])
+            clave = (f[1], f[2], f[3], f[4], f[7], f[8])
+        elif libro == '031500':
+            _comprobante_3(obs, n, 4, f[3], f[4], f[5])
+            valida = re.fullmatch(r'(37|49)\d{0,22}', f[6])
+            if not valida:
+                obs.append((n, 7, 'la cuenta debe ser de la 37 o de la 49'))
+            _texto(obs, n, 8, f[7], 40, True)
+            if not IMPORTE.match(f[8]):
+                obs.append((n, 9, 'el saldo va positivo con dos decimales'))
+            elif valida:
+                por_clase[f[6][0]] += Decimal(f[8])
+            clave = (f[1], f[2], f[6], f[4], f[5])
+        elif libro == '030800':
+            _doc(obs, n, 4, 5, f[3], f[4])
+            _texto(obs, n, 6, f[5], 60, True)
+            if f[6] not in TABLA_15:
+                obs.append((n, 7, 'el tipo de título no está en la tabla 15'))
+            if not IMPORTE.match(f[7]) or Decimal(f[7]) == 0:
+                obs.append((n, 8, 'el valor nominal va positivo con dos decimales'))
+            if not re.fullmatch(r'[1-9]\d{0,11}', f[8]):
+                obs.append((n, 9, 'la cantidad de títulos es un entero positivo de hasta 12 dígitos'))
+            if not IMPORTE.match(f[9]) or not IMPORTE.match(f[10]):
+                obs.append((n, 10, 'costo y desvalorización positivos con dos decimales'))
+            clave = (f[1], f[2], f[3], f[4])
+        elif libro == '030900':
+            d = _fecha(f[3])
+            if d is None or d > limite:
+                obs.append((n, 4, 'fecha de inicio DD/MM/AAAA no posterior a la del balance'))
+            if not re.fullmatch(r'34\d{0,22}', f[4]):
+                obs.append((n, 5, 'la cuenta debe ser de la 34'))
+            _texto(obs, n, 6, f[5], 40, True)
+            if not IMPORTE.match(f[6]) or not IMPORTE.match(f[7]):
+                obs.append((n, 7, 'valor contable y amortización positivos con dos decimales'))
+            elif Decimal(f[7]) > Decimal(f[6]):
+                obs.append((n, 8, 'la amortización acumulada no puede superar el valor contable'))
+            clave = (f[1], f[2])
+        elif libro == '031601':
+            if not all(IMPORTE.match(v) for v in f[1:5]):
+                obs.append((n, 2, 'importes positivos con dos decimales'))
+                continue
+            imp, vn, sus, pag = (Decimal(v) for v in f[1:5])
+            if capital is not None and imp != Decimal(capital).quantize(Decimal('0.01')):
+                obs.append((n, 2, 'el capital no es el saldo acreedor de la cuenta 50'))
+            if not vn or not sus:
+                obs.append((n, 3, 'registre el valor nominal y las acciones o participaciones en Contabilidad › Capital y accionistas'))
+            elif (vn * sus).quantize(Decimal('0.01')) != imp:
+                obs.append((n, 2, 'el capital no es el valor nominal por las acciones suscritas'))
+            if pag > sus:
+                obs.append((n, 5, 'las acciones pagadas no pueden superar a las suscritas'))
+            clave = ('capital',)
+        else:
+            _doc(obs, n, 2, 3, f[1], f[2])
+            if f[3] not in TABLA_16:
+                obs.append((n, 4, 'el tipo de acción o participación no está en la tabla 16'))
+            _texto(obs, n, 5, f[4], 60, True)
+            if not re.fullmatch(r'[1-9]\d{0,11}', f[5]):
+                obs.append((n, 6, 'el número de acciones es un entero positivo de hasta 12 dígitos'))
+            else:
+                total += Decimal(f[5])
+            if not PORCENTAJE_3.match(f[6]):
+                obs.append((n, 7, 'el porcentaje va con hasta 3 enteros y 8 decimales'))
+            clave = (f[1], f[2], f[3])
+        if clave in vistos:
+            obs.append((n, 2, 'la llave única del registro se repite'))
+        vistos.add(clave)
+    if libro == '030600' and saldos is not None and total != (-saldos.get('19', Decimal('0'))).quantize(Decimal('0.01')):
+        obs.append((0, 11, 'la suma de las provisiones no es el saldo acreedor de la cuenta 19'))
+    if libro == '031500' and saldos is not None:
+        if por_clase['3'] != saldos.get('37', Decimal('0')).quantize(Decimal('0.01')):
+            obs.append((0, 9, 'la suma de la cuenta 37 no es su saldo deudor'))
+        if por_clase['4'] != (-saldos.get('49', Decimal('0'))).quantize(Decimal('0.01')):
+            obs.append((0, 9, 'la suma de la cuenta 49 no es su saldo acreedor'))
+    if libro == '030800' and sin_titulo:
+        obs.append((0, 7, f'cuentas 30 con saldo sin título registrado por emisor: {", ".join(sin_titulo[:10])} (regístrelos en Contabilidad › Capital, '
+                          'accionistas e inversiones)'))
+    if libro == '031602' and regs:
+        if not suscritas:
+            obs.append((0, 6, 'registre las acciones suscritas en Contabilidad › Capital, accionistas e inversiones'))
+        elif total != Decimal(suscritas):
+            obs.append((0, 6, 'la suma de las acciones de los accionistas no es el total de acciones suscritas'))
 
 
 def _complementario(obs: list, regs: list[list[str]], libro: str, saldo_efectivo=None, patrimonio=None) -> None:
@@ -465,7 +583,7 @@ def _complementario(obs: list, regs: list[list[str]], libro: str, saldo_efectivo
 
 
 def validar_libro3(contenido: str, libro: str, fecha: str, sin_rubro: list[str] | None = None, resultado=None, saldo_efectivo=None,
-                   patrimonio=None) -> list[tuple[int, int, str]]:
+                   patrimonio=None, saldos=None, sin_titulo=None, capital=None, suscritas=None) -> list[tuple[int, int, str]]:
     """Reglas del Anexo 2 para el Libro de Inventarios y Balances a la fecha del balance (AAAA-MM-DD). Devuelve (registro, campo, observación)."""
     from app.contabilidad import eeff
     obs: list[tuple[int, int, str]] = []
@@ -481,7 +599,7 @@ def validar_libro3(contenido: str, libro: str, fecha: str, sin_rubro: list[str] 
             obs.append((n, 1, 'el periodo debe ser la fecha del balance (AAAAMMDD)'))
         if f[-1] != '1':
             obs.append((n, len(f), 'el estado de la operación debe ser 1'))
-        if libro in ('030200', '031800', '031900', '032400', '032500'):
+        if libro in ('030200', '031800', '031900', '032400', '032500') or libro in SEGUNDA_PARTE:
             continue
         if libro in ('030100', '032000'):
             if f[1] != '01':
@@ -570,6 +688,8 @@ def validar_libro3(contenido: str, libro: str, fecha: str, sin_rubro: list[str] 
         obs.append((0, 3, f'cuentas sin rubro asignado: {", ".join(sin_rubro[:10])} (asígnelas en Contabilidad › Rubros de los estados financieros)'))
     if libro in ('030200', '031800', '031900', '032400', '032500'):
         _complementario(obs, regs, libro, saldo_efectivo, patrimonio)
+    if libro in SEGUNDA_PARTE:
+        _segunda_parte(obs, regs, libro, limite, saldos, sin_titulo, capital, suscritas)
     if libro == '031700' and regs:
         if sumas[2] != sumas[3]:
             obs.append((0, 5, 'los movimientos del debe y del haber no cuadran'))

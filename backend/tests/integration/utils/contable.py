@@ -30,3 +30,22 @@ def balance_simple(cliente, url: str, t: str, empresa_id: str) -> dict:
     gasto = asiento(cliente, t, fecha='2026-11-20', cargo='633101', abono='104101', importe='300.00', glosa='Servicio de mantenimiento', cc='PRO')
     capital = asiento(cliente, t, fecha='2026-11-25', cargo='101101', abono='501101', importe='500.00', glosa='Aporte de capital')
     return {'cliente_id': cliente_id, 'venta': venta, 'gasto': gasto, 'capital': capital}
+
+
+def saldos_segunda_parte(cliente, url: str, t: str, empresa_id: str, cliente_id: str) -> dict:
+    """D-254, después de balance_simple: inversión en acciones de un emisor (301101 contra caja, S/ 2,000), provisión de cobranza dudosa
+    del cliente (633101 contra 191101, S/ 100) y diferidos (371101 contra 494301, S/ 80), todos al 28/11/2026."""
+    for c, n in (('301101', 'Acciones de subsidiarias al costo'), ('371101', 'Impuesto a la renta diferido activo')):
+        r = cliente.post('/api/contabilidad/cuentas', headers=cabecera(t), json={'codigo': c, 'nombre': n, 'naturaleza': 'deudora'})
+        assert r.status_code == 201, r.text
+    emisor = ejecutar(url, """INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_proveedor)
+                              VALUES (%s, '6', '20100047218', 'Emisora S.A.A.', true) RETURNING id::text""", (empresa_id,))[0][0]
+    ids = []
+    for glosa, lineas in (('Compra de acciones', [{'cuenta': '301101', 'cargo': '2000.00', 'anexo_tipo': 'tercero', 'anexo_id': emisor}, {'cuenta': '101101', 'abono': '2000.00'}]),
+                          ('Provisión de cobranza dudosa', [{'cuenta': '633101', 'cargo': '100.00', 'centro_costo': 'PRO'},
+                                                            {'cuenta': '191101', 'abono': '100.00', 'anexo_tipo': 'tercero', 'anexo_id': cliente_id}]),
+                          ('Impuesto diferido', [{'cuenta': '371101', 'cargo': '80.00'}, {'cuenta': '494301', 'abono': '80.00'}])):
+        r = cliente.post('/api/contabilidad/asientos', headers=cabecera(t), json={'fecha': '2026-11-28', 'glosa': glosa, 'lineas': lineas})
+        assert r.status_code == 201, r.text
+        ids.append(r.json()['id'])
+    return {'emisor_id': emisor, 'inversion': ids[0], 'provision': ids[1], 'diferido': ids[2]}

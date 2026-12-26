@@ -280,7 +280,23 @@ def registro_ple(conn: Connection, anio: str) -> list[dict]:
                                            WHERE l.empresa_id = a.empresa_id AND l.activo_id = a.id AND substr(p.periodo, 1, 4) = :y), 0.00) AS depreciacion_anio
                           FROM af_activo a JOIN af_clase k ON k.empresa_id = a.empresa_id AND k.id = a.clase_id
                           WHERE to_char(a.adquisicion, 'YYYY') <= :y AND (a.retiro IS NULL OR to_char(a.retiro, 'YYYY') >= :y)
+                            AND k.cuenta_activo NOT LIKE '34%'                      -- los intangibles van al 3.9 (D-254), no al 7.1
                           ORDER BY a.codigo""", y=anio)
+
+
+def intangibles_al(conn: Connection, fecha: str) -> list[dict]:
+    """D-254, 3.9: bienes de clases con cuenta 34 vigentes a la fecha, con su costo sin las mejoras posteriores y la amortización
+    contable acumulada hasta el periodo de la fecha (carga inicial más depreciaciones no anuladas)."""
+    return filas(conn, """SELECT a.id::text AS id, a.codigo, a.descripcion, a.adquisicion, k.cuenta_activo,
+                                 a.costo - coalesce((SELECT sum(m.importe) FROM af_movimiento m WHERE m.empresa_id = a.empresa_id AND m.activo_id = a.id
+                                                     AND m.tipo = 'mejora' AND m.fecha > CAST(:f AS date)), 0.00) AS costo,
+                                 a.acumulada_inicial + coalesce((SELECT sum(l.contable) FROM af_depreciacion_linea l JOIN af_depreciacion p
+                                                                 ON p.empresa_id = l.empresa_id AND p.documento_id = l.documento_id AND NOT p.anulada
+                                                                 WHERE l.empresa_id = a.empresa_id AND l.activo_id = a.id
+                                                                   AND p.periodo <= to_char(CAST(:f AS date), 'YYYY-MM')), 0.00) AS amortizacion
+                          FROM af_activo a JOIN af_clase k ON k.empresa_id = a.empresa_id AND k.id = a.clase_id
+                          WHERE k.cuenta_activo LIKE '34%' AND a.adquisicion <= CAST(:f AS date) AND (a.retiro IS NULL OR a.retiro > CAST(:f AS date))
+                          ORDER BY a.codigo""", f=fecha)
 
 
 def empresa_ruc(conn: Connection) -> str:

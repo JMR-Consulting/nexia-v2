@@ -1,7 +1,9 @@
 """Estados financieros (D-249, D-253): Estado de Situación Financiera y Estado de Resultados a una fecha, y la asignación de las cuentas a
 los rubros de la tabla 34 (catálogo 01, SMV - Sector Diversas) que el contador cambia a su criterio. D-253: flujos de efectivo (directo e
 indirecto), cambios en el patrimonio y resultados integrales; la asignación de las contrapartidas del efectivo a los rubros de flujos y los
-datos bancarios de las cuentas de efectivo para el 3.2."""
+datos bancarios de las cuentas de efectivo para el 3.2. D-254: títulos de la cuenta 30 (3.8) y capital y accionistas (3.16)."""
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -55,7 +57,64 @@ class RubrosFlujo(BaseModel):
     rubros: list[RubroFlujo] = Field(max_length=500)
 
 
+class Titulo(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    cuenta: str = Field(pattern=r'^30[0-9]{4}$')
+    emisor_id: str = Field(pattern=r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+    tipo: str = Field(pattern=r'^(0[1-9]|10|99)$')
+    valor_nominal: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    cantidad: int = Field(gt=0, lt=10 ** 12)
+    cuenta_desvalorizacion: str | None = Field(default=None, pattern=r'^[0-9]{6}$')
+
+
+class Titulos(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    titulos: list[Titulo] = Field(max_length=500)
+
+
+class Capital(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    valor_nominal: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    suscritas: int = Field(gt=0, lt=10 ** 12)
+    pagadas: int = Field(ge=0, lt=10 ** 12)
+
+
+class Accionista(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    tercero_id: str = Field(pattern=r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+    tipo: str = Field(pattern=r'^0[1-4]$')
+    acciones: int = Field(gt=0, lt=10 ** 12)
+
+
+class CapitalAccionistas(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    capital: Capital | None
+    accionistas: list[Accionista] = Field(max_length=500)
+
+
 NOMBRES_FLUJO = {c: n for c, n, _ in comp.DIRECTO}
+TIPOS_TITULO = {'01': 'Valores emitidos o garantizados por el Estado', '02': 'Valores emitidos o garantizados por el sistema financiero',
+                '03': 'Valores emitidos por la empresa', '04': 'Otros instrumentos financieros representativos de deuda',
+                '05': 'Certificados de suscripción preferente', '06': 'Acciones representativas de capital social', '07': 'Acciones de inversión',
+                '08': 'Certificado de participación de fondos', '09': 'Asociaciones en participación y consorcios',
+                '10': 'Otros instrumentos financieros representativos de derecho patrimonial', '99': 'Otros títulos'}
+TIPOS_ACCION = {'01': 'Acciones con derecho a voto', '02': 'Acciones sin derecho a voto', '03': 'Participaciones', '04': 'Otros'}
+
+
+def _titulos(conn) -> list[dict]:
+    return [{'cuenta': x['cuenta'], 'emisor_id': x['emisor_id'], 'emisor': x['nombre'], 'documento': x['numero_documento'], 'tipo': x['tipo'],
+             'nombre_tipo': TIPOS_TITULO[x['tipo']], 'valor_nominal': format(x['valor_nominal'], '.2f'), 'cantidad': int(x['cantidad']),
+             'cuenta_desvalorizacion': x['cuenta_desvalorizacion']} for x in repo.titulos(conn)]
+
+
+def _capital(conn) -> dict:
+    c = repo.capital(conn)
+    acc = repo.accionistas(conn)
+    total = Decimal(c['suscritas']) if c else Decimal(0)
+    return {'capital': {'valor_nominal': format(c['valor_nominal'], '.2f'), 'suscritas': int(c['suscritas']), 'pagadas': int(c['pagadas'])} if c else None,
+            'accionistas': [{'tercero_id': x['tercero_id'], 'nombre': x['nombre'], 'documento': x['numero_documento'], 'tipo': x['tipo'],
+                             'nombre_tipo': TIPOS_ACCION[x['tipo']], 'acciones': int(x['acciones']),
+                             'porcentaje': format((Decimal(x['acciones']) * 100 / total).quantize(Decimal('0.00000001')), 'f') if total else None} for x in acc]}
 
 
 def _modulo(conn, f: str) -> None:
@@ -140,3 +199,50 @@ def cambiar_rubros_flujo(d: RubrosFlujo, token: str = Depends(token_actual)) -> 
     with transaccion(token) as conn:
         repo.reemplazar_rubros_flujo(conn, lista)
     return rubros_flujo(token)
+
+
+@router.get('/titulos')
+def titulos(token: str = Depends(token_actual)) -> list[dict]:
+    with transaccion(token) as conn:
+        return _titulos(conn)
+
+
+@router.put('/titulos')
+def cambiar_titulos(d: Titulos, token: str = Depends(token_actual)) -> list[dict]:
+    """Reemplaza los títulos de inversión de la cuenta 30 por cuenta y emisor (3.8)."""
+    lista = [{**x.model_dump(), 'emisor_id': x.emisor_id.lower()} for x in d.titulos]
+    if len({(x['cuenta'], x['emisor_id']) for x in lista}) != len(lista):
+        raise ErrorNegocio(422, 'DATOS', 'un título va una sola vez por cuenta y emisor')
+    with transaccion(token) as conn:
+        faltan = {x['emisor_id'] for x in lista} - repo.terceros_existentes(conn, [x['emisor_id'] for x in lista])
+        if faltan:
+            raise ErrorNegocio(404, 'DATOS', 'el emisor no está registrado como tercero')
+        repo.reemplazar_titulos(conn, lista)
+        return _titulos(conn)
+
+
+@router.get('/capital')
+def capital(token: str = Depends(token_actual)) -> dict:
+    with transaccion(token) as conn:
+        return _capital(conn)
+
+
+@router.put('/capital')
+def cambiar_capital(d: CapitalAccionistas, token: str = Depends(token_actual)) -> dict:
+    """Reemplaza el valor nominal, las acciones suscritas y pagadas y los accionistas o socios (3.16)."""
+    acc = [{**x.model_dump(), 'tercero_id': x.tercero_id.lower()} for x in d.accionistas]
+    cap = d.capital.model_dump() if d.capital else None
+    if cap and cap['pagadas'] > cap['suscritas']:
+        raise ErrorNegocio(422, 'DATOS', 'las acciones pagadas no pueden superar a las suscritas')
+    if acc and not cap:
+        raise ErrorNegocio(422, 'DATOS', 'registre el valor nominal y las acciones suscritas antes que los accionistas')
+    if len({(x['tercero_id'], x['tipo']) for x in acc}) != len(acc):
+        raise ErrorNegocio(422, 'DATOS', 'un accionista va una sola vez por tipo de acción')
+    if acc and sum(x['acciones'] for x in acc) != cap['suscritas']:
+        raise ErrorNegocio(422, 'DATOS', 'la suma de las acciones de los accionistas debe ser el total de acciones suscritas')
+    with transaccion(token) as conn:
+        faltan = {x['tercero_id'] for x in acc} - repo.terceros_existentes(conn, [x['tercero_id'] for x in acc])
+        if faltan:
+            raise ErrorNegocio(404, 'DATOS', 'el accionista no está registrado como tercero')
+        repo.reemplazar_capital(conn, cap, acc)
+        return _capital(conn)

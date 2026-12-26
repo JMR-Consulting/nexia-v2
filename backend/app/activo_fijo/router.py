@@ -66,8 +66,8 @@ class Clase(BaseModel):
             raise ValueError('la suma de dígitos va por años: la vida útil debe ser de años completos (múltiplo de 12 meses)')
         if self.deprecia and (not self.cuenta_acumulada.startswith('39') or not self.cuenta_gasto.startswith('68')):
             raise ValueError('la depreciación acumulada va en la 39 y el gasto en la 68')
-        if not self.cuenta_activo.startswith('33'):
-            raise ValueError('el activo va en la 33 (propiedades, planta y equipo)')
+        if not self.cuenta_activo.startswith(('33', '34')):
+            raise ValueError('el activo va en la 33 (propiedades, planta y equipo) o en la 34 (intangibles, D-254)')
         return self
 
 

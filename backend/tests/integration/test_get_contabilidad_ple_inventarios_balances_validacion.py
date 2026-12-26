@@ -1,4 +1,4 @@
-from tests.integration.utils.contable import balance_simple
+from tests.integration.utils.contable import balance_simple, saldos_segunda_parte
 from tests.integration.utils.datos import cabecera, empresa, token
 
 URL = '/api/contabilidad/ple/inventarios-balances/{}/{}/validacion'
@@ -41,6 +41,29 @@ def test_cuenta_de_banco_sin_entidad_financiera_en_el_3_2(cliente, url_admin_bd)
         [{'registro': 2, 'campo': 3, 'mensaje': 'registre la entidad financiera de la cuenta (tabla 3) y su número en Contabilidad › Cuentas de efectivo'}])
     cliente.put('/api/contabilidad/eeff/cuentas-efectivo', headers=cabecera(t), json={'cuentas': [{'cuenta': '104101', 'entidad': '02', 'numero': '1932345678011', 'moneda': 'PEN'}]})
     assert cliente.get(URL.format('2026-12-31', '030200'), headers=cabecera(t)).json()['observaciones'] == []
+
+
+def test_titulos_capital_y_accionistas_sin_registrar_y_ya_registrados(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    b = balance_simple(cliente, url_admin_bd, t, e['id'])
+    s = saldos_segunda_parte(cliente, url_admin_bd, t, e['id'], b['cliente_id'])
+    obs = lambda libro: cliente.get(URL.format('2026-12-31', libro), headers=cabecera(t)).json()['observaciones']
+    assert obs('030800') == [{'registro': 0, 'campo': 7, 'mensaje': 'cuentas 30 con saldo sin título registrado por emisor: 301101 (regístrelos en '
+                                                                     'Contabilidad › Capital, accionistas e inversiones)'}]
+    assert obs('031601') == [{'registro': 1, 'campo': 3, 'mensaje': 'registre el valor nominal y las acciones o participaciones en Contabilidad › Capital y accionistas'}]
+    assert (obs('030600'), obs('031500'), obs('031602')) == ([], [], [])
+    cliente.put('/api/contabilidad/eeff/titulos', headers=cabecera(t), json={'titulos': [{'cuenta': '301101', 'emisor_id': s['emisor_id'], 'tipo': '06',
+                                                                                         'valor_nominal': '10.00', 'cantidad': 200}]})
+    # 400 acciones de S/ 1.00 no son los S/ 500 de la cuenta 50
+    cliente.put('/api/contabilidad/eeff/capital', headers=cabecera(t), json={'capital': {'valor_nominal': '1.00', 'suscritas': 400, 'pagadas': 400},
+                                                                            'accionistas': [{'tercero_id': s['emisor_id'], 'tipo': '01', 'acciones': 400}]})
+    assert (obs('030800'), obs('031601')) == ([], [{'registro': 1, 'campo': 2, 'mensaje': 'el capital no es el valor nominal por las acciones suscritas'}])
+    cliente.put('/api/contabilidad/eeff/capital', headers=cabecera(t), json={'capital': {'valor_nominal': '1.00', 'suscritas': 500, 'pagadas': 500},
+                                                                            'accionistas': [{'tercero_id': s['emisor_id'], 'tipo': '01', 'acciones': 500}]})
+    for libro, n in (('030600', 1), ('030800', 1), ('031500', 2), ('031601', 1), ('031602', 1)):
+        r = cliente.get(URL.format('2026-12-31', libro), headers=cabecera(t))
+        assert (r.status_code, r.json()['registros'], r.json()['observaciones']) == (200, n, [])
 
 
 def test_fecha_invalida_422_y_sin_token_401(cliente, url_admin_bd):

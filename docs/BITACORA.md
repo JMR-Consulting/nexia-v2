@@ -1337,3 +1337,9 @@
 - Hecho: migración 0112 (cuentas de efectivo y rubros de flujo); 3.2, 3.18, 3.19, 3.24 y 3.25 con su validación; estados de flujos (directo e indirecto), cambios en el patrimonio y resultados integrales; endpoints de complementarios, cuentas de efectivo y rubros de flujo; pantallas; pruebas unitarias, de integración y de las demos.
 - Falló: el indirecto no cuadraba con el directo hasta llevar el residuo a otros ajustes; un conteo esperado de rubros mal puesto en la prueba (48, no 55).
 - Sigue: P-119 con Pablo (lectura del 3.19, rubros del flujo; 3.6, 3.8, 3.9, 3.15 y 3.16).
+
+## 2026-12-25 · Libro de Inventarios y Balances completo (D-254)
+
+- Hecho: estructuras de 3.6, 3.8, 3.9, 3.15 y 3.16 verificadas en el Anexo 2 (versión 3.0) y cruzadas con los formatos vigentes (correlativo después del CUO); migración 0113 (títulos, capital y accionistas); generación y validación de los cinco formatos; 3.9 desde Activo fijo con clases de intangibles (cuenta 34) fuera del 7.1; endpoints, pantalla y pruebas.
+- Falló: Activo fijo no aceptaba clases de la cuenta 34 (el 3.9 habría salido vacío siempre); la cuenta de desvalorización salía como cuenta sin título; mi validador de comprobante pisaba otro del mismo nombre; el 3.15 sumaba en la 37 cualquier cuenta de la clase 3. Corregidos con prueba.
+- Sigue: P-119 con Pablo; validar los formatos nuevos en el programa PLE con datos del piloto.

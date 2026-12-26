@@ -358,7 +358,8 @@ def detalle_saldos(conn: Connection, fecha: str, prefijos: tuple[str, ...]) -> l
                                 g2 AS (SELECT * FROM g WHERE (cuenta, anexo_id) NOT IN (SELECT cuenta, anexo_id FROM l WHERE anexo_id IS NOT NULL
                                                                                        GROUP BY 1, 2 HAVING sum(importe) = 0))
                            SELECT g.cuenta, g.saldo, g.asiento_id, g.origen, g.orden, coalesce(k.fecha, g.fecha) AS fecha,
-                                  t.tipo_documento, t.numero_documento, t.nombre
+                                  t.tipo_documento, t.numero_documento, t.nombre, k.tipo AS tipo_comprobante, k.comprobante,
+                                  (SELECT a.glosa FROM asiento a WHERE a.empresa_id = app_empresa_id() AND a.id = CAST(g.asiento_id AS uuid)) AS glosa
                            FROM g2 g LEFT JOIN tercero t ON t.empresa_id = app_empresa_id() AND t.id = g.anexo_id AND g.anexo_tipo IN ('tercero', 'trabajador')
                            LEFT JOIN ctb_comprobante k ON k.empresa_id = app_empresa_id() AND k.documento_id = g.referencia
                            ORDER BY g.cuenta, t.numero_documento NULLS FIRST, g.fecha, g.asiento_id, g.orden""", f=fecha, p=list(prefijos))
@@ -436,3 +437,57 @@ def reemplazar_rubros_flujo(conn: Connection, rubros: list[dict]) -> None:
     conn.execute(text('DELETE FROM ctb_rubro_flujo'))
     for r in rubros:
         conn.execute(text('INSERT INTO ctb_rubro_flujo (empresa_id, prefijo, cobro, pago) VALUES (app_empresa_id(), :prefijo, :cobro, :pago)'), r)
+
+
+# ---- D-254: 3.8 títulos y 3.16 capital y accionistas ----
+def saldos_por_anexo(conn: Connection, fecha: str, cuentas: list[str]) -> list[dict]:
+    """Saldo deudor a la fecha por cuenta y anexo de las cuentas dadas, con el CUO y el correlativo de la primera línea (3.8)."""
+    return filas(conn, f"""SELECT c.codigo AS cuenta, l.anexo_id::text AS anexo_id, sum(l.cargo - l.abono) AS saldo,
+                                  (array_agg(a.id::text ORDER BY a.fecha, a.id, l.orden))[1] AS asiento_id,
+                                  (array_agg(a.origen ORDER BY a.fecha, a.id, l.orden))[1] AS origen,
+                                  (array_agg(l.orden ORDER BY a.fecha, a.id, l.orden))[1] AS orden
+                           FROM asiento_linea l JOIN asiento a ON a.empresa_id = l.empresa_id AND a.id = l.asiento_id
+                           JOIN cuenta c ON c.empresa_id = l.empresa_id AND c.id = l.cuenta_id
+                           WHERE {VIGENTE} AND a.fecha <= CAST(:f AS date) AND c.codigo = ANY(:c)
+                           GROUP BY 1, 2 HAVING sum(l.cargo - l.abono) <> 0""", f=fecha, c=cuentas)
+
+
+def titulos(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT x.cuenta, x.emisor_id::text AS emisor_id, x.tipo, x.valor_nominal, x.cantidad, x.cuenta_desvalorizacion,
+                                 t.tipo_documento, t.numero_documento, t.nombre
+                          FROM ctb_titulo x JOIN tercero t ON t.empresa_id = x.empresa_id AND t.id = x.emisor_id
+                          ORDER BY x.cuenta COLLATE "C", t.numero_documento""")
+
+
+def reemplazar_titulos(conn: Connection, lista: list[dict]) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.plan.administrar')")
+    conn.execute(text('DELETE FROM ctb_titulo'))
+    for x in lista:
+        conn.execute(text("""INSERT INTO ctb_titulo (empresa_id, cuenta, emisor_id, tipo, valor_nominal, cantidad, cuenta_desvalorizacion)
+                             VALUES (app_empresa_id(), :cuenta, CAST(:emisor_id AS uuid), :tipo, :valor_nominal, :cantidad, :cuenta_desvalorizacion)"""), x)
+
+
+def capital(conn: Connection) -> dict | None:
+    return fila(conn, 'SELECT valor_nominal, suscritas, pagadas FROM ctb_capital')
+
+
+def accionistas(conn: Connection) -> list[dict]:
+    return filas(conn, """SELECT x.tercero_id::text AS tercero_id, x.tipo, x.acciones, t.tipo_documento, t.numero_documento, t.nombre
+                          FROM ctb_accionista x JOIN tercero t ON t.empresa_id = x.empresa_id AND t.id = x.tercero_id
+                          ORDER BY x.acciones DESC, t.numero_documento, x.tipo""")
+
+
+def reemplazar_capital(conn: Connection, datos: dict | None, lista: list[dict]) -> None:
+    valor(conn, "SELECT _exigir_permiso('contabilidad.plan.administrar')")
+    conn.execute(text('DELETE FROM ctb_accionista'))
+    conn.execute(text('DELETE FROM ctb_capital'))
+    if datos:
+        conn.execute(text("""INSERT INTO ctb_capital (empresa_id, valor_nominal, suscritas, pagadas)
+                             VALUES (app_empresa_id(), :valor_nominal, :suscritas, :pagadas)"""), datos)
+    for x in lista:
+        conn.execute(text("""INSERT INTO ctb_accionista (empresa_id, tercero_id, tipo, acciones)
+                             VALUES (app_empresa_id(), CAST(:tercero_id AS uuid), :tipo, :acciones)"""), x)
+
+
+def terceros_existentes(conn: Connection, ids: list[str]) -> set[str]:
+    return {x['id'] for x in filas(conn, 'SELECT id::text AS id FROM tercero WHERE id = ANY(CAST(:i AS uuid[]))', i=ids)}

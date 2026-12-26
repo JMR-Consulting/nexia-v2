@@ -1,5 +1,5 @@
 from tests.integration.utils import almacenes
-from tests.integration.utils.contable import balance_simple
+from tests.integration.utils.contable import balance_simple, saldos_segunda_parte
 from tests.integration.utils.datos import cabecera, empresa, token
 
 URL = '/api/contabilidad/ple/inventarios-balances/{}/{}'
@@ -101,3 +101,28 @@ def test_flujos_patrimonio_e_integrales_3_18_3_19_3_24_y_3_25(cliente, url_admin
     assert (len(patrimonio), patrimonio[-1]) == (34, '20261231|01|4D02ST|500.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|0.00|700.00|0.00|1200.00|1|')
     r = cliente.get(URL.format('2026-12-31', '031900'), headers=cabecera(t))
     assert r.headers['content-disposition'] == f'attachment; filename="LE{e["ruc"]}20261231031900011111.TXT"'
+
+
+def test_cuentas_19_30_37_49_y_capital_3_6_3_8_3_15_y_3_16(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    b = balance_simple(cliente, url_admin_bd, t, e['id'])
+    s = saldos_segunda_parte(cliente, url_admin_bd, t, e['id'], b['cliente_id'])
+    cliente.put('/api/contabilidad/eeff/titulos', headers=cabecera(t), json={'titulos': [{'cuenta': '301101', 'emisor_id': s['emisor_id'], 'tipo': '06',
+                                                                                         'valor_nominal': '10.00', 'cantidad': 200}]})
+    cliente.put('/api/contabilidad/eeff/capital', headers=cabecera(t), json={'capital': {'valor_nominal': '1.00', 'suscritas': 500, 'pagadas': 400},
+                                                                            'accionistas': [{'tercero_id': s['emisor_id'], 'tipo': '01', 'acciones': 300},
+                                                                                            {'tercero_id': b['cliente_id'], 'tipo': '02', 'acciones': 200}]})
+    texto = lambda libro: cliente.get(URL.format('2026-12-31', libro), headers=cabecera(t)).text
+    assert texto('030600') == f'20261231|{s["provision"]}|M2|6|20512345671|Cliente Uno S.A.C.|00|-|-|28/11/2026|100.00|1|\r\n'
+    assert texto('030800') == f'20261231|{s["inversion"]}|M1|6|20100047218|Emisora S.A.A.|06|10.00|200|2000.00|0.00|1|\r\n'
+    assert texto('031500') == (f'20261231|{s["diferido"]}|M1|00|-|-|371101|Impuesto diferido|80.00|1|\r\n'
+                               f'20261231|{s["diferido"]}|M2|00|-|-|494301|Impuesto diferido|80.00|1|\r\n')
+    assert texto('031601') == '20261231|500.00|1.00|500.00|400.00|1|\r\n'
+    assert texto('031602') == ('20261231|6|20100047218|01|Emisora S.A.A.|300|60.00000000|1|\r\n'
+                               '20261231|6|20512345671|02|Cliente Uno S.A.C.|200|40.00000000|1|\r\n')
+    r = cliente.get(URL.format('2026-12-31', '031602'), headers=cabecera(t))
+    assert r.headers['content-disposition'] == f'attachment; filename="LE{e["ruc"]}20261231031602011111.TXT"'
+    # otra empresa no ve los títulos ni los accionistas
+    otra = token(cliente, empresa(url_admin_bd)['admin'])
+    assert [cliente.get(URL.format('2026-12-31', x), headers=cabecera(otra)).text for x in ('030800', '031602', '030600')] == ['', '', '']

@@ -107,3 +107,60 @@ def test_flujos_patrimonio_e_integrales_3_18_3_19_3_24_y_3_25_validos():
     malo = contenido(ple_libro3.estado(d['filas'], '2026-12-31')).replace('3D04ST|500.00', '3D04ST|400.00')
     assert ple_validacion.validar_libro3(malo, '031800', '2026-12-31', saldo_efectivo=D('500.00')) == [
         (0, 4, 'el total 3D04ST no es la suma de sus rubros'), (0, 4, 'el efectivo al finalizar no es el saldo de la cuenta 10')]
+
+
+def test_titulos_3_8_por_cuenta_y_emisor_con_desvalorizacion_y_cuentas_sin_titulo():
+    registrados = [{'cuenta': '301101', 'emisor_id': 'e1', 'tipo': '06', 'valor_nominal': D('10'), 'cantidad': D('200'), 'cuenta_desvalorizacion': '301901',
+                    'tipo_documento': '6', 'numero_documento': '20100047218', 'nombre': 'Emisora S.A.A.'}]
+    saldos = [{'cuenta': '301101', 'anexo_id': 'e1', 'saldo': D('2000.00'), 'asiento_id': 'a1', 'origen': 'manual', 'orden': 1},
+              {'cuenta': '301901', 'anexo_id': 'e1', 'saldo': D('-150.00'), 'asiento_id': 'a2', 'origen': 'manual', 'orden': 2},
+              {'cuenta': '301101', 'anexo_id': 'e2', 'saldo': D('500.00'), 'asiento_id': 'a3', 'origen': 'manual', 'orden': 1}]
+    filas, sin = ple_libro3.titulos(registrados, saldos, '2026-12-31')
+    assert filas == [['20261231', 'a1', 'M1', '6', '20100047218', 'Emisora S.A.A.', '06', '10.00', '200', '2000.00', '150.00', '1']]
+    assert sin == ['301101']
+    assert ple_validacion.validar_libro3(contenido(filas), '030800', '2026-12-31', sin_titulo=sin) == [
+        (0, 7, 'cuentas 30 con saldo sin título registrado por emisor: 301101 (regístrelos en Contabilidad › Capital, accionistas e inversiones)')]
+
+
+def test_capital_3_16_1_y_participacion_3_16_2_con_ocho_decimales():
+    assert ple_libro3.capital(D('0'), None, '2026-12-31') == []
+    assert ple_libro3.capital(D('900.00'), None, '2026-12-31') == [['20261231', '900.00', '0.00', '0.00', '0.00', '1']]
+    cap = ple_libro3.capital(D('900.00'), {'valor_nominal': D('1.00'), 'suscritas': D('900'), 'pagadas': D('600')}, '2026-12-31')
+    assert cap == [['20261231', '900.00', '1.00', '900.00', '600.00', '1']]
+    assert ple_validacion.validar_libro3(contenido(cap), '031601', '2026-12-31', capital=D('900.00')) == []
+    assert ple_validacion.validar_libro3(contenido(cap), '031601', '2026-12-31', capital=D('1000.00')) == [
+        (1, 2, 'el capital no es el saldo acreedor de la cuenta 50')]
+    socios = [{'tipo_documento': '1', 'numero_documento': '40123456', 'tipo': '03', 'nombre': 'Socia', 'acciones': D('600')},
+              {'tipo_documento': '1', 'numero_documento': '40654321', 'tipo': '03', 'nombre': 'Socio', 'acciones': D('300')}]
+    part = ple_libro3.participacion(socios, D('900'), '2026-12-31')
+    assert [x[5:7] for x in part] == [['600', '66.66666667'], ['300', '33.33333333']]
+    assert ple_validacion.validar_libro3(contenido(part), '031602', '2026-12-31', suscritas=D('900')) == []
+    assert ple_validacion.validar_libro3(contenido(part), '031602', '2026-12-31', suscritas=D('1000')) == [
+        (0, 6, 'la suma de las acciones de los accionistas no es el total de acciones suscritas')]
+
+
+def test_provision_3_6_y_diferidos_3_15_contra_sus_saldos():
+    base = {'asiento_id': 'a1', 'origen': 'manual', 'orden': 2, 'fecha': date(2026, 11, 28), 'tipo_documento': '6', 'numero_documento': '20512345671',
+            'nombre': 'Cliente Uno S.A.C.', 'tipo_comprobante': '01', 'comprobante': 'F001-25', 'glosa': 'Provisión'}
+    p36 = ple_libro3.detalle([{**base, 'cuenta': '191101', 'saldo': D('-100.00')}], '030600', '2026-12-31')
+    assert p36 == [['20261231', 'a1', 'M2', '6', '20512345671', 'Cliente Uno S.A.C.', '01', 'F001', '25', '28/11/2026', '100.00', '1']]
+    assert ple_validacion.validar_libro3(contenido(p36), '030600', '2026-12-31', saldos={'19': D('-100.00')}) == []
+    assert ple_validacion.validar_libro3(contenido(p36), '030600', '2026-12-31', saldos={'19': D('-120.00')}) == [
+        (0, 11, 'la suma de las provisiones no es el saldo acreedor de la cuenta 19')]
+    p315 = ple_libro3.detalle([{**base, 'cuenta': '371101', 'saldo': D('80.00'), 'comprobante': None, 'tipo_comprobante': None},
+                               {**base, 'cuenta': '494301', 'saldo': D('-80.00'), 'orden': 3, 'comprobante': None, 'tipo_comprobante': None}], '031500', '2026-12-31')
+    assert [x[3:9] for x in p315] == [['00', '-', '-', '371101', 'Provisión', '80.00'], ['00', '-', '-', '494301', 'Provisión', '80.00']]
+    assert ple_validacion.validar_libro3(contenido(p315), '031500', '2026-12-31', saldos={'37': D('80.00'), '49': D('-80.00')}) == []
+    malo = [x[:] for x in p315]
+    malo[0][6] = '331101'
+    assert ple_validacion.validar_libro3(contenido(malo), '031500', '2026-12-31', saldos={'37': D('80.00'), '49': D('-80.00')}) == [
+        (1, 7, 'la cuenta debe ser de la 37 o de la 49'), (0, 9, 'la suma de la cuenta 37 no es su saldo deudor')]
+
+
+def test_intangibles_3_9_amortizacion_no_supera_el_valor():
+    fila = ['20261231', 'b1', 'M1', '02/01/2025', '343111', 'Licencia del ERP', '48000.00', '12000.00', '1']
+    assert ple_validacion.validar_libro3(contenido([fila]), '030900', '2026-12-31') == []
+    malo = fila[:3] + ['02/01/2027', '334101', 'Licencia del ERP', '1000.00', '2000.00', '1']
+    assert ple_validacion.validar_libro3(contenido([malo]), '030900', '2026-12-31') == [
+        (1, 4, 'fecha de inicio DD/MM/AAAA no posterior a la del balance'), (1, 5, 'la cuenta debe ser de la 34'),
+        (1, 8, 'la amortización acumulada no puede superar el valor contable')]
