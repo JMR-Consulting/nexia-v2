@@ -206,3 +206,8 @@ a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1
 .luz .foco.f-verde { background: #1f7a3a; } .luz .foco.f-ambar { background: #d9a21b; } .luz .foco.f-rojo { background: #b3261e; }
 .luz .monto { text-align: right; font-weight: 700; white-space: nowrap; } .luz .monto small { display: block; font-weight: 400; color: #6b7385; font-size: 12px; white-space: normal; max-width: 220px; }
 @media (max-width: 600px) { .luz { grid-template-columns: 16px 1fr; } .luz .monto { grid-column: 2; text-align: left; } .luz .monto small { max-width: none; } }
+/* D-263: revisión del chofer y del auto */
+.rev { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.rev button { min-height: 38px; padding: 0 10px; border-radius: 999px; }
+.rev button.si { background: #1f7a3a; border-color: #1f7a3a; color: #fff; }
+.rev button.no { background: #b3261e; border-color: #b3261e; color: #fff; }

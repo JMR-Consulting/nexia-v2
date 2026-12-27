@@ -26,6 +26,7 @@ export function CobranzaCuotas() {
   const grupos = useDatos('/cobranza-cuotas/grupos', null, [])
   const estado = useDatos('/cobranza-cuotas/estado', grupo ? { grupo_id: grupo } : null, [grupo])
   const cobros = useDatos('/cobranza-cuotas/cobros', { fecha }, [fecha])
+  const revisiones = useDatos('/cobranza-cuotas/revisiones', grupo ? { fecha, grupo_id: grupo } : { fecha }, [fecha, grupo])
   const c = cfg.datos || {}
   const recargar = () => { estado.cargar(); cobros.cargar() }
   const llamar = async (fn) => { setErr(null); setAviso(null); setOcupado(true); try { await fn() } catch (ex) { setErr(ex) } finally { setOcupado(false) } }
@@ -42,6 +43,20 @@ export function CobranzaCuotas() {
     const motivo = window.prompt(`Anular el cobro de S/ ${soles(x.importe)} a ${x.codigo}. Motivo:`)
     if (motivo) llamar(async () => { await api(`/cobranza-cuotas/cobros/${x.id}/anulacion`, { metodo: 'POST', cuerpo: { motivo } }); recargar() })
   }
+  // D-263: revisión diaria del chofer y del auto (taxis); volver a tocar corrige la marca del día
+  const revisar = (x, que, valor) => {
+    const cuerpo = { chofer: x.chofer, auto: x.auto, [que]: valor }
+    if (valor === false) {
+      const o = window.prompt(`${x.codigo} ${x.nombre}: ¿qué se observó? (opcional)`, x.observacion || '')
+      if (o === null) return
+      if (o.trim().length >= 3) cuerpo.observacion = o.trim()
+    } else if (x.observacion && (que === 'chofer' ? x.auto : x.chofer) === false) cuerpo.observacion = x.observacion
+    llamar(async () => { await api(`/cobranza-cuotas/revisiones/${x.asociado_id}/${fecha}`, { metodo: 'PUT', cuerpo }); revisiones.cargar() })
+  }
+  const marca = (x, que) => <span className="rev">
+    <button type="button" className={x[que] === true ? 'si' : 'secundario'} disabled={ocupado} onClick={() => revisar(x, que, true)}>Sí</button>
+    <button type="button" className={x[que] === false ? 'no' : 'secundario'} disabled={ocupado} onClick={() => revisar(x, que, false)}>No</button></span>
+  const rv = revisiones.datos
   const e = estado.datos
   const cobradoHoy = (cobros.datos || []).filter((x) => !x.anulado).reduce((s, x) => s + Number(x.importe), 0)
   return (
@@ -61,6 +76,7 @@ export function CobranzaCuotas() {
         <Indicador valor={`S/ ${soles(e.deuda_total)}`} rotulo="Por cobrar" />
         <Indicador valor={e.al_dia} rotulo="Al día" />
         <Indicador valor={e.deben} rotulo="Deben" tono={e.deben ? 'alerta' : ''} />
+        {c.asociado === 'chofer' && rv && <Indicador valor={rv.observados} rotulo="Observados en revisión" tono={rv.observados ? 'alerta' : ''} />}
       </div>}
       <h3 className="titulo-bloque">¿Cómo le pagan?</h3>
       <div className="botones-grandes">{MEDIOS.map(([k, n]) => <button key={k} type="button" className={medio === k ? '' : 'secundario'} onClick={() => setMedio(k)}>{n}</button>)}</div>
@@ -71,6 +87,15 @@ export function CobranzaCuotas() {
         { campo: 'accion', titulo: '', ver: (a) => (Number(a.deuda) ? <span className="fila" style={{ gap: 6, margin: 0 }}>
           <button type="button" disabled={ocupado} onClick={() => cobrar(a)}>Cobrar</button>
           {a.telefono && <a className="boton secundario" href={enlaceWhatsApp(a, c.nombre || '')} target="_blank" rel="noreferrer">WhatsApp</a>}</span> : '') }]} />
+      {c.asociado === 'chofer' && <>
+        <h3 className="titulo-bloque">Revisión del día: chofer y auto</h3>
+        {rv && <p className="nota">{rv.en_orden} en orden · {rv.observados} observados · {rv.sin_revisar} sin revisar</p>}
+        <Error error={revisiones.error} />
+        <Tabla nombre="revision-choferes" filas={rv?.asociados || []} columnas={[
+          { campo: 'codigo', titulo: 'Chofer', ver: (x) => <span><b>{x.codigo}</b> {x.nombre}<br /><small>{x.grupo || ''}{x.observacion ? ` · ${x.observacion}` : ''}</small></span> },
+          { campo: 'chofer', titulo: 'Presentable', ver: (x) => marca(x, 'chofer') },
+          { campo: 'auto', titulo: 'Auto en orden', ver: (x) => marca(x, 'auto') }]} />
+      </>}
       <h3 className="titulo-bloque">Cobros del día</h3>
       <Tabla nombre="cobranza-cobros" filas={cobros.datos || []} columnas={[{ campo: 'hora', titulo: 'Hora' },
         { campo: 'codigo', titulo: ASOCIADO[c.asociado] || 'Asociado', ver: (x) => <span style={x.anulado ? { textDecoration: 'line-through' } : null}><b>{x.codigo}</b> {x.nombre}<br /><small>{NOMBRE_MEDIO[x.medio]} · {x.cuotas.map((q) => `${q.cuota} ${q.fecha.slice(0, 7)}`).join(', ')}</small></span> },

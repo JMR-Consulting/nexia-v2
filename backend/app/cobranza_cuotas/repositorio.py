@@ -169,3 +169,27 @@ def anular_cobro(conn: Connection, i: str, motivo: str) -> None:
                    UPDATE cbc_cargo g SET pagado = g.pagado - a.importe FROM a WHERE g.id = a.cargo_id RETURNING 1""", i=i)
     valor(conn, 'UPDATE cbc_cobro SET anulado = true, motivo_anulacion = :m WHERE documento_id = CAST(:i AS uuid) RETURNING 1', i=i, m=motivo)
     valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'anulado', :m)", d=i, m=motivo)
+
+
+# ---- revisión diaria del chofer y del auto (D-263) ----
+def revisiones(conn: Connection, fecha: str, grupo_id: str | None) -> list[dict]:
+    """Asociados activos con su revisión del día (chofer y auto en null si no se revisó)."""
+    return filas(conn, """SELECT a.id::text AS asociado_id, a.codigo, a.nombre, g.nombre AS grupo, r.chofer, r.auto, r.observacion
+                          FROM cbc_asociado a LEFT JOIN cbc_grupo g ON g.empresa_id = a.empresa_id AND g.id = a.grupo_id
+                          LEFT JOIN cbc_revision r ON r.empresa_id = a.empresa_id AND r.asociado_id = a.id AND r.fecha = CAST(:f AS date)
+                          WHERE a.activo AND (CAST(:g AS uuid) IS NULL OR a.grupo_id = CAST(:g AS uuid))
+                          ORDER BY a.codigo""", f=fecha, g=grupo_id)
+
+
+def revision(conn: Connection, asociado_id: str, fecha: str) -> dict | None:
+    return fila(conn, """SELECT r.asociado_id::text AS asociado_id, a.codigo, a.nombre, r.fecha::text AS fecha, r.chofer, r.auto, r.observacion
+                         FROM cbc_revision r JOIN cbc_asociado a ON a.empresa_id = r.empresa_id AND a.id = r.asociado_id
+                         WHERE r.asociado_id = CAST(:a AS uuid) AND r.fecha = CAST(:f AS date)""", a=asociado_id, f=fecha)
+
+
+def guardar_revision(conn: Connection, asociado_id: str, fecha: str, d: dict) -> None:
+    valor(conn, """INSERT INTO cbc_revision (empresa_id, asociado_id, fecha, chofer, auto, observacion)
+                   VALUES (app_empresa_id(), CAST(:a AS uuid), CAST(:f AS date), :chofer, :auto, :observacion)
+                   ON CONFLICT (empresa_id, asociado_id, fecha) DO UPDATE SET chofer = EXCLUDED.chofer, auto = EXCLUDED.auto,
+                   observacion = EXCLUDED.observacion RETURNING 1""", a=asociado_id, f=fecha, **d)
+

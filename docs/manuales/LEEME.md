@@ -41,3 +41,5 @@ Segunda microapp. Pantallazos de una junta de mercado de ejemplo de la edición 
 Manual breve solo en HTML, escrito a mano (no pasa por contenido.py). Pantallazos de la empresa de demostración con un TXT presentado
 armado a partir del Diario de noviembre (un asiento quitado, una glosa y un importe cambiados), en escritorio y a 390 px.
 v1.1 (D-262): sección «Analizar libros» con el ejemplo del prototipo (empresa textil ficticia, marzo de 2025) y el extracto de ejemplo.
+
+MAN-NX-20 v1.1 (D-263): sección de la revisión del chofer y del auto; el pantallazo se tomó con la junta de ejemplo configurada un momento como taxis (chofer, paradero).

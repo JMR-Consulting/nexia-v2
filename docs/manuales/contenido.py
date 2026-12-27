@@ -1073,7 +1073,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 20
 M.append({
-    'codigo': 'MAN-NX-20', 'archivo': '20_Cobranza_de_cuotas', 'titulo': 'Cobranza de cuotas', 'modulo': 'Cobranza de cuotas (microapp)', 'version': '1.0', 'fecha': F26,
+    'codigo': 'MAN-NX-20', 'archivo': '20_Cobranza_de_cuotas', 'titulo': 'Cobranza de cuotas', 'modulo': 'Cobranza de cuotas (microapp)', 'version': '1.1', 'fecha': F26,
     'para_que': 'Cobrar las cuotas de una junta de mercado (mantenimiento, luz, vigilancia por puesto) o de una empresa de taxis (cuota diaria por chofer): saber quién está al día y quién debe, cobrar con un toque, enviar el recordatorio por WhatsApp y ver los cobros del día.',
     'quien': 'La tesorera o el cobrador de la organización; el presidente o el dueño configura y anula.',
     'antes': ['Edición NEXIA Microapps (o Enterprise) contratada.', 'Lista de puestos o choferes con su número de WhatsApp, si lo tienen.'],
@@ -1087,6 +1087,12 @@ M.append({
          'pasos': ['Cobranza de cuotas › Cobranza del día. Pulse «Generar cuotas»: carga las cuotas del mes y, si es día de cobro, las diarias. No se repiten aunque se pulse otra vez.',
                    'Arriba se ve lo cobrado en el día, lo que falta cobrar, cuántos están al día y cuántos deben. Filtre por pabellón o paradero.',
                    'En «Quién debe» cada puesto o chofer aparece con su deuda. Con «WhatsApp» se abre el mensaje de recordatorio listo para enviar.']},
+        {'titulo': 'Revisión del día del chofer y del auto (taxis)', 'img': 'cobranza_revision_movil',
+         'pasos': ['Si en la configuración quien paga es un chofer, Cobranza del día muestra el bloque «Revisión del día: chofer y auto».',
+                   'Por cada chofer marque «Sí» o «No» en «Presentable» (uniforme, aseo, documentos) y en «Auto en orden» (limpieza, llantas, luces).',
+                   'Al marcar «No» puede escribir qué se observó (por ejemplo, «Llanta delantera lisa»); se ve debajo del nombre.',
+                   'Arriba se cuentan los choferes en orden, los observados y los que faltan revisar; el indicador «Observados en revisión» se pone en rojo si hay alguno.'],
+         'notas': ['Si se equivocó, vuelva a marcar: la revisión del día se corrige. Puede revisar días anteriores cambiando el día.', 'Revisa quien cobra; no genera asiento.']},
         {'titulo': 'Cobrar y anular', 'img': 'cobranza_cobros_movil',
          'pasos': ['Elija cómo le pagan (Efectivo, Yape o Plin) y pulse «Cobrar» en quien paga. Escriba cuánto paga: puede ser parte de la deuda.',
                    'El cobro cancela primero la cuota más antigua. En «Cobros del día» se ve qué cuotas canceló cada cobro.',
@@ -1094,8 +1100,9 @@ M.append({
          'notas': ['Si la organización tiene Contabilidad, cada cobro genera su asiento: caja (101101) o banco (104101) contra 759101 Otros ingresos de gestión.', 'No se cobra más de lo que se debe.']},
     ],
     'reglas': [['De lo antiguo a lo nuevo', 'El cobro cancela primero la cuota más antigua.'], ['Sin repetir', 'Una cuota se carga una sola vez por mes o por día.'],
-               ['Sin adelantos', 'No se cobra más de la deuda.'], ['Nada se borra', 'El cobro se anula con su motivo y la deuda vuelve.']],
-    'mensajes': COMUN_MSG + [['«… no tiene cuotas pendientes»', 'Genere primero las cuotas del periodo o verifique que ya pagó.'],
+               ['Sin adelantos', 'No se cobra más de la deuda.'], ['Nada se borra', 'El cobro se anula con su motivo y la deuda vuelve.'],
+               ['Una revisión por día', 'Cada chofer tiene una revisión por día; volver a marcar la corrige.']],
+    'mensajes': COMUN_MSG + [['«marque la revisión del chofer, la del auto o ambas»', 'Toque «Sí» o «No» en al menos una de las dos.'], ['«… no tiene cuotas pendientes»', 'Genere primero las cuotas del periodo o verifique que ya pagó.'],
                              ['«el importe supera la deuda de …»', 'Cobre como máximo lo que debe.'], ['«la cuota diaria indica sus días de cobro»', 'Marque al menos un día de cobro.']],
 })
 

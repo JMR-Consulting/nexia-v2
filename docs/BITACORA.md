@@ -1386,3 +1386,9 @@
 - Hecho: CI de D-261 en verde (2,469 pruebas). Análisis de riesgo de los libros del PLE y del extracto bancario con las seis revisiones del prototipo, semáforo y exposición estimada; pestaña «Analizar libros»; manual MAN-NX-21 v1.1; probado con el ejemplo del prototipo (cifras verificadas a mano: 1,852.50 + 2,280.00 + 3,421.61 = 7,554.11) en escritorio y celular.
 - Falló: un dato de mis pruebas en dólares no llegaba al umbral de US$ 500; el código de error de la validación de datos es DATOS, no NX003; el foco verde salía ovalado por una clase de estilo que ya existía; los importes de los resúmenes salían sin separador de miles.
 - Sigue: revisión diaria de choferes de taxis; probar la auditoría con libros reales de un piloto.
+
+## 2026-12-26 · Revisión diaria del chofer y del auto (D-263)
+
+- Hecho: CI de D-262 en verde (2,485 pruebas; la corrida tardó 53 minutos). Migración 0118 (cbc_revision), DDL v1.26 y diccionario; dos endpoints; bloque de revisión en Cobranza del día con Sí / No por chofer y auto; manual MAN-NX-20 v1.1 (docx, PDF y HTML); probado en el celular con la junta de ejemplo configurada un momento como empresa de taxis y devuelta a su configuración.
+- Falló: la prueba del catálogo contaba 7 tablas cbc_; los botones «En orden ✕» se partían en dos líneas en el celular (quedaron «Sí» y «No» con el título en la columna).
+- Sigue: con esto Cobranza de cuotas queda completa para juntas y taxis; P-121 b y c con Pablo; pilotos.

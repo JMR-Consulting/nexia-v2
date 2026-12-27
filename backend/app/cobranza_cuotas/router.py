@@ -293,3 +293,44 @@ def anular(d: Anulacion, cobro_id: str = Path(pattern=UUID_RE), token: str = Dep
                 raise ErrorNegocio(409, 'SIN_ASIENTO', 'la anulación no genera asiento con la plantilla vigente')
         repo.anular_cobro(conn, cobro_id, d.motivo)
         return repo.cobro(conn, cobro_id)
+
+
+# ---- revisión diaria del chofer y del auto (D-263) ----
+class Revision(BaseModel):
+    """En orden (true) u observado (false); lo que no se revisó va en null. Al menos uno de los dos."""
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    chofer: bool | None = None
+    auto: bool | None = None
+    observacion: str | None = Field(default=None, min_length=3, max_length=200)
+
+    @model_validator(mode='after')
+    def _algo(self):
+        if self.chofer is None and self.auto is None:
+            raise ValueError('marque la revisión del chofer, la del auto o ambas')
+        return self
+
+
+@router.get('/revisiones')
+def listar_revisiones(fecha: str = Query(pattern=FECHA_RE), grupo_id: str | None = Query(default=None, pattern=UUID_RE),
+                      token: str = Depends(token_actual)):
+    """La revisión del día por asociado activo, con cuántos están en orden, observados y sin revisar."""
+    with transaccion(token) as conn:
+        _abrir(conn)
+        lista = repo.revisiones(conn, _fecha(fecha), grupo_id)
+    observados = sum(x['chofer'] is False or x['auto'] is False for x in lista)
+    sin_revisar = sum(x['chofer'] is None and x['auto'] is None for x in lista)
+    return {'fecha': fecha, 'en_orden': len(lista) - observados - sin_revisar, 'observados': observados, 'sin_revisar': sin_revisar, 'asociados': lista}
+
+
+@router.put('/revisiones/{asociado_id}/{fecha}')
+def revisar(d: Revision, asociado_id: str = Path(pattern=UUID_RE), fecha: str = Path(pattern=FECHA_RE), token: str = Depends(token_actual)):
+    """Marca la revisión del día; volver a marcar la corrige."""
+    with transaccion(token) as conn:
+        f = _fecha(fecha)
+        _abrir(conn, COBRAR, f)
+        a = _existe(repo.asociado(conn, asociado_id), 'asociado')
+        if not a['activo']:
+            raise ErrorNegocio(409, 'ESTADO', f"el asociado {a['codigo']} está desactivado")
+        repo.guardar_revision(conn, asociado_id, f, d.model_dump())
+        return repo.revision(conn, asociado_id, f)
+
