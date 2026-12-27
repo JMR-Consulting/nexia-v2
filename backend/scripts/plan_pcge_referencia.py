@@ -57,6 +57,7 @@ CUENTAS = [
     ('692501', 'Costo de ineficiencia', 'deudora', 'objeto_costo', False),
     ('695201', 'Gastos por desvalorización - productos terminados', 'deudora', None, False),
     ('702111', 'Productos terminados - terceros', 'acreedora', 'tercero', False),
+    ('702201', 'Productos terminados - local, clientes varios', 'acreedora', None, False),   # D-264: menú y juguería de Mi Puesto (P-122)
     ('711101', 'Variación de productos terminados', 'acreedora', None, False),
     ('712101', 'Variación de subproductos, desechos y desperdicios', 'acreedora', None, False),
     ('713101', 'Variación de productos en proceso', 'acreedora', None, False),

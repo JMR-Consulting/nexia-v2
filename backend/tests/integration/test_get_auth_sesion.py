@@ -4,7 +4,7 @@ MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plata
            ('inventario', 'Kárdex único', 'plataforma'), ('acabado', 'Manufactura · Acabado', 'modulo'), ('activo_fijo', 'Activo fijo', 'modulo'), ('agro', 'Agroexportación', 'modulo'), ('almacenes', 'Almacenes', 'modulo'),
            ('caja_negocio', 'Caja del negocio', 'modulo'), ('calidad', 'Manufactura · Calidad', 'modulo'), ('cobranza_cuotas', 'Cobranza de cuotas', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
-           ('corte', 'Manufactura · Corte', 'modulo'), ('estudio', 'Estudio contable', 'modulo'), ('manufactura', 'Manufactura', 'modulo'),
+           ('corte', 'Manufactura · Corte', 'modulo'), ('estudio', 'Estudio contable', 'modulo'), ('manufactura', 'Manufactura', 'modulo'), ('mi_puesto', 'Mi Puesto', 'modulo'),
            ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('transporte', 'Transporte', 'modulo'), ('ventas', 'Ventas', 'modulo')]
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
@@ -19,6 +19,7 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'estudio.cartera.administrar', 'estudio.declaracion.registrar', 'estudio.clave_sol.administrar',
                          'caja_negocio.movimiento.registrar', 'caja_negocio.movimiento.anular', 'caja_negocio.maestro.administrar',   # D-259
                          'cobranza_cuotas.cobro.registrar', 'cobranza_cuotas.cobro.anular', 'cobranza_cuotas.maestro.administrar',   # D-260
+                         'mi_puesto.cierre.registrar', 'mi_puesto.cierre.anular', 'mi_puesto.maestro.administrar',   # D-264
                          'planillas.planilla.consultar', 'nucleo.auditoria.consultar'})  # D-229
 
 

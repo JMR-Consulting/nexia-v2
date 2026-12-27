@@ -27,6 +27,7 @@ def test_lista_las_plantillas_iniciales_de_la_empresa(cliente, url_admin_bd):
                 ('confeccion.mano_obra', [], 2), ('contabilidad.reexpresion', [], 4), ('contabilidad.servicio_por_pagar', ['base', 'igv', 'total'], 3),
                 ('costos.distribucion', [], 4), ('manufactura.atencion_tela', [], 4), ('manufactura.desperdicio', [], 4), ('manufactura.devolucion_tela', [], 4),
                 ('manufactura.ingreso_producto', [], 2), ('manufactura.proceso', ['baja_corte', 'baja_proceso', 'sube_corte', 'sube_proceso'], 8),
+                ('mi_puesto.cierre', ['billetera', 'efectivo', 'elaborado', 'mercaderia'], 4), ('mi_puesto.cierre_anulado', ['billetera', 'efectivo', 'elaborado', 'mercaderia'], 4),
                 ('planillas.construccion', ['afp', 'asfalto', 'capacitacion', 'conafovicer', 'cts', 'destino', 'escolaridad', 'essalud', 'gratificacion', 'movilidad',
                                             'neto', 'onp', 'quinta', 'remuneracion', 'vacaciones'], 21),
                 ('planillas.cts', ['ajuste_mas', 'ajuste_menos'], 4),
@@ -56,7 +57,7 @@ def test_cada_empresa_ve_solo_sus_plantillas(cliente, url_admin_bd):
     ta, tb = token(cliente, a['admin']), token(cliente, b['admin'])
     ids_a = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(ta)).json()}
     ids_b = {x['id'] for x in cliente.get('/api/contabilidad/plantillas', headers=cabecera(tb)).json()}
-    assert len(ids_a) == 65 and len(ids_b) == 65 and not ids_a & ids_b
+    assert len(ids_a) == 67 and len(ids_b) == 67 and not ids_a & ids_b
 
 
 def test_sin_token_responde_401(cliente):

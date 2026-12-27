@@ -43,3 +43,7 @@ armado a partir del Diario de noviembre (un asiento quitado, una glosa y un impo
 v1.1 (D-262): sección «Analizar libros» con el ejemplo del prototipo (empresa textil ficticia, marzo de 2025) y el extracto de ejemplo.
 
 MAN-NX-20 v1.1 (D-263): sección de la revisión del chofer y del auto; el pantallazo se tomó con la junta de ejemplo configurada un momento como taxis (chofer, paradero).
+
+## MAN-NX-22 Mi Puesto (27/12/2026, D-264)
+
+Manual breve solo en HTML, escrito a mano. Pantallazos de una pollería de ejemplo cargada en la base local (seis cierres, seis productos, dos clientes con fiado y un proveedor).

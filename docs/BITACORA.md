@@ -1392,3 +1392,10 @@
 - Hecho: CI de D-262 en verde (2,485 pruebas; la corrida tardó 53 minutos). Migración 0118 (cbc_revision), DDL v1.26 y diccionario; dos endpoints; bloque de revisión en Cobranza del día con Sí / No por chofer y auto; manual MAN-NX-20 v1.1 (docx, PDF y HTML); probado en el celular con la junta de ejemplo configurada un momento como empresa de taxis y devuelta a su configuración.
 - Falló: la prueba del catálogo contaba 7 tablas cbc_; los botones «En orden ✕» se partían en dos líneas en el celular (quedaron «Sí» y «No» con el título en la columna).
 - Sigue: con esto Cobranza de cuotas queda completa para juntas y taxis; P-121 b y c con Pablo; pilotos.
+
+## 2026-12-27 · Mi Puesto (D-264)
+
+- Hecho: CI de D-263 en verde (2,494 pruebas). Pablo aclaró que todo lo de microapps y NEX.IA 2.1 se programa aquí; reconocí que quedaban piezas de los prototipos sin programar (Mi Puesto, clientes de la barbería, recibo de taxis, fehaciencia e informe de la auditoría, guía del transportista). Mi Puesto completo: migración 0119, DDL v1.27, diccionario, 14 endpoints, plantillas mi_puesto.cierre y cierre_anulado, tipo de documento MPT, cuenta 702201, tres pantallas y manual MAN-NX-22; probado en el celular con una pollería de ejemplo en la base local.
+- Falló: el DDL v1.27 quedó desfasado al ajustar los permisos y las concesiones de la migración (regenerado); la lista de permisos de roles se partía en varias líneas y mi primer reemplazo no la tocó.
+- Observado (otra fase, no se programa): una empresa ya creada no recibe sola un módulo nuevo de su edición: hace falta la fila en modulo_empresa (activación de la licencia) y correr completar() para su tipo de documento y sus permisos. Para la puesta en línea, la activación de una microapp nueva en clientes existentes debe ser un paso del despliegue.
+- Sigue: clientes que deben volver en la barbería; recibo por WhatsApp en taxis; fehaciencia e informe de la auditoría; guía del transportista.
