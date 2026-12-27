@@ -17,3 +17,6 @@ Los datos de ejemplo son genéricos. En la copia del repositorio se reemplazaron
 
 Pendiente antes de programar los módulos: regla de anulación de cobros (los prototipos no la tienen), modelo de datos sobre el núcleo
 (terceros, ítems, documentos) y plantillas de asiento de la caja y de la cobranza.
+
+Estado (26/12/2026): Caja del negocio (D-259), Cobranza de cuotas (D-260) y la validación del PLE de la auditoría preventiva (D-261) ya
+están en nexia-v2. Los prototipos quedan congelados como especificación: todo cambio se hace en el producto, no en los prototipos.

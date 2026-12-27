@@ -1374,3 +1374,9 @@
 - Hecho: CI de la Caja del negocio en verde (2,412 pruebas); migración 0117 (siete tablas cbc_*), 15 endpoints, plantillas del cobro y su anulación a 759101, pantallas Cobranza del día y Configurar la cobranza con recordatorio por WhatsApp, manual MAN-NX-20 (docx y HTML), DDL v1.25 y diccionario. Presentación comercial: arranca sola dentro del visor y muestra todo el contenido cuando el archivo se abre sin JavaScript (WhatsApp).
 - Falló: en el celular la barra superior desbordaba la pantalla (el botón «Salir»), en todas las pantallas; se acomoda en dos líneas.
 - Sigue: P-121 b y c con Pablo; auditoría preventiva del PLE en Contabilidad; revisión diaria de choferes de taxis.
+
+## 2026-12-26 · Auditoría preventiva del PLE (D-261)
+
+- Hecho: comparación del TXT presentado contra el libro de hoy (Diario y Mayor del sistema; Compras y Ventas desde el TXT del SIRE), con totales, cambios campo por campo, no anotadas, solo presentadas y líneas listas con indicador 9, 8 o 6/7; endpoint, pantalla en Contabilidad, manual MAN-NX-21 en HTML; probado con la empresa de demostración en escritorio y celular.
+- Falló: en mis pruebas el asiento a 633101 exigía centro de costo; dos expectativas mías mal armadas (estructura de 42 campos de compras y orden de los avisos). Corregidas.
+- Sigue: segunda parte del prototipo, «Analizar libros» (cuadre Diario–Mayor, bancarización, proveedores, notas de crédito de exportación, abonos bancarios); revisión diaria de choferes de taxis.

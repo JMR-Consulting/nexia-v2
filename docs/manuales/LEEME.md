@@ -35,3 +35,8 @@ Primera microapp. Pantallazos de una empresa de la edición NEXIA Microapps con 
 ## MAN-NX-20 Cobranza de cuotas (26/12/2026, D-260)
 
 Segunda microapp. Pantallazos de una junta de mercado de ejemplo de la edición NEXIA Microapps; los de celular («_movil») se toman a 390 px.
+
+## MAN-NX-21 Auditoría preventiva del PLE (26/12/2026, D-261)
+
+Manual breve solo en HTML, escrito a mano (no pasa por contenido.py). Pantallazos de la empresa de demostración con un TXT presentado
+armado a partir del Diario de noviembre (un asiento quitado, una glosa y un importe cambiados), en escritorio y a 390 px.

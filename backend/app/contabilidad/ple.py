@@ -11,9 +11,11 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
+from app.contabilidad import ple_comparacion
 from app.contabilidad import ple_validacion as validacion_ple
 from app.contabilidad import repositorio as repo
 from app.db import transaccion
@@ -21,7 +23,7 @@ from app.plataforma import eventos
 
 router = APIRouter(prefix='/api/contabilidad/ple', tags=['contabilidad'])
 LIBROS = {'050100': 'Libro Diario', '050300': 'Libro Diario - Detalle del Plan Contable', '060100': 'Libro Mayor',
-          '130100': 'Registro del Inventario Permanente Valorizado'}
+          '130100': 'Registro del Inventario Permanente Valorizado', '080100': 'Registro de Compras', '140100': 'Registro de Ventas e Ingresos'}
 PREFIJO = {'saldo_inicial': 'A', 'cierre': 'C'}                  # campo 3: A apertura, M movimientos o ajustes, C cierre
 
 
@@ -185,3 +187,32 @@ def libro_electronico(periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')
         filas, ruc = _libro(conn, periodo, libro)
     return Response(contenido(filas).encode('latin-1', errors='replace'), media_type='text/plain; charset=iso-8859-1',
                     headers={'Content-Disposition': f'attachment; filename="{nombre(ruc, periodo, libro, bool(filas))}"'})
+
+
+class Comparacion(BaseModel):
+    """D-261: el TXT presentado a SUNAT y, si el libro no lo genera el sistema o se audita otro sistema, el TXT de hoy."""
+    model_config = ConfigDict(extra='forbid')
+    presentado: str = Field(max_length=10_000_000)
+    actual: str | None = Field(default=None, max_length=10_000_000)
+    periodo_anotacion: str = Field(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')
+
+
+@router.post('/{periodo}/{libro}/comparacion')
+def comparacion(datos: Comparacion, periodo: str = Path(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$'),
+                libro: Literal['050100', '060100', '080100', '140100'] = Path(), token: str = Depends(token_actual)) -> dict:
+    """Auditoría preventiva (D-261): el libro presentado en el PLE contra el de hoy, con las líneas de ajuste listas con su indicador.
+    Sin TXT de hoy, el Diario y el Mayor salen del sistema; las Compras y las Ventas se llevan en el SIRE y piden el TXT."""
+    if datos.periodo_anotacion <= periodo:
+        raise ErrorNegocio(422, 'DATOS', 'el periodo de anotación debe ser posterior al periodo del libro')
+    if datos.actual is None and libro in ('080100', '140100'):
+        raise ErrorNegocio(422, 'DATOS', f'el sistema no genera el {LIBROS[libro]}: adjunte el TXT de hoy')
+    with transaccion(token) as conn:
+        if datos.actual is None:
+            filas, _ = _libro(conn, periodo, libro)
+            actual, origen = contenido(filas), 'sistema'
+        else:
+            if not eventos.habilitado(conn, 'contabilidad', f'{periodo}-01'):
+                raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
+            actual, origen = datos.actual, 'archivo'
+    return {'libro': libro, 'nombre_libro': LIBROS[libro], 'periodo': periodo, 'periodo_anotacion': datos.periodo_anotacion, 'origen_actual': origen,
+            **ple_comparacion.comparar(libro, periodo, datos.presentado, actual, datos.periodo_anotacion)}

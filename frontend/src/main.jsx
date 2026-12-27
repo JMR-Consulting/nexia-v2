@@ -36,6 +36,7 @@ import { Licencias } from './licencias.jsx'
 import { AvisosEstudio, CalendarioEstudio, ClientesEstudio, PanelEstudio, TareasEstudio } from './estudio.jsx'
 import { CajaNegocio, ConfigCajaNegocio } from './caja_negocio.jsx'
 import { CobranzaCuotas, ConfigCobranzaCuotas } from './cobranza_cuotas.jsx'
+import { AuditoriaPle } from './auditoria_ple.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
@@ -65,7 +66,7 @@ const MENU = [
   { grupo: 'Transporte', icono: 'transporte', modulo: 'transporte', items: [['viajes-transporte', 'Viajes'], ['costo-kilometro', 'Costo por kilómetro'], ['tarifas-transporte', 'Tarifas por ruta'], ['mantenimiento-transporte', 'Mantenimiento preventivo'], ['unidades-transporte', 'Unidades de la flota']] },
   { grupo: 'Activo fijo', icono: 'activo', modulo: 'activo_fijo', items: [['activos-fijos', 'Registro de activos'], ['depreciacion-activos', 'Depreciación del periodo'], ['cuadro-depreciacion', 'Cuadro de depreciación'], ['clases-activo', 'Clases de activo']] },
   { grupo: 'Contabilidad', icono: 'contabilidad', modulo: 'contabilidad', items: [['asientos', 'Asientos'], ['expedientes', 'Expediente tributario'], ['requerimientos-sunat', 'Requerimientos de SUNAT'], ['no-habidos', 'Proveedores no habidos'], ['guias-sin-factura', 'Guías sin comprobante'], ['mis-vencimientos', 'Mis vencimientos'], ['estados-financieros', 'Estados financieros'], ['rubros-eeff', 'Rubros de los estados financieros'], ['cuentas-efectivo', 'Cuentas de efectivo y rubros de flujos'], ['capital-titulos', 'Capital, accionistas e inversiones'], ['documento-contable', 'Asiento por plantilla'], ['diferencia-cambio', 'Diferencia de cambio'],
-    ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
+    ['diario', 'Libro diario'], ['mayor', 'Libro mayor'], ['auditoria-ple', 'Auditoría preventiva del PLE'], ['balance', 'Balance de comprobación'], ['cuentas', 'Plan de cuentas'], ['plantillas', 'Plantillas de asiento'], ['periodos', 'Periodos']] },
   { grupo: 'Maestros', icono: 'maestros', modulo: 'nucleo', items: [['carga-inicial', 'Carga inicial'], ['terceros', 'Clientes y proveedores'], ['items', 'Productos y servicios'], ['rubros', 'Rubros'], ['almacenes', 'Almacenes'], ['centros', 'Centros de costo'], ['unidades', 'Unidades de medida']] },
   { grupo: 'Control', icono: 'control', modulo: 'documentos', items: [['documentos', 'Documentos y trazabilidad'], ['kardex', 'Movimientos de kárdex'], ['conciliacion', 'Conciliación entre módulos'], ['auditoria', 'Auditoría']] },
   { grupo: 'Configuración', icono: 'configuracion', modulo: 'nucleo', items: [['datos-empresa', 'Datos de la empresa'], ['usuarios', 'Usuarios'], ['roles', 'Roles y permisos'], ['licencias', 'Módulos contratados'], ['sire-credenciales', 'Credenciales SIRE']] },
@@ -256,6 +257,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'operarios': return <Operarios />
     case 'orden': return <OrdenDetalle id={id} ir={ir} />
     case 'diario': return <Diario />
+    case 'auditoria-ple': return <AuditoriaPle />
     case 'mayor': return <Mayor />
     case 'balance': return <Balance />
     case 'cuentas': return <PlanCuentas />
