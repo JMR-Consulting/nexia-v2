@@ -6,6 +6,7 @@ Ventas, D-013) el tipo, la serie y el número (campos 10 a 12) y la fecha de emi
 código del registro (140100 ventas, 080100 compras), periodo, CUO y correlativo, separados por «&» (D-198). Los demás asientos llevan el
 documento interno (tabla 10: 00, otros) y el campo 20 vacío. Funciones puras salvo el endpoint."""
 import re
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
@@ -15,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.comun.errores import ErrorNegocio
 from app.comun.sesion import token_actual
-from app.contabilidad import ple_comparacion
+from app.contabilidad import ple_comparacion, ple_riesgos
 from app.contabilidad import ple_validacion as validacion_ple
 from app.contabilidad import repositorio as repo
 from app.db import transaccion
@@ -216,3 +217,38 @@ def comparacion(datos: Comparacion, periodo: str = Path(pattern=r'^[0-9]{4}-(0[1
             actual, origen = datos.actual, 'archivo'
     return {'libro': libro, 'nombre_libro': LIBROS[libro], 'periodo': periodo, 'periodo_anotacion': datos.periodo_anotacion, 'origen_actual': origen,
             **ple_comparacion.comparar(libro, periodo, datos.presentado, actual, datos.periodo_anotacion)}
+
+
+def _txt():
+    return Field(default_factory=list, max_length=24)
+
+
+class Analisis(BaseModel):
+    """D-262: TXT del PLE de uno o varios meses (hasta 24 por libro) y, si se quiere el cruce de abonos, el extracto bancario."""
+    model_config = ConfigDict(extra='forbid')
+    diario: list[str] = _txt()
+    mayor: list[str] = _txt()
+    compras: list[str] = _txt()
+    ventas: list[str] = _txt()
+    extracto: str | None = Field(default=None, max_length=5_000_000)
+    moneda: Literal['PEN', 'USD'] = 'PEN'
+    tipo_cambio: Decimal | None = Field(default=None, gt=0, le=20, decimal_places=3)
+    umbral_ruc10: Decimal = Field(default=Decimal(100000), ge=0, max_digits=14, decimal_places=2)
+    concentracion: Decimal = Field(default=Decimal(20), gt=0, le=100, decimal_places=2)
+
+
+@router.post('/analisis')
+def analisis(datos: Analisis, token: str = Depends(token_actual)) -> dict:
+    """Análisis de riesgo de los libros del PLE (D-262): cuadre Diario–Mayor, bancarización, proveedores, notas de crédito de exportación,
+    ventas contra la cuenta 70 y abonos del banco, con semáforo y exposición estimada. Solo lee lo recibido."""
+    if any(len(t) > 10_000_000 for t in datos.diario + datos.mayor + datos.compras + datos.ventas):
+        raise ErrorNegocio(422, 'DATOS', 'cada archivo del PLE puede tener hasta 10 millones de caracteres')
+    if not (datos.diario or datos.mayor or datos.compras or datos.ventas or datos.extracto):
+        raise ErrorNegocio(422, 'DATOS', 'suba al menos un libro del PLE o el extracto bancario')
+    if datos.moneda == 'USD' and datos.tipo_cambio is None:
+        raise ErrorNegocio(422, 'DATOS', 'indique el tipo de cambio del extracto en dólares')
+    with transaccion(token) as conn:
+        if not eventos.habilitado(conn, 'contabilidad', date.today().isoformat()):
+            raise ErrorNegocio(403, 'MODULO', 'la empresa no tiene contratado el módulo Contabilidad')
+    return ple_riesgos.analizar({'diario': datos.diario, 'mayor': datos.mayor, 'compras': datos.compras, 'ventas': datos.ventas}, datos.extracto,
+                                datos.moneda, datos.tipo_cambio or Decimal(1), datos.umbral_ruc10, datos.concentracion)

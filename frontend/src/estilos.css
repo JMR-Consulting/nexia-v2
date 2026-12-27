@@ -198,3 +198,11 @@ a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1
 .veredicto.validado { border-left: 6px solid #1f7a3a; }
 .veredicto.diferencias { border-left: 6px solid #b3261e; }
 .lineas-ple { overflow-x: auto; white-space: pre; font-size: 12px; background: var(--fondo-suave, #f4f5f8); padding: 10px; border-radius: 6px; max-height: 320px; }
+.pestanas { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.pestanas button.activa { box-shadow: inset 0 -3px 0 #BF8F00; }
+.luces { display: grid; gap: 8px; margin: 0 0 14px; }
+.luz { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; align-items: center; text-align: left; background: #fff; color: inherit; border: 1px solid #e3e6ec; border-radius: 8px; padding: 10px 12px; font-weight: 400; }
+.luz .foco { width: 14px; height: 14px; min-width: 14px; padding: 0; margin: 0; border-radius: 50%; display: block; }
+.luz .foco.f-verde { background: #1f7a3a; } .luz .foco.f-ambar { background: #d9a21b; } .luz .foco.f-rojo { background: #b3261e; }
+.luz .monto { text-align: right; font-weight: 700; white-space: nowrap; } .luz .monto small { display: block; font-weight: 400; color: #6b7385; font-size: 12px; white-space: normal; max-width: 220px; }
+@media (max-width: 600px) { .luz { grid-template-columns: 16px 1fr; } .luz .monto { grid-column: 2; text-align: left; } .luz .monto small { max-width: none; } }

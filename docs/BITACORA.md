@@ -1380,3 +1380,9 @@
 - Hecho: comparación del TXT presentado contra el libro de hoy (Diario y Mayor del sistema; Compras y Ventas desde el TXT del SIRE), con totales, cambios campo por campo, no anotadas, solo presentadas y líneas listas con indicador 9, 8 o 6/7; endpoint, pantalla en Contabilidad, manual MAN-NX-21 en HTML; probado con la empresa de demostración en escritorio y celular.
 - Falló: en mis pruebas el asiento a 633101 exigía centro de costo; dos expectativas mías mal armadas (estructura de 42 campos de compras y orden de los avisos). Corregidas.
 - Sigue: segunda parte del prototipo, «Analizar libros» (cuadre Diario–Mayor, bancarización, proveedores, notas de crédito de exportación, abonos bancarios); revisión diaria de choferes de taxis.
+
+## 2026-12-26 · Auditoría preventiva: Analizar libros (D-262)
+
+- Hecho: CI de D-261 en verde (2,469 pruebas). Análisis de riesgo de los libros del PLE y del extracto bancario con las seis revisiones del prototipo, semáforo y exposición estimada; pestaña «Analizar libros»; manual MAN-NX-21 v1.1; probado con el ejemplo del prototipo (cifras verificadas a mano: 1,852.50 + 2,280.00 + 3,421.61 = 7,554.11) en escritorio y celular.
+- Falló: un dato de mis pruebas en dólares no llegaba al umbral de US$ 500; el código de error de la validación de datos es DATOS, no NX003; el foco verde salía ovalado por una clase de estilo que ya existía; los importes de los resúmenes salían sin separador de miles.
+- Sigue: revisión diaria de choferes de taxis; probar la auditoría con libros reales de un piloto.
