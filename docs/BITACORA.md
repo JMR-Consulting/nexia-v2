@@ -1399,3 +1399,5 @@
 - Falló: el DDL v1.27 quedó desfasado al ajustar los permisos y las concesiones de la migración (regenerado); la lista de permisos de roles se partía en varias líneas y mi primer reemplazo no la tocó.
 - Observado (otra fase, no se programa): una empresa ya creada no recibe sola un módulo nuevo de su edición: hace falta la fila en modulo_empresa (activación de la licencia) y correr completar() para su tipo de documento y sus permisos. Para la puesta en línea, la activación de una microapp nueva en clientes existentes debe ser un paso del despliegue.
 - Sigue: clientes que deben volver en la barbería; recibo por WhatsApp en taxis; fehaciencia e informe de la auditoría; guía del transportista.
+
+- 27/12: Pablo confirmó 702201 para la venta de menú y juguería de Mi Puesto (P-122 cerrado). Plantilla sin cambios: ya estaba así.
