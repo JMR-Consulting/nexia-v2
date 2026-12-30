@@ -1406,4 +1406,5 @@
 
 - Hecho: proyecto en Railway con el repositorio autorizado, PostgreSQL 18, servicio NEX.IA (migraciones, empresa 20608231359, ingreso de Pablo comprobado), dominio público y `NEXIA_ADMIN_CLAVE` borrada tras el primer ingreso. Bucket de Railway y servicio «respaldo» con horario diario 03:00 de Lima, variables solo por referencia (ninguna clave pasó por el chat).
 - Falló: la primera vez la clave inicial se guardó vacía (Pablo la volvió a escribir); el dominio pedía el puerto 8080 explícito; el `railway.json` de la raíz se aplica a todos los servicios del repositorio y el respaldo se construyó con la imagen de NEX.IA. Se dejó `railway.json` solo con el constructor y cada servicio fija en el panel lo suyo (chequeo `/api/salud` en NEX.IA; Dockerfile por variable y horario en el respaldo).
-- Sigue: comprobar la construcción del respaldo con `Dockerfile.respaldo`, primer simulacro de restauración, plan Hobby con tope de gasto (P-68).
+- Comprobado: el respaldo se construye con `Dockerfile.respaldo` (postgres:18); primer respaldo 1.9 MB en 2.8 s; simulacro correcto con 304 tablas y 24.4 s de recuperación; comando devuelto a `respaldar`.
+- Sigue: plan Hobby con tope de gasto (P-68); simulacro mensual; clientes que deben volver en la barbería.
