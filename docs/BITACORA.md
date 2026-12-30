@@ -1414,3 +1414,9 @@
 - Hecho: migración 0120 (cjn_cliente y el cliente en la venta), DDL v1.28 y diccionario; cuatro endpoints; cálculo de cada cuánto viene cada cliente y mensaje de WhatsApp; campo de cliente con alta al vuelo en la caja, bloque «Clientes que ya deben volver» y tabla de clientes en la configuración; manual MAN-NX-19 v1.1; probado en el celular con la barbería de ejemplo local.
 - Falló: el mensaje decía «1 días» (ahora singular); a quien le toca y no tiene WhatsApp la fila quedaba muda (ahora dice «Sin WhatsApp»); la clave local del rol de la aplicación se reinicia al correr las pruebas (restaurada).
 - Sigue: recibo por WhatsApp en taxis; fehaciencia e informe de la auditoría; guía del transportista.
+
+## 2026-12-30 · Hoja de control de taxis (D-266)
+
+- Hecho: CI de D-265 en verde (2,561 pruebas) y desplegada en Railway. Hoja de control de la semana o el mes por chofer y día, con totales, texto para WhatsApp, Excel y PDF; pantalla y manual MAN-NX-20 v1.2; probado en celular y escritorio con un paradero de ejemplo en la base local (a la barbería local se le activó la cobranza solo para la prueba).
+- Falló: tres expectativas mías mal sumadas (Luis pagaba también jueves a sábado; el 21 se cargó a todos; 22 cuotas, no 23); el domingo futuro y los domingos antes de la primera cuota salían como libres; los botones Semana y Mes se apilaban en escritorio.
+- Sigue: expediente de fehaciencia e informe preliminar de la auditoría; guía del transportista.

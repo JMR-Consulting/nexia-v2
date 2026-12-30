@@ -123,6 +123,33 @@ def estado(conn: Connection, grupo_id: str | None) -> list[dict]:
                           GROUP BY a.id, a.codigo, a.nombre, g.nombre, a.telefono ORDER BY 6 DESC, a.codigo""", g=grupo_id)
 
 
+# ---- hoja de control ----
+def asociados_hoja(conn: Connection, grupo_id: str | None, desde: str, hasta: str) -> list[dict]:
+    """Asociados del grupo: los activos y los desactivados que tienen cuotas diarias cargadas en el periodo, con el día de su primera cuota diaria."""
+    return filas(conn, """SELECT a.id::text AS id, a.codigo, a.nombre,
+                                 (SELECT min(x.fecha) FROM cbc_cargo x JOIN cbc_cuota c ON c.empresa_id = x.empresa_id AND c.id = x.cuota_id
+                                  WHERE x.empresa_id = a.empresa_id AND x.asociado_id = a.id AND c.periodicidad = 'diaria') AS primera
+                          FROM cbc_asociado a
+                          WHERE (CAST(:g AS uuid) IS NULL OR a.grupo_id = CAST(:g AS uuid))
+                            AND (a.activo OR EXISTS (SELECT 1 FROM cbc_cargo x JOIN cbc_cuota c ON c.empresa_id = x.empresa_id AND c.id = x.cuota_id
+                                                     WHERE x.empresa_id = a.empresa_id AND x.asociado_id = a.id AND c.periodicidad = 'diaria'
+                                                       AND x.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)))
+                          ORDER BY a.codigo""", g=grupo_id, d=desde, h=hasta)
+
+
+def cargos_diarios(conn: Connection, desde: str, hasta: str) -> list[dict]:
+    """Lo cargado y lo pagado de las cuotas diarias por asociado y día."""
+    return filas(conn, """SELECT x.asociado_id::text AS asociado_id, x.fecha, sum(x.importe) AS importe, sum(x.pagado) AS pagado
+                          FROM cbc_cargo x JOIN cbc_cuota c ON c.empresa_id = x.empresa_id AND c.id = x.cuota_id
+                          WHERE c.periodicidad = 'diaria' AND x.fecha BETWEEN CAST(:d AS date) AND CAST(:h AS date)
+                          GROUP BY x.asociado_id, x.fecha""", d=desde, h=hasta)
+
+
+def dias_de_cobro(conn: Connection) -> list[int]:
+    """Días de la semana (ISO) en que se cobra alguna cuota diaria activa; los demás son libres."""
+    return [r['dia'] for r in filas(conn, """SELECT DISTINCT unnest(dias) AS dia FROM cbc_cuota WHERE activo AND periodicidad = 'diaria' ORDER BY 1""")]
+
+
 # ---- cobros ----
 COBRO = """SELECT b.documento_id::text AS id, d.serie || '-' || d.numero AS registro, b.fecha::text AS fecha,
                   to_char(b.creado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS hora, b.asociado_id::text AS asociado_id, s.codigo, s.nombre,

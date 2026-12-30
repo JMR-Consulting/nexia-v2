@@ -1,8 +1,10 @@
 """Cobranza de cuotas (D-260): segunda microapp. La junta del mercado o la empresa de taxis registra a sus asociados (puestos o choferes) por
 grupo (pabellón o paradero), define sus cuotas mensuales o diarias, las genera para el mes o el día y cobra con un toque; el cobro cancela
 las cuotas de la más antigua a la más nueva. El cobro publica cobranza_cuotas.cobro solo a Contabilidad (caja o banco contra 759101,
-configurable, D-213). Lo cobrado no se borra: se anula con motivo, se revierte el asiento y la deuda vuelve."""
-from datetime import date
+configurable, D-213). Lo cobrado no se borra: se anula con motivo, se revierte el asiento y la deuda vuelve. La hoja de control (D-266) muestra
+la semana o el mes de las cuotas diarias por asociado y día, con su resumen para WhatsApp."""
+from calendar import monthrange
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -216,6 +218,78 @@ def ver_estado(grupo_id: str | None = Query(default=None, pattern=UUID_RE), toke
         filas = repo.estado(conn, grupo_id)
         return {'deuda_total': sum((x['deuda'] for x in filas), Decimal('0.00')), 'al_dia': sum(1 for x in filas if x['deuda'] == 0),
                 'deben': sum(1 for x in filas if x['deuda'] > 0), 'asociados': filas}
+
+
+# ---- hoja de control ----
+MESES = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre')
+INICIAL = 'LMMJVSD'
+
+
+def rango(periodo: str, f: date) -> tuple[list[date], str]:
+    """Los días de la semana (lunes a domingo) o del mes que contiene la fecha, con su nombre para el título."""
+    if periodo == 'semana':
+        lunes = f - timedelta(days=f.weekday())
+        return [lunes + timedelta(days=i) for i in range(7)], f'semana del {lunes.day} de {MESES[lunes.month - 1]}'
+    n = monthrange(f.year, f.month)[1]
+    return [date(f.year, f.month, i) for i in range(1, n + 1)], f'{MESES[f.month - 1]} de {f.year}'
+
+
+def soles(x: Decimal) -> str:
+    return f'S/ {x:,.2f}'
+
+
+def hoja(asociados: list[dict], cargos: list[dict], dias_cobro: list[int], dias: list[date], hoy: date, titulo: str) -> dict:
+    """Grilla por asociado y día: pagó (importe), a medias (lo pagado), no pagó, libre (no es día de cobro) o vacío (sin cargar o por venir).
+    No pagó y libre solo hasta hoy, y libre desde la primera cuota diaria del asociado: antes no tenía cuota."""
+    por = {(c['asociado_id'], c['fecha']): c for c in cargos}
+    totales = [Decimal('0.00')] * len(dias)
+    filas, lineas = [], []
+    for n, a in enumerate(asociados, 1):
+        celdas, total, cuenta = [], Decimal('0.00'), {'pagado': 0, 'parcial': 0, 'debe': 0, 'libre': 0}
+        for j, d in enumerate(dias):
+            c = por.get((a['id'], d))
+            if c and c['pagado'] >= c['importe']:
+                estado, importe = 'pagado', c['pagado']
+            elif c and c['pagado'] > 0:
+                estado, importe = 'parcial', c['pagado']
+            elif c:
+                estado, importe = ('debe' if d <= hoy else ''), None
+            else:
+                estado, importe = ('libre' if dias_cobro and d.isoweekday() not in dias_cobro and a['primera'] and a['primera'] <= d <= hoy else ''), None
+            if estado:
+                cuenta[estado] += 1
+            if importe is not None:
+                total += importe
+                totales[j] += importe
+            celdas.append({'estado': estado, 'importe': importe})
+        filas.append({'n': n, 'asociado_id': a['id'], 'codigo': a['codigo'], 'nombre': a['nombre'], 'celdas': celdas, 'total': total,
+                      'pagos': cuenta['pagado'], 'a_medias': cuenta['parcial'], 'sin_pagar': cuenta['debe'], 'libres': cuenta['libre']})
+        extra = ''.join(f' · {v} {t}' for v, t in ((cuenta['parcial'], 'a medias'), (cuenta['libre'], 'libre' if cuenta['libre'] == 1 else 'libres'),
+                                                     (cuenta['debe'], 'sin pagar')) if v)
+        lineas.append(f"{n}. {a['nombre']}: {soles(total)} · {cuenta['pagado']} {'pago' if cuenta['pagado'] == 1 else 'pagos'}{extra}")
+    gran = sum(totales, Decimal('0.00'))
+    texto = '\n'.join([f'*{titulo}*', *lineas, f'*Total: {soles(gran)}*'])
+    return {'dias': [{'fecha': d.isoformat(), 'rotulo': f'{INICIAL[d.weekday()]}{d.day}'} for d in dias], 'filas': filas,
+            'totales_dia': totales, 'total': gran, 'texto': texto}
+
+
+@router.get('/hoja')
+def ver_hoja(periodo: Literal['semana', 'mes'] = Query(), fecha: str = Query(pattern=FECHA_RE),
+             grupo_id: str | None = Query(default=None, pattern=UUID_RE), token: str = Depends(token_actual)):
+    """Hoja de control de las cuotas diarias de la semana o del mes, por grupo o de todos, con el texto para enviar por WhatsApp."""
+    f = date.fromisoformat(_fecha(fecha))
+    with transaccion(token) as conn:
+        _abrir(conn)
+        cfg = repo.config(conn)
+        if cfg is None:
+            raise ErrorNegocio(409, 'CONFIGURACION', 'configure primero la organización')
+        g = _existe(repo.grupo(conn, grupo_id), 'grupo') if grupo_id else None
+        dias, nombre = rango(periodo, f)
+        desde, hasta = dias[0].isoformat(), dias[-1].isoformat()
+        titulo = f"{cfg['nombre']} · {g['nombre'] if g else 'Todos'} · {nombre}"
+        r = hoja(repo.asociados_hoja(conn, grupo_id, desde, hasta), repo.cargos_diarios(conn, desde, hasta), repo.dias_de_cobro(conn), dias,
+                 date.today(), titulo)
+        return {'periodo': periodo, 'desde': desde, 'hasta': hasta, 'grupo': g['nombre'] if g else None, 'titulo': titulo, **r}
 
 
 # ---- cobros ----

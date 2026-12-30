@@ -169,3 +169,45 @@ export function ConfigCobranzaCuotas() {
     </>
   )
 }
+
+// D-266: hoja de control de las cuotas diarias (taxis): la semana o el mes por chofer y día, con su resumen para WhatsApp, Excel o PDF.
+const MARCA = { pagado: (x) => soles(x.importe), parcial: (x) => `${soles(x.importe)}*`, debe: () => '✕', libre: () => 'L', '': () => '' }
+
+export function HojaCobranza() {
+  const [periodo, setPeriodo] = useState('semana')
+  const [fecha, setFecha] = useState(hoyLocal())
+  const [grupo, setGrupo] = useState('')
+  const cfg = useDatos('/cobranza-cuotas/configuracion', null, [])
+  const grupos = useDatos('/cobranza-cuotas/grupos', null, [])
+  const h = useDatos('/cobranza-cuotas/hoja', grupo ? { periodo, fecha, grupo_id: grupo } : { periodo, fecha }, [periodo, fecha, grupo])
+  const c = cfg.datos || {}
+  const nombreGrupo = c.grupo === 'pabellon' ? 'Pabellón' : c.grupo === 'sector' ? 'Sector' : 'Paradero'
+  const d = h.datos
+  const columnas = d ? [{ campo: 'n', titulo: 'N°' }, { campo: 'nombre', titulo: 'Nombre' },
+    ...d.dias.map((x, j) => ({ campo: x.fecha, titulo: x.rotulo, num: true, ver: (f) => MARCA[f.celdas[j].estado](f.celdas[j]) })),
+    { campo: 'total', titulo: 'Total S/', num: true, ver: (f) => soles(f.total) }] : []
+  const total = d ? { nombre: 'Total', total: soles(d.total), ...Object.fromEntries(d.dias.map((x, j) => [x.fecha, Number(d.totales_dia[j]) ? soles(d.totales_dia[j]) : ''])) } : null
+  return (
+    <div className="hoja-cobranza">
+      <Encabezado titulo="Hoja de control" descripcion="La semana o el mes de las cuotas diarias por chofer y día: lo pagado, L libre (no es día de cobro), ✕ no pagó. Envíela por WhatsApp o sáquela en Excel o PDF." />
+      <Error error={cfg.error || grupos.error || h.error} />
+      <div className="fila no-imprimir">
+        <div className="alternar">
+          {[['semana', 'Semana'], ['mes', 'Mes']].map(([k, n]) => <button key={k} type="button" className={periodo === k ? '' : 'secundario'} onClick={() => setPeriodo(k)}>{n}</button>)}
+        </div>
+        <label>Día<input type="date" value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label>{nombreGrupo}<select value={grupo} onChange={(e) => setGrupo(e.target.value)}><option value="">Todos</option>
+          {(grupos.datos || []).filter((g) => g.activo).map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}</select></label>
+      </div>
+      {d && <>
+        <h3 className="titulo-bloque">{d.titulo}</h3>
+        <div className="fila no-imprimir">
+          <a className="boton" href={`https://wa.me/?text=${encodeURIComponent(d.texto)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
+          <button type="button" className="secundario" onClick={() => window.print()}>PDF / imprimir</button>
+        </div>
+        <Tabla nombre={`hoja-control-${d.desde}`} filas={d.filas} columnas={columnas} total={total} />
+        <p className="nota">L = libre · ✕ = no pagó · * = pagó una parte · vacío = sin cuota cargada o por venir. Total del periodo: S/ {soles(d.total)}.</p>
+      </>}
+    </div>
+  )
+}

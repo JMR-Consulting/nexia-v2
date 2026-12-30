@@ -20,4 +20,4 @@ Pendiente antes de programar los módulos: regla de anulación de cobros (los pr
 
 Estado (26/12/2026): Caja del negocio (D-259), Cobranza de cuotas (D-260) y la validación del PLE de la auditoría preventiva (D-261) ya
 están en nexia-v2. Los prototipos quedan congelados como especificación: todo cambio se hace en el producto, no en los prototipos.
-Mi Puesto (D-264) se sumó el 27/12/2026; los clientes que deben volver de la barbería (D-265), el 30/12/2026.
+Mi Puesto (D-264) se sumó el 27/12/2026; los clientes que deben volver de la barbería (D-265) y la hoja de control de taxis (D-266), el 30/12/2026.

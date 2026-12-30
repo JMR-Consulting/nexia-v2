@@ -35,7 +35,7 @@ import { CampoCosecha, FichaProducto, Fundos, LiquidacionesProductor, PalletsDes
 import { Licencias } from './licencias.jsx'
 import { AvisosEstudio, CalendarioEstudio, ClientesEstudio, PanelEstudio, TareasEstudio } from './estudio.jsx'
 import { CajaNegocio, ConfigCajaNegocio } from './caja_negocio.jsx'
-import { CobranzaCuotas, ConfigCobranzaCuotas } from './cobranza_cuotas.jsx'
+import { CobranzaCuotas, ConfigCobranzaCuotas, HojaCobranza } from './cobranza_cuotas.jsx'
 import { AuditoriaPle } from './auditoria_ple.jsx'
 import { ConfigMiPuesto, DeudasPuesto, MiPuesto } from './mi_puesto.jsx'
 import './estilos.css'
@@ -49,7 +49,7 @@ const PERMISO_ITEM = { auditoria: 'nucleo.auditoria.consultar', usuarios: 'segur
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Caja del negocio', icono: 'tesoreria', modulo: 'caja_negocio', items: [['caja-negocio', 'Caja del día'], ['configurar-caja-negocio', 'Configurar mi negocio']] },
-  { grupo: 'Cobranza de cuotas', icono: 'tesoreria', modulo: 'cobranza_cuotas', items: [['cobranza-cuotas', 'Cobranza del día'], ['configurar-cobranza-cuotas', 'Configurar la cobranza']] },
+  { grupo: 'Cobranza de cuotas', icono: 'tesoreria', modulo: 'cobranza_cuotas', items: [['cobranza-cuotas', 'Cobranza del día'], ['hoja-cobranza-cuotas', 'Hoja de control'], ['configurar-cobranza-cuotas', 'Configurar la cobranza']] },
   { grupo: 'Mi Puesto', icono: 'tesoreria', modulo: 'mi_puesto', items: [['mi-puesto', 'Mi día'], ['mi-puesto-deudas', 'Deudas'], ['configurar-mi-puesto', 'Configurar el puesto']] },
   { grupo: 'Estudio contable', icono: 'contabilidad', modulo: 'estudio', items: [['panel-estudio', 'Panel de declaraciones'], ['calendario-estudio', 'Calendario'], ['tareas-estudio', 'Tareas'], ['clientes-estudio', 'Clientes del estudio'], ['avisos-estudio', 'Avisos de vencimiento']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
@@ -214,6 +214,7 @@ function Pagina({ ruta, ir, sesion }) {
     case 'caja-negocio': return <CajaNegocio />
     case 'configurar-caja-negocio': return <ConfigCajaNegocio />
     case 'cobranza-cuotas': return <CobranzaCuotas />
+    case 'hoja-cobranza-cuotas': return <HojaCobranza />
     case 'configurar-cobranza-cuotas': return <ConfigCobranzaCuotas />
     case 'mi-puesto': return <MiPuesto />
     case 'mi-puesto-deudas': return <DeudasPuesto />

@@ -1085,7 +1085,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 20
 M.append({
-    'codigo': 'MAN-NX-20', 'archivo': '20_Cobranza_de_cuotas', 'titulo': 'Cobranza de cuotas', 'modulo': 'Cobranza de cuotas (microapp)', 'version': '1.1', 'fecha': F26,
+    'codigo': 'MAN-NX-20', 'archivo': '20_Cobranza_de_cuotas', 'titulo': 'Cobranza de cuotas', 'modulo': 'Cobranza de cuotas (microapp)', 'version': '1.2', 'fecha': F30,
     'para_que': 'Cobrar las cuotas de una junta de mercado (mantenimiento, luz, vigilancia por puesto) o de una empresa de taxis (cuota diaria por chofer): saber quién está al día y quién debe, cobrar con un toque, enviar el recordatorio por WhatsApp y ver los cobros del día.',
     'quien': 'La tesorera o el cobrador de la organización; el presidente o el dueño configura y anula.',
     'antes': ['Edición NEXIA Microapps (o Enterprise) contratada.', 'Lista de puestos o choferes con su número de WhatsApp, si lo tienen.'],
@@ -1110,6 +1110,11 @@ M.append({
                    'El cobro cancela primero la cuota más antigua. En «Cobros del día» se ve qué cuotas canceló cada cobro.',
                    'Si un cobro se anotó mal, pulse «Anular» y escriba el motivo: la deuda vuelve y el cobro queda tachado.'],
          'notas': ['Si la organización tiene Contabilidad, cada cobro genera su asiento: caja (101101) o banco (104101) contra 759101 Otros ingresos de gestión.', 'No se cobra más de lo que se debe.']},
+        {'titulo': 'Hoja de control (taxis)', 'img': 'cobranza_hoja_movil',
+         'pasos': ['Cobranza de cuotas › Hoja de control. Elija «Semana» o «Mes», el día y el paradero (o «Todos»).',
+                   'Cada fila es un chofer y cada columna un día: el importe que pagó, L si era su día libre, ✕ si no pagó y un asterisco si pagó solo una parte. Abajo, el total de cada día y del periodo.',
+                   'Pulse «Enviar por WhatsApp» para mandar el resumen por chofer (pagos, libres y días sin pagar) al grupo o al dueño. Con «Exportar a Excel» descarga la hoja y con «PDF / imprimir» la guarda en PDF.'],
+         'notas': ['La hoja sale de las cuotas diarias cargadas: un día sin generar queda en blanco, no como deuda. El libre y el «no pagó» se marcan solo hasta hoy y desde la primera cuota del chofer.']},
     ],
     'reglas': [['De lo antiguo a lo nuevo', 'El cobro cancela primero la cuota más antigua.'], ['Sin repetir', 'Una cuota se carga una sola vez por mes o por día.'],
                ['Sin adelantos', 'No se cobra más de la deuda.'], ['Nada se borra', 'El cobro se anula con su motivo y la deuda vuelve.'],

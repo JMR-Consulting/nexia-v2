@@ -226,3 +226,12 @@ a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1
 .producto.hay { background: #fff; color: #1f7a3a; border: 1px solid #1f7a3a; }
 .producto.poco { background: #fbf1d6; color: #7a5a00; border: 1px solid #d9a21b; }
 .producto.acabo { background: #b3261e; color: #fff; border: 1px solid #b3261e; }
+/* D-266: hoja de control de la cobranza, compacta y lista para imprimir o guardar en PDF */
+.hoja-cobranza .tabla td, .hoja-cobranza .tabla th { padding: 5px 6px; font-size: 13px; }
+.hoja-cobranza .alternar { display: flex; gap: 6px; align-self: flex-end; }
+.hoja-cobranza .alternar button { min-width: 92px; }
+@media print {
+  .lateral, .cabecera, .no-imprimir, .tabla > div:first-child { display: none !important; }
+  .marco { display: block; }
+  .hoja-cobranza .tabla td, .hoja-cobranza .tabla th { font-size: 10px; padding: 2px 3px; }
+}

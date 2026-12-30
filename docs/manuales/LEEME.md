@@ -49,3 +49,5 @@ MAN-NX-20 v1.1 (D-263): sección de la revisión del chofer y del auto; el panta
 Manual breve solo en HTML, escrito a mano. Pantallazos de una pollería de ejemplo cargada en la base local (seis cierres, seis productos, dos clientes con fiado y un proveedor).
 
 MAN-NX-19 v1.1 (D-265): sección «Clientes que ya deben volver», con un pantallazo de celular de la barbería de ejemplo local (cinco clientes y sus visitas de noviembre y diciembre).
+
+MAN-NX-20 v1.2 (D-266): sección «Hoja de control (taxis)» con un pantallazo de celular de un paradero de ejemplo en la base local.
