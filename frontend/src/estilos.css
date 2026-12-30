@@ -235,3 +235,13 @@ a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1
   .marco { display: block; }
   .hoja-cobranza .tabla td, .hoja-cobranza .tabla th { font-size: 10px; padding: 2px 3px; }
 }
+/* D-267: expediente de fehaciencia e informe preliminar de la auditoría */
+.expedientes { display: grid; gap: 12px; }
+.expediente .cabeza { display: grid; gap: 2px; margin-bottom: 8px; }
+.expediente .cabeza small { color: var(--tenue); }
+.expediente .avance { height: 6px; background: var(--borde); border-radius: 3px; margin-bottom: 10px; }
+.expediente .avance i { display: block; height: 100%; background: var(--verde); border-radius: 3px; }
+.expediente .documentos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; }
+.expediente .documentos label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.expediente .documentos input { width: 18px; height: 18px; margin-top: 1px; flex: none; }
+pre.informe { white-space: pre-wrap; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 14px; font: 14px/1.55 inherit; font-family: inherit; }

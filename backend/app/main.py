@@ -53,6 +53,7 @@ from app.planillas.plame import router as plame
 from app.planillas.tregistro import router as tregistro
 from app.planillas.descansos import router as descansos_planilla
 from app.contabilidad.ple import router as ple
+from app.contabilidad.fehaciencia import router as auditoria_fehaciencia
 from app.tesoreria.cartera_inicial import router as cartera_inicial
 from app.tesoreria.tributos import router as pago_tributos
 from app.tesoreria.conciliacion import router as conciliacion_bancaria
@@ -120,7 +121,7 @@ def crear_app() -> FastAPI:
     def salud():
         return {'estado': 'ok', 'version': VERSION}
 
-    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_bajas, ventas_guias, ventas_retenciones, ventas_percepciones, ventas_reversiones, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, contabilidad_ple_libro3, contabilidad_eeff, ple, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio, caja_negocio, cobranza_cuotas, mi_puesto):
+    for r in (seguridad, roles, nucleo, plataforma, contabilidad, compras_ordenes, compras, ventas_bajas, ventas_guias, ventas_retenciones, ventas_percepciones, ventas_reversiones, ventas_cpe, ventas, almacenes, inventario_fisico, costos, confeccion, tesoreria, cartera_inicial, pago_tributos, conciliacion_bancaria, construccion_civil, beneficios_planilla, liquidaciones_planilla, plame, contabilidad_ple_libro3, contabilidad_eeff, ple, auditoria_fehaciencia, tregistro, descansos_planilla, planillas, comercial, embarques, rectificaciones_dam, activo_fijo_movimientos, activo_fijo_ple, activo_fijo, transporte, transporte_flota, comercial_drawback, textil, agro, agro_proceso, agro_despacho, agro_tablero, agro_campo, controles, licencias, expedientes, requerimientos_sunat, guias_remision, vencimientos_propios, bancarizacion, sire, manufactura, manufactura_corte, manufactura_produccion, manufactura_acabado, manufactura_calidad, manufactura_pedidos, manufactura_tablero, manufactura_proceso, manufactura_talleres, manufactura_paquetes, estudio, caja_negocio, cobranza_cuotas, mi_puesto):
         app.include_router(r)
     dist = cfg.frontend_dist or os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'dist')
     if os.path.isdir(dist):

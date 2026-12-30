@@ -1420,3 +1420,9 @@
 - Hecho: CI de D-265 en verde (2,561 pruebas) y desplegada en Railway. Hoja de control de la semana o el mes por chofer y día, con totales, texto para WhatsApp, Excel y PDF; pantalla y manual MAN-NX-20 v1.2; probado en celular y escritorio con un paradero de ejemplo en la base local (a la barbería local se le activó la cobranza solo para la prueba).
 - Falló: tres expectativas mías mal sumadas (Luis pagaba también jueves a sábado; el 21 se cargó a todos; 22 cuotas, no 23); el domingo futuro y los domingos antes de la primera cuota salían como libres; los botones Semana y Mes se apilaban en escritorio.
 - Sigue: expediente de fehaciencia e informe preliminar de la auditoría; guía del transportista.
+
+## 2026-12-30 · Expediente de fehaciencia e informe preliminar (D-267)
+
+- Hecho: CI de D-266 en verde (2,567 pruebas). Migración 0121, DDL v1.29 y diccionario; expediente por contribuyente y proveedor, informe preliminar con recomendaciones y firma; pestañas Expediente e Informe; manual MAN-NX-21 v1.2; probado en pantalla con los libros de ejemplo de las pruebas en la base local.
+- Falló: una prueba admitía 404 o 422 (se fijó en 422); la primera captura marcó y desmarcó el mismo documento al repetirse (era el comportamiento correcto).
+- Sigue: guía del transportista (vehículos y conductores secundarios, transporte subcontratado).

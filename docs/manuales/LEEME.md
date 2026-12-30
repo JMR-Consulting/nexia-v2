@@ -51,3 +51,5 @@ Manual breve solo en HTML, escrito a mano. Pantallazos de una pollería de ejemp
 MAN-NX-19 v1.1 (D-265): sección «Clientes que ya deben volver», con un pantallazo de celular de la barbería de ejemplo local (cinco clientes y sus visitas de noviembre y diciembre).
 
 MAN-NX-20 v1.2 (D-266): sección «Hoja de control (taxis)» con un pantallazo de celular de un paradero de ejemplo en la base local.
+
+MAN-NX-21 v1.2 (D-267): secciones «Expediente de fehaciencia» e «Informe preliminar», con pantallazos de la demo contable local y los libros de ejemplo de las pruebas.

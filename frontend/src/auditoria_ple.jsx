@@ -1,7 +1,8 @@
 // D-261: Auditoría preventiva del PLE. El contador sube el TXT que presentó a SUNAT y la pantalla lo compara con el libro de hoy: el Diario
 // y el Mayor salen de la contabilidad; las Compras y las Ventas (que se llevan en el SIRE) piden el TXT de hoy. Veredicto, totales,
-// cambios campo por campo y líneas listas con su indicador para el PLE del periodo de anotación.
-import { useState } from 'react'
+// cambios campo por campo y líneas listas con su indicador para el PLE del periodo de anotación. D-267: expediente de fehaciencia por
+// proveedor observado e informe preliminar, sobre el último análisis de los libros.
+import { useEffect, useState } from 'react'
 import { api, periodoActual, soles } from './api.js'
 import { Encabezado, Error, Tabla } from './comunes.jsx'
 
@@ -21,16 +22,21 @@ const leer = (archivo) => new Promise((ok, mal) => {
   r.readAsText(archivo, 'ISO-8859-1')   // el PLE graba los TXT en Latin-1
 })
 
+const VISTAS = [['validar', 'Validar PLE'], ['analizar', 'Analizar libros'], ['expediente', 'Expediente'], ['informe', 'Informe']]
+
 export function AuditoriaPle() {
   const [vista, setVista] = useState('validar')
+  const [res, setRes] = useState(null)
+  const [ruc, setRuc] = useState('')
+  const analisis = { res, setRes, ruc, setRuc }
   return (
     <>
-      <Encabezado titulo="Auditoría preventiva del PLE" descripcion="Valide el libro presentado contra el de hoy o analice los riesgos de sus libros y del banco ante una fiscalización." />
+      <Encabezado titulo="Auditoría preventiva del PLE" descripcion="Valide el libro presentado contra el de hoy, analice los riesgos de sus libros y del banco, arme el expediente de fehaciencia de los proveedores observados y saque el informe preliminar." />
       <div className="pestanas">
-        <button type="button" className={vista === 'validar' ? 'activa' : 'secundario'} onClick={() => setVista('validar')}>Validar PLE</button>
-        <button type="button" className={vista === 'analizar' ? 'activa' : 'secundario'} onClick={() => setVista('analizar')}>Analizar libros</button>
+        {VISTAS.map(([k, t]) => <button key={k} type="button" className={vista === k ? 'activa' : 'secundario'} onClick={() => setVista(k)}>{t}</button>)}
       </div>
-      {vista === 'validar' ? <ValidarPle /> : <AnalizarLibros />}
+      {vista === 'validar' ? <ValidarPle /> : vista === 'analizar' ? <AnalizarLibros {...analisis} />
+        : vista === 'expediente' ? <Expediente {...analisis} /> : <InformePreliminar {...analisis} />}
     </>
   )
 }
@@ -113,6 +119,7 @@ const SEMAFORO = { verde: 'Sin riesgos detectados', ambar: 'Revisar antes de una
 const RESULTADO = { venta: 'Cruza con venta', contabilidad: 'Solo en contabilidad', sin_sustento: 'Sin sustento' }
 // nombre del PLE: LE + RUC (11) + AAAA + MM + 00 + libro (6) + ...
 const clase = (nombre) => CLASE[/^LE\d{11}\d{6}00(\d{6})/i.exec(nombre)?.[1]]
+const rucDe = (nombre) => /^LE(\d{11})/i.exec(nombre)?.[1]
 
 const COLUMNAS = {
   cuadre: [{ campo: 'periodo', titulo: 'Periodo' }, { campo: 'cuenta', titulo: 'Cuenta' }, { campo: 'debe_diario', titulo: 'Debe Diario', num: true, ver: (x) => soles(x.debe_diario) },
@@ -132,7 +139,7 @@ const COLUMNAS = {
     { campo: 'abono', titulo: 'Abono', num: true, ver: (x) => soles(x.abono) }, { campo: 'resultado', titulo: 'Resultado', ver: (x) => RESULTADO[x.resultado] }, { campo: 'cruce', titulo: 'Con qué cruzó' }],
 }
 
-function AnalizarLibros() {
+function AnalizarLibros({ res, setRes, ruc, setRuc }) {
   const [libros, setLibros] = useState([])
   const [ignorados, setIgnorados] = useState([])
   const [extracto, setExtracto] = useState(null)
@@ -140,12 +147,13 @@ function AnalizarLibros() {
   const [tc, setTc] = useState('')
   const [umbral, setUmbral] = useState('100000')
   const [conc, setConc] = useState('20')
-  const [res, setRes] = useState(null)
   const [err, setErr] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const elegir = (archivos) => {
     const nuevos = [...archivos]
     setLibros((l) => [...l, ...nuevos.filter((a) => clase(a.name)).map((a) => ({ archivo: a, clase: clase(a.name) }))])
+    const delNombre = nuevos.map((a) => rucDe(a.name)).find(Boolean)
+    if (delNombre) setRuc(delNombre)
     setIgnorados((l) => [...l, ...nuevos.filter((a) => !clase(a.name)).map((a) => a.name)])
   }
   const limpiar = () => { setLibros([]); setIgnorados([]); setExtracto(null); setRes(null); setErr(null) }
@@ -177,6 +185,7 @@ function AnalizarLibros() {
           {moneda === 'USD' && <label>Tipo de cambio<input type="number" step="0.001" min="0.001" required value={tc} onChange={(e) => setTc(e.target.value)} /></label>}
           <label>Compras de un RUC 10 desde (S/)<input type="number" step="0.01" min="0" value={umbral} onChange={(e) => setUmbral(e.target.value)} /></label>
           <label>Concentración en un proveedor (%)<input type="number" step="0.01" min="0.01" max="100" value={conc} onChange={(e) => setConc(e.target.value)} /></label>
+          <label>RUC del contribuyente<input inputMode="numeric" pattern="[0-9]{11}" maxLength={11} value={ruc} onChange={(e) => setRuc(e.target.value.trim())} placeholder="Sale del nombre del TXT" /></label>
         </div>
         <div className="fila"><button type="submit" disabled={ocupado || (!libros.length && !extracto)}>{ocupado ? 'Analizando…' : 'Analizar'}</button>
           <button type="button" className="secundario" onClick={limpiar}>Limpiar</button></div>
@@ -202,6 +211,73 @@ function AnalizarLibros() {
           <Tabla nombre={`riesgo-${v.id}`} filas={v.detalle} columnas={COLUMNAS[v.id]} />
         </div>)}
       </>}
+    </>
+  )
+}
+
+// D-267: expediente de fehaciencia de los proveedores observados en el último análisis, guardado por contribuyente
+const observados = (res) => (res?.revisiones.find((v) => v.id === 'prov')?.detalle || []).filter((x) => x.senales.length && /^[0-9]{11}$/.test(x.ruc))
+const SIN_ANALISIS = <p className="nota tarjeta">Primero analice los libros en «Analizar libros»: el expediente y el informe toman los proveedores observados y los hallazgos de ese análisis. Indique el RUC del contribuyente si no sale del nombre del TXT.</p>
+
+function Expediente({ res, ruc }) {
+  const [exp, setExp] = useState(null)
+  const [err, setErr] = useState(null)
+  const [ocupado, setOcupado] = useState(false)
+  const valido = /^[0-9]{11}$/.test(ruc)
+  useEffect(() => { if (valido) api(`/contabilidad/auditoria/fehaciencia/${ruc}`).then(setExp, setErr) }, [ruc, valido])
+  if (!res || !valido) return SIN_ANALISIS
+  const lista = observados(res)
+  if (!lista.length) return <p className="nota tarjeta">El análisis no encontró proveedores observados: no hay expediente por armar.</p>
+  const marcar = async (p, documento, archivado) => {
+    if (ocupado) return
+    setOcupado(true); setErr(null)
+    try {
+      const r = await api(`/contabilidad/auditoria/fehaciencia/${ruc}/${p.ruc}/${documento}`, { metodo: 'PUT', cuerpo: { archivado, proveedor: p.proveedor || null } })
+      setExp((e) => ({ ...e, proveedores: [...e.proveedores.filter((x) => x.ruc !== p.ruc), r] }))
+    } catch (ex) { setErr(ex) } finally { setOcupado(false) }
+  }
+  return (
+    <>
+      <p className="nota">Lo que hay que reunir por cada proveedor observado antes de que llegue el requerimiento. Marque lo que ya está en el archivo: queda guardado para el RUC {ruc}.</p>
+      <Error error={err} />
+      {exp && <div className="expedientes">{lista.map((p) => {
+        const hechos = exp.proveedores.find((x) => x.ruc === p.ruc)?.archivados || []
+        return (
+          <div key={p.ruc} className="tarjeta expediente">
+            <div className="cabeza"><b>{p.proveedor || p.ruc}</b><small>RUC {p.ruc} · compras S/ {soles(p.base)} · {p.senales.join(' · ')}</small>
+              <span className="nota">{hechos.length} de {exp.documentos.length} documentos</span></div>
+            <div className="avance"><i style={{ width: `${hechos.length / exp.documentos.length * 100}%` }} /></div>
+            <div className="documentos">{exp.documentos.map((d) => (
+              <label key={d.codigo}><input type="checkbox" disabled={ocupado} checked={hechos.includes(d.codigo)} onChange={(e) => marcar(p, d.codigo, e.target.checked)} />{d.nombre}</label>))}</div>
+          </div>)
+      })}</div>}
+    </>
+  )
+}
+
+function InformePreliminar({ res, ruc }) {
+  const [texto, setTexto] = useState('')
+  const [err, setErr] = useState(null)
+  const [copiado, setCopiado] = useState(false)
+  const valido = /^[0-9]{11}$/.test(ruc)
+  useEffect(() => {
+    if (!res || !valido) return
+    const cuerpo = { contribuyente: ruc, periodos: res.periodos, semaforo: res.semaforo, rojos: res.rojos, ambar: res.ambar, exposicion: res.exposicion,
+      revisiones: res.revisiones.map(({ id, titulo, estado, resumen, exposicion, nota }) => ({ id, titulo, estado, resumen, exposicion, nota })),
+      observados: observados(res).slice(0, 300).map(({ ruc: r, proveedor, senales }) => ({ ruc: r, proveedor, senales })) }
+    api('/contabilidad/auditoria/informe', { metodo: 'POST', cuerpo }).then((r) => setTexto(r.texto), setErr)
+  }, [res, ruc, valido])
+  if (!res || !valido) return SIN_ANALISIS
+  const copiar = async () => { try { await navigator.clipboard.writeText(texto); setCopiado(true) } catch (ex) { setErr(ex) } }
+  return (
+    <>
+      <p className="nota">Resumen listo para revisar, completar y firmar. Toma el último análisis y el expediente guardado.</p>
+      <Error error={err} />
+      <pre className="informe">{texto}</pre>
+      <div className="fila">
+        <button type="button" disabled={!texto} onClick={copiar}>{copiado ? 'Copiado' : 'Copiar informe'}</button>
+        <a className="boton secundario" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
+      </div>
     </>
   )
 }
