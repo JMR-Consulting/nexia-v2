@@ -79,7 +79,9 @@ def test_guia_del_transportista_firmada_cumple_el_esquema():
     r = guia.construir(TRANSPORTISTA)
     assert guia.nombre('20608231359', 'V001', 7, '31') == '20608231359-31-V001-7'
     assert [_t(r, c) for c in ('cbc:DespatchAdviceTypeCode', 'cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyLegalEntity/cbc:RegistrationName',
-                               'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ShipmentDocumentReference/cbc:ID')] == ['31', 'Remitente S.A.C.', '15M21028456E']
+                               'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ApplicableTransportMeans/cbc:RegistrationNationalityID')] == ['31', 'Remitente S.A.C.', '15M21028456E']
+    # desde el 01/06/2026 (R.S. 000108-2026/SUNAT) el TUC ya no va en ShipmentDocumentReference
+    assert r.find('cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ShipmentDocumentReference', NS) is None
     assert [x.findtext('cbc:DocumentType', namespaces=NS) for x in r.findall('cac:AdditionalDocumentReference', NS)] == ['Guía de Remisión Remitente', 'Declaración Aduanera de Mercancías']
     assert r.find('cac:AdditionalDocumentReference[2]/cac:IssuerParty', NS) is None and r.find('cac:DespatchLine/cac:Item/cac:SellersItemIdentification', NS) is None
     contenido, _ = firma.firmar(r, firma.leer_pfx(pfx, 'clave')['pem'])
@@ -101,3 +103,41 @@ def test_reglas_de_la_guia_del_transportista():
              ({'documentos': [{'tipo': '99', 'numero': 'X', 'emisor_ruc': None}]}, ['el documento relacionado 99 no está en el catálogo 61'])]
     for extra, esperado in casos:
         assert guia.errores_transportista({**TRANSPORTISTA, **extra}, '2026-12-25') == esperado, extra
+
+
+SECUNDARIO = {'tipo': '1', 'numero': '41234567', 'nombres': 'Rosa', 'apellidos': 'Quispe Huamán', 'licencia': 'Q41234567'}
+SUBCONTRATADO = {**TRANSPORTISTA, 'indicadores': ['TrasporteSubcontratado'], 'pagador': 'subcontratador',
+                 'subcontratador': {'tipo': '6', 'numero': '20512345671', 'nombre': 'Transportes Grandes S.A.C.'},
+                 'vehiculos_secundarios': [{'placa': 'XYZ987', 'tuce': '15M21028457E'}, {'placa': 'C3D456', 'tuce': None}],
+                 'conductores_secundarios': [SECUNDARIO]}
+
+
+def test_vehiculos_y_conductores_secundarios_y_subcontratado_cumplen_el_esquema():
+    pfx, _ = _pfx(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+    r = guia.construir(SUBCONTRATADO)
+    eq = 'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment'
+    assert [(x.findtext('cbc:ID', namespaces=NS), x.findtext('cac:ApplicableTransportMeans/cbc:RegistrationNationalityID', namespaces=NS))
+            for x in r.findall(f'{eq}/cac:AttachedTransportEquipment', NS)] == [('XYZ987', '15M21028457E'), ('C3D456', None)]
+    assert [(x.findtext('cbc:JobTitle', namespaces=NS), x.findtext('cbc:ID', namespaces=NS), x.findtext('cac:IdentityDocumentReference/cbc:ID', namespaces=NS))
+            for x in r.findall('cac:Shipment/cac:ShipmentStage/cac:DriverPerson', NS)] == [('Principal', '45678912', 'Q45678912'), ('Secundario', '41234567', 'Q41234567')]
+    assert [i.text for i in r.findall('cac:Shipment/cbc:SpecialInstructions', NS)] == ['SUNAT_Envio_IndicadorTrasporteSubcontratado', 'SUNAT_Envio_IndicadorPagadorFlete_Subcontratador']
+    co = 'cac:Shipment/cac:Consignment'
+    assert [_t(r, c) for c in (f'{co}/cbc:ID', f'{co}/cac:LogisticsOperatorParty/cac:PartyIdentification/cbc:ID',
+                               f'{co}/cac:LogisticsOperatorParty/cac:PartyLegalEntity/cbc:RegistrationName')] == ['SUNAT_Envio', '20512345671', 'Transportes Grandes S.A.C.']
+    assert r.find(f'{co}/cac:LogisticsOperatorParty/cac:PartyIdentification/cbc:ID', NS).get('schemeID') == '6'
+    contenido, _ = firma.firmar(r, firma.leer_pfx(pfx, 'clave')['pem'])
+    assert esquema.errores(contenido) == []
+    assert guia.errores_transportista(SUBCONTRATADO, '2026-12-25') == []
+
+
+def test_reglas_de_secundarios_y_subcontratado():
+    casos = [({'subcontratador': None}, ['el transporte subcontratado lleva la empresa que subcontrata, y solo él',
+                                         'el flete lo paga el subcontratador solo en el transporte subcontratado']),
+             ({'indicadores': [], 'pagador': 'remitente'}, ['el transporte subcontratado lleva la empresa que subcontrata, y solo él']),
+             ({'subcontratador': {'tipo': '1', 'numero': '41234567', 'nombre': 'x'}}, ['la empresa que subcontrata se identifica con su RUC']),
+             ({'subcontratador': {'tipo': '6', 'numero': '20608231359', 'nombre': 'x'}}, ['la empresa que subcontrata no puede ser el propio transportista que emite la guía']),
+             ({'vehiculos_secundarios': [{'placa': 'ABC123', 'tuce': None}]}, ['cada vehículo de la guía tiene su propia placa']),
+             ({'conductores_secundarios': [{**SECUNDARIO, 'numero': '45678912'}]}, ['cada conductor de la guía es una persona distinta']),
+             ({'conductores_secundarios': [{**SECUNDARIO, 'numero': '412345678'}]}, ['el DNI del conductor tiene 8 dígitos'])]
+    for extra, esperado in casos:
+        assert guia.errores_transportista({**SUBCONTRATADO, **extra}, '2026-12-25') == esperado, extra

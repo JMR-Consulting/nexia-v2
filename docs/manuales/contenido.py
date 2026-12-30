@@ -194,7 +194,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 04
 M.append({
-    'codigo': 'MAN-NX-04', 'archivo': '04_Ventas', 'titulo': 'Ventas', 'modulo': 'Ventas', 'version': '2.0', 'fecha': F26,
+    'codigo': 'MAN-NX-04', 'archivo': '04_Ventas', 'titulo': 'Ventas', 'modulo': 'Ventas', 'version': '2.1', 'fecha': F30,
     'para_que': 'Registrar los comprobantes emitidos a clientes con su asiento automático, emitirlos electrónicamente a SUNAT o a la OSE, emitir las guías de remisión y los comprobantes de retención y percepción, dar de baja lo no entregado y conciliar las ventas con la propuesta SIRE.',
     'quien': 'Contador o asistente contable (permiso registrar comprobantes de venta); el administrador para los datos del emisor y el certificado digital.',
     'antes': ['Cliente creado en Maestros.', 'Ítems con rubro que tenga cuenta de venta (y de costo de ventas si sale del almacén).', 'Periodo abierto.',
@@ -240,10 +240,12 @@ M.append({
          'intro': 'La guía del remitente (serie T) acompaña el traslado de los bienes propios; la del transportista (serie V) la emite la empresa de transporte por el servicio que presta.',
          'pasos': ['Ventas › Guías de remisión. La primera vez registre las credenciales de API del menú SOL (client_id y client_secret) y pulse «Guardar credenciales».',
                    '«Nueva guía del remitente»: motivo del catálogo 20, destinatario, comprobante relacionado si lo hay, peso, modalidad (transporte público con el RUC y registro MTC del transportista, o privado con conductor, licencia y placa), partida, llegada y bienes.',
-                   '«Nueva guía del transportista»: remitente, destinatario, quién paga el flete, vehículo con su TUCE, conductor, partida, llegada, bienes y al menos un documento relacionado.',
+                   '«Nueva guía del transportista»: remitente, destinatario, quién paga el flete, vehículo con su TUC o certificado de habilitación, conductor, partida, llegada, bienes y al menos un documento relacionado.',
+                   'Con «Agregar vehículo secundario» y «Agregar conductor secundario» se suman hasta dos de cada uno. Si otra empresa de transporte le subcontrató el servicio, marque «Transporte subcontratado» y elija la empresa que subcontrata; ella también puede ser la que paga el flete.',
                    'Pulse «Enviar» y luego consulte el ticket hasta que SUNAT la acepte. Descargue el XML con «XML».'],
          'notas': ['La guía se emite con la fecha del día y el traslado no puede empezar antes. No mueve el kárdex ni genera asiento.',
-                   'La guía del remitente aceptada pasa a Contabilidad para cruzarla con las facturas (control de guías sin comprobante).']},
+                   'La guía del remitente aceptada pasa a Contabilidad para cruzarla con las facturas (control de guías sin comprobante).',
+                   'En la guía del transportista cada vehículo lleva su propia placa y cada conductor es una persona distinta; la empresa que subcontrata se identifica con su RUC y no puede ser la misma empresa que emite la guía.']},
         {'titulo': 'Comprobantes de retención', 'img': 'retenciones', 'recorte': 0.8,
          'intro': 'Si la empresa es agente de retención del IGV, retiene el 3 % al pagar facturas y notas de débito de sus proveedores (no las sujetas a detracción) y emite el comprobante de retención.',
          'pasos': ['Registre el pago con su retención en Tesorería › Por pagar: aparece aquí en «Pagos con retención sin comprobante».',

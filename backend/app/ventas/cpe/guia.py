@@ -12,9 +12,15 @@ de la GRE de la plataforma nueva, vigente desde el 01/12/2022). Funciones puras.
 
 Guía del transportista (D-251, tipo 31, serie V###): la emite la empresa de transporte. El transportista es el emisor
 (DespatchSupplierParty) con su registro del MTC en CarrierParty; el remitente va en Delivery/Despatch/DespatchParty y el destinatario en
-DeliveryCustomerParty; sin motivo ni modalidad; vehículo con su TUCE o certificado de habilitación (ShipmentDocumentReference), conductor
+DeliveryCustomerParty; sin motivo ni modalidad; vehículo con su TUC o certificado de habilitación vehicular especial, conductor
 principal, indicadores del envío y del pagador del flete en SpecialInstructions (el tercero que paga, en OriginatorCustomerParty) y
-documentos relacionados del catálogo 61 con el RUC de su emisor."""
+documentos relacionados del catálogo 61 con el RUC de su emisor.
+
+D-268 (Anexo 14 b; R.S. 000108-2026/SUNAT desde el 01/06/2026): el TUC va en TransportEquipment/ApplicableTransportMeans/
+RegistrationNationalityID (campo 36); hasta dos vehículos secundarios en AttachedTransportEquipment con su placa y su TUC (campos 38 y 39);
+hasta dos conductores secundarios en DriverPerson con JobTitle «Secundario» (campos 45 a 48); transporte subcontratado con el indicador
+SUNAT_Envio_IndicadorTrasporteSubcontratado (campo 57, así lo escribe SUNAT) y la empresa que subcontrata en Consignment/
+LogisticsOperatorParty (campos 60 y 61), que puede ser la que paga el flete (SUNAT_Envio_IndicadorPagadorFlete_Subcontratador)."""
 import re
 from decimal import Decimal
 
@@ -34,7 +40,8 @@ DOCUMENTO_RELACIONADO = {'01': 'Factura', '03': 'Boleta de Venta', '04': 'Liquid
                          '50': 'Declaración Aduanera de Mercancías', '52': 'Declaración Simplificada (DS)', '80': 'Constancia de Depósito - Detracción',
                          '81': 'Código de autorización emitida por el SCOP'}
 CON_EMISOR = ('01', '03', '04', '09', '12', '31', '48')     # comprobantes y guías: llevan el RUC de quien los emitió
-INDICADORES = ('TrasladoTotal', 'RetornoVehiculoEnvaseVacio', 'RetornoVehiculoVacio', 'TransbordoProgramado')
+INDICADORES = ('TrasladoTotal', 'RetornoVehiculoEnvaseVacio', 'RetornoVehiculoVacio', 'TransbordoProgramado', 'TrasporteSubcontratado')
+PAGADOR = {'remitente': 'Remitente', 'tercero': 'Tercero', 'subcontratador': 'Subcontratador'}
 
 
 def nombre(ruc: str, serie: str, numero: int, tipo: str = '09') -> str:
@@ -114,7 +121,14 @@ def construir(d: dict) -> etree._Element:
     if tipo == '31':
         for i in d.get('indicadores') or []:
             _e(s, 'cbc:SpecialInstructions', f'SUNAT_Envio_Indicador{i}')
-        _e(s, 'cbc:SpecialInstructions', 'SUNAT_Envio_IndicadorPagadorFlete_' + ('Remitente' if d['pagador'] == 'remitente' else 'Tercero'))
+        _e(s, 'cbc:SpecialInstructions', 'SUNAT_Envio_IndicadorPagadorFlete_' + PAGADOR[d['pagador']])
+        if d.get('subcontratador'):
+            sc = d['subcontratador']
+            co = _e(s, 'cac:Consignment')
+            _e(co, 'cbc:ID', 'SUNAT_Envio')
+            lo = _e(co, 'cac:LogisticsOperatorParty')
+            _documento(_e(lo, 'cac:PartyIdentification'), 'cbc:ID', '6', sc['numero'])
+            _e(_e(lo, 'cac:PartyLegalEntity'), 'cbc:RegistrationName', sc['nombre'])
     st = _e(s, 'cac:ShipmentStage')
     if tipo == '09':
         _e(st, 'cbc:TransportModeCode', d['modalidad'], listName='Modalidad de traslado', listAgencyName='PE:SUNAT', listURI=f'{CATALOGO}18')
@@ -137,6 +151,13 @@ def construir(d: dict) -> etree._Element:
         _e(dp, 'cbc:FamilyName', c['apellidos'])
         _e(dp, 'cbc:JobTitle', 'Principal')
         _e(_e(dp, 'cac:IdentityDocumentReference'), 'cbc:ID', c['licencia'])
+        for c in d.get('conductores_secundarios') or []:
+            dp = _e(st, 'cac:DriverPerson')
+            _documento(dp, 'cbc:ID', c['tipo'], c['numero'])
+            _e(dp, 'cbc:FirstName', c['nombres'])
+            _e(dp, 'cbc:FamilyName', c['apellidos'])
+            _e(dp, 'cbc:JobTitle', 'Secundario')
+            _e(_e(dp, 'cac:IdentityDocumentReference'), 'cbc:ID', c['licencia'])
     dl = _e(s, 'cac:Delivery')
     ll, pa = d['llegada'], d['partida']
     _direccion(dl, 'cac:DeliveryAddress', ll['ubigeo'], ll['direccion'], ll.get('establecimiento'), em['ruc'])
@@ -151,7 +172,12 @@ def construir(d: dict) -> etree._Element:
         eq = _e(_e(s, 'cac:TransportHandlingUnit'), 'cac:TransportEquipment')
         _e(eq, 'cbc:ID', d['placa'])
         if tipo == '31' and d.get('tuce'):
-            _e(_e(eq, 'cac:ShipmentDocumentReference'), 'cbc:ID', d['tuce'])
+            _e(_e(eq, 'cac:ApplicableTransportMeans'), 'cbc:RegistrationNationalityID', d['tuce'])
+        for v in (d.get('vehiculos_secundarios') or []) if tipo == '31' else []:
+            ad = _e(eq, 'cac:AttachedTransportEquipment')
+            _e(ad, 'cbc:ID', v['placa'])
+            if v.get('tuce'):
+                _e(_e(ad, 'cac:ApplicableTransportMeans'), 'cbc:RegistrationNationalityID', v['tuce'])
     for n, x in enumerate(d['lineas'], 1):
         ln = _e(r, 'cac:DespatchLine')
         _e(ln, 'cbc:ID', str(n))
@@ -231,6 +257,28 @@ def errores_transportista(d: dict, hoy: str) -> list[str]:
         f.append('indicador del envío no admitido')
     if d['pagador'] == 'tercero' and d['pagador_tercero']['numero'] in (d['remitente']['numero'], d['emisor']['ruc']):
         f.append('el tercero que paga el flete no puede ser el remitente ni el transportista')
+    subcontratado = 'TrasporteSubcontratado' in (d.get('indicadores') or [])
+    sc = d.get('subcontratador')
+    if subcontratado != bool(sc):
+        f.append('el transporte subcontratado lleva la empresa que subcontrata, y solo él')
+    if sc and (sc['tipo'] != '6' or not re.fullmatch(r'(10|15|17|20)\d{9}', sc['numero'])):
+        f.append('la empresa que subcontrata se identifica con su RUC')
+    if sc and sc['numero'] == d['emisor']['ruc']:
+        f.append('la empresa que subcontrata no puede ser el propio transportista que emite la guía')
+    if d['pagador'] == 'subcontratador' and not sc:
+        f.append('el flete lo paga el subcontratador solo en el transporte subcontratado')
+    placas = [d.get('placa')] + [v['placa'] for v in d.get('vehiculos_secundarios') or []]
+    if len(placas) != len(set(placas)):
+        f.append('cada vehículo de la guía tiene su propia placa')
+    for v in d.get('vehiculos_secundarios') or []:
+        if not re.fullmatch(r'[A-Z0-9]{6,8}', v['placa']):
+            f.append('la placa del vehículo debe tener de 6 a 8 letras o números, sin guion')
+    conductores = [d['conductor']] + list(d.get('conductores_secundarios') or [])
+    if len({(c['tipo'], c['numero']) for c in conductores}) != len(conductores):
+        f.append('cada conductor de la guía es una persona distinta')
+    for c in d.get('conductores_secundarios') or []:
+        if c['tipo'] == '1' and not re.fullmatch(r'\d{8}', c['numero']):
+            f.append('el DNI del conductor tiene 8 dígitos')
     if not d['lineas']:
         f.append('la guía lleva al menos un bien')
     return f

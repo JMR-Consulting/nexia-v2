@@ -1,6 +1,7 @@
 // Guía de remisión electrónica remitente (D-250): se genera y firma en NEX.IA, se envía a la plataforma nueva GRE de SUNAT (API REST
 // con token OAuth2) y se consulta su ticket. Aceptada, Contabilidad la registra para el cruce con los comprobantes de venta.
-// Guía del transportista (D-251, serie V###): la emite la empresa de transporte por el servicio que presta.
+// Guía del transportista (D-251, serie V###): la emite la empresa de transporte por el servicio que presta. D-268: hasta dos vehículos y dos
+// conductores secundarios y el transporte subcontratado con la empresa que subcontrata.
 import { useEffect, useState } from 'react'
 import { api, descargar, hoyLocal, periodoActual } from './api.js'
 import { Encabezado, Error, Tabla, useDatos } from './comunes.jsx'
@@ -135,16 +136,36 @@ function GuiaNueva({ alGenerar }) {
 const DOCUMENTOS = [['09', 'Guía de remisión remitente'], ['01', 'Factura'], ['03', 'Boleta'], ['04', 'Liquidación de compra'], ['31', 'Guía de remisión transportista'],
   ['50', 'DAM'], ['52', 'Declaración simplificada'], ['80', 'Constancia de depósito de detracción'], ['81', 'Código SCOP'], ['12', 'Ticket'], ['48', 'Comprobante de operaciones'], ['49', 'Constancia IVAP']]
 const INDICADORES = [['TrasladoTotal', 'Traslado total de los bienes'], ['RetornoVehiculoVacio', 'Retorno del vehículo vacío'],
-  ['RetornoVehiculoEnvaseVacio', 'Retorno con envases vacíos'], ['TransbordoProgramado', 'Transbordo programado']]
+  ['RetornoVehiculoEnvaseVacio', 'Retorno con envases vacíos'], ['TransbordoProgramado', 'Transbordo programado'], ['TrasporteSubcontratado', 'Transporte subcontratado']]
+const conductorVacio = { tipo: '1', numero: '', nombres: '', apellidos: '', licencia: '' }
+
+// D-268: un conductor (principal o secundario) en una fila
+function FilaConductor({ titulo, valor, cambiar, quitar }) {
+  const set = (k) => (e) => cambiar({ ...valor, [k]: e.target.value })
+  return (
+    <div className="fila">
+      <label>{titulo}<select value={valor.tipo} onChange={set('tipo')}><option value="1">DNI</option><option value="4">Carné de extranjería</option><option value="7">Pasaporte</option></select></label>
+      <label>Número<input required pattern="[0-9A-Z]{8,15}" value={valor.numero} onChange={set('numero')} /></label>
+      <label>Nombres<input required minLength="2" value={valor.nombres} onChange={set('nombres')} /></label>
+      <label>Apellidos<input required minLength="2" value={valor.apellidos} onChange={set('apellidos')} /></label>
+      <label>Licencia<input required pattern="[0-9A-Z]{9,10}" value={valor.licencia} onChange={set('licencia')} /></label>
+      {quitar && <button type="button" className="secundario" onClick={quitar}>Quitar</button>}
+    </div>
+  )
+}
 
 function GuiaTransportista({ alGenerar }) {
   const terceros = useDatos('/terceros', { limite: 200 }, []).datos || []
   const [f, setF] = useState({ serie: 'V001', remitente_id: '', destinatario_id: '', pagador: 'remitente', pagador_id: '', registro_mtc: '', peso_bruto: '', unidad_peso: 'KGM',
     fecha_traslado: hoyLocal(), placa: '', tuce: '', observacion: '' })
-  const [co, setCo] = useState({ tipo: '1', numero: '', nombres: '', apellidos: '', licencia: '' })
+  const [co, setCo] = useState({ ...conductorVacio })
+  const [conductores, setConductores] = useState([])
+  const [vehiculos, setVehiculos] = useState([])
+  const [subcontratador, setSubcontratador] = useState('')
   const [partida, setPartida] = useState({ ...puntoVacio })
   const [llegada, setLlegada] = useState({ ...puntoVacio })
   const [indicadores, setIndicadores] = useState([])
+  const subcontratado = indicadores.includes('TrasporteSubcontratado')
   const [docs, setDocs] = useState([{ tipo: '09', numero: '', emisor_ruc: '' }])
   const [bienes, setBienes] = useState([{ descripcion: '', cantidad: '1', unidad: 'NIU' }])
   const [err, setErr] = useState(null)
@@ -156,8 +177,10 @@ function GuiaTransportista({ alGenerar }) {
   const opcionesTercero = terceros.map((t) => <option key={t.id} value={t.id}>{t.numero_documento} · {t.nombre}</option>)
   const generar = async (e) => {
     e.preventDefault(); setErr(null); setOcupado(true)
-    const cuerpo = { ...sinVacios(f), conductor: co, partida: sinVacios(partida), llegada: sinVacios(llegada), indicadores, documentos: docs.map(sinVacios), lineas: bienes }
+    const cuerpo = { ...sinVacios(f), conductor: co, partida: sinVacios(partida), llegada: sinVacios(llegada), indicadores, documentos: docs.map(sinVacios), lineas: bienes,
+      vehiculos_secundarios: vehiculos.map(sinVacios), conductores_secundarios: conductores }
     if (f.pagador !== 'tercero') delete cuerpo.pagador_id
+    if (subcontratado) cuerpo.subcontratador_id = subcontratador
     try { await api('/ventas/guias/transportista', { metodo: 'POST', cuerpo }); alGenerar() } catch (ex) { setErr(ex) } finally { setOcupado(false) }
   }
   return (
@@ -170,7 +193,8 @@ function GuiaTransportista({ alGenerar }) {
         <label style={{ flex: 1 }}>Destinatario<select required value={f.destinatario_id} onChange={set('destinatario_id')}><option value="">—</option>{opcionesTercero}</select></label>
       </div>
       <div className="fila">
-        <label>Paga el flete<select value={f.pagador} onChange={set('pagador')}><option value="remitente">El remitente</option><option value="tercero">Un tercero</option></select></label>
+        <label>Paga el flete<select value={f.pagador} onChange={set('pagador')}><option value="remitente">El remitente</option><option value="tercero">Un tercero</option>
+          {subcontratado && <option value="subcontratador">La empresa que subcontrata</option>}</select></label>
         {f.pagador === 'tercero' && <label style={{ flex: 1 }}>Tercero que paga<select required value={f.pagador_id} onChange={set('pagador_id')}><option value="">—</option>{opcionesTercero}</select></label>}
         <label>Registro MTC de la empresa<input pattern="[0-9A-Z-]{1,20}" value={f.registro_mtc} onChange={set('registro_mtc')} /></label>
         <label>Inicio del traslado<input type="date" required min={hoyLocal()} value={f.fecha_traslado} onChange={set('fecha_traslado')} /></label>
@@ -179,17 +203,28 @@ function GuiaTransportista({ alGenerar }) {
       </div>
       <div className="fila">
         <label>Placa<input required pattern="[A-Za-z0-9-]{6,9}" value={f.placa} onChange={set('placa')} /></label>
-        <label>TUCE o certificado de habilitación<input pattern="[0-9A-Z-]{1,15}" value={f.tuce} onChange={set('tuce')} /></label>
-        <label>Doc. conductor<select value={co.tipo} onChange={(e) => setCo({ ...co, tipo: e.target.value })}><option value="1">DNI</option><option value="4">Carné de extranjería</option><option value="7">Pasaporte</option></select></label>
-        <label>Número<input required pattern="[0-9A-Z]{8,15}" value={co.numero} onChange={(e) => setCo({ ...co, numero: e.target.value })} /></label>
-        <label>Nombres<input required minLength="2" value={co.nombres} onChange={(e) => setCo({ ...co, nombres: e.target.value })} /></label>
-        <label>Apellidos<input required minLength="2" value={co.apellidos} onChange={(e) => setCo({ ...co, apellidos: e.target.value })} /></label>
-        <label>Licencia<input required pattern="[0-9A-Z]{9,10}" value={co.licencia} onChange={(e) => setCo({ ...co, licencia: e.target.value })} /></label>
+        <label>TUC o certificado de habilitación<input pattern="[0-9A-Z-]{1,15}" value={f.tuce} onChange={set('tuce')} /></label>
+      </div>
+      {vehiculos.map((v, i) => (
+        <div className="fila" key={`v${i}`}>
+          <label>Placa del vehículo secundario {i + 1}<input required pattern="[A-Za-z0-9-]{6,9}" value={v.placa} onChange={(e) => setVehiculos(vehiculos.map((x, j) => (j === i ? { ...x, placa: e.target.value } : x)))} /></label>
+          <label>TUC o certificado<input pattern="[0-9A-Z-]{1,15}" value={v.tuce} onChange={(e) => setVehiculos(vehiculos.map((x, j) => (j === i ? { ...x, tuce: e.target.value } : x)))} /></label>
+          <button type="button" className="secundario" onClick={() => setVehiculos(vehiculos.filter((_, j) => j !== i))}>Quitar</button>
+        </div>))}
+      <FilaConductor titulo="Conductor principal" valor={co} cambiar={setCo} />
+      {conductores.map((c, i) => <FilaConductor key={`c${i}`} titulo={`Conductor secundario ${i + 1}`} valor={c}
+        cambiar={(nuevo) => setConductores(conductores.map((x, j) => (j === i ? nuevo : x)))} quitar={() => setConductores(conductores.filter((_, j) => j !== i))} />)}
+      <div className="fila">
+        {vehiculos.length < 2 && <button type="button" className="secundario" onClick={() => setVehiculos([...vehiculos, { placa: '', tuce: '' }])}>Agregar vehículo secundario</button>}
+        {conductores.length < 2 && <button type="button" className="secundario" onClick={() => setConductores([...conductores, { ...conductorVacio }])}>Agregar conductor secundario</button>}
       </div>
       <Punto titulo="Partida" valor={partida} cambiar={setPartida} interno={false} />
       <Punto titulo="Llegada" valor={llegada} cambiar={setLlegada} interno={false} />
       <div className="fila">{INDICADORES.map(([c, n]) => <label key={c}><input type="checkbox" checked={indicadores.includes(c)}
         onChange={(e) => setIndicadores(e.target.checked ? [...indicadores, c] : indicadores.filter((x) => x !== c))} /> {n}</label>)}</div>
+      {subcontratado && <div className="fila">
+        <label style={{ flex: 1 }}>Empresa que subcontrata el transporte<select required value={subcontratador} onChange={(e) => setSubcontratador(e.target.value)}><option value="">—</option>{opcionesTercero}</select></label>
+      </div>}
       {docs.map((d, i) => (
         <div className="fila" key={`d${i}`}>
           <label>Documento relacionado<select value={d.tipo} onChange={setDoc(i, 'tipo')}>{DOCUMENTOS.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}</select></label>

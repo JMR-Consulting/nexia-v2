@@ -35,16 +35,17 @@ def test_genera_y_firma_la_guia_del_transportista(cliente, url_admin_bd):
         'observacion': 'Carga paletizada', 'estado': 'firmado', 'ticket': None, 'codigo': None, 'descripcion': None, 'observaciones': [], 'intentos': 0,
         'remitente_id': m['cliente'], 'remitente_tipo': '6', 'remitente_documento': '20131312955', 'remitente_nombre': 'Cliente S.A.C.', 'tuce': '15M21028456E',
         'pagador': 'remitente', 'pagador_id': None, 'pagador_documento': None, 'pagador_nombre': None, 'indicadores': ['RetornoVehiculoVacio'],
+        'subcontratador_id': None, 'subcontratador_documento': None, 'subcontratador_nombre': None,
         'generado_en': g['generado_en'], 'enviado_en': None, 'consultado_en': None,
         'lineas': [{'linea': 1, 'item_id': None, 'item': None, 'descripcion': 'Cajas de polos de algodón', 'cantidad': '40.000000', 'unidad': 'BX'}],
-        'documentos': [{'linea': 1, 'tipo': '09', 'numero': 'T001-25', 'emisor_ruc': '20131312955'}]})
+        'documentos': [{'linea': 1, 'tipo': '09', 'numero': 'T001-25', 'emisor_ruc': '20131312955'}], 'vehiculos_secundarios': [], 'conductores_secundarios': []})
     x = etree.fromstring(bytes(ejecutar(url_admin_bd, 'SELECT xml FROM venta_guia WHERE id = %s', (g['id'],))[0][0]))
     t_ = lambda ruta: x.findtext(ruta, namespaces=NS)
     assert [t_(c) for c in ('cbc:ID', 'cbc:DespatchAdviceTypeCode', 'cac:DespatchSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID',
                             'cac:Shipment/cac:Delivery/cac:Despatch/cac:DespatchParty/cac:PartyIdentification/cbc:ID',
                             'cac:DeliveryCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID', 'cac:Shipment/cac:ShipmentStage/cac:CarrierParty/cac:PartyLegalEntity/cbc:CompanyID',
                             'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cbc:ID',
-                            'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ShipmentDocumentReference/cbc:ID',
+                            'cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:ApplicableTransportMeans/cbc:RegistrationNationalityID',
                             'cac:Shipment/cac:ShipmentStage/cac:DriverPerson/cbc:JobTitle', 'cac:AdditionalDocumentReference/cbc:DocumentTypeCode',
                             'cac:AdditionalDocumentReference/cac:IssuerParty/cac:PartyIdentification/cbc:ID')] == [
         'V001-1', '31', e['ruc'], '20131312955', '20512345671', '1500123CNG', 'ABC123', '15M21028456E', 'Principal', '09', '20131312955']
@@ -70,6 +71,47 @@ def test_flete_pagado_por_un_tercero(cliente, url_admin_bd):
     x = etree.fromstring(bytes(ejecutar(url_admin_bd, 'SELECT xml FROM venta_guia WHERE id = %s', (r.json()['id'],))[0][0]))
     assert (x.findtext('cac:OriginatorCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID', namespaces=NS),
             [i.text for i in x.findall('cac:Shipment/cbc:SpecialInstructions', NS)]) == ('20100070970', ['SUNAT_Envio_IndicadorPagadorFlete_Tercero'])
+
+
+def test_subcontratado_con_vehiculos_y_conductores_secundarios(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t)
+    d = destinatario(url_admin_bd, e)
+    sub = ejecutar(url_admin_bd, "INSERT INTO tercero (empresa_id, tipo_documento, numero_documento, nombre, es_cliente) VALUES (%s, '6', '20100070970', 'Transportes Grandes S.A.C.', true) RETURNING id::text",
+                   (e['id'],))[0][0]
+    segundo = {'tipo': '1', 'numero': '41234567', 'nombres': 'Rosa', 'apellidos': 'Quispe Huamán', 'licencia': 'Q41234567'}
+    cuerpo = cuerpo_transportista(m, d, HOY, indicadores=['TrasporteSubcontratado'], pagador='subcontratador', subcontratador_id=sub,
+                                  vehiculos_secundarios=[{'placa': 'xyz-987', 'tuce': '15M21028457E'}, {'placa': 'C3D456'}], conductores_secundarios=[segundo])
+    r = cliente.post(URL, headers=cabecera(t), json=cuerpo)
+    g = r.json()
+    assert (r.status_code, g['pagador'], g['indicadores'], g['subcontratador_id'], g['subcontratador_documento'], g['subcontratador_nombre'],
+            g['vehiculos_secundarios'], g['conductores_secundarios']) == (
+        201, 'subcontratador', ['TrasporteSubcontratado'], sub, '20100070970', 'Transportes Grandes S.A.C.',
+        [{'orden': 1, 'placa': 'XYZ987', 'tuce': '15M21028457E'}, {'orden': 2, 'placa': 'C3D456', 'tuce': None}], [{'orden': 1, **segundo}])
+    x = etree.fromstring(bytes(ejecutar(url_admin_bd, 'SELECT xml FROM venta_guia WHERE id = %s', (g['id'],))[0][0]))
+    assert ([a.findtext('cbc:ID', namespaces=NS) for a in x.findall('cac:Shipment/cac:TransportHandlingUnit/cac:TransportEquipment/cac:AttachedTransportEquipment', NS)],
+            [p.findtext('cbc:JobTitle', namespaces=NS) for p in x.findall('cac:Shipment/cac:ShipmentStage/cac:DriverPerson', NS)],
+            x.findtext('cac:Shipment/cac:Consignment/cac:LogisticsOperatorParty/cac:PartyIdentification/cbc:ID', namespaces=NS)) == (
+        ['XYZ987', 'C3D456'], ['Principal', 'Secundario'], '20100070970')
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_guia_vehiculo WHERE empresa_id = %s', (e['id'],)) == [(2,)]
+    assert ejecutar(url_admin_bd, 'SELECT nombres FROM venta_guia_conductor WHERE empresa_id = %s', (e['id'],)) == [('Rosa',)]
+    # sin el indicador no lleva subcontratador; el subcontratador no paga si no hay subcontratación; placas y conductores distintos
+    casos = [({'indicadores': []}, 'el transporte subcontratado lleva la empresa que subcontrata, y solo él'),
+             ({'vehiculos_secundarios': [{'placa': 'ABC123'}]}, 'cada vehículo de la guía tiene su propia placa'),
+             ({'conductores_secundarios': [cuerpo['conductor']]}, 'cada conductor de la guía es una persona distinta')]
+    for extra, mensaje in casos:
+        r = cliente.post(URL, headers=cabecera(t), json={**cuerpo, **extra})
+        assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': mensaje}), extra
+    r = cliente.post(URL, headers=cabecera(t), json=cuerpo_transportista(m, d, HOY, pagador='subcontratador'))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el flete lo paga el subcontratador solo en el transporte subcontratado'})
+    r = cliente.post(URL, headers=cabecera(t), json={**cuerpo, 'vehiculos_secundarios': [{'placa': 'AAA111'}] * 3, 'conductores_secundarios': [segundo] * 3})
+    assert (r.status_code, sorted(x['campo'] for x in r.json()['detalle'])) == (422, ['conductores_secundarios', 'vehiculos_secundarios'])
+    otra = maestros(url_admin_bd, empresa(url_admin_bd))
+    r = cliente.post(URL, headers=cabecera(t), json={**cuerpo, 'subcontratador_id': otra['cliente']})
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'subcontratador inexistente'})
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM venta_guia WHERE empresa_id = %s', (e['id'],)) == [(1,)]
 
 
 def test_reglas_de_la_guia_del_transportista_responden_422_sin_crearla(cliente, url_admin_bd):

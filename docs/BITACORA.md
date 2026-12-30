@@ -1426,3 +1426,9 @@
 - Hecho: CI de D-266 en verde (2,567 pruebas). Migración 0121, DDL v1.29 y diccionario; expediente por contribuyente y proveedor, informe preliminar con recomendaciones y firma; pestañas Expediente e Informe; manual MAN-NX-21 v1.2; probado en pantalla con los libros de ejemplo de las pruebas en la base local.
 - Falló: una prueba admitía 404 o 422 (se fijó en 422); la primera captura marcó y desmarcó el mismo documento al repetirse (era el comportamiento correcto).
 - Sigue: guía del transportista (vehículos y conductores secundarios, transporte subcontratado).
+
+## 2026-12-30 · Guía del transportista completa (D-268)
+
+- Hecho: CI de D-267 en verde (2,577 pruebas). Migración 0122, DDL v1.30 y diccionario; vehículos y conductores secundarios y transporte subcontratado en la guía del transportista, validados contra el XSD; pantalla; manual MAN-NX-04 v2.1.
+- Hallazgo: la R.S. 000108-2026/SUNAT movió el TUC del vehículo a ApplicableTransportMeans/RegistrationNationalityID desde el 01/06/2026; D-251 lo ponía en ShipmentDocumentReference. Corregido.
+- Sigue: lo que queda de construcción espera insumos de Pablo (clave SOL real para el lector del buzón y de la casilla SUNAFIL, orden de corte real P-86, modelo de reporte de guías P-84, correo P-74 y OSE P-51 para la puesta en línea).

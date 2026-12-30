@@ -1,4 +1,4 @@
-"""Ventas · guía de remisión electrónica remitente y transportista (D-250, D-251): SQL del módulo (venta_guia, venta_guia_linea, venta_guia_documento, venta_gre_credencial, venta) y de
+"""Ventas · guía de remisión electrónica remitente y transportista (D-250, D-251, D-268): SQL del módulo (venta_guia, venta_guia_linea, venta_guia_documento, venta_guia_vehiculo, venta_guia_conductor, venta_gre_credencial, venta) y de
 núcleo y plataforma (tercero, item, documento). Las credenciales de API de SUNAT se guardan y descifran solo con las funciones del dueño."""
 from sqlalchemy.engine import Connection
 
@@ -13,8 +13,10 @@ GUIA = """SELECT g.id::text AS id, g.tipo, g.serie, g.numero, g.serie || '-' || 
                  g.llegada_direccion, g.llegada_establecimiento, g.observacion, g.estado, g.ticket, g.codigo, g.descripcion, g.observaciones, g.intentos,
                  g.remitente_id::text AS remitente_id, r.tipo_documento AS remitente_tipo, r.numero_documento AS remitente_documento,
                  r.nombre AS remitente_nombre, g.tuce, g.pagador, g.pagador_id::text AS pagador_id, p.numero_documento AS pagador_documento,
-                 p.nombre AS pagador_nombre, g.indicadores, g.generado_en, g.enviado_en, g.consultado_en
+                 p.nombre AS pagador_nombre, g.indicadores, g.subcontratador_id::text AS subcontratador_id, s.numero_documento AS subcontratador_documento,
+                 s.nombre AS subcontratador_nombre, g.generado_en, g.enviado_en, g.consultado_en
           FROM venta_guia g LEFT JOIN tercero t ON t.empresa_id = g.empresa_id AND t.id = g.destinatario_id
+          LEFT JOIN tercero s ON s.empresa_id = g.empresa_id AND s.id = g.subcontratador_id
           LEFT JOIN tercero r ON r.empresa_id = g.empresa_id AND r.id = g.remitente_id
           LEFT JOIN tercero p ON p.empresa_id = g.empresa_id AND p.id = g.pagador_id
           LEFT JOIN venta v ON v.empresa_id = g.empresa_id AND v.documento_id = g.venta_id"""
@@ -22,6 +24,8 @@ LINEAS = """SELECT l.linea, l.item_id::text AS item_id, i.codigo AS item, l.desc
             FROM venta_guia_linea l LEFT JOIN item i ON i.empresa_id = l.empresa_id AND i.id = l.item_id
             WHERE l.guia_id = CAST(:g AS uuid) ORDER BY l.linea"""
 DOCUMENTOS = """SELECT linea, tipo, numero, emisor_ruc FROM venta_guia_documento WHERE guia_id = CAST(:g AS uuid) ORDER BY linea"""
+VEHICULOS = """SELECT orden, placa, tuce FROM venta_guia_vehiculo WHERE guia_id = CAST(:g AS uuid) ORDER BY orden"""
+CONDUCTORES = """SELECT orden, tipo, numero, nombres, apellidos, licencia FROM venta_guia_conductor WHERE guia_id = CAST(:g AS uuid) ORDER BY orden"""
 
 
 def ahora(conn: Connection) -> dict:
@@ -64,12 +68,13 @@ CAMPOS = ('serie', 'numero', 'fecha_emision', 'hora_emision', 'motivo', 'descrip
           'modalidad', 'fecha_traslado', 'transportista_ruc', 'transportista_nombre', 'transportista_mtc', 'placa', 'conductor_tipo', 'conductor_numero',
           'conductor_nombres', 'conductor_apellidos', 'conductor_licencia', 'partida_ubigeo', 'partida_direccion', 'partida_establecimiento',
           'llegada_ubigeo', 'llegada_direccion', 'llegada_establecimiento', 'observacion', 'nombre', 'xml', 'resumen', 'tipo', 'remitente_id', 'tuce',
-          'pagador', 'pagador_id', 'indicadores')
+          'pagador', 'pagador_id', 'indicadores', 'subcontratador_id')
 TIPOS = {'fecha_emision': 'date', 'hora_emision': 'time', 'fecha_traslado': 'date', 'destinatario_id': 'uuid', 'venta_id': 'uuid', 'remitente_id': 'uuid',
-         'pagador_id': 'uuid', 'indicadores': 'text[]'}
+         'pagador_id': 'uuid', 'indicadores': 'text[]', 'subcontratador_id': 'uuid'}
 
 
-def crear(conn: Connection, cab: dict, lineas: list[dict], documentos: list[dict] | None = None) -> str:
+def crear(conn: Connection, cab: dict, lineas: list[dict], documentos: list[dict] | None = None, vehiculos: list[dict] | None = None,
+          conductores: list[dict] | None = None) -> str:
     cab = {'tipo': '09', 'indicadores': [], **cab}
     valores = ', '.join(f'CAST(:{c} AS {TIPOS[c]})' if c in TIPOS else f':{c}' for c in CAMPOS)
     g = valor(conn, f"""INSERT INTO venta_guia (empresa_id, {', '.join(CAMPOS)}, estado, generado_por)
@@ -81,22 +86,33 @@ def crear(conn: Connection, cab: dict, lineas: list[dict], documentos: list[dict
     for n, x in enumerate(documentos or [], 1):
         valor(conn, """INSERT INTO venta_guia_documento (empresa_id, guia_id, linea, tipo, numero, emisor_ruc)
                        VALUES (app_empresa_id(), CAST(:g AS uuid), :n, :t, :num, :r) RETURNING linea""", g=g, n=n, t=x['tipo'], num=x['numero'], r=x.get('emisor_ruc'))
+    for n, x in enumerate(vehiculos or [], 1):
+        valor(conn, """INSERT INTO venta_guia_vehiculo (empresa_id, guia_id, orden, placa, tuce)
+                       VALUES (app_empresa_id(), CAST(:g AS uuid), :n, :p, :t) RETURNING orden""", g=g, n=n, p=x['placa'], t=x.get('tuce'))
+    for n, x in enumerate(conductores or [], 1):
+        valor(conn, """INSERT INTO venta_guia_conductor (empresa_id, guia_id, orden, tipo, numero, nombres, apellidos, licencia)
+                       VALUES (app_empresa_id(), CAST(:g AS uuid), :n, :tipo, :numero, :nombres, :apellidos, :licencia) RETURNING orden""", g=g, n=n, **x)
     return g
 
 
 def guia(conn: Connection, guia_id: str) -> dict | None:
     g = fila(conn, GUIA + ' WHERE g.id = CAST(:g AS uuid)', g=guia_id)
     if g:
-        g['lineas'] = filas(conn, LINEAS, g=guia_id)
-        g['documentos'] = filas(conn, DOCUMENTOS, g=guia_id)
+        _detalle(conn, g)
     return g
+
+
+def _detalle(conn: Connection, g: dict) -> None:
+    g['lineas'] = filas(conn, LINEAS, g=g['id'])
+    g['documentos'] = filas(conn, DOCUMENTOS, g=g['id'])
+    g['vehiculos_secundarios'] = filas(conn, VEHICULOS, g=g['id'])
+    g['conductores_secundarios'] = filas(conn, CONDUCTORES, g=g['id'])
 
 
 def guias(conn: Connection, periodo: str) -> list[dict]:
     r = filas(conn, GUIA + " WHERE to_char(g.fecha_emision, 'YYYY-MM') = :p ORDER BY g.fecha_emision DESC, g.serie, g.numero DESC", p=periodo)
     for g in r:
-        g['lineas'] = filas(conn, LINEAS, g=g['id'])
-        g['documentos'] = filas(conn, DOCUMENTOS, g=g['id'])
+        _detalle(conn, g)
     return r
 
 

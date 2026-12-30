@@ -8,7 +8,8 @@
    de venta (D-223), sin leer sus tablas (D-013). La guía sustenta el traslado solo con la CDR de aceptación.
 4. Guía del transportista (D-251, tipo 31, serie V###): la emite la empresa de transporte por el servicio que presta, con remitente y
    destinatario (terceros), vehículo, conductor, quién paga el flete y los documentos relacionados; se envía y consulta igual. No se
-   publica a Contabilidad: el cruce de guías con comprobantes es del remitente."""
+   publica a Contabilidad: el cruce de guías con comprobantes es del remitente. D-268: hasta dos vehículos y dos conductores secundarios y,
+   en el transporte subcontratado, la empresa que subcontrata, que también puede pagar el flete."""
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -114,23 +115,38 @@ class Bien(BaseModel):
     unidad: str = Field(pattern=r'^[A-Z0-9]{1,3}$')
 
 
+class Vehiculo(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    placa: str = Field(pattern=r'^[A-Z0-9]{6,8}$')
+    tuce: str | None = Field(default=None, pattern=r'^[0-9A-Z-]{1,15}$')
+
+    @field_validator('placa', mode='before')
+    @classmethod
+    def _placa(cls, v):
+        return v.replace('-', '').upper().strip() if isinstance(v, str) else v
+
+
 class GuiaTransportista(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     serie: str = Field(pattern=r'^V[A-Z0-9]{3}$')
     remitente_id: str = Field(pattern=UUID_RE)
     destinatario_id: str = Field(pattern=UUID_RE)
-    pagador: Literal['remitente', 'tercero']
+    pagador: Literal['remitente', 'tercero', 'subcontratador']
     pagador_id: str | None = Field(default=None, pattern=UUID_RE)
+    subcontratador_id: str | None = Field(default=None, pattern=UUID_RE)
     registro_mtc: str | None = Field(default=None, pattern=r'^[0-9A-Z-]{1,20}$')
     peso_bruto: Decimal = Field(gt=0, max_digits=14, decimal_places=3)
     unidad_peso: Literal['KGM', 'TNE'] = 'KGM'
     fecha_traslado: date
     placa: str = Field(pattern=r'^[A-Z0-9]{6,8}$')
     tuce: str | None = Field(default=None, pattern=r'^[0-9A-Z-]{1,15}$')
+    vehiculos_secundarios: list[Vehiculo] = Field(default=[], max_length=2)
     conductor: Conductor
+    conductores_secundarios: list[Conductor] = Field(default=[], max_length=2)
     partida: Punto
     llegada: Punto
-    indicadores: list[Literal['TrasladoTotal', 'RetornoVehiculoEnvaseVacio', 'RetornoVehiculoVacio', 'TransbordoProgramado']] = Field(default=[], max_length=4)
+    indicadores: list[Literal['TrasladoTotal', 'RetornoVehiculoEnvaseVacio', 'RetornoVehiculoVacio', 'TransbordoProgramado', 'TrasporteSubcontratado']] = Field(
+        default=[], max_length=5)
     documentos: list[Documento] = Field(min_length=1, max_length=20)
     observacion: str | None = Field(default=None, max_length=250, pattern=TEXTO)
     lineas: list[Bien] = Field(min_length=1, max_length=999)
@@ -245,7 +261,7 @@ def generar_transportista(d: GuiaTransportista, token: str = Depends(token_actua
             raise ErrorNegocio(409, 'SIN_CERTIFICADO', 'registre el certificado digital de la empresa en «Emisión electrónica»')
         emisor = {'ruc': secretos['ruc'], 'razon_social': secretos['razon_social']}
         partes = {}
-        for rol, tid in (('remitente', d.remitente_id), ('destinatario', d.destinatario_id), ('pagador', d.pagador_id)):
+        for rol, tid in (('remitente', d.remitente_id), ('destinatario', d.destinatario_id), ('pagador', d.pagador_id), ('subcontratador', d.subcontratador_id)):
             if tid:
                 partes[rol] = repo.tercero(conn, tid)
                 if partes[rol] is None:
@@ -261,10 +277,11 @@ def generar_transportista(d: GuiaTransportista, token: str = Depends(token_actua
         numero = repo.correlativo(conn, d.serie)
         datos = {'tipo': '31', 'serie': d.serie, 'numero': numero, 'fecha_emision': momento['fecha'], 'hora_emision': momento['hora'],
                  'observacion': d.observacion, 'emisor': emisor, 'remitente': partes['remitente'], 'destinatario': partes['destinatario'],
-                 'pagador': d.pagador, 'pagador_tercero': partes.get('pagador'), 'mtc': d.registro_mtc, 'peso_bruto': d.peso_bruto,
+                 'pagador': d.pagador, 'pagador_tercero': partes.get('pagador'), 'subcontratador': partes.get('subcontratador'), 'mtc': d.registro_mtc, 'peso_bruto': d.peso_bruto,
                  'unidad_peso': d.unidad_peso, 'fecha_traslado': d.fecha_traslado.isoformat(), 'placa': d.placa, 'tuce': d.tuce,
                  'conductor': d.conductor.model_dump(), 'partida': d.partida.model_dump(), 'llegada': d.llegada.model_dump(),
-                 'indicadores': list(d.indicadores), 'documentos': documentos, 'lineas': lineas}
+                 'indicadores': list(d.indicadores), 'documentos': documentos, 'lineas': lineas,
+                 'vehiculos_secundarios': [x.model_dump() for x in d.vehiculos_secundarios], 'conductores_secundarios': [x.model_dump() for x in d.conductores_secundarios]}
         fallas = guia.errores_transportista(datos, momento['fecha'])
         if fallas:
             raise ErrorNegocio(422, 'DATOS', fallas[0])
@@ -280,8 +297,9 @@ def generar_transportista(d: GuiaTransportista, token: str = Depends(token_actua
                               'conductor_apellidos': c.apellidos, 'conductor_licencia': c.licencia, 'indicadores': list(d.indicadores),
                               'partida_ubigeo': d.partida.ubigeo, 'partida_direccion': d.partida.direccion, 'partida_establecimiento': d.partida.establecimiento,
                               'llegada_ubigeo': d.llegada.ubigeo, 'llegada_direccion': d.llegada.direccion, 'llegada_establecimiento': d.llegada.establecimiento,
-                              'observacion': d.observacion, 'nombre': guia.nombre(emisor['ruc'], d.serie, numero, '31'), 'xml': contenido, 'resumen': resumen},
-                       lineas, documentos)
+                              'observacion': d.observacion, 'nombre': guia.nombre(emisor['ruc'], d.serie, numero, '31'), 'xml': contenido, 'resumen': resumen,
+                              'subcontratador_id': d.subcontratador_id},
+                       lineas, documentos, datos['vehiculos_secundarios'], datos['conductores_secundarios'])
         return repo.guia(conn, g)
 
 
