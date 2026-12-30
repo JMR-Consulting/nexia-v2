@@ -21,7 +21,7 @@ def test_venta_de_servicio_en_efectivo_y_por_yape_con_su_asiento(cliente, url_ad
     m = r.json()
     assert r.status_code == 201
     assert {k: v for k, v in m.items() if k not in DINAMICOS} == {'tipo': 'venta', 'fecha': '2026-12-20', 'concepto_id': ids['corte'], 'concepto': 'Corte',
-                                                                 'colaborador_id': ids['mario'], 'colaborador': 'Mario', 'medio': 'efectivo', 'importe': '25.00',
+                                                                 'colaborador_id': ids['mario'], 'colaborador': 'Mario', 'cliente_id': None, 'cliente': None, 'medio': 'efectivo', 'importe': '25.00',
                                                                  'nota': None, 'anulado': False, 'motivo_anulacion': None, 'asiento_anulacion_id': None}
     assert m['registro'].startswith('CJN') and len(m['hora']) == 5
     assert lineas_asiento(url_admin_bd, m['asiento_id']) == [('101101', '25.00', '0.00', None), ('703203', '0.00', '25.00', None)]
@@ -113,3 +113,23 @@ def test_sin_modulo_403_sin_permiso_403_y_sin_token_401(cliente, url_admin_bd):
     assert (r.status_code, r.json()['codigo']) == (403, 'NX011')
     r = cliente.post(URL, json=cuerpo)
     assert (r.status_code, r.json()) == (401, {'codigo': 'NX005', 'mensaje': 'falta el token de sesión'})
+
+
+def test_la_venta_lleva_al_cliente_y_el_gasto_no(cliente, url_admin_bd):
+    e = empresa(url_admin_bd, edicion='micro')
+    t = token(cliente, e['admin'])
+    ids = caja_negocio.negocio(cliente, t)
+    k = cliente.post('/api/caja-negocio/clientes', headers=cabecera(t), json={'nombre': 'Jorge', 'telefono': '51987654321'}).json()['id']
+    r = cliente.post(URL, headers=cabecera(t), json={'fecha': '2026-12-20', 'concepto_id': ids['corte'], 'cliente_id': k, 'medio': 'efectivo'})
+    assert (r.status_code, r.json()['cliente_id'], r.json()['cliente']) == (201, k, 'Jorge')
+    r = cliente.post(URL, headers=cabecera(t), json={'fecha': '2026-12-20', 'concepto_id': ids['luz'], 'cliente_id': k, 'medio': 'efectivo', 'importe': '5.00'})
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'el cliente solo se anota en las ventas'})
+    otra = empresa(url_admin_bd, edicion='micro')
+    ajeno = cliente.post('/api/caja-negocio/clientes', headers=cabecera(token(cliente, otra['admin'])), json={'nombre': 'Jorge'}).json()['id']
+    r = cliente.post(URL, headers=cabecera(t), json={'fecha': '2026-12-20', 'concepto_id': ids['corte'], 'cliente_id': ajeno, 'medio': 'efectivo'})
+    assert (r.status_code, r.json()) == (404, {'codigo': 'NO_EXISTE', 'mensaje': 'cliente inexistente'})
+    cliente.put(f'/api/caja-negocio/clientes/{k}', headers=cabecera(t), json={'nombre': 'Jorge', 'activo': False})
+    r = cliente.post(URL, headers=cabecera(t), json={'fecha': '2026-12-20', 'concepto_id': ids['corte'], 'cliente_id': k, 'medio': 'efectivo'})
+    assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el cliente Jorge está desactivado'})
+    assert cliente.post(URL, headers=cabecera(t), json={'fecha': '2026-12-20', 'concepto_id': ids['corte'], 'cliente_id': 'x', 'medio': 'efectivo'}).status_code == 422
+    assert ejecutar(url_admin_bd, 'SELECT tipo, cliente_id::text FROM cjn_movimiento WHERE empresa_id = %s', (e['id'],)) == [('venta', k)]

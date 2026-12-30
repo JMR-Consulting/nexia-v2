@@ -67,14 +67,46 @@ def cambiar_concepto(conn: Connection, i: str, nombre: str, precio, activo: bool
     valor(conn, 'UPDATE cjn_concepto SET nombre = :n, precio = :p, activo = :a WHERE id = CAST(:i AS uuid) RETURNING 1', i=i, n=nombre, p=precio, a=activo)
 
 
+# ---- clientes ----
+CLIENTE = 'SELECT id::text AS id, nombre, telefono, activo FROM cjn_cliente'
+
+
+def clientes(conn: Connection) -> list[dict]:
+    return filas(conn, CLIENTE + ' ORDER BY activo DESC, nombre')
+
+
+def cliente(conn: Connection, i: str) -> dict | None:
+    return fila(conn, CLIENTE + ' WHERE id = CAST(:i AS uuid)', i=i)
+
+
+def cliente_por_nombre(conn: Connection, nombre: str) -> dict | None:
+    return fila(conn, CLIENTE + ' WHERE lower(nombre) = lower(:n)', n=nombre)
+
+
+def crear_cliente(conn: Connection, nombre: str, telefono: str | None) -> str:
+    return valor(conn, 'INSERT INTO cjn_cliente (empresa_id, nombre, telefono) VALUES (app_empresa_id(), :n, :t) RETURNING id::text', n=nombre, t=telefono)
+
+
+def cambiar_cliente(conn: Connection, i: str, nombre: str, telefono: str | None, activo: bool) -> None:
+    valor(conn, 'UPDATE cjn_cliente SET nombre = :n, telefono = :t, activo = :a WHERE id = CAST(:i AS uuid) RETURNING 1', i=i, n=nombre, t=telefono, a=activo)
+
+
+def visitas(conn: Connection, hasta: str) -> list[dict]:
+    """Clientes activos con los días en que compraron (ventas vigentes hasta la fecha), del más antiguo al más reciente."""
+    return filas(conn, """SELECT l.id::text AS cliente_id, l.nombre, l.telefono, array_agg(DISTINCT m.fecha ORDER BY m.fecha) AS fechas
+                          FROM cjn_cliente l JOIN cjn_movimiento m ON m.empresa_id = l.empresa_id AND m.cliente_id = l.id
+                          WHERE l.activo AND NOT m.anulado AND m.fecha <= CAST(:h AS date) GROUP BY l.id, l.nombre, l.telefono""", h=hasta)
+
+
 # ---- movimientos ----
 MOVIMIENTO = """SELECT m.documento_id::text AS id, d.serie || '-' || d.numero AS registro, m.tipo, m.fecha::text AS fecha,
                        to_char(m.creado_en AT TIME ZONE 'America/Lima', 'HH24:MI') AS hora, m.concepto_id::text AS concepto_id, c.nombre AS concepto,
-                       m.colaborador_id::text AS colaborador_id, k.nombre AS colaborador, m.medio, m.importe, m.nota, m.anulado, m.motivo_anulacion,
+                       m.colaborador_id::text AS colaborador_id, k.nombre AS colaborador, m.cliente_id::text AS cliente_id, l.nombre AS cliente, m.medio, m.importe, m.nota, m.anulado, m.motivo_anulacion,
                        a.id::text AS asiento_id, b.id::text AS asiento_anulacion_id
                 FROM cjn_movimiento m JOIN documento d ON d.empresa_id = m.empresa_id AND d.id = m.documento_id
                 JOIN cjn_concepto c ON c.empresa_id = m.empresa_id AND c.id = m.concepto_id
                 LEFT JOIN cjn_colaborador k ON k.empresa_id = m.empresa_id AND k.id = m.colaborador_id
+                LEFT JOIN cjn_cliente l ON l.empresa_id = m.empresa_id AND l.id = m.cliente_id
                 LEFT JOIN asiento a ON a.empresa_id = m.empresa_id AND a.evento_id = (SELECT e.id FROM evento e WHERE e.empresa_id = m.empresa_id
                                        AND e.documento_id = m.documento_id AND e.tipo = 'caja_negocio.venta')
                 LEFT JOIN asiento b ON b.empresa_id = m.empresa_id AND b.evento_id = (SELECT e.id FROM evento e WHERE e.empresa_id = m.empresa_id
@@ -95,9 +127,9 @@ def registrar(conn: Connection, d: dict) -> str | None:
     if doc is None:
         return None
     valor(conn, "SELECT documento_transicionar(CAST(:d AS uuid), 'confirmado', 'CJN')", d=doc)
-    valor(conn, """INSERT INTO cjn_movimiento (empresa_id, documento_id, tipo, fecha, concepto_id, colaborador_id, medio, importe, nota)
+    valor(conn, """INSERT INTO cjn_movimiento (empresa_id, documento_id, tipo, fecha, concepto_id, colaborador_id, cliente_id, medio, importe, nota)
                    VALUES (app_empresa_id(), CAST(:doc AS uuid), :tipo, CAST(:fecha AS date), CAST(:concepto_id AS uuid), CAST(:colaborador_id AS uuid),
-                           :medio, :importe, :nota) RETURNING 1""", doc=doc, **d)
+                           CAST(:cliente_id AS uuid), :medio, :importe, :nota) RETURNING 1""", doc=doc, **d)
     return doc
 
 

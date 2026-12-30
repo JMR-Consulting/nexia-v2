@@ -12,6 +12,7 @@ M = []
 
 # ------------------------------------------------------------------------------------------------ 01
 F26 = '26 de diciembre de 2026'
+F30 = '30 de diciembre de 2026'
 
 M.append({
     'codigo': 'MAN-NX-01', 'archivo': '01_Acceso_y_configuracion', 'titulo': 'Acceso, tablero y configuración',
@@ -1043,7 +1044,7 @@ M.append({
 
 # ------------------------------------------------------------------------------------------------ 19
 M.append({
-    'codigo': 'MAN-NX-19', 'archivo': '19_Caja_del_negocio', 'titulo': 'Caja del negocio', 'modulo': 'Caja del negocio (microapp)', 'version': '1.0', 'fecha': F26,
+    'codigo': 'MAN-NX-19', 'archivo': '19_Caja_del_negocio', 'titulo': 'Caja del negocio', 'modulo': 'Caja del negocio (microapp)', 'version': '1.1', 'fecha': F30,
     'para_que': 'Anotar cada venta y cada gasto del negocio con un toque desde el celular, por medio de pago (efectivo, Yape o Plin) y por quien atendió; ver cuánto entró, salió y quedó en el día, y cerrar la caja contando el efectivo.',
     'quien': 'El dueño del negocio (configura y anula) y quienes atienden la caja.',
     'antes': ['Edición NEXIA Microapps (o Enterprise) contratada.', 'Usuario y clave del negocio.'],
@@ -1063,12 +1064,23 @@ M.append({
          'pasos': ['En «Lo anotado», pulse «Anular» en la línea equivocada y escriba el motivo. La línea queda tachada con su motivo y su asiento se revierte.',
                    'Al terminar el día, cuente el efectivo de la caja y anótelo en «Cerrar el día». El sistema muestra lo que debía haber y la diferencia.'],
          'notas': ['Un día cerrado ya no admite ventas, gastos ni anulaciones.']},
+        {'titulo': 'Clientes que ya deben volver', 'img': 'caja_clientes_movil',
+         'pasos': ['Antes de tocar el botón de la venta, escriba el nombre del cliente en «Cliente (opcional)». Si es nuevo, anote su celular con 51 adelante (51987654321): se registra con la venta.',
+                   'Con dos días de visita, la caja calcula cada cuánto viene el cliente y lo muestra en «Clientes que ya deben volver», primero los más atrasados.',
+                   'A quien «Le toca», pulse «WhatsApp»: se abre el chat con el mensaje listo para invitarlo a sacar turno. Solo falta enviar.',
+                   'En «Configurar mi negocio › Clientes» puede agregar clientes, poner o quitar su WhatsApp y desactivar a quien ya no viene.'],
+         'notas': ['Se cuentan días con venta, no ventas: dos cortes el mismo día son una visita. Las ventas anuladas no cuentan.',
+                   'En un negocio de mercadería el mensaje no ofrece turno: invita a volver esta semana.']},
     ],
     'reglas': [['Nada se borra', 'Lo anotado se anula con su motivo; la anulación queda registrada.'], ['Día cerrado', 'No admite movimientos ni anulaciones.'],
-               ['Fecha', 'No se anota con fecha futura.'], ['Colaborador', 'Solo en las ventas; un colaborador desactivado ya no aparece.']],
+               ['Fecha', 'No se anota con fecha futura.'], ['Colaborador', 'Solo en las ventas; un colaborador desactivado ya no aparece.'],
+               ['Cliente', 'Solo en las ventas; un cliente desactivado no se anota ni aparece entre los que deben volver.'],
+               ['Cada cuánto viene', 'Días entre la primera y la última visita, divididos entre las visitas menos una, redondeado. Le toca cuando los días desde su última visita llegan a ese número.']],
     'mensajes': COMUN_MSG + [['«configure primero el nombre y el giro del negocio»', 'Entre a «Configurar mi negocio» y guarde los datos.'],
                              ['«el concepto … no tiene precio: indique el importe»', 'Escriba el importe al tocar el botón, o póngale precio en la configuración.'],
-                             ['«la caja del … ya está cerrada»', 'Ese día ya se cerró: anote en el día de hoy.']],
+                             ['«la caja del … ya está cerrada»', 'Ese día ya se cerró: anote en el día de hoy.'],
+                             ['«ya existe el cliente …»', 'Ese nombre ya está registrado: elíjalo de la lista.'],
+                             ['«el cliente … está desactivado»', 'Actívelo en «Configurar mi negocio › Clientes» o anote la venta sin cliente.']],
 })
 
 # ------------------------------------------------------------------------------------------------ 20

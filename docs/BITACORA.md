@@ -1408,3 +1408,9 @@
 - Falló: la primera vez la clave inicial se guardó vacía (Pablo la volvió a escribir); el dominio pedía el puerto 8080 explícito; el `railway.json` de la raíz se aplica a todos los servicios del repositorio y el respaldo se construyó con la imagen de NEX.IA. Se dejó `railway.json` solo con el constructor y cada servicio fija en el panel lo suyo (chequeo `/api/salud` en NEX.IA; Dockerfile por variable y horario en el respaldo).
 - Comprobado: el respaldo se construye con `Dockerfile.respaldo` (postgres:18); primer respaldo 1.9 MB en 2.8 s; simulacro correcto con 304 tablas y 24.4 s de recuperación; comando devuelto a `respaldar`.
 - Sigue: plan Hobby con tope de gasto (P-68); simulacro mensual; clientes que deben volver en la barbería.
+
+## 2026-12-30 · Clientes que deben volver en la barbería (D-265)
+
+- Hecho: migración 0120 (cjn_cliente y el cliente en la venta), DDL v1.28 y diccionario; cuatro endpoints; cálculo de cada cuánto viene cada cliente y mensaje de WhatsApp; campo de cliente con alta al vuelo en la caja, bloque «Clientes que ya deben volver» y tabla de clientes en la configuración; manual MAN-NX-19 v1.1; probado en el celular con la barbería de ejemplo local.
+- Falló: el mensaje decía «1 días» (ahora singular); a quien le toca y no tiene WhatsApp la fila quedaba muda (ahora dice «Sin WhatsApp»); la clave local del rol de la aplicación se reinicia al correr las pruebas (restaurada).
+- Sigue: recibo por WhatsApp en taxis; fehaciencia e informe de la auditoría; guía del transportista.

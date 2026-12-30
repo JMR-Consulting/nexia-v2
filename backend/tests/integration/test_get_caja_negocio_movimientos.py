@@ -20,10 +20,10 @@ def test_lista_el_dia_pedido_con_lo_anulado_y_sin_otras_empresas(cliente, url_ad
     assert r.status_code == 200
     assert r.json() == [
         {'id': b['id'], 'registro': b['registro'], 'tipo': 'gasto', 'fecha': '2026-12-20', 'hora': b['hora'], 'concepto_id': ids['luz'], 'concepto': 'Luz',
-         'colaborador_id': None, 'colaborador': None, 'medio': 'efectivo', 'importe': '40.00', 'nota': 'Recibo de diciembre', 'anulado': False,
+         'colaborador_id': None, 'colaborador': None, 'cliente_id': None, 'cliente': None, 'medio': 'efectivo', 'importe': '40.00', 'nota': 'Recibo de diciembre', 'anulado': False,
          'motivo_anulacion': None, 'asiento_id': None, 'asiento_anulacion_id': None},
         {'id': a['id'], 'registro': a['registro'], 'tipo': 'venta', 'fecha': '2026-12-20', 'hora': a['hora'], 'concepto_id': ids['corte'], 'concepto': 'Corte',
-         'colaborador_id': ids['mario'], 'colaborador': 'Mario', 'medio': 'efectivo', 'importe': '25.00', 'nota': None, 'anulado': True,
+         'colaborador_id': ids['mario'], 'colaborador': 'Mario', 'cliente_id': None, 'cliente': None, 'medio': 'efectivo', 'importe': '25.00', 'nota': None, 'anulado': True,
          'motivo_anulacion': 'Error de anotación', 'asiento_id': None, 'asiento_anulacion_id': None}]
     assert cliente.get(URL, headers=cabecera(t), params={'fecha': '2026-12-01'}).json() == []
 

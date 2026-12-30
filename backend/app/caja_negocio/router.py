@@ -2,9 +2,10 @@
 colaborador, ve la caja del día y la cierra contando el efectivo. La venta publica caja_negocio.venta y Contabilidad, si está contratada,
 arma el asiento con la plantilla vigente (D-213): caja o banco contra la venta de mercaderías o de servicios según el giro del negocio.
 Lo anotado no se borra: se anula con motivo y la anulación revierte el asiento (caja_negocio.venta_anulada). Un día cerrado no admite
-movimientos ni anulaciones."""
+movimientos ni anulaciones. La venta puede llevar al cliente: con dos días de compra la app sabe cada cuánto viene y avisa quién ya debe
+volver, con el mensaje de WhatsApp listo (D-265)."""
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -154,12 +155,97 @@ def cambiar_concepto(d: CambioConcepto, concepto_id: str = Path(pattern=UUID_RE)
         return repo.concepto(conn, concepto_id)
 
 
+# ---- clientes ----
+TELEFONO_RE = r'^[1-9][0-9]{7,14}$'
+
+
+class Cliente(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    nombre: str = Field(min_length=2, max_length=60)
+    telefono: str | None = Field(default=None, pattern=TELEFONO_RE)   # WhatsApp con código de país (51…)
+
+
+class CambioCliente(Cliente):
+    activo: bool
+
+
+@router.get('/clientes')
+def listar_clientes(token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn)
+        return repo.clientes(conn)
+
+
+@router.post('/clientes', status_code=201)
+def crear_cliente(d: Cliente, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, REGISTRAR)
+        if repo.cliente_por_nombre(conn, d.nombre):
+            raise ErrorNegocio(409, 'DUPLICADO', f'ya existe el cliente {d.nombre}')
+        return repo.cliente(conn, repo.crear_cliente(conn, d.nombre, d.telefono))
+
+
+@router.put('/clientes/{cliente_id}')
+def cambiar_cliente(d: CambioCliente, cliente_id: str = Path(pattern=UUID_RE), token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        _abrir(conn, REGISTRAR)
+        _existe(repo.cliente(conn, cliente_id), 'cliente')
+        otro = repo.cliente_por_nombre(conn, d.nombre)
+        if otro and otro['id'] != cliente_id:
+            raise ErrorNegocio(409, 'DUPLICADO', f'ya existe el cliente {d.nombre}')
+        repo.cambiar_cliente(conn, cliente_id, d.nombre, d.telefono, d.activo)
+        return repo.cliente(conn, cliente_id)
+
+
+def frecuencia(fechas: list[date]) -> int | None:
+    """Días promedio entre visitas, redondeados: (última − primera) / (visitas − 1). Con un solo día de compra aún no se sabe."""
+    if len(fechas) < 2:
+        return None
+    return int((Decimal((fechas[-1] - fechas[0]).days) / (len(fechas) - 1)).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def mensaje(nombre: str, dias: int, negocio: str, giro: str) -> str:
+    plazo = f"{dias} {'día' if dias == 1 else 'días'}"
+    if giro == 'servicio':
+        return (f'Hola {nombre}, ya van {plazo} desde tu última visita. ¿Te separo un turno esta semana? '
+                f'Responde con el día y la hora. {negocio}')
+    return f'Hola {nombre}, hace {plazo} que no te vemos. Te esperamos esta semana en {negocio}.'
+
+
+def quienes_vuelven(visitas: list[dict], hoy: date, negocio: str, giro: str) -> list[dict]:
+    """Clientes con dos o más días de compra: cada cuánto vienen, hace cuánto vinieron y si ya les toca; primero los más atrasados."""
+    lista = []
+    for v in visitas:
+        f = frecuencia(v['fechas'])
+        if f is None:
+            continue
+        ultima = v['fechas'][-1]
+        dias = (hoy - ultima).days
+        lista.append({'cliente_id': v['cliente_id'], 'nombre': v['nombre'], 'telefono': v['telefono'], 'visitas': len(v['fechas']),
+                      'ultima_visita': ultima.isoformat(), 'cada_dias': f, 'dias_desde': dias, 'le_toca': dias >= f,
+                      'mensaje': mensaje(v['nombre'], dias, negocio, giro)})
+    return sorted(lista, key=lambda x: (x['cada_dias'] - x['dias_desde'], x['nombre'].lower()))
+
+
+@router.get('/clientes/vuelven')
+def ver_quienes_vuelven(fecha: str = Query(pattern=FECHA_RE), token: str = Depends(token_actual)):
+    hoy = _fecha(fecha)
+    with transaccion(token) as conn:
+        _abrir(conn)
+        cfg = repo.config(conn)
+        if cfg is None:
+            raise ErrorNegocio(409, 'CONFIGURACION', 'configure primero el nombre y el giro del negocio')
+        lista = quienes_vuelven(repo.visitas(conn, hoy), date.fromisoformat(hoy), cfg['nombre'], cfg['giro'])
+        return {'fecha': hoy, 'les_toca': sum(x['le_toca'] for x in lista), 'clientes': lista}
+
+
 # ---- movimientos ----
 class Movimiento(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     fecha: str = Field(pattern=FECHA_RE)
     concepto_id: str = Field(pattern=UUID_RE)
     colaborador_id: str | None = Field(default=None, pattern=UUID_RE)
+    cliente_id: str | None = Field(default=None, pattern=UUID_RE)
     medio: Literal['efectivo', 'yape', 'plin']
     importe: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)   # sin importe se toma el precio del concepto
     nota: str | None = Field(default=None, min_length=1, max_length=120)
@@ -196,11 +282,18 @@ def registrar(d: Movimiento, token: str = Depends(token_actual)):
             k = _existe(repo.colaborador(conn, d.colaborador_id), 'colaborador')
             if not k['activo']:
                 raise ErrorNegocio(409, 'ESTADO', f"el colaborador {k['nombre']} está desactivado")
+        if d.cliente_id:
+            if c['tipo'] != 'venta':
+                raise ErrorNegocio(422, 'DATOS', 'el cliente solo se anota en las ventas')
+            k = _existe(repo.cliente(conn, d.cliente_id), 'cliente')
+            if not k['activo']:
+                raise ErrorNegocio(409, 'ESTADO', f"el cliente {k['nombre']} está desactivado")
         importe = d.importe or c['precio']
         if importe is None:
             raise ErrorNegocio(422, 'DATOS', f"el concepto {c['nombre']} no tiene precio: indique el importe")
         _dia_abierto(conn, fecha)
-        doc = repo.registrar(conn, {'tipo': c['tipo'], 'fecha': fecha, 'concepto_id': d.concepto_id, 'colaborador_id': d.colaborador_id, 'medio': d.medio,
+        doc = repo.registrar(conn, {'tipo': c['tipo'], 'fecha': fecha, 'concepto_id': d.concepto_id, 'colaborador_id': d.colaborador_id,
+                                    'cliente_id': d.cliente_id, 'medio': d.medio,
                                     'importe': importe, 'nota': d.nota})
         if doc is None:
             raise ErrorNegocio(409, 'CONFIGURACION', 'la empresa no tiene el tipo de documento CJN (caja del negocio) configurado')
