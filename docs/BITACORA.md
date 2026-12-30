@@ -1401,3 +1401,9 @@
 - Sigue: clientes que deben volver en la barbería; recibo por WhatsApp en taxis; fehaciencia e informe de la auditoría; guía del transportista.
 
 - 27/12: Pablo confirmó 702201 para la venta de menú y juguería de Mi Puesto (P-122 cerrado). Plantilla sin cambios: ya estaba así.
+
+## 2026-12-30 · Prueba en línea en Railway (P-52)
+
+- Hecho: proyecto en Railway con el repositorio autorizado, PostgreSQL 18, servicio NEX.IA (migraciones, empresa 20608231359, ingreso de Pablo comprobado), dominio público y `NEXIA_ADMIN_CLAVE` borrada tras el primer ingreso. Bucket de Railway y servicio «respaldo» con horario diario 03:00 de Lima, variables solo por referencia (ninguna clave pasó por el chat).
+- Falló: la primera vez la clave inicial se guardó vacía (Pablo la volvió a escribir); el dominio pedía el puerto 8080 explícito; el `railway.json` de la raíz se aplica a todos los servicios del repositorio y el respaldo se construyó con la imagen de NEX.IA. Se dejó `railway.json` solo con el constructor y cada servicio fija en el panel lo suyo (chequeo `/api/salud` en NEX.IA; Dockerfile por variable y horario en el respaldo).
+- Sigue: comprobar la construcción del respaldo con `Dockerfile.respaldo`, primer simulacro de restauración, plan Hobby con tope de gasto (P-68).

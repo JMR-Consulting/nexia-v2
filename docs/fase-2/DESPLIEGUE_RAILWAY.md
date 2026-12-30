@@ -2,7 +2,7 @@
 
 Imagen única (`Dockerfile`): API + interfaz. Al arrancar, `backend/scripts/arranque_nube.py` aplica las migraciones,
 habilita `nexia_app`, crea la empresa inicial la primera vez, completa la configuración contable y mantiene el padrón
-de SUNAT del día (revisa cada hora). `railway.json` fija la construcción con Dockerfile y el chequeo `/api/salud`.
+de SUNAT del día (revisa cada hora). `railway.json` solo fija la construcción con Dockerfile, porque se aplica a todos los servicios del repositorio; cada servicio fija lo suyo en el panel: NEX.IA, Healthcheck Path `/api/salud` y reinicio On Failure; el respaldo, su Dockerfile por variable y su horario (§5).
 La CI construye la imagen y prueba el arranque completo en cada push (trabajo `imagen`).
 
 ## 1. Lo que hace Pablo (cuenta y pagos a nombre de JMR)
@@ -57,9 +57,9 @@ el tiempo; el plan Pro sí. Por eso NEX.IA trae su propio respaldo lógico fuera
 | Paso | Acción |
 |---|---|
 | 1 | En el proyecto: New → Bucket (almacenamiento de Railway compatible con S3) o una cubeta S3 externa |
-| 2 | New → Empty Service «respaldo» → Settings → Source: el mismo repositorio, Dockerfile Path `Dockerfile.respaldo`; variable de construcción `PG_MAYOR` = versión mayor del Postgres del proyecto |
-| 3 | Variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NEXIA_RESPALDO_DESTINO=s3://<cubeta>/nexia`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL` (los da el bucket), `NEXIA_RESPALDO_DIAS=30` |
-| 4 | Settings → Cron Schedule `0 8 * * *` (03:00 de Lima; Railway usa UTC) |
+| 2 | New → Empty Service «respaldo» → Settings → Source: el mismo repositorio y la misma rama; Builder Dockerfile; variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.respaldo` (lo que fija el panel no lo pisa `railway.json`, que solo indica el constructor); `PG_MAYOR` = versión mayor del Postgres del proyecto si no es 18 |
+| 3 | Variables, todas como referencias (ninguna clave se copia): `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NEXIA_RESPALDO_DESTINO=s3://${{<bucket>.BUCKET}}/nexia`, `AWS_ENDPOINT_URL=${{<bucket>.ENDPOINT}}`, `AWS_DEFAULT_REGION=${{<bucket>.REGION}}`, `AWS_ACCESS_KEY_ID=${{<bucket>.ACCESS_KEY_ID}}`, `AWS_SECRET_ACCESS_KEY=${{<bucket>.SECRET_ACCESS_KEY}}`, `NEXIA_RESPALDO_DIAS=30` |
+| 4 | Settings → Cron Schedule `0 8 * * *` (03:00 de Lima; Railway usa UTC); región la misma de la base; un servicio con horario no se reinicia |
 | 5 | Una vez al mes (y hoy, antes de cargar datos reales): ejecutar el mismo servicio con el comando `python3 scripts/respaldo_nube.py simulacro`; debe terminar con `"correcto": true` e informa el tiempo de recuperación y la antigüedad del respaldo |
 
 Cada respaldo es un `pg_dump` en formato custom con su huella SHA-256; se borran los de más de 30 días. La CI construye esta imagen y
@@ -141,10 +141,21 @@ guías, un requerimiento de SUNAT y la cartera del estudio). Vive en la misma ba
 | Control | Cómo se verifica | Estado |
 |---|---|---|
 | Imagen que migra, configura la empresa y responde | Trabajo «imagen» de la CI en cada cambio | Listo |
-| Respaldo diario fuera del servidor y simulacro de restauración | Trabajo «imagen» de la CI (respaldar y simulacro) y §5 | Listo; falta programarlo en Railway |
+| Respaldo diario fuera del servidor y simulacro de restauración | Trabajo «imagen» de la CI (respaldar y simulacro) y §5 | Programado en Railway (30/12); falta el primer simulacro |
 | Cabeceras de seguridad y registro técnico | CI (X-Frame-Options, CSP) y §6 | Listo |
-| Cuenta y plan de Railway | P-52, P-68 | Espera a Pablo |
+| Cuenta y plan de Railway | P-52, P-68 | Proyecto en línea en prueba gratuita (30/12); falta pasar a Hobby con tope de gasto |
 | Correo de avisos | P-74 y §9 | Espera a Pablo |
 | WhatsApp de avisos del estudio | P-103 y §9.1 | Espera a Pablo: cuenta de WhatsApp Business de JMR, número y plantilla aprobada |
 | Emisión electrónica | P-51, P-96 y §10 | Programada; espera certificado y proveedor |
 | SIRE | P-56, P-59 | Programado; espera credenciales |
+
+## 13. Registro del despliegue de prueba (30/12/2026)
+
+| Elemento | Estado |
+|---|---|
+| Proyecto | Cuenta de Railway de Pablo (prueba gratuita), región US East; rama `fase2-culminacion` con «Wait for CI» |
+| Servicio NEX.IA | Migraciones aplicadas, empresa 20608231359 creada, Pablo ingresó; `NEXIA_ADMIN_CLAVE` borrada del panel tras el primer ingreso |
+| Padrón de SUNAT | Apagado (`NEXIA_PADRON_SUNAT=no`) mientras dure la prueba gratuita |
+| Base | PostgreSQL 18 de Railway |
+| Respaldo | Bucket de Railway (EU West) y servicio «respaldo» con horario diario 03:00 de Lima, variables por referencia |
+| Pendiente | Primer simulacro de restauración (§5 paso 5) y plan Hobby con tope de gasto antes de datos reales (P-68) |
