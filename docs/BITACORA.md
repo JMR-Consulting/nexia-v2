@@ -1432,3 +1432,9 @@
 - Hecho: CI de D-267 en verde (2,577 pruebas). Migración 0122, DDL v1.30 y diccionario; vehículos y conductores secundarios y transporte subcontratado en la guía del transportista, validados contra el XSD; pantalla; manual MAN-NX-04 v2.1.
 - Hallazgo: la R.S. 000108-2026/SUNAT movió el TUC del vehículo a ApplicableTransportMeans/RegistrationNationalityID desde el 01/06/2026; D-251 lo ponía en ShipmentDocumentReference. Corregido.
 - Sigue: lo que queda de construcción espera insumos de Pablo (clave SOL real para el lector del buzón y de la casilla SUNAFIL, orden de corte real P-86, modelo de reporte de guías P-84, correo P-74 y OSE P-51 para la puesta en línea).
+
+## 2026-12-30 · Validación con los programas de SUNAT, preparación (D-269)
+
+- Hecho: paquete de 103 archivos de las demos (PLAME de enero a diciembre, T-Registro, PLE 3.x, 5.1, 5.3, 6.1, 7.1 y 13.1) en la PC de Pablo; revisión del T-Registro contra el manual del PVS: el SCTR pensión ya no sale como 0; fichas del T-Registro y motivo de cese en la demo de transporte.
+- Falló: el navegador del app no puede guardar descargas sin que Pablo las acepte, y la página del PLE en emprender.sunat.gob.pe pide una verificación anti-robots que no se toca; los instaladores los baja Pablo desde su Chrome.
+- Sigue: instalar Adobe AIR, PDT PLAME 4.7.0, PLE y PVS; importar los archivos y corregir lo que rechacen.

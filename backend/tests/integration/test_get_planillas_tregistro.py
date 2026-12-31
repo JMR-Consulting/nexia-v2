@@ -35,7 +35,7 @@ def test_ide_tra_y_per_con_el_formato_del_anexo_3(cliente, url_admin_bd):
     # periodicidad mensual, básica, situación (Luis cesó: 0), rentas exoneradas, situación especial, tipo de pago; la categoría no va con los tipos 19 a 21
     r = _archivo(cliente, t, 'tra')
     assert (r.status_code, r.headers['content-disposition'], r.text) == (200, f'attachment; filename="RP_{ruc}.tra"',
-        '01|41234567||01|07|771003|0||1|1|0|1|0|0|1|3000.00|1|0|0|2||0||\r\n01|42345678||01|07|771003|0|123456LQPSE1|0|1|0|1|0|1|1|2500.00|0|0|0|1||0||\r\n')
+        '01|41234567||01|07|771003|0||1|1|0|1|0|0|1|3000.00|1|0|0|2||0||\r\n01|42345678||01|07|771003|0|123456LQPSE1||1|0|1|0|1|1|2500.00|0|0|0|1||0||\r\n')
     # períodos: vínculo (con fin y motivo de Luis), tipo de trabajador (obrero 20, empleado 21), salud 00, pensión (ONP 02, HABITAT 25) y SCTR salud de Ana
     r = _archivo(cliente, t, 'per')
     assert (r.status_code, r.headers['content-disposition'], r.text) == (200, f'attachment; filename="RP_{ruc}.per"',

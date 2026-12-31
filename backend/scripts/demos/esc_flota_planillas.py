@@ -90,7 +90,7 @@ def cargar(c, url, e, token, cabecera, ejecutar):
         if m==7: api('POST','/planillas/beneficios',json={'tipo':'gratificacion','periodo':'2026-07'})
         if m==11: api('POST','/planillas/beneficios',json={'tipo':'cts','periodo':'2026-11'})
     # cese, descanso médico, construcción civil, diciembre y liquidación
-    api('PUT',f"/planillas/contratos/{K['46789012']}/cese",json={'fecha':'2026-12-04'})
+    api('PUT',f"/planillas/contratos/{K['46789012']}/cese",json={'fecha':'2026-12-04','motivo':'01'})   # tabla 17: renuncia
     api('POST','/planillas/descansos',json={'contrato_id':K['43456789'],'tipo':'enfermedad','citt':'A-2026-118733','desde':'2026-12-07','hasta':'2026-12-11'})
     api('PUT','/planillas/perfil',json={'sectores':['textil','comercio','construccion'],'remype':None,'remype_desde':None,'dias_alerta':30,'correos_avisos':['rrhh@industriasdemo.pe']})
     for cat, jornal, buc in (('operario', '89.30', '0.32'), ('oficial', '69.75', '0.30'), ('peon', '62.80', '0.30')):   # tabla CAPECO-FTCCP 2026
@@ -106,6 +106,16 @@ def cargar(c, url, e, token, cabecera, ejecutar):
         api('PUT',f"/planillas/construccion/tareo/{o['id']}/{sem}",json={'lineas':[{'contrato_id':ids[0],'dias':'6','horas_1':'2'},{'contrato_id':ids[1],'dias':'6'},{'contrato_id':ids[2],'dias':'5'}]})
         api('POST','/planillas/construccion/semanas',json={'obra_id':o['id'],'semana':sem})
     api('PUT',f"/planillas/construccion/tareo/{o['id']}/2026-11-30",json={'lineas':[{'contrato_id':ids[0],'dias':'5'},{'contrato_id':ids[1],'dias':'5'},{'contrato_id':ids[2],'dias':'5'}]})
+    # ficha del T-Registro de cada trabajador (datos ficticios), para que salgan los archivos .ide, .tra y .per
+    obreros={'43456789','44567890','46789012','47890123','48901234','49012345'}
+    for d,n,*_ in T+[('47890123','Chávez Rojas, Marco Antonio'),('48901234','Salazar Ccori, Juan Carlos'),('49012345','Mendoza Ticona, Elías')]:
+        ap,no=n.split(', '); pat,mat=ap.split(' ',1)
+        tid=ejecutar(url,'SELECT id::text FROM tercero WHERE empresa_id = %s AND numero_documento = %s',(e['id'],d))[0][0]
+        cc=d in ('47890123','48901234','49012345')
+        api('PUT',f'/planillas/trabajadores/{tid}/ficha',json={'apellido_paterno':pat,'apellido_materno':mat,'nombres':no,'nacimiento':f'19{80+int(d[-1])}-0{1+int(d[-2])%9}-1{d[-3]}',
+            'sexo':'2' if no.split()[0] in ('Ana','Rosa','Carmen') else '1','celular':f'98{d}'[:9],'correo':f'{no.split()[0].lower()}.{d}@correo.pe','via_tipo':'2','via_nombre':'Los Pinos',
+            'via_numero':d[-3:],'ubigeo':'150119','situacion_educativa':'07','ocupacion':'771003','categoria_ocupacional':'02' if d in obreros else '03','tipo_pago':'2',
+            **({'sctr_salud':'1','sctr_pension':'1'} if cc else {})})
     api('POST','/planillas/planillas',json={'periodo':'2026-12'})
     api('POST','/planillas/liquidaciones',json={'contrato_id':K['46789012'],'vacaciones_pendientes':10})
 

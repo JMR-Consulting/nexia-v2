@@ -114,7 +114,7 @@ def tra(k: dict, f: dict, hoy: date) -> list[str]:
     tt = tipo_trabajador(k, f)
     contrato = '18' if k['pago'] == 'domicilio' else ('2' if k['modalidad'] == 'indeterminado' and k['parcial'] else CONTRATO[k['modalidad']])
     return [*identidad(k, f), REGIMEN_LABORAL[k['regimen']], f['situacion_educativa'], f['ocupacion'], _b(f['discapacidad']),
-            k['cuspp'] or '' if k['pension'] == 'AFP' else '', f['sctr_pension'], contrato, _b(f['jornada_atipica']), _b(f['jornada_maxima']), _b(f['nocturno']),
+            k['cuspp'] or '' if k['pension'] == 'AFP' else '', '' if f['sctr_pension'] == '0' else f['sctr_pension'], contrato, _b(f['jornada_atipica']), _b(f['jornada_maxima']), _b(f['nocturno']),
             _b(f['sindicalizado']), '3' if k['regimen'] == 'construccion' or k['pago'] == 'jornal' else '1', format(Decimal(k['remuneracion']), '.2f'),
             '0' if k['cese'] and k['cese'] <= hoy else '1', '0', f['situacion_especial'], f['tipo_pago'],
             '' if tt in ('19', '20', '21') else f['categoria_ocupacional'], '0', '']
