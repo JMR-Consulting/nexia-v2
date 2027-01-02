@@ -522,3 +522,20 @@ def test_la_devolucion_de_lo_recibido_con_orden_no_va_por_nota_de_credito(client
     r = cliente.post('/api/compras', headers=cabecera(t), json={'tipo': '07', 'proveedor_id': m['proveedor'], 'serie': 'FC01', 'numero': '5', 'fecha_emision': '2026-11-09',
                                                                'referencia_id': f['id'], 'motivo': '07', 'lineas': [{'item_id': m['mochila'], 'cantidad': '1', 'base': '25.50'}]})
     assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la factura liquidó bienes recibidos con orden de compra: la devolución sale del almacén con su vale y la nota de crédito va por descuento'})
+
+
+def test_factura_de_restaurante_mype_con_la_tasa_especial_del_igv(cliente, url_admin_bd):
+    # D-271: el proveedor facturó con la tasa especial (Ley 31556 y Ley 32219): en 2026, 10.5 % con el IPM; el crédito fiscal es el consignado
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/compras', headers=cabecera(t), json=_factura(m, igv_tasa_especial=True))
+    c = r.json()
+    assert (r.status_code, c['base_gravada'], c['igv'], c['total']) == (201, '1000.00', '105.00', '1105.00')
+    assert ejecutar(url_admin_bd, 'SELECT tasa_igv::text FROM compra WHERE documento_id = %s', (c['id'],)) == [('0.1050',)]
+    assert [x[:3] for x in lineas_asiento(url_admin_bd, c['asiento_id']) if x[0].startswith('40')] == [('401111', '105.00', '0.00')]
+    r = cliente.post('/api/compras', headers=cabecera(t), json=_factura(m, numero='9', fecha_emision='2028-02-01', igv_tasa_especial=True))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la tasa especial del IGV no está vigente el 2028-02-01'})
+    r = cliente.post('/api/compras', headers=cabecera(t), json={**_factura(m, igv_tasa_especial=True), 'tipo': '07', 'referencia_id': c['id'], 'motivo': '07'})
+    assert r.status_code == 422
+    assert ejecutar(url_admin_bd, 'SELECT count(*) FROM compra WHERE empresa_id = %s', (e['id'],)) == [(1,)]

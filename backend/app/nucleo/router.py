@@ -1,4 +1,5 @@
 """Núcleo: terceros, consulta y mantenimiento de maestros (centros de costo, rubros e ítems)."""
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -264,6 +265,7 @@ class DatosEmpresa(BaseModel):
     representante_cargo: str = Field(min_length=3, max_length=80)
     telefono: str | None = Field(default=None, pattern=r'^[0-9+() -]{6,20}$')
     correo: str | None = Field(default=None, max_length=120, pattern=r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+    igv_tasa_especial: bool = False   # D-271: MYPE de restaurante, hotel o alojamiento turístico (Ley 31556)
 
 
 @router.get('/empresa/datos')
@@ -278,3 +280,22 @@ def fijar_datos_empresa(datos: DatosEmpresa, token: str = Depends(token_actual))
     with transaccion(token) as conn:
         repo.fijar_datos_empresa(conn, datos.model_dump())
         return repo.datos_empresa(conn)
+
+
+# ---- D-271: composición de la tasa del IGV (Ley 32387) y tasa especial de la MYPE de restaurantes y hoteles (Ley 31556, Ley 32219) ----
+@router.get('/tasas-igv')
+def tasas_igv(fecha: date | None = None, token: str = Depends(token_actual)):
+    with transaccion(token) as conn:
+        f = fecha.isoformat() if fecha else repo.hoy_lima(conn)
+        t = {(x['concepto'], x['codigo']): x for x in repo.tasas_igv(conn, f)}
+        if ('ipm', 'general') not in t or ('igv', 'general') not in t:
+            raise ErrorNegocio(422, 'DATOS', f'no hay tasas del IGV registradas para el {f}')
+        ipm = t[('ipm', 'general')]['tasa']
+        pct = lambda x: format(x * 100, '.2f')   # en porcentaje, como en el comprobante
+
+        def tramo(codigo):
+            x = t.get(('igv', codigo))
+            return None if x is None else {'total': pct(x['tasa']), 'igv': pct(x['tasa'] - ipm), 'ipm': pct(ipm), 'base_legal': x['base_legal']}
+        especial = bool(repo.datos_empresa(conn)['igv_tasa_especial'])
+        return {'fecha': f, 'general': tramo('general'), 'especial': tramo('especial'), 'empresa_usa_especial': especial,
+                'aplica': 'especial' if especial and ('igv', 'especial') in t else 'general'}

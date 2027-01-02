@@ -255,3 +255,4 @@ pre.informe { white-space: pre-wrap; background: var(--superficie); border: 1px 
 .visitas .lista-ruta { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .visitas .lista-ruta button.elegido { font-weight: 700; }
 .visitas .vuelve + .vuelve { margin-top: 8px; }
+table.tasas td.n { white-space: nowrap; }

@@ -9,7 +9,7 @@ def test_sin_datos_generales_muestra_solo_los_del_alta(cliente, url_admin_bd):
     r = cliente.get(URL, headers=cabecera(token(cliente, usuario_con_rol(url_admin_bd, e['id'], 'consulta'))))
     assert (r.status_code, r.json()) == (200, {'ruc': ruc, 'razon_social': razon, 'moneda_funcional': 'PEN', 'nombre_comercial': None, 'domicilio': None, 'ubigeo': None,
                                                'regimen_tributario': None, 'ciiu': None, 'representante': None, 'representante_documento': None,
-                                               'representante_cargo': None, 'telefono': None, 'correo': None})
+                                               'representante_cargo': None, 'telefono': None, 'correo': None, 'igv_tasa_especial': False})
 
 
 def test_cada_empresa_ve_solo_sus_datos(cliente, url_admin_bd):

@@ -1444,3 +1444,9 @@
 - Hecho: módulo visitas_campo con migración 0123 (5 tablas), 11 endpoints, rol visitador, pantallas para el celular y la PC con mapa OpenStreetMap, 14 archivos de prueba nuevos (integración, unitaria y catálogo), DDL y diccionario v1.31, manual MAN-NX-23. Probado en el navegador con GPS simulado: iniciar jornada, llegué, salí con nota, llegada fuera de ruta.
 - Falló: en la nube de desarrollo no cargan los mosaicos de OpenStreetMap (red restringida); el mapa se ve sin calles en las capturas del manual. En la PC de Pablo y en Railway sí cargan.
 - Sigue: (1) piloto con los 6 auditores de la confeccionista piloto cuando NEX.IA esté en línea con datos reales (P-123); (2) app Android para seguimiento con el celular bloqueado (P-124); (3) pedido de Pablo del 01/01: tener como opción los últimos cambios tributarios — tasa especial del IGV para restaurantes y hoteles MYPE (Ley 32219: 8 % en 2026, 12 % en 2027, más IPM) y la nueva división IGV/IPM de la Ley 32387; revisar también el D. Leg. 1714 (percepciones); (4) validación en el PDT PLAME, PLE y PVS cuando estén instalados.
+
+## 2027-01-01 · Cambios tributarios del IGV como opción (D-271)
+
+- Hecho: tasa especial del IGV de la MYPE de restaurantes, hoteles y alojamientos (10.5 % en 2026, 15 % desde hoy) como opción de la empresa, elegible por venta y marcable en la compra; IPM por año de la Ley 32387 y consulta de la composición del día; cada venta y compra guarda su tasa y el XML la declara; migración 0124, DDL v1.32; pruebas nuevas en tasas, datos de la empresa, ventas, compras y emisión electrónica.
+- Revisado sin cambio: código de producto SUNAT (NEX.IA no lo envía) y D. Leg. 1714 (percepción en importación).
+- Sigue: confirmar el alcance de la tasa especial (P-125); actualizar el manual de Ventas con la opción; validación en el PDT PLAME, PLE y PVS cuando estén instalados.

@@ -461,3 +461,37 @@ def test_no_se_emite_nota_a_una_factura_en_comunicacion_de_baja(cliente, url_adm
                                                               'referencia_id': f['id'], 'motivo': '04', 'lineas': [{'item_id': m['servicio'], 'cantidad': '1', 'base': '10.00'}]})
     assert (r.status_code, r.json()) == (409, {'codigo': 'ESTADO', 'mensaje': 'el comprobante que se modifica está dado de baja ante SUNAT'})
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM venta WHERE empresa_id = %s AND tipo_comprobante = '07'", (e['id'],)) == [(0,)]
+
+
+def test_mype_de_restaurante_vende_con_la_tasa_especial_y_la_nota_usa_la_del_comprobante(cliente, url_admin_bd):
+    # D-271: Ley 31556 y Ley 32219; en 2026 la tasa especial con el IPM es 10.5 %
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    ejecutar(url_admin_bd, """INSERT INTO empresa_perfil (empresa_id, domicilio, representante, representante_documento, representante_cargo, igv_tasa_especial)
+                              VALUES (%s, 'Av. Grau 100, Barranco', 'Ana Díaz', '40111222', 'Gerente General', true) RETURNING empresa_id""", (e['id'],))
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m))
+    v = r.json()
+    assert (r.status_code, v['base_gravada'], v['igv'], v['total'], v['lineas'][0]['igv']) == (201, '1000.00', '105.00', '1105.00', '105.00')
+    assert lineas_asiento(url_admin_bd, v['asiento_id']) == [('121201', '1105.00', '0.00', None), ('401111', '0.00', '105.00', None), ('702111', '0.00', '1000.00', None)]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, numero='124', igv_tasa_especial=False))
+    assert (r.status_code, r.json()['igv'], r.json()['total']) == (201, '180.00', '1180.00')
+    nota = {'tipo': '07', 'cliente_id': m['cliente'], 'serie': 'F001', 'numero': '5', 'fecha_emision': '2026-11-20', 'referencia_id': v['id'], 'motivo': '07',
+            'lineas': [{'item_id': m['polo'], 'cantidad': '10', 'base': '100.00'}]}
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=nota)
+    assert (r.status_code, r.json()['igv'], r.json()['total']) == (201, '10.50', '110.50')
+    assert ejecutar(url_admin_bd, 'SELECT serie, numero, tasa_igv::text FROM venta WHERE empresa_id = %s ORDER BY numero', (e['id'],)) == [
+        ('F001', '123', '0.1050'), ('F001', '124', '0.1800'), ('F001', '5', '0.1050')]
+    r = cliente.post('/api/ventas', headers=cabecera(t), json={**nota, 'numero': '6', 'igv_tasa_especial': True})
+    assert (r.status_code, r.json()['codigo']) == (422, 'DATOS')
+
+
+def test_sin_la_opcion_de_la_empresa_no_se_usa_la_tasa_especial(cliente, url_admin_bd):
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m, igv_tasa_especial=True))
+    assert (r.status_code, r.json()) == (422, {'codigo': 'DATOS', 'mensaje': 'la empresa no aplica la tasa especial del IGV: actívela en «Datos de la empresa»'})
+    r = cliente.post('/api/ventas', headers=cabecera(t), json=_factura(m))
+    assert (r.status_code, r.json()['igv']) == (201, '180.00')
+    assert ejecutar(url_admin_bd, 'SELECT count(*), min(tasa_igv)::text FROM venta WHERE empresa_id = %s', (e['id'],)) == [(1, '0.1800')]

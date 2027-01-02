@@ -42,7 +42,7 @@ export function CompraNueva({ ir, orden }) {
   const ordenes = useDatos('/costos/objetos', { estado: 'abierto' }, []).datos || []
   const compras = useDatos('/compras', { periodo: periodoActual() }, []).datos || []
   const [f, setF] = useState({ tipo: '01', proveedor_id: '', serie: '', numero: '', fecha_emision: hoy(), fecha_vencimiento: '', moneda: 'PEN', tipo_cambio: '',
-    detraccion_codigo: '', percepcion: '', suspension_cuarta: false, referencia_id: '', motivo: '', borrador: false })
+    detraccion_codigo: '', percepcion: '', suspension_cuarta: false, igv_tasa_especial: false, referencia_id: '', motivo: '', borrador: false })
   const [lineas, setLineas] = useState([{ ...lineaVacia }])
   const [err, setErr] = useState(null)
   const [hecha, setHecha] = useState(null)
@@ -60,11 +60,14 @@ export function CompraNueva({ ir, orden }) {
   const nota = f.tipo === '07' || f.tipo === '08'
   const aviso = terceros.find((t) => t.id === f.proveedor_id)?.aviso_sunat
   const base = lineas.reduce((s, l) => s + (Number(l.base) || 0), 0)
-  const igv = f.tipo === '02' ? 0 : lineas.reduce((s, l) => s + (l.afectacion === '10' ? Math.round((Number(l.base) || 0) * 18) / 100 : 0), 0)
+  const tasas = useDatos(f.fecha_emision ? '/tasas-igv' : null, { fecha: f.fecha_emision }, [f.fecha_emision])
+  const especial = ['01', '03'].includes(f.tipo) && f.igv_tasa_especial
+  const pct = Number(especial ? tasas.datos?.especial?.total ?? 18 : 18)
+  const igv = f.tipo === '02' ? 0 : lineas.reduce((s, l) => s + (l.afectacion === '10' ? Math.round((Number(l.base) || 0) * pct) / 100 : 0), 0)
   const enviar = async (e) => {
     e.preventDefault(); setErr(null)
     const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null))
-    const cuerpo = limpio({ ...f, percepcion: f.tipo === '01' ? f.percepcion : '', suspension_cuarta: f.tipo === '02' ? f.suspension_cuarta : '',
+    const cuerpo = limpio({ ...f, percepcion: f.tipo === '01' ? f.percepcion : '', suspension_cuarta: f.tipo === '02' ? f.suspension_cuarta : '', igv_tasa_especial: especial ? true : '',
       referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
     cuerpo.lineas = lineas.map((l) => ({ ...limpio(l), ...(l.orden_linea ? { orden_linea: Number(l.orden_linea) } : {}) }))
     if (orden && lineas.some((l) => l.orden_linea)) cuerpo.orden_id = orden
@@ -106,6 +109,7 @@ export function CompraNueva({ ir, orden }) {
           {(cat?.detracciones || []).map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} · {d.descripcion} ({Number(d.tasa) * 100} %)</option>)}</select></label>
         {f.tipo === '01' && <label>Percepción<input value={f.percepcion} placeholder="0.00" onChange={set('percepcion')} /></label>}
         {f.tipo === '02' && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={f.suspension_cuarta} onChange={set('suspension_cuarta')} />Constancia de suspensión de cuarta</label>}
+        {['01', '03'].includes(f.tipo) && <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Ley 31556 y Ley 32219: el proveedor es MYPE de restaurante, hotel o alojamiento"><input type="checkbox" checked={f.igv_tasa_especial} onChange={set('igv_tasa_especial')} />Restaurante u hotel MYPE con tasa especial del IGV{especial && tasas.datos?.especial ? ` (${tasas.datos.especial.total} %)` : ''}</label>}
       </div>
       {nota && (
         <div className="fila">

@@ -44,6 +44,23 @@ def test_genera_la_factura_firmada_y_valida(cliente, url_admin_bd):
     assert etree.fromstring(xml).find('.//{http://www.w3.org/2000/09/xmldsig#}DigestValue').text == b['resumen']
 
 
+def test_la_factura_con_tasa_especial_lleva_su_porcentaje_en_el_xml(cliente, url_admin_bd):
+    # D-271: MYPE de restaurante (Ley 31556): en 2026 el IGV más el IPM es 10.5 % y el XML lo declara así en cada línea
+    e = empresa(url_admin_bd)
+    m = maestros(url_admin_bd, e)
+    t = token(cliente, e['admin'])
+    configurar_emisor(cliente, t)
+    ejecutar(url_admin_bd, """INSERT INTO empresa_perfil (empresa_id, domicilio, representante, representante_documento, representante_cargo, igv_tasa_especial)
+                              VALUES (%s, 'Av. Grau 100, Barranco', 'Ana Díaz', '40111222', 'Gerente General', true)
+                              ON CONFLICT (empresa_id) DO UPDATE SET igv_tasa_especial = true RETURNING empresa_id""", (e['id'],))
+    v = venta(cliente, t, m)
+    assert (v['igv'], v['total']) == ('105.00', '1105.00')
+    assert cliente.post(f"/api/ventas/{v['id']}/cpe", headers=cabecera(t)).status_code == 201
+    raiz = etree.fromstring(_xml(url_admin_bd, v['id']))
+    assert [x.text for x in raiz.findall('cac:InvoiceLine/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:Percent', NS)] == ['10.50']
+    assert (raiz.findtext('cac:TaxTotal/cbc:TaxAmount', namespaces=NS), raiz.findtext('cac:LegalMonetaryTotal/cbc:PayableAmount', namespaces=NS)) == ('105.00', '1105.00')
+
+
 def test_genera_la_boleta(cliente, url_admin_bd):
     e = empresa(url_admin_bd)
     m = maestros(url_admin_bd, e)

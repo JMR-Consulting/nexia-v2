@@ -58,12 +58,16 @@ class VentaNueva(Estricto):
     referencia_id: str | None = Field(default=None, pattern=UUID_RE)
     motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
     embarque_id: str | None = Field(default=None, pattern=UUID_RE)   # D-195: factura de exportación del embarque de Comercial
+    # D-271: MYPE de restaurante, hotel o alojamiento (Ley 31556): sin indicar, sigue la opción de la empresa; false emite a la tasa general
+    igv_tasa_especial: bool | None = None
     borrador: bool = False
 
     @model_validator(mode='after')
     def coherente(self):
         if (self.moneda == 'USD') != (self.tipo_cambio is not None):
             raise ValueError('el tipo de cambio va solo, y siempre, con moneda USD')
+        if self.tipo in ('07', '08') and self.igv_tasa_especial is not None:
+            raise ValueError('la nota de crédito o débito usa la tasa de IGV del comprobante que modifica')
         if self.tipo in ('07', '08') and not (self.referencia_id and self.motivo):
             raise ValueError('la nota de crédito o débito exige referencia_id y motivo')
         if self.tipo not in ('07', '08') and (self.referencia_id or self.motivo):
@@ -170,19 +174,19 @@ def _registrar(conn, d: VentaNueva, origen: str) -> dict:
         sin = sorted({items[x.item_id]['rubro'] for x in d.lineas if x.almacen and not (items[x.item_id]['cuenta_costo_venta'] and items[x.item_id]['cuenta_existencia'])})
         if sin:
             raise ErrorNegocio(422, 'DATOS', f'el rubro {sin[0]} no tiene cuenta de costo de ventas o de existencias: complétela en «Rubros»')
-    igv = repo.tasa(conn, 'igv', 'general', fecha)
+    tasa_igv = _tasa_igv(conn, d, fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
                'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
                'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id}
               for x in d.lineas]
-    tot = calculo.totales(lineas, igv['tasa'])
+    tot = calculo.totales(lineas, tasa_igv)
     if tot['total'] <= 0:
         raise ErrorNegocio(422, 'DATOS', 'el comprobante debe tener un total mayor que cero')
     cab = {'cliente_id': d.cliente_id, 'tipo': d.tipo, 'serie': d.serie, 'numero': numero, 'fecha_emision': fecha,
            'fecha_vencimiento': d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else None,
            'fecha_contable': (d.fecha_contable or d.fecha_emision).isoformat(), 'moneda': d.moneda, 'tipo_cambio': d.tipo_cambio,
            **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'detraccion_valor_referencial': None, 'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen,
-           'embarque_id': d.embarque_id}
+           'embarque_id': d.embarque_id, 'tasa_igv': tasa_igv}
     if d.detraccion_codigo:
         t = repo.tasa(conn, 'detraccion', d.detraccion_codigo, fecha)
         if t is None:
@@ -294,3 +298,22 @@ def borrador_desde_sire(d: Sugerido, sire_id: str = Path(pattern=UUID_RE), token
             raise ErrorNegocio(422, 'DATOS', 'el comprobante del RVIE no tiene el formato de un comprobante de venta (serie de 4 caracteres, '
                                              'número de hasta 8 dígitos, moneda PEN o USD): regístrelo desde «Registrar venta»') from ex
         return _registrar(conn, venta, 'sire')
+
+
+def _tasa_igv(conn, d: VentaNueva, fecha: str):
+    """D-271: la nota usa la tasa del comprobante que modifica; la MYPE de restaurante, hotel o alojamiento con la opción activa usa la tasa
+    especial vigente (Ley 31556 y Ley 32219), salvo que la venta pida la general; los demás, la general (18 %, IGV más IPM)."""
+    if d.tipo in ('07', '08') and d.referencia_id:
+        t = repo.tasa_igv_de(conn, d.referencia_id)
+        if t is not None:
+            return t
+    empresa = repo.usa_tasa_especial(conn)
+    if d.igv_tasa_especial and not empresa:
+        raise ErrorNegocio(422, 'DATOS', 'la empresa no aplica la tasa especial del IGV: actívela en «Datos de la empresa»')
+    if d.igv_tasa_especial if d.igv_tasa_especial is not None else empresa:
+        t = repo.tasa(conn, 'igv', 'especial', fecha)
+        if t:
+            return t['tasa']
+        if d.igv_tasa_especial:
+            raise ErrorNegocio(422, 'DATOS', f'la tasa especial del IGV no está vigente el {fecha}')
+    return repo.tasa(conn, 'igv', 'general', fecha)['tasa']

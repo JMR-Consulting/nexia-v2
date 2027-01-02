@@ -144,10 +144,9 @@ def _datos(conn, v: dict, e: dict, cuenta_detracciones: str | None, t: Transport
             raise ErrorNegocio(422, 'DATOS', 'la venta tiene detracción: registre la cuenta de detracciones del Banco de la Nación en «Emisión electrónica»')
         t = repo.tasa(conn, 'detraccion', v['detraccion_codigo'], v['fecha_emision'])
         detraccion = {'codigo': v['detraccion_codigo'], 'porcentaje': t['tasa'] * 100, 'importe': v['detraccion_importe'], 'cuenta': cuenta_detracciones}
-    igv = repo_ventas.tasa(conn, 'igv', 'general', v['fecha_emision'])
     return {**{k: v[k] for k in ('tipo', 'serie', 'numero', 'fecha_emision', 'fecha_vencimiento', 'moneda', 'tipo_cambio', 'total', 'igv', 'base_gravada',
                                  'base_exonerada', 'base_inafecta', 'base_exportacion', 'lineas', 'motivo')},
-            'tasa_igv': igv['tasa'], 'detraccion': detraccion, 'referencia': ref, 'transporte': transporte,
+            'tasa_igv': repo_ventas.tasa_igv_de(conn, v['id']), 'detraccion': detraccion, 'referencia': ref, 'transporte': transporte,
             'motivo_descripcion': repo.motivo(conn, 'cat09' if tipo == '07' else 'cat10', v['motivo']) if ref else None,
             'emisor': {'ruc': e['ruc'], 'razon_social': e['razon_social'], 'nombre_comercial': e['nombre_comercial'], 'establecimiento': e['establecimiento']},
             'cliente': {'tipo_documento': v['cliente_tipo_documento'], 'numero_documento': v['cliente_documento'], 'nombre': v['cliente_nombre']}}

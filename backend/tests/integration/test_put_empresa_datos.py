@@ -11,13 +11,26 @@ def test_registra_y_corrige_los_datos_generales(cliente, url_admin_bd):
     t = token(cliente, e['admin'])
     ruc, razon = e['ruc'], e['razon_social']
     r = cliente.put(URL, json=DATOS, headers=cabecera(t))
-    assert (r.status_code, r.json()) == (200, {'ruc': ruc, 'razon_social': razon, 'moneda_funcional': 'PEN', **DATOS})
+    assert (r.status_code, r.json()) == (200, {'ruc': ruc, 'razon_social': razon, 'moneda_funcional': 'PEN', **DATOS, 'igv_tasa_especial': False})
     r = cliente.put(URL, json={**DATOS, 'nombre_comercial': None, 'telefono': None, 'correo': None, 'representante': 'Jorge Ruiz Vega'}, headers=cabecera(t))
     assert (r.status_code, r.json()) == (200, {'ruc': ruc, 'razon_social': razon, 'moneda_funcional': 'PEN', **DATOS, 'nombre_comercial': None, 'telefono': None,
-                                               'correo': None, 'representante': 'Jorge Ruiz Vega'})
+                                               'correo': None, 'representante': 'Jorge Ruiz Vega', 'igv_tasa_especial': False})
     assert ejecutar(url_admin_bd, '''SELECT p.domicilio, p.representante, p.nombre_comercial, u.correo FROM empresa_perfil p JOIN usuario u ON u.id = p.actualizado_por
                                      WHERE p.empresa_id = %s''', (e['id'],)) == [('Av. Los Próceres 123, Lima', 'Jorge Ruiz Vega', None, e['admin'])]
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM auditoria WHERE empresa_id = %s AND tabla = 'empresa_perfil'", (e['id'],)) == [(2,)]
+
+
+def test_activa_y_desactiva_la_tasa_especial_del_igv_sin_tocar_otra_empresa(cliente, url_admin_bd):
+    e, otra = empresa(url_admin_bd), empresa(url_admin_bd)
+    t = token(cliente, e['admin'])
+    cliente.put(URL, json=DATOS, headers=cabecera(token(cliente, otra['admin'])))
+    r = cliente.put(URL, json={**DATOS, 'igv_tasa_especial': True}, headers=cabecera(t))
+    assert (r.status_code, r.json()['igv_tasa_especial']) == (200, True)
+    assert ejecutar(url_admin_bd, 'SELECT empresa_id = %s, igv_tasa_especial FROM empresa_perfil WHERE empresa_id IN (%s, %s) ORDER BY 1', (e['id'], e['id'], otra['id'])) == [
+        (False, False), (True, True)]
+    r = cliente.put(URL, json=DATOS, headers=cabecera(t))
+    assert (r.status_code, r.json()['igv_tasa_especial']) == (200, False)
+    assert cliente.put(URL, json={**DATOS, 'igv_tasa_especial': 'quizá'}, headers=cabecera(t)).status_code == 422
 
 
 def test_los_contratos_de_planillas_toman_el_domicilio_y_el_representante(cliente, url_admin_bd):

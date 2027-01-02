@@ -80,11 +80,12 @@ def crear(conn: Connection, tipo_interno: str, cab: dict, lineas: list[dict]) ->
                        RETURNING id::text""", f=cab['fecha_contable'], m=cab['moneda'], tc=cab['tipo_cambio'], c=cab['cliente_id'], t=tipo_interno)
     valor(conn, """INSERT INTO venta (empresa_id, documento_id, cliente_id, tipo_comprobante, serie, numero, fecha_emision, fecha_vencimiento,
                                       base_gravada, base_exonerada, base_inafecta, base_exportacion, igv, total, detraccion_codigo, detraccion_importe,
-                                      detraccion_valor_referencial, referencia_documento_id, motivo, origen, embarque_id)
+                                      detraccion_valor_referencial, referencia_documento_id, motivo, origen, embarque_id, tasa_igv)
                    VALUES (app_empresa_id(), CAST(:d AS uuid), CAST(:cliente_id AS uuid), :tipo, :serie, :numero, CAST(:fecha_emision AS date),
                            CAST(:fecha_vencimiento AS date), :base_gravada, :base_exonerada, :base_inafecta, :base_exportacion, :igv, :total,
-                           :detraccion_codigo, :detraccion_importe, :detraccion_valor_referencial, CAST(:referencia_id AS uuid), :motivo, :origen, CAST(:embarque_id AS uuid))
-                   RETURNING documento_id""", d=d, **cab)
+                           :detraccion_codigo, :detraccion_importe, :detraccion_valor_referencial, CAST(:referencia_id AS uuid), :motivo, :origen, CAST(:embarque_id AS uuid),
+                           COALESCE(:tasa_igv, 0.18))
+                   RETURNING documento_id""", d=d, **{'tasa_igv': None, **cab})
     for n, x in enumerate(lineas, 1):
         valor(conn, """INSERT INTO venta_linea (empresa_id, documento_id, linea, item_id, descripcion, cantidad, afectacion, base, igv, centro_costo_id, ubicacion_id,
                                                 objeto_costo_id)
@@ -189,3 +190,13 @@ def objetos(conn: Connection, ids: list[str]) -> list[str]:
     if not ids:
         return []
     return [x['id'] for x in filas(conn, "SELECT id::text AS id FROM objeto_costo WHERE id = ANY(CAST(:i AS uuid[])) AND estado <> 'cancelado'", i=ids)]
+
+
+def tasa_igv_de(conn: Connection, documento_id: str):
+    """D-271: tasa de IGV más IPM con que se calculó el comprobante."""
+    return valor(conn, 'SELECT tasa_igv FROM venta WHERE documento_id = CAST(:d AS uuid)', d=documento_id)
+
+
+def usa_tasa_especial(conn: Connection) -> bool:
+    """D-271: la empresa es MYPE de restaurante, hotel o alojamiento y aplica la tasa especial del IGV (Ley 31556)."""
+    return bool(valor(conn, 'SELECT igv_tasa_especial FROM empresa_perfil WHERE empresa_id = app_empresa_id()'))

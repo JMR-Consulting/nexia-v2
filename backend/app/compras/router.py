@@ -59,12 +59,16 @@ class CompraNueva(Estricto):
     referencia_id: str | None = Field(default=None, pattern=UUID_RE)
     motivo: str | None = Field(default=None, pattern=r'^[0-9]{2}$')
     orden_id: str | None = Field(default=None, pattern=UUID_RE)
+    # D-271: el proveedor es MYPE de restaurante, hotel o alojamiento y facturó con la tasa especial del IGV (Ley 31556)
+    igv_tasa_especial: bool = False
     borrador: bool = False
 
     @model_validator(mode='after')
     def coherente(self):
         if (self.moneda == 'USD') != (self.tipo_cambio is not None):
             raise ValueError('el tipo de cambio va solo, y siempre, con moneda USD')
+        if self.igv_tasa_especial and self.tipo not in ('01', '03'):
+            raise ValueError('la tasa especial del IGV va en una factura o boleta; la nota usa la del comprobante que modifica')
         if self.tipo in ('07', '08') and not (self.referencia_id and self.motivo):
             raise ValueError('la nota de crédito o débito exige referencia_id y motivo')
         if self.tipo not in ('07', '08') and (self.referencia_id or self.motivo):
@@ -177,20 +181,20 @@ def _registrar(conn, d: CompraNueva, origen: str) -> dict:
             raise ErrorNegocio(422, 'DATOS', 'la orden o proyecto de costo no existe o está cerrado')
         if any(x.objeto_id and x.almacen for x in d.lineas):
             raise ErrorNegocio(422, 'DATOS', 'el bien que ingresa al almacén se imputa a la orden con el vale de salida, no en la compra')
-    igv = repo.tasa(conn, 'igv', 'general', fecha)
+    tasa_igv = _tasa_igv(conn, d, fecha)
     lineas = [{'item_id': x.item_id, 'descripcion': x.descripcion or items[x.item_id]['descripcion'], 'cantidad': x.cantidad,
                'afectacion': x.afectacion, 'base': x.base, 'centro_costo_id': cc[x.centro_costo]['id'] if x.centro_costo else None,
                'ubicacion_id': ub.get(x.almacen), 'objeto_costo_id': x.objeto_id, 'orden_id': d.orden_id if x.orden_linea else None,
                'orden_linea': x.orden_linea, 'recibido': ligadas[x.orden_linea]['recibido'] if x.orden_linea else None}
               for x in d.lineas]
-    tot = calculo.totales(d.tipo, lineas, igv['tasa'])
+    tot = calculo.totales(d.tipo, lineas, tasa_igv)
     if tot['total'] <= 0:
         raise ErrorNegocio(422, 'DATOS', 'el comprobante debe tener un total mayor que cero')
     cab = {'proveedor_id': d.proveedor_id, 'tipo': d.tipo, 'serie': d.serie, 'numero': d.numero.lstrip('0') or '0', 'fecha_emision': fecha,
            'fecha_vencimiento': d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else None,
            'fecha_contable': (d.fecha_contable or d.fecha_emision).isoformat(), 'moneda': d.moneda, 'tipo_cambio': d.tipo_cambio,
            **tot, 'detraccion_codigo': None, 'detraccion_importe': None, 'percepcion_importe': d.percepcion, 'retencion_cuarta': None,
-           'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen}
+           'referencia_id': d.referencia_id, 'motivo': d.motivo, 'origen': origen, 'tasa_igv': tasa_igv}
     if d.detraccion_codigo:
         t = repo.tasa(conn, 'detraccion', d.detraccion_codigo, fecha)
         if t is None:
@@ -351,3 +355,18 @@ def borrador_desde_sire(d: Sugerido, sire_id: str = Path(pattern=UUID_RE), token
                              moneda='USD' if s['moneda'] == 'USD' else 'PEN', tipo_cambio=s['tipo_cambio'] if s['moneda'] == 'USD' else None,
                              lineas=lineas, borrador=True)
         return _registrar(conn, compra, 'sire')
+
+
+def _tasa_igv(conn, d: CompraNueva, fecha: str):
+    """D-271: la nota usa la tasa del comprobante que modifica; la factura o boleta de una MYPE de restaurante, hotel o alojamiento, la tasa
+    especial vigente que consignó (Ley 31556 y Ley 32219); las demás, la general (18 %, IGV más IPM)."""
+    if d.tipo in ('07', '08') and d.referencia_id:
+        t = repo.tasa_igv_de(conn, d.referencia_id)
+        if t is not None:
+            return t
+    if d.igv_tasa_especial:
+        t = repo.tasa(conn, 'igv', 'especial', fecha)
+        if t is None:
+            raise ErrorNegocio(422, 'DATOS', f'la tasa especial del IGV no está vigente el {fecha}')
+        return t['tasa']
+    return repo.tasa(conn, 'igv', 'general', fecha)['tasa']

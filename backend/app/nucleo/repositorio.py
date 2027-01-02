@@ -174,23 +174,33 @@ def avisos_tercero(conn: Connection, tercero: str | None) -> list[str]:
 
 
 # ---- D-202: datos generales de la empresa ----
-PERFIL_CAMPOS = ('nombre_comercial', 'domicilio', 'ubigeo', 'regimen_tributario', 'ciiu', 'representante', 'representante_documento', 'representante_cargo',
+PERFIL_CAMPOS = ('igv_tasa_especial', 'nombre_comercial', 'domicilio', 'ubigeo', 'regimen_tributario', 'ciiu', 'representante', 'representante_documento', 'representante_cargo',
                  'telefono', 'correo')
 
 
 def datos_empresa(conn: Connection) -> dict:
     return fila(conn, """SELECT e.ruc, e.razon_social, e.moneda_funcional, p.nombre_comercial, p.domicilio, p.ubigeo, p.regimen_tributario, p.ciiu, p.representante,
-                                p.representante_documento, p.representante_cargo, p.telefono, p.correo
+                                p.representante_documento, p.representante_cargo, p.telefono, p.correo, COALESCE(p.igv_tasa_especial, false) AS igv_tasa_especial
                          FROM empresa e LEFT JOIN empresa_perfil p ON p.empresa_id = e.id WHERE e.id = app_empresa_id()""")
 
 
 def fijar_datos_empresa(conn: Connection, d: dict) -> None:
     valor(conn, """INSERT INTO empresa_perfil (empresa_id, nombre_comercial, domicilio, ubigeo, regimen_tributario, ciiu, representante, representante_documento,
-                                               representante_cargo, telefono, correo, actualizado_por)
+                                               representante_cargo, telefono, correo, igv_tasa_especial, actualizado_por)
                    VALUES (app_empresa_id(), :nombre_comercial, :domicilio, :ubigeo, :regimen_tributario, :ciiu, :representante, :representante_documento,
-                           :representante_cargo, :telefono, :correo, app_usuario_id())
+                           :representante_cargo, :telefono, :correo, :igv_tasa_especial, app_usuario_id())
                    ON CONFLICT (empresa_id) DO UPDATE SET nombre_comercial = EXCLUDED.nombre_comercial, domicilio = EXCLUDED.domicilio, ubigeo = EXCLUDED.ubigeo,
                    regimen_tributario = EXCLUDED.regimen_tributario, ciiu = EXCLUDED.ciiu, representante = EXCLUDED.representante,
                    representante_documento = EXCLUDED.representante_documento, representante_cargo = EXCLUDED.representante_cargo, telefono = EXCLUDED.telefono,
-                   correo = EXCLUDED.correo, actualizado_en = clock_timestamp(), actualizado_por = app_usuario_id() RETURNING empresa_id""",
+                   correo = EXCLUDED.correo, igv_tasa_especial = EXCLUDED.igv_tasa_especial, actualizado_en = clock_timestamp(), actualizado_por = app_usuario_id() RETURNING empresa_id""",
           **{c: d[c] for c in PERFIL_CAMPOS})
+
+
+def tasas_igv(conn: Connection, fecha: str) -> list[dict]:
+    """D-271: tasas de IGV más IPM vigentes en la fecha (general y especial) y la del IPM incluida en ellas."""
+    return filas(conn, """SELECT concepto, codigo, tasa, base_legal FROM tasa_tributaria
+                          WHERE concepto IN ('igv', 'ipm') AND vigencia @> CAST(:f AS date) ORDER BY concepto, codigo""", f=fecha)
+
+
+def hoy_lima(conn: Connection) -> str:
+    return valor(conn, "SELECT (now() AT TIME ZONE 'America/Lima')::date::text")

@@ -214,7 +214,7 @@ export function VentaNueva({ ir, embarque }) {
   const almacenes = useDatos('/maestros/almacenes', null, []).datos || []
   const ventas = useDatos('/ventas', { periodo: periodoActual() }, []).datos || []
   const [f, setF] = useState({ tipo: '01', cliente_id: '', serie: '', numero: '', fecha_emision: hoy(), fecha_vencimiento: '', moneda: 'PEN', tipo_cambio: '',
-    detraccion_codigo: '', detraccion_valor_referencial: '', referencia_id: '', motivo: '', borrador: false })
+    detraccion_codigo: '', detraccion_valor_referencial: '', referencia_id: '', motivo: '', tasa: '', borrador: false })
   const [lineas, setLineas] = useState([{ ...lineaVacia }])
   const [err, setErr] = useState(null)
   const [hecha, setHecha] = useState(null)
@@ -229,11 +229,15 @@ export function VentaNueva({ ir, embarque }) {
   const nota = f.tipo === '07' || f.tipo === '08'
   const aviso = terceros.find((t) => t.id === f.cliente_id)?.aviso_sunat
   const base = lineas.reduce((s, l) => s + (Number(l.base) || 0), 0)
-  const igv = lineas.reduce((s, l) => s + (l.afectacion === '10' ? Math.round((Number(l.base) || 0) * 18) / 100 : 0), 0)
+  const tasas = useDatos(f.fecha_emision ? '/tasas-igv' : null, { fecha: f.fecha_emision }, [f.fecha_emision])
+  const puedeEspecial = !nota && tasas.datos?.aplica === 'especial'
+  const pct = Number(puedeEspecial && f.tasa !== 'general' ? tasas.datos.especial.total : 18)
+  const igv = lineas.reduce((s, l) => s + (l.afectacion === '10' ? Math.round((Number(l.base) || 0) * pct) / 100 : 0), 0)
   const enviar = async (e) => {
     e.preventDefault(); setErr(null)
     const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== null))
-    const cuerpo = limpio({ ...f, detraccion_codigo: f.tipo === '01' ? f.detraccion_codigo : '', detraccion_valor_referencial: f.tipo === '01' && f.detraccion_codigo === '027' ? f.detraccion_valor_referencial : '', referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
+    const { tasa, ...resto } = f
+    const cuerpo = limpio({ ...resto, igv_tasa_especial: puedeEspecial && tasa === 'general' ? false : '', detraccion_codigo: f.tipo === '01' ? f.detraccion_codigo : '', detraccion_valor_referencial: f.tipo === '01' && f.detraccion_codigo === '027' ? f.detraccion_valor_referencial : '', referencia_id: nota ? f.referencia_id : '', motivo: nota ? f.motivo : '', tipo_cambio: f.moneda === 'USD' ? f.tipo_cambio : '' })
     cuerpo.lineas = lineas.map(limpio)
     try { setHecha(await api('/ventas', { metodo: 'POST', cuerpo })) } catch (ex) { setErr(ex) }
   }
@@ -269,6 +273,8 @@ export function VentaNueva({ ir, embarque }) {
         <label>Vencimiento<input type="date" value={f.fecha_vencimiento} onChange={set('fecha_vencimiento')} /></label>
         <label>Moneda<select value={f.moneda} onChange={set('moneda')}><option value="PEN">Soles</option><option value="USD">Dólares</option></select></label>
         {f.moneda === 'USD' && <label>Tipo de cambio<input required value={f.tipo_cambio} placeholder="3.750" onChange={set('tipo_cambio')} /></label>}
+        {puedeEspecial && <label title="Ley 31556 y Ley 32219: MYPE de restaurante, hotel o alojamiento">Tasa del IGV<select value={f.tasa} onChange={set('tasa')}>
+          <option value="">Especial ({tasas.datos.especial.total} %)</option><option value="general">General ({tasas.datos.general.total} %)</option></select></label>}
         {f.tipo === '01' && <label>Detracción<select value={f.detraccion_codigo} onChange={set('detraccion_codigo')}><option value="">—</option>
           {(cat?.detracciones || []).map((d) => <option key={d.codigo} value={d.codigo}>{d.codigo} · {d.descripcion} ({Number(d.tasa) * 100} %)</option>)}</select></label>}
         {f.tipo === '01' && f.detraccion_codigo === '027' && <label title="Carga efectiva por el valor por TM de la ruta (D.S. 020-2021-MTC); la detracción va sobre el mayor entre este y el importe">
