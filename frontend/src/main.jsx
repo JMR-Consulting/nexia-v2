@@ -38,19 +38,22 @@ import { CajaNegocio, ConfigCajaNegocio } from './caja_negocio.jsx'
 import { CobranzaCuotas, ConfigCobranzaCuotas, HojaCobranza } from './cobranza_cuotas.jsx'
 import { AuditoriaPle } from './auditoria_ple.jsx'
 import { ConfigMiPuesto, DeudasPuesto, MiPuesto } from './mi_puesto.jsx'
+import { LugaresVisitas, MapaVisitas, MiRutaVisitas, ReporteVisitas, RutasVisitas } from './visitas_campo.jsx'
 import './estilos.css'
 
 // Menú por área de trabajo, en el lenguaje del negocio. Cada grupo declara el módulo que lo habilita: lo no contratado no se
 // muestra (D-053). Las rutas no cambian; solo el orden y los nombres.
 // D-229: consultas que exigen permiso de lectura; sin él no aparecen en el menú
 const PERMISO_GRUPO = { Planillas: 'planillas.planilla.consultar' }
-const PERMISO_ITEM = { auditoria: 'nucleo.auditoria.consultar', usuarios: 'seguridad.rol.administrar', roles: 'seguridad.rol.administrar' }
+const PERMISO_ITEM = { 'mi-ruta': 'visitas_campo.visita.marcar', 'mapa-visitas': 'visitas_campo.tablero.ver', 'reporte-visitas': 'visitas_campo.tablero.ver',
+  'rutas-visitas': 'visitas_campo.maestro.administrar', 'lugares-visitas': 'visitas_campo.maestro.administrar', auditoria: 'nucleo.auditoria.consultar', usuarios: 'seguridad.rol.administrar', roles: 'seguridad.rol.administrar' }
 
 const MENU = [
   { grupo: 'Inicio', icono: 'inicio', modulo: 'nucleo', items: [['tablero', 'Tablero']] },
   { grupo: 'Caja del negocio', icono: 'tesoreria', modulo: 'caja_negocio', items: [['caja-negocio', 'Caja del día'], ['configurar-caja-negocio', 'Configurar mi negocio']] },
   { grupo: 'Cobranza de cuotas', icono: 'tesoreria', modulo: 'cobranza_cuotas', items: [['cobranza-cuotas', 'Cobranza del día'], ['hoja-cobranza-cuotas', 'Hoja de control'], ['configurar-cobranza-cuotas', 'Configurar la cobranza']] },
   { grupo: 'Mi Puesto', icono: 'tesoreria', modulo: 'mi_puesto', items: [['mi-puesto', 'Mi día'], ['mi-puesto-deudas', 'Deudas'], ['configurar-mi-puesto', 'Configurar el puesto']] },
+  { grupo: 'Visitas de campo', icono: 'transporte', modulo: 'visitas_campo', items: [['mi-ruta', 'Mi ruta de hoy'], ['mapa-visitas', 'Mapa del día'], ['rutas-visitas', 'Rutas del día'], ['reporte-visitas', 'Reporte de visitas'], ['lugares-visitas', 'Lugares a visitar']] },
   { grupo: 'Estudio contable', icono: 'contabilidad', modulo: 'estudio', items: [['panel-estudio', 'Panel de declaraciones'], ['calendario-estudio', 'Calendario'], ['tareas-estudio', 'Tareas'], ['clientes-estudio', 'Clientes del estudio'], ['avisos-estudio', 'Avisos de vencimiento']] },
   { grupo: 'Textil', icono: 'textil', modulo: 'textil', items: [['tablero-textil', 'Tablero textil'], ['partidas', 'Partidas'], ['ingreso-hilo', 'Ingreso de hilo'], ['tolerancias-merma', 'Tolerancias de merma'], ['defectos-textil', 'Tabla de defectos']] },
   { grupo: 'Manufactura', icono: 'taller', modulo: 'manufactura', items: [['tablero-manufactura', 'Tablero de manufactura'], ['pedidos-producir', 'Pedidos por producir'], ['ordenes-produccion', 'Órdenes de producción'], ['ordenes-servicio-taller', 'Órdenes de servicio a talleres'], ['control-produccion', 'Control de producción'], ['minutos-colaborador', 'Minutos por colaborador'], ['costo-minuto', 'Costo minuto del mes'], ['productos-proceso', 'Productos en proceso'], ['etapas-produccion', 'Etapas de producción'], ['descuentos-taller', 'Descuentos y cláusulas para talleres']] },
@@ -217,6 +220,11 @@ function Pagina({ ruta, ir, sesion }) {
     case 'hoja-cobranza-cuotas': return <HojaCobranza />
     case 'configurar-cobranza-cuotas': return <ConfigCobranzaCuotas />
     case 'mi-puesto': return <MiPuesto />
+    case 'mi-ruta': return <MiRutaVisitas />
+    case 'mapa-visitas': return <MapaVisitas />
+    case 'rutas-visitas': return <RutasVisitas />
+    case 'reporte-visitas': return <ReporteVisitas />
+    case 'lugares-visitas': return <LugaresVisitas />
     case 'mi-puesto-deudas': return <DeudasPuesto />
     case 'configurar-mi-puesto': return <ConfigMiPuesto />
     case 'clientes-estudio': return <ClientesEstudio />

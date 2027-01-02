@@ -1438,3 +1438,9 @@
 - Hecho: paquete de 103 archivos de las demos (PLAME de enero a diciembre, T-Registro, PLE 3.x, 5.1, 5.3, 6.1, 7.1 y 13.1) en la PC de Pablo; revisión del T-Registro contra el manual del PVS: el SCTR pensión ya no sale como 0; fichas del T-Registro y motivo de cese en la demo de transporte.
 - Falló: el navegador del app no puede guardar descargas sin que Pablo las acepte, y la página del PLE en emprender.sunat.gob.pe pide una verificación anti-robots que no se toca; los instaladores los baja Pablo desde su Chrome.
 - Sigue: instalar Adobe AIR, PDT PLAME 4.7.0, PLE y PVS; importar los archivos y corregir lo que rechacen.
+
+## 2027-01-01 · Visitas de campo (D-270)
+
+- Hecho: módulo visitas_campo con migración 0123 (5 tablas), 11 endpoints, rol visitador, pantallas para el celular y la PC con mapa OpenStreetMap, 14 archivos de prueba nuevos (integración, unitaria y catálogo), DDL y diccionario v1.31, manual MAN-NX-23. Probado en el navegador con GPS simulado: iniciar jornada, llegué, salí con nota, llegada fuera de ruta.
+- Falló: en la nube de desarrollo no cargan los mosaicos de OpenStreetMap (red restringida); el mapa se ve sin calles en las capturas del manual. En la PC de Pablo y en Railway sí cargan.
+- Sigue: (1) piloto con los 6 auditores de la confeccionista piloto cuando NEX.IA esté en línea con datos reales (P-123); (2) app Android para seguimiento con el celular bloqueado (P-124); (3) pedido de Pablo del 01/01: tener como opción los últimos cambios tributarios — tasa especial del IGV para restaurantes y hoteles MYPE (Ley 32219: 8 % en 2026, 12 % en 2027, más IPM) y la nueva división IGV/IPM de la Ley 32387; revisar también el D. Leg. 1714 (percepciones); (4) validación en el PDT PLAME, PLE y PVS cuando estén instalados.

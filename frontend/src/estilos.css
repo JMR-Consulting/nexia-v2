@@ -245,3 +245,13 @@ a.boton { display: inline-block; font-weight: 600; border-radius: 8px; border: 1
 .expediente .documentos label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
 .expediente .documentos input { width: 18px; height: 18px; margin-top: 1px; flex: none; }
 pre.informe { white-space: pre-wrap; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 14px; font: 14px/1.55 inherit; font-family: inherit; }
+
+/* D-270: Visitas de campo */
+.visitas .mapa { width: 100%; border: 1px solid var(--borde); border-radius: 10px; margin: 12px 0; z-index: 0; }
+.visitas button.grande { width: 100%; padding: 16px; font-size: 18px; margin: 10px 0; }
+.visitas .jornada { background: var(--verde-suave); color: var(--verde); border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.visitas .en-lugar { border-left: 4px solid var(--dorado, #BF8F00); }
+.visitas .en-lugar textarea { width: 100%; min-height: 60px; }
+.visitas .lista-ruta { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.visitas .lista-ruta button.elegido { font-weight: 700; }
+.visitas .vuelve + .vuelve { margin-top: 8px; }

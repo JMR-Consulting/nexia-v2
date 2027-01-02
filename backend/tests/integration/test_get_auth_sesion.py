@@ -5,7 +5,8 @@ MODULOS = [('nucleo', 'Núcleo', 'nucleo'), ('costos', 'Motor de costos', 'plata
            ('caja_negocio', 'Caja del negocio', 'modulo'), ('calidad', 'Manufactura · Calidad', 'modulo'), ('cobranza_cuotas', 'Cobranza de cuotas', 'modulo'), ('comercial', 'Comercial y exportación', 'modulo'),
            ('compras', 'Compras', 'modulo'), ('confeccion', 'Manufactura · Costura', 'modulo'), ('contabilidad', 'Contabilidad', 'modulo'),
            ('corte', 'Manufactura · Corte', 'modulo'), ('estudio', 'Estudio contable', 'modulo'), ('manufactura', 'Manufactura', 'modulo'), ('mi_puesto', 'Mi Puesto', 'modulo'),
-           ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('transporte', 'Transporte', 'modulo'), ('ventas', 'Ventas', 'modulo')]
+           ('planillas', 'Planillas', 'modulo'), ('tesoreria', 'Tesorería', 'modulo'), ('textil', 'Textil', 'modulo'), ('transporte', 'Transporte', 'modulo'), ('ventas', 'Ventas', 'modulo'),
+           ('visitas_campo', 'Visitas de campo', 'modulo')]
 PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.administrar', 'configuracion.periodo.administrar', 'contabilidad.plan.administrar',
                          'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'documentos.documento.confirmar', 'contabilidad.periodo.cerrar',
                          'contabilidad.asiento.extornar', 'contabilidad.asiento.registrar', 'costos.periodo.cerrar',
@@ -20,7 +21,8 @@ PERMISOS_ADMIN = sorted({'seguridad.rol.administrar', 'configuracion.documento.a
                          'caja_negocio.movimiento.registrar', 'caja_negocio.movimiento.anular', 'caja_negocio.maestro.administrar',   # D-259
                          'cobranza_cuotas.cobro.registrar', 'cobranza_cuotas.cobro.anular', 'cobranza_cuotas.maestro.administrar',   # D-260
                          'mi_puesto.cierre.registrar', 'mi_puesto.cierre.anular', 'mi_puesto.maestro.administrar',   # D-264
-                         'planillas.planilla.consultar', 'nucleo.auditoria.consultar'})  # D-229
+                         'planillas.planilla.consultar', 'nucleo.auditoria.consultar',  # D-229
+                         'visitas_campo.maestro.administrar', 'visitas_campo.tablero.ver'})  # D-270
 
 
 def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
@@ -30,7 +32,7 @@ def test_sesion_devuelve_usuario_empresa_menu_y_permisos(cliente, url_admin_bd):
     assert r.status_code == 200
     assert r.json() == {'usuario': {'id': uid, 'correo': e['admin'], 'nombre': 'Administrador'},
                         'empresa': {'id': e['id'], 'ruc': e['ruc'], 'razon_social': e['razon_social'], 'moneda_funcional': 'PEN'},
-                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas'),
+                        'modulos': [{'codigo': c, 'nombre': n, 'capa': k, 'habilitado': k != 'modulo' or c in ('activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas', 'visitas_campo'),
                                      'padre': 'manufactura' if c in ('confeccion', 'corte', 'acabado', 'calidad') else None, 'familia': c == 'manufactura'} for c, n, k in MODULOS],
                         'permisos': PERMISOS_ADMIN}
 
@@ -41,7 +43,7 @@ def test_sesion_menu_refleja_modulo_suspendido(cliente, url_admin_bd):
     r = cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, e['admin'])))
     assert r.status_code == 200
     # D-103: Compras y Ventas (alcance registro) vienen con Contabilidad
-    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['activo_fijo', 'compras', 'contabilidad', 'ventas']
+    assert [m['codigo'] for m in r.json()['modulos'] if m['habilitado'] and m['capa'] == 'modulo'] == ['activo_fijo', 'compras', 'contabilidad', 'ventas', 'visitas_campo']
 
 
 def test_sesion_sin_token_responde_401(cliente):
@@ -70,7 +72,7 @@ def test_la_edicion_contable_activa_estudio_contable_solo_si_la_empresa_es_un_es
     e, est = empresa(url_admin_bd), empresa(url_admin_bd, es_estudio=True)
     modulos = lambda x: [m['codigo'] for m in cliente.get('/api/auth/sesion', headers=cabecera(token(cliente, x['admin']))).json()['modulos']
                          if m['habilitado'] and m['capa'] == 'modulo']
-    assert modulos(e) == ['activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas']
-    assert modulos(est) == ['activo_fijo', 'compras', 'contabilidad', 'estudio', 'tesoreria', 'ventas']
+    assert modulos(e) == ['activo_fijo', 'compras', 'contabilidad', 'tesoreria', 'ventas', 'visitas_campo']
+    assert modulos(est) == ['activo_fijo', 'compras', 'contabilidad', 'estudio', 'tesoreria', 'ventas', 'visitas_campo']
     assert ejecutar(url_admin_bd, "SELECT edicion, estado FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'estudio'", (est['id'],)) == [('contable', 'activo')]
     assert ejecutar(url_admin_bd, "SELECT count(*) FROM modulo_empresa WHERE empresa_id = %s AND modulo = 'estudio'", (e['id'],)) == [(0,)]

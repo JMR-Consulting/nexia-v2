@@ -14,7 +14,7 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
                       'contabilidad.plan.administrar', 'contabilidad.plantilla.administrar', 'costos.configuracion.administrar', 'estudio.cartera.administrar', 'estudio.clave_sol.administrar', 'estudio.declaracion.registrar',
                       'manufactura.op.registrar', 'mi_puesto.cierre.anular', 'mi_puesto.cierre.registrar', 'mi_puesto.maestro.administrar', 'nucleo.auditoria.consultar', 'nucleo.maestro.administrar',
                       'nucleo.sire.administrar', 'seguridad.rol.administrar', 'textil.partida.registrar', 'textil.rollo.auditar', 'transporte.unidad.administrar', 'transporte.viaje.registrar',
-                      'ventas.cpe.administrar']},
+                      'ventas.cpe.administrar', 'visitas_campo.maestro.administrar', 'visitas_campo.tablero.ver']},
         {'id': ids['consulta'], 'codigo': 'consulta', 'usuarios': 0, 'permisos': []},
         {'id': ids['contador'], 'codigo': 'contador', 'usuarios': 1,
          'permisos': ['activo_fijo.depreciacion.registrar', 'agro.calidad.registrar', 'agro.liquidacion.registrar', 'agro.recepcion.registrar', 'almacenes.movimiento.registrar', 'caja_negocio.movimiento.anular',
@@ -28,7 +28,8 @@ def test_lista_los_roles_de_la_empresa_con_permisos_y_usuarios(cliente, url_admi
         {'id': ids['jefe_taller'], 'codigo': 'jefe_taller', 'usuarios': 0, 'permisos': ['confeccion.orden.registrar', 'confeccion.produccion.registrar']},
         {'id': ids['supervisor'], 'codigo': 'supervisor', 'usuarios': 1,
          'permisos': ['configuracion.periodo.reabrir', 'costos.objeto.reabrir', 'costos.operacion.compensar', 'documentos.documento.anular',
-                      'documentos.evento.descartar', 'nucleo.auditoria.consultar', 'plataforma.licencia.administrar', 'seguridad.rol.administrar']}]
+                      'documentos.evento.descartar', 'nucleo.auditoria.consultar', 'plataforma.licencia.administrar', 'seguridad.rol.administrar', 'visitas_campo.tablero.ver']},
+        {'id': ids['visitador'], 'codigo': 'visitador', 'usuarios': 0, 'permisos': ['visitas_campo.visita.marcar']}]
 
 
 def test_no_muestra_roles_de_otra_empresa(cliente, url_admin_bd):

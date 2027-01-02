@@ -40,6 +40,7 @@ ROLES = {
     'supervisor': ['seguridad.rol.administrar', 'configuracion.periodo.reabrir', 'documentos.documento.anular', 'costos.objeto.reabrir',
                    'costos.operacion.compensar', 'documentos.evento.descartar', 'plataforma.licencia.administrar'],
     'consulta': [],
+    'visitador': ['visitas_campo.visita.marcar'],   # D-270: auditor o vendedor que sale a visitar talleres o clientes
 }
 
 
@@ -516,7 +517,9 @@ def completar(conn, e):
                    ('administrador', 'cobranza_cuotas.maestro.administrar'), ('contador', 'cobranza_cuotas.cobro.registrar'),
                    ('contador', 'cobranza_cuotas.cobro.anular'),
                    ('administrador', 'mi_puesto.cierre.registrar'), ('administrador', 'mi_puesto.cierre.anular'),   # D-264
-                   ('administrador', 'mi_puesto.maestro.administrar'), ('contador', 'mi_puesto.cierre.registrar'), ('contador', 'mi_puesto.cierre.anular')):
+                   ('administrador', 'mi_puesto.maestro.administrar'), ('contador', 'mi_puesto.cierre.registrar'), ('contador', 'mi_puesto.cierre.anular'),
+                   ('administrador', 'visitas_campo.maestro.administrar'), ('administrador', 'visitas_campo.tablero.ver'),   # D-270
+                   ('supervisor', 'visitas_campo.tablero.ver')):
         k.execute("""INSERT INTO rol_permiso SELECT empresa_id, id, %s FROM rol WHERE empresa_id = %s AND codigo = %s
                      ON CONFLICT DO NOTHING""", (p, e, rol))
     # D-249: asignación por defecto de las cuentas del PCGE a los rubros de los estados financieros (tabla 34); solo si la empresa aún no tiene

@@ -18,7 +18,8 @@ from fastapi.responses import JSONResponse
 peticion_id: ContextVar[str] = ContextVar('peticion_id', default='-')
 MAX_CUERPO = 25 * 1024 * 1024   # D-228: el archivo más grande que se sube es la propuesta SIRE (20 MB)
 
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; "
+# D-270: el mapa de Visitas de campo carga los mosaicos de OpenStreetMap, y el celular del visitador usa su propio GPS (geolocation=(self))
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 
@@ -44,7 +45,7 @@ def configurar_registro() -> None:
 
 def cabeceras_seguridad(ruta: str, produccion: bool) -> dict[str, str]:
     c = {'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
-         'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Cross-Origin-Opener-Policy': 'same-origin'}
+         'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)', 'Cross-Origin-Opener-Policy': 'same-origin'}
     if not ruta.startswith('/api/docs'):      # la documentación interactiva carga su propio JavaScript
         c['Content-Security-Policy'] = CSP
     if ruta.startswith('/api/'):
