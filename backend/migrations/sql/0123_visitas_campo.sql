@@ -8,7 +8,7 @@
 -- otros módulos: usa terceros y usuarios del núcleo (D-013).
 -- ============================================================================================================
 INSERT INTO modulo (codigo, nombre, capa) VALUES ('visitas_campo', 'Visitas de campo', 'modulo');
-INSERT INTO edicion_modulo SELECT e.codigo, 'visitas_campo', e.codigo <> 'micro' FROM edicion e;
+INSERT INTO edicion_modulo SELECT e.codigo, 'visitas_campo', e.codigo NOT IN ('micro','confeccion') FROM edicion e;   -- el taller de servicio (Confección) y las microapps no mandan visitadores: ahí es adicional
 INSERT INTO permiso VALUES ('visitas_campo.visita.marcar','visitas_campo','Iniciar la jornada, marcar la llegada y la salida en cada lugar y enviar la posición',false),
                            ('visitas_campo.tablero.ver','visitas_campo','Ver el mapa del día, las visitas y el recorrido de los visitadores',true),
                            ('visitas_campo.maestro.administrar','visitas_campo','Registrar los lugares con su ubicación y armar la ruta del día',false);
